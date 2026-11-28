@@ -48,6 +48,9 @@ const (
 // pauseRepriseTransfert: the wait before an automatic resumption, times the attempt (shorter in the tests).
 var pauseRepriseTransfert = time.Second
 
+// fermetureAncienCanalSFTP: how long a renewed channel stays open for the transfers still using it.
+const fermetureAncienCanalSFTP = 30 * time.Second
+
 // fauteTransfert: a test's fault injected while bytes are written (nil outside the tests).
 var fauteTransfert func(tr *transfertSFTP) error
 
@@ -224,12 +227,14 @@ func (tr *transfertSFTP) cotes() (src, dst coteT, err error) {
 
 // renouvelerSFTP: the next clientSFTP opens a new channel on the same connection (after an error on
 // channel c); a channel already renewed by a parallel transfer is kept, or each would close the other's.
+// The old channel closes a while later, not at once: a parallel transfer that saw no error and is reading
+// a folder through it is not cut (its next file takes the new channel).
 func (t *sessionTerminal) renouvelerSFTP(c *sftp.Client) {
 	t.muSFTP.Lock()
 	defer t.muSFTP.Unlock()
 	if t.sftp != nil && t.sftp == c {
-		t.sftp.Close()
 		t.sftp = nil
+		time.AfterFunc(fermetureAncienCanalSFTP, func() { _ = c.Close() })
 	}
 }
 

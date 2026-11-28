@@ -25,9 +25,10 @@ type Config struct {
 	PermissionsUsage map[string]string `json:"permissions_usage,omitempty"`
 	Sel              string            `json:"sel,omitempty"`
 	Port             int               `json:"port"`
-	Langue           string            `json:"langue"` // "" = never chosen (welcome wizard)
-	Theme            string            `json:"theme"`  // interface palette (see themesConnus)
-	Accent           string            `json:"accent"` // interface accent color (see accentsConnus)
+	Langue           string            `json:"langue"`            // "" = never chosen (welcome wizard)
+	Theme            string            `json:"theme"`             // interface palette (see themesConnus)
+	Accent           string            `json:"accent"`            // interface accent color (see accentsConnus)
+	NomApp           string            `json:"nom_app,omitempty"` // the app's name on a phone's home screen (pwa.go; "" = Athanor Hub)
 	BienvenueVue     bool              `json:"bienvenue_vue"`
 	HubVu            bool              `json:"hub_vu,omitempty"` // the one-line hub tour was dismissed
 	// the modules whose tour was shown (Module.Tutoriel: once, then from the Guide)

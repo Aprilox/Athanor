@@ -369,16 +369,19 @@ func TestCloudflaredRelease(t *testing.T) {
 }
 
 func TestDistanceFichiersPublics(t *testing.T) {
-	_, h, mux := serveurDistance(t)
+	s, h, mux := serveurDistance(t)
 	sous, _ := fs.Sub(statique, "static")
-	mux.Handle("/manifest.webmanifest", http.FileServer(http.FS(sous)))
+	mux.HandleFunc("GET /manifest.webmanifest", s.apiManifeste)
+	mux.HandleFunc("GET /icone-app.png", s.apiIconeApp)
 	mux.Handle("/icone-180.png", http.FileServer(http.FS(sous)))
 	w := appelDistance(h, "GET", "/manifest.webmanifest", "", "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "manifest+json") || !strings.Contains(w.Body.String(), `"standalone"`) {
 		t.Fatalf("manifest without a key: %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	if w := appelDistance(h, "GET", "/icone-180.png", "", ""); w.Code != http.StatusOK {
-		t.Fatalf("icon: %d", w.Code)
+	for _, p := range []string{"/icone-180.png", "/icone-app.png?taille=192"} {
+		if w := appelDistance(h, "GET", p, "", ""); w.Code != http.StatusOK {
+			t.Fatalf("icon %s without a key: %d", p, w.Code)
+		}
 	}
 	// the status bar's icon of the notifications: reachable, and white on transparent (Android keeps only
 	// its shape: an opaque image is a white square)

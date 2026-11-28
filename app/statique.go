@@ -61,6 +61,8 @@ var idLancement = strconv.FormatInt(time.Now().UnixNano(), 36)
 func (s *Serveur) routesInterface(mux *http.ServeMux) {
 	sous, _ := fs.Sub(statique, "static")
 	fichiers := servirStatique(sous, http.FileServer(http.FS(sous))) // never the files of a former version
+	mux.HandleFunc("GET /manifest.webmanifest", s.apiManifeste)      // this Athanor's name and theme (pwa.go)
+	mux.HandleFunc("GET /icone-app.png", s.apiIconeApp)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			fichiers.ServeHTTP(w, r)

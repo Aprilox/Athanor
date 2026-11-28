@@ -130,6 +130,7 @@ type EtatVue struct {
 	Langue      string          `json:"langue"`
 	Theme       string          `json:"theme"`
 	Accent      string          `json:"accent"`
+	NomApp      string          `json:"nom_app"` // the app's name on the phones ("" = the default, pwa.go)
 	Bienvenue   bool            `json:"bienvenue"`
 	HubVu       bool            `json:"hub_vu"`
 	Tours       map[string]bool `json:"tours"`   // the modules whose tour was shown (config)
@@ -180,7 +181,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	kit, mdp, courant := s.kitCourant(), s.config.MotDePasseHash != "", s.config.ProjetActif
 	changerMdp := s.mdpCourt && mdp && !verrou
 	langue, bienvenue, hubVu := s.config.Langue, !s.config.BienvenueVue, s.config.HubVu
-	theme, accent := s.config.Theme, s.config.Accent
+	theme, accent, nomApp := s.config.Theme, s.config.Accent, s.config.NomApp
 	verrouDans := secondesReste(s.resteVerrouAuto(horlogeVerrou()))
 	tours := map[string]bool{}
 	for id, vu := range s.config.Tours {
@@ -193,7 +194,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	if nom := r.URL.Query().Get("p"); nom != "" {
 		courant = nom
 	}
-	vue := EtatVue{KitValide: kit.Valide(), KitInstalle: kit.Installe(), Verrouille: verrou, MotDePasse: mdp, ChangerMdp: changerMdp, Maintenant: time.Now().Format("15:04"), DemandeVide: true, Langue: langue, Theme: theme, Accent: accent, Bienvenue: bienvenue, HubVu: hubVu, Tours: tours, Version: versionAthanor}
+	vue := EtatVue{KitValide: kit.Valide(), KitInstalle: kit.Installe(), Verrouille: verrou, MotDePasse: mdp, ChangerMdp: changerMdp, Maintenant: time.Now().Format("15:04"), DemandeVide: true, Langue: langue, Theme: theme, Accent: accent, NomApp: nomApp, Bienvenue: bienvenue, HubVu: hubVu, Tours: tours, Version: versionAthanor}
 	vue.Distant = appareilDe(r) != ""
 	if vue.VerrouDans = -1; !vue.Distant && !verrou {
 		vue.VerrouDans = verrouDans
@@ -583,6 +584,7 @@ func (s *Serveur) apiPreferences(w http.ResponseWriter, r *http.Request) {
 		Langue       *string         `json:"langue"`
 		Theme        *string         `json:"theme"`
 		Accent       *string         `json:"accent"`
+		NomApp       *string         `json:"nom_app"` // "" = the default name (pwa.go)
 		BienvenueVue *bool           `json:"bienvenue_vue"`
 		HubVu        *bool           `json:"hub_vu"`
 		Tours        map[string]bool `json:"tours"` // {"hub": true}: that module's tour was shown
@@ -597,6 +599,10 @@ func (s *Serveur) apiPreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Theme != nil && !themesConnus[*c.Theme] || c.Accent != nil && !accentsConnus[*c.Accent] {
 		s.erreur(w, http.StatusBadRequest, "Unknown theme")
+		return
+	}
+	if c.NomApp != nil && *c.NomApp != "" && !nomAppValide(*c.NomApp) {
+		s.erreur(w, http.StatusBadRequest, "Invalid name")
 		return
 	}
 	for id := range c.Tours {
@@ -614,6 +620,9 @@ func (s *Serveur) apiPreferences(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Accent != nil {
 		s.config.Accent = *c.Accent
+	}
+	if c.NomApp != nil {
+		s.config.NomApp = *c.NomApp
 	}
 	if c.BienvenueVue != nil {
 		s.config.BienvenueVue = *c.BienvenueVue

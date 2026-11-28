@@ -190,17 +190,16 @@ func TestSFTPTransferts(t *testing.T) {
 	mu.Lock()
 	coupures = 0
 	mu.Unlock()
-	id = lancer("telechargement", []string{"/dest/gros.bin", "/dest/dossier"}, dl)[0]
-	if x := fini(id); x.Etat != "termine" || x.Reprises != 1 {
+	// the folder runs beside the file: the cut renews the file's channel without cutting the folder's reading
+	ids = lancer("telechargement", []string{"/dest/gros.bin", "/dest/dossier"}, dl)
+	if x := fini(ids[0]); x.Etat != "termine" || x.Reprises != 1 {
 		t.Errorf("download resumed: %+v", x)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dl, "gros.bin")); !bytes.Equal(b, gros) {
 		t.Errorf("downloaded file differs: %d bytes", len(b))
 	}
-	for fin := time.Now().Add(5 * time.Second); time.Now().Before(fin); time.Sleep(10 * time.Millisecond) {
-		if b, _ := os.ReadFile(filepath.Join(dl, "dossier", "sous", "c.txt")); string(b) == "témoin-contenu-c" {
-			break
-		}
+	if x := fini(ids[1]); x.Etat != "termine" {
+		t.Errorf("folder download: %+v", x)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dl, "dossier", "sous", "c.txt")); string(b) != "témoin-contenu-c" {
 		t.Errorf("folder downloaded: %q", b)

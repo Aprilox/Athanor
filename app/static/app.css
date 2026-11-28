@@ -563,7 +563,8 @@ label.champ > span { display: block; color: var(--muted); font-size: 13px; margi
 .chemin-projet, #bloc-clients-mcp code, #bloc-clients-mcp pre { overflow-wrap: anywhere; white-space: pre-wrap; }
 #bloc-clients-mcp .code-client { font-size: 1.6em; font-weight: 600; letter-spacing: .12em; }
 @media (max-width: 1150px) { .bloc-plan > .plan { flex: none; min-height: 0; max-height: min(60vh, 520px); } /* one column: the plan scrolls in its block, the milestone being built kept in view */
-  .grille-2, .grille-3 { grid-template-columns: 1fr; } .page, .bandeau { padding-left: 20px; padding-right: 20px; } }
+  .grille-2, .grille-3 { grid-template-columns: 1fr; } .page, .bandeau { padding-left: 20px; padding-right: 20px; }
+  .colonne-etat { order: -1; } /* Requests: where things stand above the new request's form */ }
 .vide { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: var(--rayon); }
 dl.fiche { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 6px 18px; margin: 0; }
 /* a narrow block (a phone, a small window): each label above its value, the whole width for the value */

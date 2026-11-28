@@ -4599,7 +4599,7 @@ pages.demandes = async () => {
         <textarea id="pl-texte" class="code" rows="18">${h(planTexte)}</textarea>
         <div class="ligne mt-1"><button class="btn" id="pl-enregistrer">${t("Save the plan")}</button><button class="btn" data-ouvrir="plan">${t("Open in the editor")}</button></div></details></div>
     </div>
-    <div class="colonne">
+    <div class="colonne colonne-etat">
       <div class="bloc"><h2>${t("Where things stand")}</h2>
       <div class="flux">
         ${[...d.faites.filter((f) => f.livree), ...d.faites.filter((f) => !f.livree)].map((f) => `<div class="carte-demande ${f.livree ? "faite" : "integree"}"><div class="num">${f.livree ? ic("ok") : "+"}</div><div class="corps"><div class="titre">${h(f.titre)}</div><div class="meta">${f.livree ? t("done") : t("added to the plan")}${f.date ? " · " + h(f.date) : ""}</div></div></div>`).join("")}
@@ -5669,6 +5669,13 @@ async function rendreOptions() {
         <label class="champ"><span>${t("Language")}</span></label>${rendreLangues()}
         <p class="muet petit mt-1">${t("Also sets the language Claude uses for its plan, log and documents in new projects.")}</p>
         <label class="champ mt-3"><span>${t("Palette and accent")}</span></label>${rendreApparence()}
+        <div class="distant-seul mt-3">
+          <label class="champ"><span>${t("Name of the app")}</span></label>
+          <div class="ligne"><input type="text" class="croit" id="app-nom" maxlength="30" value="${h((etat.vue || {}).nom_app || "")}" placeholder="Athanor Hub"><button class="btn" id="app-nom-ok">${t("Save")}</button></div>
+          <p class="muet petit mt-1">${t("Its name on this phone's home screen (Add to Home screen); its icon takes the palette and the accent above. Two Athanors on one phone are told apart at a glance.")}</p>
+          <p class="attention petit">${t("Visible to anyone who has Athanor's address, even without a paired device: put nothing sensitive in it.")}</p>
+          <p class="muet petit">${t("Android takes the change when the app opens again (about once a day at most; it may ask you to confirm). On an iPhone, remove the app from the home screen and add it again.")}</p>
+        </div>
       </div>
       <div class="bloc"><h2>${t("Startup")}</h2>
         <label class="interrupteur"><input type="checkbox" id="op-lancer" data-option ${o.lancer_pilote_au_demarrage ? "checked" : ""}><span>${t("Restart the pilots that were running, when the app opens")}</span></label>
@@ -8963,6 +8970,11 @@ $("#page").addEventListener("click", async (ev) => {
   if (b.dataset.langue) return changerLangue(b.dataset.langue);
   if (b.dataset.theme) return changerApparence(b.dataset.theme, etat.accent);
   if (b.dataset.accent) return changerApparence(etat.theme, b.dataset.accent);
+  if (b.id === "app-nom-ok") { // the app's name on the phones (pwa.go); shown on a phone only: a computer has one Athanor
+    const r = await action(api("preferences", "POST", { nom_app: $("#app-nom").value.trim() }));
+    if (r) { toast(t("Saved."), "ok"); await rafraichir(); }
+    return;
+  }
   if (b.dataset.ouvrir) return action(api("ouvrir", "POST", { quoi: b.dataset.ouvrir }));
   if (b.dataset.bureau) return action(api("bureau/" + b.dataset.bureau, "POST")).then(rendrePage);
   if (b.hasAttribute("data-ecran")) return ouvrirEcran();
