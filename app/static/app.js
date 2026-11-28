@@ -5669,10 +5669,10 @@ async function rendreOptions() {
         <label class="champ"><span>${t("Language")}</span></label>${rendreLangues()}
         <p class="muet petit mt-1">${t("Also sets the language Claude uses for its plan, log and documents in new projects.")}</p>
         <label class="champ mt-3"><span>${t("Palette and accent")}</span></label>${rendreApparence()}
-        <div class="distant-seul mt-3">
+        <div class="mt-3">
           <label class="champ"><span>${t("Name of the app")}</span></label>
           <div class="ligne"><input type="text" class="croit" id="app-nom" maxlength="30" value="${h((etat.vue || {}).nom_app || "")}" placeholder="Athanor Hub"><button class="btn" id="app-nom-ok">${t("Save")}</button></div>
-          <p class="muet petit mt-1">${t("Its name on this phone's home screen (Add to Home screen); its icon takes the palette and the accent above. Two Athanors on one phone are told apart at a glance.")}</p>
+          <p class="muet petit mt-1">${t("The name a phone shows under the app's icon (Add to Home screen): set it before adding the app. The icon takes the palette and the accent above, so two Athanors on one phone are told apart at a glance.")}</p>
           <p class="attention petit">${t("Visible to anyone who has Athanor's address, even without a paired device: put nothing sensitive in it.")}</p>
           <p class="muet petit">${t("Android takes the change when the app opens again (about once a day at most; it may ask you to confirm). On an iPhone, remove the app from the home screen and add it again.")}</p>
         </div>
@@ -8970,7 +8970,7 @@ $("#page").addEventListener("click", async (ev) => {
   if (b.dataset.langue) return changerLangue(b.dataset.langue);
   if (b.dataset.theme) return changerApparence(b.dataset.theme, etat.accent);
   if (b.dataset.accent) return changerApparence(etat.theme, b.dataset.accent);
-  if (b.id === "app-nom-ok") { // the app's name on the phones (pwa.go); shown on a phone only: a computer has one Athanor
+  if (b.id === "app-nom-ok") { // the app's name on the phones (pwa.go), set from the computer too: before the app is added
     const r = await action(api("preferences", "POST", { nom_app: $("#app-nom").value.trim() }));
     if (r) { toast(t("Saved."), "ok"); await rafraichir(); }
     return;
