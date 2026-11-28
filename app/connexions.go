@@ -11,6 +11,7 @@ package main
 // one is back. Without such a rule, the first connection on is used, as with a single one.
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"net/http"
@@ -72,10 +73,14 @@ func budgetPropreAtteint(kit string, c connexionClaude) bool {
 	return c.api() && c.BudgetPropre > 0 && depenseConnexion(kit, c.ID, c.DepuisPropre) >= c.BudgetPropre
 }
 
-// EtatConnexion: a connection at its limit until Jusqua (Unix seconds), and why.
+// EtatConnexion: a connection at its limit until Jusqua (Unix seconds), and why. Seuil and Fenetre: the percent of the
+// window (five_hour, seven_day, modele) that marked it: a project whose own limit there is higher, or none, goes on with
+// it; 0, Claude's refusal or a spent budget: for every project.
 type EtatConnexion struct {
-	Jusqua int64  `json:"jusqua"`
-	Raison string `json:"raison"`
+	Jusqua  int64  `json:"jusqua"`
+	Raison  string `json:"raison"`
+	Seuil   int    `json:"seuil,omitempty"`
+	Fenetre string `json:"fenetre,omitempty"`
 }
 
 var reIDConnexion = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
@@ -140,7 +145,7 @@ func lireEtatsConnexions(kit string) map[string]EtatConnexion {
 // marquerConnexion: the connection id at its limit until jusqua (0: free again).
 // shortcut: two pilots writing at the same instant keep one of the two marks; the other one is marked again at its
 // next check (within a cycle). A lock file if it is ever seen.
-func marquerConnexion(kit, id string, jusqua int64, raison string) {
+func marquerConnexion(kit, id string, jusqua int64, seuil int, fenetre, raison string) {
 	m := lireEtatsConnexions(kit)
 	for k, e := range m {
 		if e.Jusqua <= time.Now().Unix() {
@@ -148,7 +153,7 @@ func marquerConnexion(kit, id string, jusqua int64, raison string) {
 		}
 	}
 	if jusqua > time.Now().Unix() {
-		m[id] = EtatConnexion{Jusqua: jusqua, Raison: raison}
+		m[id] = EtatConnexion{Jusqua: jusqua, Raison: raison, Seuil: seuil, Fenetre: fenetre}
 	} else {
 		delete(m, id)
 	}
@@ -166,9 +171,9 @@ type ChoixConnexion struct {
 // choisirConnexion: the first connection on of the list among permises (the project's choice, nil: all of them; ids
 // gone are ignored, and none left of its choice is all of them: a project is never left without one); with bascule
 // (the rules switch, or a connection has its own limit), the first not at its limit (an API key: its own budget, or
-// .env's budget of every API key, spent).
+// .env's budget of every API key, spent). dossier: the project whose own limits apply ("": Settings').
 // actuel: the id the pilot runs on, kept when all of them are at their limit.
-func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, permises []string, bascule bool, actuel string) ChoixConnexion {
+func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, permises []string, dossier string, bascule bool, actuel string) ChoixConnexion {
 	base := connexionDesLignes(lignes, origine)
 	if len(lireListeConnexions(kit)) == 0 {
 		return ChoixConnexion{Connexion: base} // no list yet: .env's connection, as with a single one
@@ -180,7 +185,7 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 		}
 	}
 	if len(l) == 0 && len(permises) > 0 {
-		return choisirConnexion(lignes, kit, origine, nil, bascule, actuel)
+		return choisirConnexion(lignes, kit, origine, nil, dossier, bascule, actuel)
 	}
 	if len(l) == 0 { // every connection switched off: none, as asked
 		base.Jeton, base.Cle = "", ""
@@ -204,7 +209,8 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 	garde, reprise := l[0], int64(0)
 	for _, c := range l {
 		x := avec(c)
-		if e := etats[c.ID]; e.Jusqua > maintenant {
+		// a mark at a lower percent than this project's own limit there (or where it has none) is not its limit
+		if e := etats[c.ID]; e.Jusqua > maintenant && marqueApplique(e, reglesConnexion(filepath.Join(kit, "logs", "quota-arret.json"), dossier, c.ID, c.Seuil)) {
 			if reprise == 0 || e.Jusqua < reprise {
 				reprise = e.Jusqua
 			}
@@ -239,6 +245,16 @@ func connexionsDuProjet(dossier string) []string {
 		return strings.Split(v, ",")
 	}
 	return nil
+}
+
+// marqueApplique: a connection's mark at its limit stops a run on it under these limits: Claude's refusal or a spent
+// budget (no percent) always; a percent reached, when these limits have one there at or below it.
+func marqueApplique(e EtatConnexion, regles map[string]regleSeuil) bool {
+	if e.Seuil == 0 || e.Fenetre == "" {
+		return true
+	}
+	r, ok := regles[e.Fenetre]
+	return ok && r.seuil <= float64(e.Seuil)
 }
 
 // ----------------------------------------------------------------------------- each connection's own quota
@@ -282,9 +298,22 @@ var (
 	quotasConnQuand time.Time
 )
 
+// fichierSondeQuota: a subscription's quota asked by Settings › Claude › Refresh (athanor quota sonde): Claude Code's
+// rate_limit_event of a tiny session on it.
+func fichierSondeQuota(kit, id string) string {
+	return filepath.Join(kit, "logs", "quota-sondes", id+".jsonl")
+}
+
+// oublierQuotasConnexions: the next read looks at the logs again (a Refresh just wrote its reports).
+func oublierQuotasConnexions() {
+	quotasConnMu.Lock()
+	quotasConnQuand = time.Time{}
+	quotasConnMu.Unlock()
+}
+
 // quotasParConnexion: each connection's latest quota report (connection id → quota), from the newest cycle logs of
-// these projects; cached a few seconds like quotaActuel.
-func quotasParConnexion(projets []Projet) map[string]*EtatQuota {
+// these projects and the Refresh of Settings › Claude, the newest of the two; cached a few seconds like quotaActuel.
+func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 	quotasConnMu.Lock()
 	defer quotasConnMu.Unlock()
 	if time.Since(quotasConnQuand) < 8*time.Second {
@@ -309,6 +338,16 @@ func quotasParConnexion(projets []Projet) map[string]*EtatQuota {
 			}
 		}
 	}
+	sondes, _ := filepath.Glob(fichierSondeQuota(kit, "*"))
+	for _, f := range sondes {
+		id := strings.TrimSuffix(filepath.Base(f), ".jsonl")
+		if st, err := os.Stat(f); err == nil && (out[id] == nil || st.ModTime().Unix() > out[id].Lu) {
+			if q := quotaDuJournal(f); q != nil {
+				q.Lu = st.ModTime().Unix()
+				out[id] = q
+			}
+		}
+	}
 	quotasConnCache = out
 	return out
 }
@@ -320,23 +359,55 @@ type QuotaConnexion struct {
 	Utilisee bool       `json:"utilisee,omitempty"`
 	Jusqua   int64      `json:"jusqua,omitempty"`
 	Quota    *EtatQuota `json:"quota,omitempty"`
+	// Settings' limits of this connection (the Overview's Auto stop of its block changes them)
+	Regles map[string]RegleQuota `json:"regles"`
 }
 
 func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
 	var l []QuotaConnexion
 	for _, c := range s.vueConnexions() {
 		if c.Type == modeConnexionAbonnement && c.Actif {
-			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.Utilisee, Jusqua: c.Jusqua})
+			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.Utilisee, Jusqua: c.Jusqua,
+				Regles: versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))})
 		}
 	}
 	if len(l) < 2 {
 		return nil // a single subscription: the Overview's quota is its own
 	}
-	q := quotasParConnexion(projets)
+	q := quotasParConnexion(s.kitCourant().Racine, projets)
 	for i := range l {
 		l[i].Quota = q[l[i].ID]
 	}
 	return l
+}
+
+// apiConnexionsQuotas: POST /api/connexions/quotas, Settings › Claude › Refresh: every subscription's quota asked now
+// (a tiny Haiku session on each, at the same time), then the list with them.
+func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
+	k := s.kitCourant()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	echecs := []string{}
+	for _, c := range s.vueConnexions() {
+		if c.Type == modeConnexionAbonnement {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := executerKitArgs(k, 2*time.Minute, "quota", "sonde", c.ID); err != nil {
+					mu.Lock()
+					echecs = append(echecs, cmp.Or(c.Nom, c.ID)+": "+court(err.Error(), 200))
+					mu.Unlock()
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	oublierQuotasConnexions()
+	cle := "Quotas refreshed."
+	if len(echecs) > 0 { // the others are shown; this one says why it could not be read (not signed in, no network…)
+		cle = "Some quotas could not be read: {0}"
+	}
+	s.ecrireJSON(w, map[string]any{"message_key": cle, "args": []string{strings.Join(echecs, " · ")}, "liste": s.vueConnexions()})
 }
 
 // ----------------------------------------------------------------------------- Settings › Claude › Connections
@@ -355,13 +426,19 @@ type ConnexionVue struct {
 	Seuil    int     `json:"seuil,omitempty"`
 	Budget   float64 `json:"budget,omitempty"`
 	Depense  float64 `json:"depense,omitempty"` // an API key: spent on it since its budget's count started
+	// a subscription: its latest quota (a cycle that ran on it, or Refresh)
+	Quota *EtatQuota `json:"quota,omitempty"`
 }
 
 func (s *Serveur) vueConnexions() []ConnexionVue {
 	kit := s.kitCourant().Racine
 	lignes := LireEnv(filepath.Join(kit, ".env"))
-	choix := choisirConnexion(lignes, kit, nil, nil, basculeDesRegles(reglesSeuils(fichierReglesQuota(s.kitCourant()))), "")
+	choix := choisirConnexion(lignes, kit, nil, nil, "", basculeConnexions(fichierReglesQuota(s.kitCourant()), kit, ""), "")
 	etats, maintenant, sauvee := lireEtatsConnexions(kit), time.Now().Unix(), lireListeConnexions(kit)
+	s.mu.Lock()
+	projets := append([]Projet{}, s.config.Projets...)
+	s.mu.Unlock()
+	quotas := quotasParConnexion(kit, projets)
 	l := []ConnexionVue{}
 	for _, c := range connexionsEffectivesLignes(lignes, kit, nil) {
 		v := ConnexionVue{ID: c.ID, Nom: c.Nom, Type: c.Type, Actif: c.Actif,
@@ -373,6 +450,8 @@ func (s *Serveur) vueConnexions() []ConnexionVue {
 		v.Seuil, v.Budget = c.Seuil, c.Budget
 		if c.Type == modeConnexionAPI {
 			v.Depense = depenseConnexion(kit, c.ID, c.BudgetDepuis)
+		} else {
+			v.Quota = quotas[c.ID]
 		}
 		if e := etats[c.ID]; e.Jusqua > maintenant {
 			v.Jusqua, v.Raison = e.Jusqua, e.Raison
@@ -382,9 +461,73 @@ func (s *Serveur) vueConnexions() []ConnexionVue {
 	return l
 }
 
-// apiConnexions: GET /api/connexions, the list without its secrets.
+// apiConnexions: GET /api/connexions, the list without its secrets, and each subscription's limits.
 func (s *Serveur) apiConnexions(w http.ResponseWriter, r *http.Request) {
-	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions()})
+	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(), "limites": s.limitesConnexions("")})
+}
+
+// LimitesConnexionVue: a card of Settings › Claude › Quota limits (or of a project's settings): a subscription on, and
+// its limit for each window. ID "": no list of connections, the limits of every connection (as before 3.2.3).
+type LimitesConnexionVue struct {
+	ID     string                `json:"id"`
+	Nom    string                `json:"nom"`
+	Regles map[string]RegleQuota `json:"regles"`           // what applies (a window absent: no limit, the whole quota)
+	Defaut map[string]RegleQuota `json:"defaut,omitempty"` // a project's card: Settings' for this connection
+	Propre map[string]string     `json:"propre,omitempty"` // a project's card: its own ("N:action", "0" for no limit)
+}
+
+func versRegles(r map[string]regleSeuil) map[string]RegleQuota {
+	out := map[string]RegleQuota{}
+	for f, x := range r {
+		out[f] = RegleQuota{Seuil: int(x.seuil), Action: x.action}
+	}
+	return out
+}
+
+// limitesConnexions: the cards of the subscriptions on (for a project: those it may use), Settings' limits, or the
+// project's (projet) over them.
+func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
+	k := s.kitCourant()
+	f := fichierReglesQuota(k)
+	dossier := ""
+	if p, ok := s.projetNomme(projet); ok {
+		dossier = p.Dossier
+	}
+	var cartes []LimitesConnexionVue
+	if len(lireListeConnexions(k.Racine)) == 0 {
+		cartes = append(cartes, LimitesConnexionVue{})
+	} else {
+		permises := connexionsDuProjet(dossier)
+		for _, c := range connexionsEffectives(k.Racine, nil) {
+			if c.Actif && c.Type == modeConnexionAbonnement && (dossier == "" || len(permises) == 0 || slices.Contains(permises, c.ID)) {
+				cartes = append(cartes, LimitesConnexionVue{ID: c.ID, Nom: c.Nom, Defaut: map[string]RegleQuota{}, Propre: map[string]string{}})
+			}
+		}
+	}
+	seuils := map[string]int{}
+	for _, c := range connexionsEffectives(k.Racine, nil) {
+		seuils[c.ID] = c.Seuil
+	}
+	cf := lireConfig()
+	for i, c := range cartes {
+		cartes[i].Regles = versRegles(reglesConnexion(f, dossier, c.ID, seuils[c.ID]))
+		if dossier == "" {
+			cartes[i].Defaut, cartes[i].Propre = nil, nil
+			continue
+		}
+		cartes[i].Defaut = versRegles(reglesConnexion(f, "", c.ID, seuils[c.ID]))
+		cartes[i].Propre = map[string]string{}
+		for fenetre := range fenetresRegles {
+			v := reglagePropre(cf, projet, "quota_"+fenetre)
+			if c.ID != "" {
+				v = cmp.Or(reglagePropre(cf, projet, "quota_"+fenetre+"@"+c.ID), v)
+			}
+			if v != "" {
+				cartes[i].Propre[fenetre] = v
+			}
+		}
+	}
+	return cartes
 }
 
 // apiConnexionsModifier: POST /api/connexions {action: ajouter (nom, type, secret) | modifier (id, nom?, actif?, secret?) |
@@ -452,7 +595,8 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		}
 		if c.Secret != "" { // a new token or key (renewed, another account): its old limit is not its own
 			l[i].Secret = c.Secret
-			marquerConnexion(kit, l[i].ID, 0, "")
+			marquerConnexion(kit, l[i].ID, 0, 0, "", "")
+			_ = os.Remove(fichierSondeQuota(kit, l[i].ID)) // nor its quota
 		}
 	case "supprimer":
 		l = slices.Delete(l, i, i+1)
@@ -465,10 +609,10 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 			l[i], l[j] = l[j], l[i]
 		}
 	case "liberer":
-		marquerConnexion(kit, c.ID, 0, "")
+		marquerConnexion(kit, c.ID, 0, 0, "", "")
 	case "zero": // credit added to that key: its spend counted again from now
 		l[i].BudgetDepuis = time.Now().Unix()
-		marquerConnexion(kit, c.ID, 0, "")
+		marquerConnexion(kit, c.ID, 0, 0, "", "")
 	default:
 		s.erreur(w, http.StatusBadRequest, "Invalid request")
 		return
@@ -529,6 +673,6 @@ func ecrireConnexions(kit string, l []ConnexionClaude) error {
 // connexionCourante: the connection a short run of Claude takes now (the chat, health, Improve): the first one on,
 // the first not at its limit when the connections switch.
 func connexionCourante(kit string) connexionClaude {
-	r := reglesSeuils(filepath.Join(kit, "logs", "quota-arret.json"))
-	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, nil, basculeDesRegles(r), "").Connexion
+	f := filepath.Join(kit, "logs", "quota-arret.json")
+	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, nil, "", basculeConnexions(f, kit, ""), "").Connexion
 }

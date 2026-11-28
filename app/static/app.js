@@ -1291,7 +1291,7 @@ function naviguer() {
   // "#page@block": the page, then that block of it shown (the Guide's buttons: Settings › Options › GitHub…)
   let ancre = "";
   if (page.includes("@")) { [page, ancre] = page.split("@", 2); history.replaceState(null, "", "#" + page); }
-  if (ancre === "bloc-pcs") etat.pcsOuvert = true; // a folded block the link points at: shown open
+  if (ancre === "bloc-pcs") { ouvertIci("pcs-repli"); etat.ouvertsIci.pcsOuvert = true; } // a folded block the link points at: shown open
   if (ancre) montrerAncre(ancre);
   // the application's options are a tab of the settings now (older links, and the texts that say "Options")
   if (page === "options") { etat.ongletReglages = "options"; history.replaceState(null, "", "#reglages"); page = "reglages"; }
@@ -1763,7 +1763,7 @@ async function majChat(force) {
   chat.signature = sig;
   const enBas = auBas(fil);
   fil.innerHTML = filChat(d);
-  if (enBas || force) fil.scrollTop = fil.scrollHeight;
+  if (enBas || force) filAuBout(fil);
   majBoutonBas(fil);
   const b = $("#chat-envoyer"), s = $("#chat-stop"), m = $("#chat-mode"), nv = $("#chat-nouveau");
   if (b) b.hidden = d.en_cours;
@@ -1852,9 +1852,9 @@ pages.chat = async () => {
   </div>`;
 };
 
-async function action_quota(fenetre, seuil, quoi) {
+async function action_quota(fenetre, seuil, quoi, connexion) {
   document.activeElement.blur();
-  const r = await action(api("quota/arret", "POST", { fenetre, seuil, action: quoi }));
+  const r = await action(api("quota/arret", "POST", { fenetre, seuil, action: quoi, connexion: connexion || "" }));
   if (r) { await rafraichir(); rendrePage(); }
 }
 
@@ -1904,15 +1904,16 @@ function nomFenetre(n) {
 const SEUILS_QUOTA = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 85, 90, 95, 100];
 const ACTIONS_QUOTA = () => [["apres", t("stop after the cycle")], ["maintenant", t("stop now")], ["pause", t("pause until the reset")], ["bascule", t("switch to the next connection")]];
 function regleFenetre(n) { return n === "five_hour" || n === "seven_day" ? n : "modele"; }
-function arretAuto(nom, regles) {
+// cx: the connection whose limits these are (Settings' own), "" for every connection's
+function arretAuto(nom, regles, cx) {
   const cle = regleFenetre(nom), r = (regles || {})[cle] || { seuil: 0, action: "apres" };
   const seuils = [0, ...SEUILS_QUOTA], actions = ACTIONS_QUOTA();
   if (r.seuil && !seuils.includes(r.seuil)) seuils.push(r.seuil);
-  return `<div class="quota-arret petit"><span class="muet">${t("Auto stop")}</span>
+  return `<div class="quota-arret petit" data-quota-cx="${h(cx || "")}"><span class="muet">${t("Auto stop")}</span>
     <select data-quota-seuil="${cle}">${seuils.sort((a, b) => a - b).map((s) => `<option value="${s}" ${r.seuil === s ? "selected" : ""}>${s ? t("at {0} %", [s]) : t("off")}</option>`).join("")}</select>
     ${r.seuil ? `<select data-quota-action="${cle}">${actions.map(([v, l]) => `<option value="${v}" ${r.action === v ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
 }
-function rendreQuota(q, regles, titre = t("Subscription quota")) {
+function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "") {
   if (!q || !(q.fenetres || []).length) return ""; // shown once a cycle has run (M318)
   const maintenant = Date.now() / 1000;
   const lignes = q.fenetres.map((f) => {
@@ -1924,7 +1925,7 @@ function rendreQuota(q, regles, titre = t("Subscription quota")) {
     return `<div class="quota-ligne ${classe}">
       <div class="ligne m0"><b>${h(nomFenetre(f.nom))}</b><span class="espace"></span><span>${pct == null ? "—" : pct + " %"}</span></div>
       <div class="barre m0 quota-barre"><i style="width:${Math.min(100, pct || 0)}%"></i>${r ? `<b class="quota-seuil" style="left:${Math.min(100, r.seuil)}%" title="${h(t("Auto stop"))} ${r.seuil} %"></b>` : ""}</div>
-      <div class="ligne m0 quota-pied"><span class="muet petit">${passe ? t("started again") : f.reinit ? t("Resets: {0} ({1})", [quandLisible(f.reinit), dans(f.reinit)]) : ""}</span><span class="espace"></span>${arretAuto(f.nom, regles)}</div>
+      <div class="ligne m0 quota-pied"><span class="muet petit">${passe ? t("started again") : f.reinit ? t("Resets: {0} ({1})", [quandLisible(f.reinit), dans(f.reinit)]) : ""}</span><span class="espace"></span>${arretAuto(f.nom, regles, cx)}</div>
     </div>`;
   }).join("");
   const age = Math.round(maintenant - (q.lu || maintenant));
@@ -1934,10 +1935,10 @@ function rendreQuota(q, regles, titre = t("Subscription quota")) {
 }
 
 // several subscriptions (Settings › Claude › Connections): each one's own quota, the one in use first said so
-function rendreQuotasConnexions(l, regles) {
+function rendreQuotasConnexions(l) {
   return l.map((c) => {
     const titre = [t("Subscription quota"), c.nom || t("Claude subscription (token)"), c.utilisee ? t("in use") : ""].filter(Boolean).join(" · ");
-    return rendreQuota(c.quota, regles, titre) || `<div class="bloc quota-bloc"><h2>${h(titre)}</h2><p class="muet petit m0">${t("No quota reported yet: it shows once a cycle has run on this connection.")}</p></div>`;
+    return rendreQuota(c.quota, c.regles, titre, c.id) || `<div class="bloc quota-bloc"><h2>${h(titre)}</h2><p class="muet petit m0">${t("No quota reported yet: it shows once a cycle has run on this connection.")}</p></div>`;
   }).join("");
 }
 
@@ -2008,15 +2009,20 @@ function rendreAvancement(stats, plan, faits, actif) {
   const jalons = lignes.filter((s) => s.jalon).slice(-8);
   let eta = null, coutReste = null, heuresReste = null, finTc = null;
   const reste = total - faits;
+  // a stage still to plan (an "S3: Stage 3/5" line) becomes several milestones when it comes up: counted as many as the
+  // stages planned so far gave on average (stage 1, the framing's, has no line)
+  const etapes = plan.filter((j) => j.etape), aPlanifier = etapes.filter((j) => !j.fait).length;
+  const parEtape = aPlanifier ? (plan.length - etapes.length) / (etapes.length - aPlanifier + 1) : 0;
+  const resteEstime = reste + aPlanifier * parEtape;
   if (reste > 0 && jalons.length >= 2) {
     const i0 = lignes.indexOf(jalons[0]);
     const t0 = i0 > 0 ? lignes[i0 - 1].tc : jalons[0].tc - (Number(jalons[0].minutes) || 0) * 60000;
     const parJalon = (jalons[jalons.length - 1].tc - t0) / jalons.length;
     const cout = lignes.slice(i0).reduce((a, s) => a + (Number(s.cout_usd) || 0), 0) / jalons.length;
-    eta = Math.max(Date.now(), dernier.fin) + parJalon * reste; // from now: a pause since the last cycle is left out too
-    finTc = dernier.tc + parJalon * reste;
-    heuresReste = (parJalon * reste) / 3600000;
-    coutReste = cout * reste;
+    eta = Math.max(Date.now(), dernier.fin) + parJalon * resteEstime; // from now: a pause since the last cycle is left out too
+    finTc = dernier.tc + parJalon * resteEstime;
+    heuresReste = (parJalon * resteEstime) / 3600000;
+    coutReste = cout * resteEstime;
   }
   const largeur = ($("#page") || {}).clientWidth || 1000;
   const fin = finTc || dernier.tc, L = Math.round(Math.max(520, Math.min(1800, largeur - 110))), H = 210, g = 34, d = 40, hautB = 168, basB = 186;
@@ -2076,6 +2082,7 @@ function rendreAvancement(stats, plan, faits, actif) {
     : infos.length ? `<p class="muet petit mt-1">${t("Click a point to see its milestone; then ‹ › (or the arrow keys) go from one milestone to the next.")}</p>` : "";
   const resume = reste <= 0 ? t("Every milestone of the plan is done.")
     : eta ? t("At this pace, the last milestone around {0}: about {1} h of work and ≈ {2} $ more at list price.", [quandLisible(eta / 1000), heuresReste.toLocaleString(lang, { maximumFractionDigits: heuresReste < 10 ? 1 : 0 }), Math.round(coutReste)])
+      + (aPlanifier ? " " + t("Each stage still to plan counted as about {0} milestones, as the stages planned so far.", [Math.round(parEtape)]) : "")
     : t("The estimate appears after two milestones.");
   return `<div class="bloc"><div class="ligne m0"><h2 class="m0">${t("Progress")}</h2><span class="espace"></span><span class="muet petit">${tn(Math.max(0, reste), "1 milestone left", "{0} milestones left", [Math.max(0, reste)])}</span></div>
     <p class="av-resume">${h(resume)}</p>
@@ -2657,8 +2664,11 @@ function basculerPlein(id, oui) {
   const b = document.getElementById(PLEIN[id][1]); if (!b) return;
   b.outerHTML = boutonPlein(id);
   document.getElementById(PLEIN[id][1]).focus();
-  const fil = f.querySelector(".chat-fil"); if (fil) fil.scrollTop = fil.scrollHeight;
+  const fil = f.querySelector(".chat-fil"); if (fil) filAuBout(fil);
 }
+// a conversation shown at its last message; a new or empty one at its top: its welcome and Athanor's mark in sight (a
+// phone's thread is shorter than the welcome)
+function filAuBout(fil) { fil.scrollTop = fil.querySelector(".chat-accueil-vide") ? 0 : fil.scrollHeight; }
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-plein]"); if (b) basculerPlein(b.dataset.plein, !enPlein(b.dataset.plein)); });
 document.addEventListener("keydown", (ev) => {
   const id = { accueil: "hc", chat: "ct" }[etat.page];
@@ -2699,7 +2709,7 @@ async function majHubChat(force) {
   // a card's button or field keeps the keyboard focus across a refresh of the thread; an empty one in sight stays (its mark is not drawn again)
   if ((d.messages || []).length || d.en_cours || !fil.querySelector(".chat-accueil-vide")) garderFocus(fil, () => { fil.innerHTML = filHub(d); });
   $("#hub-chat-envoyer").classList.toggle("btn-primaire", !fil.querySelector(".btn-primaire")); // one main action: a waiting card's Launch, else Send (M318)
-  if (enBas || force) fil.scrollTop = fil.scrollHeight;
+  if (enBas || force) filAuBout(fil);
   majBoutonBas(fil);
   const pv = d.pouvoirs || {};
   document.querySelectorAll("[data-pouvoir]").forEach((c) => { c.checked = !!pv[c.dataset.pouvoir]; });
@@ -2795,8 +2805,8 @@ pages.suivi = async () => {
         <button class="btn btn-petit" data-ouvrir="deliverable">${t("Deliverable")}</button></div></details>
     </div>
     ${blocJalonsDeploiement(v.jalons_deploiement)}
-    ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions, v.quota_arret) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret)}</div>
-    <div class="colonne"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${plan.length ? boutonDefil("plan") : ""}</div>
+    ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
+    <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${plan.length ? boutonDefil("plan") : ""}</div>
       ${plan.length ? `<div class="barre"><i style="width:${(faits / plan.length) * 100}%"></i></div><div class="muet petit">${texteEtape(v.projet)}${t("{0} / {1} milestones done", [faits, plan.length])}</div>
       <ul class="plan">${listePlan(plan, false)}</ul>`
         : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>`}
@@ -2805,7 +2815,7 @@ pages.suivi = async () => {
   ${rendreBlocPCs(pcsDuProjet(v.projet.nom))}
   ${(pcsDuProjet(v.projet.nom) || {}).actif ? blocDirect(v.projet.nom) : ""}
   ${rendreAvancement(stats, plan, faits, v.actif)}
-  <details class="bloc plus-options" id="conso"${etat.ouverts.has("conso") ? " open" : ""}><summary>${t("Usage")}</summary>
+  <details class="bloc plus-options" id="conso"${ouvertIci("conso") ? " open" : ""}><summary>${t("Usage")}</summary>
     ${stats.length ? `<div class="chiffres">
       <div class="chiffre"><b>${stats.filter((s) => !String(s.cycle).includes("·")).length}</b><span>${t("cycles")}</span></div>
       <div class="chiffre"><b>${(() => { const m = Math.round(somme("minutes")); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; })()}</b><span>${t("of work")}</span></div>
@@ -3217,14 +3227,16 @@ function choixReglageProjet(r) {
   if (r.propre && !valeurs.includes(r.propre)) valeurs.push(r.propre);
   return `<select id="${id}">${["", ...valeurs].map((v) => `<option value="${h(v)}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
 }
-const lignesReglagesProjet = (l = etat.rp.reglages) => l.map((r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
+const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => !r.cle.startsWith("quota_")).map((r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
   <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`).join("");
 async function rendreReglagesProjet() {
   const [r, mode, cx] = await Promise.all([api("projets/" + encodeURIComponent(etat.projet) + "/reglages"), rendreMode(), api("connexions").catch(() => ({}))]);
-  etat.rp = { reglages: r.reglages || [], connexions: cx.liste || [], env: r.env || [] };
+  etat.rp = { reglages: r.reglages || [], connexions: cx.liste || [], env: r.env || [], limites: r.limites || [] };
   return `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("This project's settings")}</h2>
     <p class="muet petit">${t("Each setting follows Settings by default. A value chosen here applies to this project only, from its next cycle.")}</p>
-    ${mode}<div id="rp-liste">${lignesReglagesProjet()}</div>${rendreEnvProjet(etat.rp.env)}</section>`;
+    ${mode}<div id="rp-liste">${lignesReglagesProjet()}</div>
+    <h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>
+    <div id="rp-limites">${cartesLimites(etat.rp.limites, etat.projet)}</div>${rendreEnvProjet(etat.rp.env)}</section>`;
 }
 // what the project replaces of Settings › Claude (reglages_projets.go, env:KEY): empty is Settings' value; a running
 // pilot restarts with a change at the end of its cycle
@@ -3245,8 +3257,9 @@ async function changerReglageProjet(sel) {
   const valeur = cx ? [...z.querySelectorAll("[data-rp-connexion]:checked")].map((x) => x.dataset.rpConnexion).join(",") : sel.value;
   const p = cle === "permission" && valeur === "ignorer" ? await confirmerIgnorer(t("This project will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild.")) : {};
   const r = p && await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle, valeur, confirmer: valeur === "ignorer", ...p }));
-  if (r) etat.rp.reglages = r.reglages;
+  if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
   garderFocus(z, () => { z.innerHTML = lignesReglagesProjet(); }); // refused or cancelled: the value before comes back
+  const zl = $("#rp-limites"); if (zl) zl.innerHTML = cartesLimites(etat.rp.limites, etat.projet); // the connections it may use: their cards
 }
 
 pages.projet = async () => {
@@ -4967,6 +4980,7 @@ function rendreConnexions(liste) {
   const ligne = (c, i) => `<li class="cx-ligne${c.actif ? "" : " cx-off"}">
     <input type="text" class="cx-nom" data-cx-nom="${h(c.id)}" value="${h(c.nom)}" placeholder="${h(types[c.type])}" aria-label="${h(t("Name"))}" maxlength="60">
     <span class="muet petit">${h(types[c.type])}${c.apercu ? ` <code>${h(c.apercu)}</code>` : ""}</span>
+    ${quotaConnexion(c)}
     ${c.utilisee ? `<span class="ok petit">${t("in use")}</span>` : ""}
     ${c.jusqua ? `<span class="attention petit">${t("At its limit until {0}", [h(dateLisible(new Date(c.jusqua * 1000).toISOString()))])}${c.raison ? ` (${h(c.raison)})` : ""}</span><button type="button" class="btn btn-petit" data-cx="liberer" data-id="${h(c.id)}">${t("Use it again now")}</button>` : ""}
     ${c.fichier ? `<span class="muet petit">${t("set outside this list (configure, the terminal)")}</span>` : ""}
@@ -4978,23 +4992,69 @@ function rendreConnexions(liste) {
     <button type="button" class="btn btn-petit" data-cx="cle" data-id="${h(c.id)}">${t("Change the key")}</button>
     <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button></li>`;
   return `<p class="muet petit">${t("The first connection on is used, by every project unless it chooses its own in Manage. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
+  ${liste.some((c) => c.type !== "api") ? `<div class="ligne m0"><span class="espace"></span><button type="button" class="btn btn-petit" data-cx="quotas" title="${h(t("A tiny Haiku session on each subscription gives its quota now."))}">${ic("actualiser")} ${t("Refresh the quotas")}</button></div>` : ""}
   ${liste.length ? `<ol class="cx-liste">${liste.map(ligne).join("")}</ol>` : `<p class="muet petit">${t("No connection yet: Claude Code's own sign-in is used, if any.")}</p>`}
   <div class="ligne cx-ajout"><input type="text" id="cx-nouveau-nom" placeholder="${h(t("Name, e.g. My Max plan"))}" maxlength="60" aria-label="${h(t("Name"))}">
     <select id="cx-nouveau-type" aria-label="${h(t("Connect with"))}">${Object.entries(types).map(([v, l]) => `<option value="${v}">${h(l)}</option>`).join("")}</select>
     <input type="password" id="cx-nouveau-secret" placeholder="${h(t("Token or API key"))}" autocomplete="off" aria-label="${h(t("Token or API key"))}">
     <button type="button" class="btn" data-cx="ajouter">${t("Add")}</button></div>`;
 }
-// a connection's own limit: a subscription's percent (the next one at it, any window), an API key's own budget
+// a subscription's quota in short (each window's percent), from its latest cycle or Refresh (connexions.go)
+function quotaConnexion(c) {
+  if (c.type === "api") return "";
+  const q = c.quota, maintenant = Date.now() / 1000;
+  if (!q || !(q.fenetres || []).length) return `<span class="muet petit">${t("Quota not known yet")}</span>`;
+  const pct = (f) => f.reinit && f.reinit < maintenant ? 0 : f.utilisation == null ? null : Math.round(f.utilisation * 100);
+  return `<span class="petit cx-quota" title="${h(t("Quota as of {0}", [dateLisible(new Date(q.lu * 1000).toISOString())]))}">${q.fenetres.map((f) => `${h(nomFenetre(f.nom))} ${pct(f) == null ? "—" : pct(f) + " %"}`).join(" · ")}</span>`;
+}
+// an API key's own budget (a subscription's limits are its card's, below the list)
 function limiteConnexion(c) {
-  if (c.type !== "api") return `<select class="petit" data-cx-seuil="${h(c.id)}" aria-label="${h(t("Limit: as the rules"))}">${[0, ...SEUILS_QUOTA].map((n) => `<option value="${n}" ${(c.seuil || 0) === n ? "selected" : ""}>${n ? t("switch at {0} %", [n]) : t("Limit: as the rules")}</option>`).join("")}</select>`;
+  if (c.type !== "api") return "";
   return `<input type="text" inputmode="decimal" class="cx-budget" data-cx-budget="${h(c.id)}" value="${c.budget || ""}" placeholder="${h(t("Budget of this key ($)"))}" aria-label="${h(t("Budget of this key ($)"))}">
     <span class="muet petit">${t("{0} $ spent", [(c.depense || 0).toFixed(2)])}</span>${c.depense ? `<button type="button" class="btn btn-petit" data-cx="zero" data-id="${h(c.id)}">${t("Count again from now")}</button>` : ""}`;
 }
-// the quota limits of every project (quota.go), the same rules as Overview › Subscription quota
-function blocLimitesQuota() {
-  const regles = (etat.vue || {}).quota_arret || {};
-  return `<div class="bloc"><h2>${t("Quota limits")}</h2><p class="muet petit">${t("For every project, unless it has its own in Manage › This project's settings. “Switch to the next connection”: at your threshold, at the end of the cycle; when Claude itself refuses (quota full), at once. When every connection is at its limit, the pilot pauses until the first one is back.")}</p>
-  ${["five_hour", "seven_day", "modele"].map((f) => `<div class="reglage"><div class="nom-reglage">${h(f === "modele" ? t("This week, each model") : nomFenetre(f))}</div><div>${arretAuto(f, regles)}</div></div>`).join("")}</div>`;
+// Quota limits, one card per subscription on (connexions.go, limitesConnexions): for each window a percent and what the
+// pilot does at it, or no limit (the whole quota: when Claude refuses, the next connection that has some left, else
+// the wait for the reset). Settings › Claude: Settings' own; a project's settings (projet): its own over them.
+const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
+const nomLimite = (f) => f === "modele" ? t("This week, each model") : nomFenetre(f);
+const texteRegle = (r) => r && r.seuil ? t("{0}: {1}", [t("at {0} %", [r.seuil]), (ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1]]) : t("No limit (the whole quota)");
+function cartesLimites(cartes, projet) {
+  if (!(cartes || []).length) return `<p class="muet petit">${t("No subscription on: these limits are a subscription's (an API key has its budget).")}</p>`;
+  return cartes.map((c) => `<div class="carte-limites" data-cx-limites="${h(c.id)}"${projet ? ` data-projet="${h(projet)}"` : ""}><h3>${h(c.nom || (c.id ? TYPES_CONNEXION().subscription : t("Your connection to Claude")))}</h3>
+    ${FENETRES_LIMITES.map((f) => ligneLimite(c, f, projet)).join("")}</div>`).join("");
+}
+function ligneLimite(c, f, projet) {
+  const r = (c.regles || {})[f], propre = projet ? (c.propre || {})[f] || "" : "";
+  const pourcents = SEUILS_QUOTA.map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
+  const valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
+  const choix = projet ? [["", t("As in Settings ({0})", [texteRegle((c.defaut || {})[f])])], sans, ...pourcents] : [sans, ...pourcents];
+  if (!choix.some(([v]) => v === valeur)) choix.push([valeur, t("at {0} %", [valeur])]);
+  const action = (projet ? propre.split(":")[1] : "") || (r && r.action) || "apres";
+  const nom = nomLimite(f);
+  return `<div class="ligne m0 limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
+    <select data-limite-seuil aria-label="${h(t("{0}: {1}", [nom, t("Auto stop")]))}">${choix.map(([v, l]) => `<option value="${h(v)}" ${v === valeur ? "selected" : ""}>${h(l)}</option>`).join("")}</select>
+    ${valeur && valeur !== "0" ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${ACTIONS_QUOTA().map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
+}
+function blocLimites(cartes) {
+  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota: when Claude refuses, it switches to the next connection that has some left, or waits for the reset.")}</p>
+  ${cartesLimites(cartes)}`;
+}
+async function changerLimite(i) {
+  const carte = i.closest("[data-cx-limites]"), ligne = i.closest("[data-fenetre]"), f = ligne.dataset.fenetre, id = carte.dataset.cxLimites;
+  const seuil = ligne.querySelector("[data-limite-seuil]").value, a = ligne.querySelector("[data-limite-action]");
+  const quoi = a ? a.value : "apres";
+  i.disabled = true;
+  if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit, "N:action"
+    const r = await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST",
+      { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi }));
+    if (r) etat.rp.limites = r.limites || etat.rp.limites;
+    const z = $("#rp-limites"); if (z) garderFocus(z, () => { z.innerHTML = cartesLimites(etat.rp.limites, etat.projet); });
+    return;
+  }
+  const r = await action(api("quota/arret", "POST", { fenetre: f, seuil: Number(seuil), action: quoi, connexion: id }));
+  i.disabled = false;
+  if (r) { await rafraichir(); rendrePage(); }
 }
 async function changerConnexion(corps, el) {
   if (el) el.disabled = true;
@@ -5014,6 +5074,14 @@ $("#page").addEventListener("click", async (ev) => {
     const i = Object.assign(document.createElement("input"), { type: "password", autocomplete: "off", className: "cx-secret", placeholder: t("New token or API key, then Enter") });
     i.dataset.cxSecret = b.dataset.id; i.setAttribute("aria-label", t("New token or API key, then Enter"));
     b.replaceWith(i); i.focus(); return;
+  }
+  if (a === "quotas") { // a few seconds: one tiny session per subscription, all at once
+    const avant = b.innerHTML;
+    b.disabled = true; b.textContent = t("Refreshing the quotas…");
+    const r = await action(api("connexions/quotas", "POST"));
+    b.disabled = false; b.innerHTML = avant;
+    if (r) rendrePage();
+    return;
   }
   if (a === "supprimer" && !await confirmer(t("Remove this connection? Its token or key is deleted from Athanor."), { ok: t("Remove"), danger: true })) return;
   changerConnexion({ action: a, id: b.dataset.id }, b);
@@ -5057,7 +5125,7 @@ pages.reglages = async () => {
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
   // M230: only the connection is needed to begin; the models and the pilot's pace have safe defaults, folded
-  const blocGroupe = ([g, titre]) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI + "</div>" + blocLimitesQuota() : "</div>"}` : ""; };
+  const blocGroupe = ([g, titre]) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI + "</div>" + blocLimitesQuota() : "</div>"}` : ""; };
   const plus = GROUPES_REGLAGES.slice(1).map(blocGroupe).join("") + (avance.length ? `<div class="bloc"><h2>${t("Advanced")} <span class="muet petit">${t("{0} setting(s)", [avance.length])}</span></h2>${avance.map(ligne).join("")}</div>` : "");
   return `${tete}
   <div class="ligne reglages-tete">
@@ -5224,16 +5292,22 @@ function erreurPCs(e) {
     return x;
   }).join(" · ");
 }
-// pcsOuvert: Overview › Other computers unfolded (this device's choice; folded by default)
-function pcsOuvert() {
-  if (etat.pcsOuvert === undefined) { try { etat.pcsOuvert = localStorage.getItem("pcsOuvert") === "1"; } catch (e) { etat.pcsOuvert = false; } }
-  return etat.pcsOuvert;
+// Overview's folded blocks stay as the owner leaves them, on this device, for every project: Usage unfolded by
+// default, Other computers folded (element id → its key in localStorage, and its default)
+const REPLIS_ICI = { conso: ["consoOuverte", true], "pcs-repli": ["pcsOuvert", false] };
+function ouvertIci(id) {
+  const [cle, defaut] = REPLIS_ICI[id];
+  etat.ouvertsIci = etat.ouvertsIci || {};
+  if (!(cle in etat.ouvertsIci)) { try { const v = localStorage.getItem(cle); etat.ouvertsIci[cle] = v === null ? defaut : v === "1"; } catch (e) { etat.ouvertsIci[cle] = defaut; } }
+  return etat.ouvertsIci[cle];
 }
+const pcsOuvert = () => ouvertIci("pcs-repli");
 document.addEventListener("toggle", (ev) => {
-  if (ev.target && ev.target.id === "conso") etat.ouverts[ev.target.open ? "add" : "delete"]("conso");
-  if (!ev.target || ev.target.id !== "pcs-repli") return;
-  etat.pcsOuvert = ev.target.open;
-  try { localStorage.setItem("pcsOuvert", etat.pcsOuvert ? "1" : "0"); } catch (e) { /* this device only */ }
+  const r = ev.target && REPLIS_ICI[ev.target.id];
+  if (!r) return;
+  ouvertIci(ev.target.id);
+  etat.ouvertsIci[r[0]] = ev.target.open;
+  try { localStorage.setItem(r[0], ev.target.open ? "1" : "0"); } catch (e) { /* this page only, then */ }
 }, true);
 function rendreBlocPCs(vp) {
   if (!vp || !vp.lie) return "";
@@ -9045,12 +9119,12 @@ $("#page").addEventListener("change", (ev) => {
     const seuil = Number((bloc.querySelector("[data-quota-seuil]") || {}).value || 0);
     const choix = bloc.querySelector("[data-quota-action]");
     const quoi = choix ? choix.value : ((etat.vue && etat.vue.quota_arret || {})[cle] || {}).action || "apres";
-    action_quota(cle, seuil, quoi);
+    action_quota(cle, seuil, quoi, bloc.dataset.quotaCx);
   }
   if (i.dataset.cxActif) changerConnexion({ action: "modifier", id: i.dataset.cxActif, actif: i.checked }, i);
   if (i.dataset.cxNom) changerConnexion({ action: "modifier", id: i.dataset.cxNom, nom: i.value });
   if (i.dataset.cxSecret && i.value.trim()) changerConnexion({ action: "modifier", id: i.dataset.cxSecret, secret: i.value.trim() }, i);
-  if (i.dataset.cxSeuil) changerConnexion({ action: "modifier", id: i.dataset.cxSeuil, seuil: Number(i.value) }, i);
+  if (i.matches("[data-limite-seuil], [data-limite-action]")) return changerLimite(i);
   if (i.dataset.cxBudget) {
     const v = i.value.trim() === "" ? 0 : Number(i.value.replace(",", ".").replace(/[$\s]/g, ""));
     if (v >= 0) changerConnexion({ action: "modifier", id: i.dataset.cxBudget, budget: v }, i);

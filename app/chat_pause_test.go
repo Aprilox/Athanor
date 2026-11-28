@@ -179,17 +179,10 @@ func TestChatMCP(t *testing.T) {
 	}
 }
 
-// A change asked while the pilot runs: the pilot stops at the end of its cycle, Claude changes the files,
-// the pilot starts again with a note; Stop or the stop cancelled in the app give the change up.
-func TestChatPausePilote(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake kit is a shell script")
-	}
-	s, p, kit, appel := serveurChatEssai(t)
-	k := Kit{Racine: kit}
+// kitChatPause: a fake kit whose "arreter --apres-cycle P" writes STOP, "chat session KIT P ID …" answers and
+// commits, "demarrer … P" starts the pilot (and removes STOP, as the launcher); each call goes into the trace.
+func kitChatPause(t *testing.T, kit string) string {
 	trace := filepath.Join(kit, "trace")
-	// the kit: "arreter --apres-cycle P" writes STOP, "chat session KIT P ID …" answers and commits, "demarrer … P"
-	// starts the pilot (and removes STOP, as the launcher)
 	ecrire(t, filepath.Join(kit, "athanor"), `#!/bin/sh
 shift
 echo "$*" >> `+trace+`
@@ -202,6 +195,109 @@ esac
 	_ = os.Chmod(filepath.Join(kit, "athanor"), 0o755)
 	ecrire(t, filepath.Join(kit, ".env"), "# connected\n") // Start refuses a kit without one (texteSansClaude)
 	t.Setenv("CLAUDE_BIN", "/bin/true")                    // demarrerPilote, as root in a container
+	return trace
+}
+
+// Athanor closed while a change of the chat waited for the end of the pilot's cycle: started again, it takes the
+// change up before the pilots it restarts by itself, makes it once the pilot has stopped, and the pilot starts again
+// with its note; a change Claude finished while Athanor was closed ends its turn at once, and the pilot starts again.
+func TestChatPauseApresFermeture(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake kit is a shell script")
+	}
+	s, p, kit, _ := serveurChatEssai(t)
+	k := Kit{Racine: kit}
+	trace := kitChatPause(t, kit)
+	d := dossierChat(k)
+	pid, stop := filepath.Join(p.Atelier(), "pilot.pid"), filepath.Join(p.Atelier(), "STOP")
+	attenteCycleChat = 30 * time.Millisecond
+	defer func() { attenteCycleChat = 2 * time.Second }()
+	attendre := func(quoi string, ok func() bool) {
+		t.Helper()
+		for i := 0; i < 400 && !ok(); i++ {
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !ok() {
+			t.Fatalf("%s: %+v", quoi, lireConversation(k, p).Messages)
+		}
+	}
+	reponses := func() int {
+		n := 0
+		for _, m := range lireConversation(k, p).Messages {
+			if m.Role != "vous" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// what the closed Athanor left (envoyerChat writes it, TestChatPausePilote): the change asked while the pilot ran,
+	// its turn's files, the pilot asked to stop after its cycle
+	tour := func(id, texte string) {
+		ecrire(t, filepath.Join(d, id+".msg"), texte)
+		ecrire(t, filepath.Join(d, id+".prompt"), "p")
+		conv := lireConversation(k, p)
+		conv.Messages = append(conv.Messages, MessageChat{Role: "vous", Texte: texte, Mode: "modif", Pause: true})
+		ecrireConversation(k, p, conv)
+		ecrireAttenteChat(d, id, p, &chatEnCours{sujet: texte, auto: true})
+	}
+	_ = os.WriteFile(pid, nil, 0o644)
+	_ = os.WriteFile(stop, nil, 0o644)
+	marqueAuto(p, true)
+	tour(idChat(p)+"-110000", "Change le titre")
+
+	// 1. started again while the pilot still runs: the change waits again, the app says so, nothing is changed yet
+	s.reprendreChatsEnAttente()
+	time.Sleep(200 * time.Millisecond)
+	if b, _ := os.ReadFile(trace); !chatAttendCycle(p) || strings.Contains(string(b), "chat session") {
+		t.Fatalf("the change not waiting again: %s", b)
+	}
+	// 2. the cycle ends while Athanor starts: its pilots restarted by themselves leave this one to the change
+	s.mu.Lock()
+	s.config.LancerPiloteAuDemarrage = true
+	s.mu.Unlock()
+	_ = os.Remove(pid)
+	s.demarrerProjetsAuto()
+	attendre("the change made, the pilot started again", func() bool { return reponses() == 1 && fichierExiste(pid) && !chatEnCoursPour(p) })
+	b, _ := os.ReadFile(trace)
+	if i, j := strings.Index(string(b), "chat session"), strings.Index(string(b), "demarrer"); i < 0 || j < i || strings.Count(string(b), "demarrer") != 1 {
+		t.Fatalf("the change first, then a single start: %s", b)
+	}
+	if m := lireConversation(k, p).Messages[1]; m.Commit != "abc1234" || m.Pilote != "relance" {
+		t.Fatalf("answer: %+v", m)
+	}
+	if r, _ := os.ReadFile(p.Demande()); !strings.Contains(string(r), "abc1234") || !strings.Contains(string(r), "Change le titre") {
+		t.Fatalf("no note for the pilot: %s", r)
+	}
+	if l, _ := filepath.Glob(filepath.Join(d, "*.attente")); len(l) != 0 || s.estOccupe("a") {
+		t.Fatalf("left: %v, held %v", l, s.estOccupe("a"))
+	}
+
+	// 3. Claude had finished the change while Athanor was closed: its turn ends at once, the pilot starts again
+	_ = os.Remove(pid)
+	id := idChat(p) + "-120000"
+	tour(id, "Autre")
+	ecrire(t, filepath.Join(d, id+".jsonl"), `{"type":"result","result":"Fait aussi.","session_id":"s2"}`+"\n")
+	ecrire(t, filepath.Join(d, id+".commit"), "def5678")
+	s.reprendreChatsEnAttente()
+	attendre("the finished change", func() bool { return reponses() == 2 && fichierExiste(pid) && !chatEnCoursPour(p) })
+	if m := lireConversation(k, p).Messages; m[len(m)-1].Texte != "Fait aussi." || m[len(m)-1].Commit != "def5678" || m[len(m)-1].Pilote != "relance" {
+		t.Fatalf("finished change: %+v", m[len(m)-1])
+	}
+	if l, _ := filepath.Glob(filepath.Join(d, id+".*")); len(l) != 0 {
+		t.Fatalf("its files left: %v", l)
+	}
+}
+
+// A change asked while the pilot runs: the pilot stops at the end of its cycle, Claude changes the files,
+// the pilot starts again with a note; Stop or the stop cancelled in the app give the change up.
+func TestChatPausePilote(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake kit is a shell script")
+	}
+	s, p, kit, appel := serveurChatEssai(t)
+	k := Kit{Racine: kit}
+	trace := kitChatPause(t, kit)
 	attenteCycleChat = 20 * time.Millisecond
 	defer func() { attenteCycleChat = 2 * time.Second }()
 	pid := filepath.Join(p.Atelier(), "pilot.pid")
@@ -229,8 +325,8 @@ esac
 	if c, v := appel("POST", "/api/chat?p=a", map[string]any{"message": "Change le titre", "mode": "modif"}); c != 200 || v["mode"] != "attente" {
 		t.Fatalf("send: %d %v", c, v)
 	}
-	if !fichierExiste(stop) || !chatAttendCycle(p) {
-		t.Fatal("the pilot was not asked to stop after its cycle")
+	if l, _ := filepath.Glob(filepath.Join(dossierChat(k), "*.attente")); !fichierExiste(stop) || !chatAttendCycle(p) || len(l) != 1 {
+		t.Fatalf("the pilot was not asked to stop after its cycle, or the change is not kept on disk (%v)", l)
 	}
 	if _, v := appel("GET", "/api/chat?p=a", nil); v["partiel"].(map[string]any)["mode"] != "attente" {
 		t.Fatalf("waiting: %v", v)
@@ -248,8 +344,8 @@ esac
 	for i := 0; i < 100 && !fichierExiste(pid); i++ { // (started in the background)
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !fichierExiste(pid) || fichierExiste(stop) || s.estOccupe("a") {
-		t.Fatal("the pilot did not start again, or the project stays held")
+	if l, _ := filepath.Glob(filepath.Join(dossierChat(k), "*.attente")); !fichierExiste(pid) || fichierExiste(stop) || s.estOccupe("a") || len(l) != 0 {
+		t.Fatalf("the pilot did not start again, or the project stays held, or the change stays on disk (%v)", l)
 	}
 	if b, _ := os.ReadFile(p.Demande()); !strings.Contains(string(b), "abc1234") || !strings.Contains(string(b), "Change le titre") {
 		t.Fatalf("no note for the pilot: %s", b)

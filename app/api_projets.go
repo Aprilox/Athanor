@@ -140,10 +140,11 @@ type EtatVue struct {
 	Quota       *EtatQuota      `json:"quota,omitempty"`
 	// several subscriptions in Settings › Claude › Connections: each one's own quota (connexions.go)
 	QuotasConnexions []QuotaConnexion      `json:"quotas_connexions,omitempty"`
-	QuotaArret       map[string]RegleQuota `json:"quota_arret"`
-	Maj              *EtatMaj              `json:"maj,omitempty"`    // updates of Athanor (maj.go)
-	GitHub           *SuiviGitHub          `json:"github,omitempty"` // the Overview's GitHub line (.athanor/github.json)
-	Relais           *RelaisJalon          `json:"relais,omitempty"` // the dev deployment after the last milestone (M136)
+	QuotaArret       map[string]RegleQuota `json:"quota_arret"`              // Settings' limits of the connection in use
+	QuotaArretCx     string                `json:"quota_arret_cx,omitempty"` // its id ("": every connection's limits, no list)
+	Maj              *EtatMaj              `json:"maj,omitempty"`            // updates of Athanor (maj.go)
+	GitHub           *SuiviGitHub          `json:"github,omitempty"`         // the Overview's GitHub line (.athanor/github.json)
+	Relais           *RelaisJalon          `json:"relais,omitempty"`         // the dev deployment after the last milestone (M136)
 	// its work on its servers, step by step, beside its code milestones (nil without a server)
 	JalonsDeploiement []JalonDeploiement `json:"jalons_deploiement,omitempty"`
 	Eco               bool               `json:"eco,omitempty"`            // the project's eco mode (.athanor/.env ECO=1)
@@ -248,7 +249,11 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	vue.Quota = quotaActuel(tous)
 	vue.QuotasConnexions = s.quotasConnexions(tous)
-	vue.QuotaArret = lireReglesQuota(kit)
+	cx := connexionCourante(kit.Racine)
+	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), "", cx.ID, cx.SeuilPropre))
+	if len(lireListeConnexions(kit.Racine)) > 0 {
+		vue.QuotaArretCx = cx.ID
+	}
 	vue.Depense = etatDepenseKit(kit.Racine)
 	m := etatMajCourant(kit)
 	vue.Maj = &m

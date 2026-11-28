@@ -64,16 +64,15 @@ func projetArgument(kit, arg string) string {
 
 // piloteVivant: the pid of the project's live pilot: the one of its private folder, else the one announced in
 // the workshop (a pilot started with another path or from another copy of the tool), but only if that
-// process really is a pilot. 0 when none runs.
+// process really is a pilot: a pilot killed without cleaning up (the PC restarted) leaves its pid, which
+// Windows soon gives to another program (Start then did nothing, and Stop killed that program). 0 when none runs.
 func piloteVivant(kit, projet string) int {
-	prive := priveDePilote(kit, projet, estWindows)
-	if p := pidSurPilote(lireTexteCourt(filepath.Join(prive, "pilot.pid"))); p > 1 && processusVivantPilote(p) {
-		return p
-	}
-	if p := pidSurPilote(lireTexteCourt(filepath.Join(projet, ".athanor", "pilot.pid"))); p > 1 && processusVivantPilote(p) {
-		l := ligneDeCommande(p)
-		if strings.Contains(l, "system/pilot.sh") || (strings.Contains(strings.ToLower(l), "athanor") && strings.Contains(l, "pilot")) {
-			return p
+	for _, f := range []string{filepath.Join(priveDePilote(kit, projet, estWindows), "pilot.pid"), filepath.Join(projet, ".athanor", "pilot.pid")} {
+		if p := pidSurPilote(lireTexteCourt(f)); p > 1 && processusVivantPilote(p) {
+			l := ligneDeCommande(p)
+			if strings.Contains(l, "system/pilot.sh") || (strings.Contains(strings.ToLower(l), "athanor") && strings.Contains(l, "pilot")) {
+				return p
+			}
 		}
 	}
 	return 0

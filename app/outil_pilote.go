@@ -667,7 +667,7 @@ func (p *pilote) relireConnexion() bool {
 	p.connexionMu.Lock()
 	actuel := p.connexion.ID
 	p.connexionMu.Unlock()
-	choix := choisirConnexion(lignes, p.kit, p.origineConn, connexionsDuProjet(p.projet), p.basculeActive(), actuel)
+	choix := choisirConnexion(lignes, p.kit, p.origineConn, connexionsDuProjet(p.projet), p.projet, p.basculeActive(), actuel)
 	c := choix.Connexion
 	p.connexionMu.Lock()
 	avant := p.connexion
@@ -698,18 +698,20 @@ func (p *pilote) relireConnexion() bool {
 // basculeActive: the quota rules of this project (the kit's, or its own) switch connections at a limit, or a
 // connection of Settings › Claude has a limit of its own.
 func (p *pilote) basculeActive() bool {
-	return basculeDesRegles(reglesQuotaProjet(p.projet, filepath.Join(p.kit, "logs", "quota-arret.json"))) || limitesPropres(p.kit)
+	return basculeConnexions(filepath.Join(p.kit, "logs", "quota-arret.json"), p.kit, p.projet) || limitesPropres(p.kit)
 }
 
 // basculer: the connection in use is at its limit until jusqua (raison: which window, how full): marked for every
-// pilot, then the next one allowed is taken. False when there is no other (a single connection, or every one at its
-// limit: attendreConnexionLibre waits for the first one back).
-func (p *pilote) basculer(jusqua int64, raison string) bool {
+// pilot (seuil, fenetre: the percent of the window reached; 0, "" for Claude's refusal or a spent budget), then the next
+// one allowed is taken.
+// False when there is no other (a single connection, or every one at its limit: attendreConnexionLibre waits for the
+// first one back).
+func (p *pilote) basculer(jusqua int64, seuil int, fenetre, raison string) bool {
 	c := p.connexionActuelle()
 	if c.ID == "" {
 		return false
 	}
-	marquerConnexion(p.kit, c.ID, jusqua, raison)
+	marquerConnexion(p.kit, c.ID, jusqua, seuil, fenetre, raison)
 	p.relireConnexion()
 	p.connexionMu.Lock()
 	aLimite, suivante := p.connexionsALimite, p.connexion
@@ -966,18 +968,26 @@ func (p *pilote) journauxQuotaCompte() []string {
 			}
 		}
 	}
+	if id != "" && fichierRegulierPilote(fichierSondeQuota(p.kit, id)) { // Settings › Claude › Refresh: its quota now
+		out = append(out, fichierSondeQuota(p.kit, id))
+	}
 	return out
 }
 
 func (p *pilote) seuilQuota() string {
-	regles := reglesQuotaProjet(p.projet, filepath.Join(p.kit, "logs", "quota-arret.json"))
-	if s := p.connexionActuelle().SeuilPropre; s > 0 { // the subscription's own limit: the next connection at it, any window
-		for f := range fenetresRegles {
-			regles[f] = regleSeuil{float64(s), "bascule"}
-		}
+	if d := p.depassementQuota(); d != nil {
+		return fmt.Sprintf("%s\t%d\t%s", d.action, d.reinit, d.message)
 	}
+	return ""
+}
+
+// depassementQuota: the limit of the connection in use (this project's, else Settings', reglesConnexion) its quota
+// now meets, nil when none.
+func (p *pilote) depassementQuota() *depassementQuota {
+	c := p.connexionActuelle()
+	regles := reglesConnexion(filepath.Join(p.kit, "logs", "quota-arret.json"), p.projet, c.ID, c.SeuilPropre)
 	if len(regles) == 0 {
-		return ""
+		return nil
 	}
 	fs, _ := filepath.Glob(filepath.Join(p.etat, "logs", "*.jsonl"))
 	// the account's quota now: the newest report of any project on this connection, not this project's last one
@@ -998,7 +1008,7 @@ func (p *pilote) seuilQuota() string {
 	}
 	sort.Slice(js, func(i, k int) bool { return js[i].t.After(js[k].t) })
 	if len(js) == 0 {
-		return ""
+		return nil
 	}
 	if len(js) > 6 {
 		js = js[:6]
@@ -1007,34 +1017,21 @@ func (p *pilote) seuilQuota() string {
 	for _, x := range js {
 		noms = append(noms, x.f)
 	}
-	var s string
-
-	s = quotaVerifierRegles(regles, noms)
-
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s
+	return verifierReglesQuota(regles, noms)
 }
 
 func (p *pilote) appliquerSeuilQuota() {
 	if p.connexionActuelle().api() {
 		return // the subscription's quota: an API key has none (its budget: attendreBudget)
 	}
-	l := p.seuilQuota()
-	if l == "" {
+	d := p.depassementQuota()
+	if d == nil {
 		return
 	}
-	parts := strings.SplitN(l, "\t", 3)
-	for len(parts) < 3 {
-		parts = append(parts, "")
-	}
-	action, reinitStr, message := parts[0], parts[1], parts[2]
-	reinit := entier64Pilote(reinitStr, 0)
+	action, reinit, message := d.action, d.reinit, d.message
 	fStop := filepath.Join(p.etat, "STOP")
 	if action == "bascule" { // the threshold met between two cycles: this cycle starts on the next connection
-		if p.basculer(reinit, message) || p.attendreConnexionLibre() {
+		if p.basculer(reinit, d.seuil, d.fenetre, message) || p.attendreConnexionLibre() {
 			return
 		}
 		action = "pause" // a single connection: nothing to switch to, it waits for its reset

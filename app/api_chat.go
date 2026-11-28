@@ -448,6 +448,7 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 			s.erreur(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		ecrireAttenteChat(d, id, p, en)
 		go s.attendreFinCycle(k, p, en, id)
 		s.ecrireJSON(w, map[string]string{"mode": "attente"})
 		return
@@ -462,9 +463,89 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 }
 
 func nettoyerTourChat(d, id string) {
-	for _, ext := range []string{".msg", ".prompt", ".subject", ".commit", ".settings.json", ".err", ".internet", ".dossiers"} {
+	for _, ext := range []string{".msg", ".prompt", ".subject", ".commit", ".settings.json", ".err", ".internet", ".dossiers", ".attente"} {
 		os.Remove(filepath.Join(d, id+ext))
 	}
+}
+
+// attenteChat: logs/chat/ID.attente, a change that waits for the end of the pilot's cycle, kept on disk: Athanor
+// closed meanwhile takes it up again when it starts (reprendreChatsEnAttente).
+type attenteChat struct {
+	Dossier   string `json:"dossier"`
+	Modele    string `json:"modele,omitempty"`
+	Sujet     string `json:"sujet"`
+	Auto      bool   `json:"auto"`
+	StopAvant bool   `json:"stop_avant,omitempty"`
+}
+
+func ecrireAttenteChat(d, id string, p Projet, en *chatEnCours) {
+	b, _ := json.Marshal(attenteChat{Dossier: p.Dossier, Modele: en.modele, Sujet: en.sujet, Auto: en.auto, StopAvant: en.stopAvant})
+	_ = os.WriteFile(filepath.Join(d, id+".attente"), b, 0o600)
+}
+
+// reprendreChatsEnAttente: when Athanor starts (before the pilots it restarts by itself), each change of the chat
+// that waited for the end of a pilot's cycle when Athanor was closed: still waiting, it waits again (the pilot stops
+// at the end of its cycle, the change is made, the pilot starts again with its note); made meanwhile, or cut by the
+// closing, its turn ends with what Claude wrote, and the pilot starts again as it would have.
+func (s *Serveur) reprendreChatsEnAttente() {
+	k := s.kitCourant()
+	d := dossierChat(k)
+	fs, _ := filepath.Glob(filepath.Join(d, "*.attente"))
+	for _, f := range fs {
+		id := strings.TrimSuffix(filepath.Base(f), ".attente")
+		var a attenteChat
+		b, err := os.ReadFile(f)
+		p, connu := Projet{}, false
+		if err == nil && json.Unmarshal(b, &a) == nil && reIdSur.MatchString(id) {
+			s.mu.Lock()
+			for _, x := range s.config.Projets {
+				if memeFichier(x.Dossier, a.Dossier) && !x.Archive {
+					p, connu = x, true
+				}
+			}
+			s.mu.Unlock()
+		}
+		if !connu { // a project removed or archived since: nothing to change any more
+			nettoyerTourChat(d, id)
+			continue
+		}
+		en := &chatEnCours{journal: filepath.Join(d, id+".jsonl"), mode: "modif", modele: a.Modele, attente: true, pause: true, auto: a.Auto, stopAvant: a.StopAvant, sujet: a.Sujet}
+		chatMu.Lock()
+		libre := chatsActifs[p.Dossier] == nil
+		if libre {
+			chatsActifs[p.Dossier] = en
+		}
+		chatMu.Unlock()
+		if !libre {
+			continue
+		}
+		if !existeP(en.journal) {
+			go s.attendreFinCycle(k, p, en, id)
+			continue
+		}
+		// Claude had started on the files: no pilot starts before its turn is over (its session may still be ending)
+		en.attente, en.occupe = false, s.occuper(p.Nom)
+		go func() {
+			for i := 0; i < 120; i++ {
+				_, _, final, _, _, _ := lireTour(en.journal)
+				st, err := os.Stat(en.journal)
+				if final != "" || err != nil || time.Since(st.ModTime()) > time.Minute {
+					break
+				}
+				time.Sleep(5 * time.Second)
+			}
+			commit, _ := os.ReadFile(filepath.Join(d, id+".commit"))
+			s.finChat(k, p, en, strings.TrimSpace(string(commit)), "Athanor was closed while Claude was changing the files: what it did is in the folder.")
+			nettoyerTourChat(d, id)
+		}()
+	}
+}
+
+// chatEnCoursPour: a turn of the chat runs or waits on the project (the pilot is started by its end).
+func chatEnCoursPour(p Projet) bool {
+	chatMu.Lock()
+	defer chatMu.Unlock()
+	return chatsActifs[p.Dossier] != nil
 }
 
 var errChatArrete = errors.New("Stopped.")

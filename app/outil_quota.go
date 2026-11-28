@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -130,14 +132,30 @@ func quotaVerifier(fichierRegles string, journaux []string) string {
 	return quotaVerifierRegles(reglesSeuils(fichierRegles), journaux)
 }
 
-// quotaVerifierRegles: quotaVerifier on rules already read (the pilot's: reglesQuotaProjet).
+// depassementQuota: a limit met: its action, when its window starts again, what to say, its rule's window (five_hour,
+// seven_day, modele) and its percent.
+type depassementQuota struct {
+	action, message, fenetre string
+	reinit                   int64
+	seuil                    int
+}
+
+// quotaVerifierRegles: quotaVerifier on rules already read, as the pilot.sh of before printed it.
 func quotaVerifierRegles(r map[string]regleSeuil, journaux []string) string {
+	if d := verifierReglesQuota(r, journaux); d != nil {
+		return fmt.Sprintf("%s\t%d\t%s\n", d.action, d.reinit, d.message)
+	}
+	return ""
+}
+
+// verifierReglesQuota: the first limit of r the latest quota report of these logs meets (nil: none).
+func verifierReglesQuota(r map[string]regleSeuil, journaux []string) *depassementQuota {
 	if len(r) == 0 {
-		return ""
+		return nil
 	}
 	info, ok := dernierEvenementQuota(journaux)
 	if !ok || len(info) == 0 {
-		return ""
+		return nil
 	}
 	fenetres := dict(info["unifiedWindows"])
 	noms := make([]string, 0, len(fenetres))
@@ -160,8 +178,10 @@ func quotaVerifierRegles(r map[string]regleSeuil, journaux []string) string {
 		if f == nil {
 			continue
 		}
+		cle := nom
 		regle, ok := r[nom]
 		if !ok && strings.HasPrefix(nom, "seven_day_") {
+			cle = "modele"
 			regle, ok = r["modele"]
 		}
 		u, okU := nombreJSON(f["utilization"])
@@ -174,10 +194,11 @@ func quotaVerifierRegles(r map[string]regleSeuil, journaux []string) string {
 			if libelle == "" {
 				libelle = "week of " + titrePython(strings.ReplaceAll(strings.TrimPrefix(nom, "seven_day_"), "_", " "))
 			}
-			return fmt.Sprintf("%s\t%d\t%s at %d%% (threshold %d%%)\n", regle.action, int64(reinit), libelle, int64(u*100), int64(regle.seuil))
+			return &depassementQuota{action: regle.action, reinit: int64(reinit), fenetre: cle, seuil: int(regle.seuil),
+				message: fmt.Sprintf("%s at %d%% (threshold %d%%)", libelle, int64(u*100), int64(regle.seuil))}
 		}
 	}
-	return ""
+	return nil
 }
 
 func lancerQuota(args []string) int {
@@ -185,6 +206,46 @@ func lancerQuota(args []string) int {
 		fmt.Print(quotaVerifier(args[1], args[2:]))
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor quota verifier RULES LOG...")
+	if len(args) == 2 && args[0] == "sonde" {
+		return quotaSonde(kitDuProgramme(), args[1])
+	}
+	fmt.Fprintln(os.Stderr, "usage: athanor quota verifier RULES LOG... | athanor quota sonde CONNECTION_ID")
 	return 2
+}
+
+// quotaSonde: Settings › Claude › Refresh: a tiny Haiku session on the subscription id, whose rate_limit_event
+// (Claude Code's report of the account's quota now) is kept in logs/quota-sondes/ID.jsonl.
+func quotaSonde(kit, id string) int {
+	chargerEnvSante(kit) // PATH and .env, as the health check
+	l := connexionsEffectives(kit, nil)
+	i := slices.IndexFunc(l, func(c ConnexionClaude) bool { return c.ID == id })
+	if i < 0 || l[i].Type != modeConnexionAbonnement {
+		fmt.Fprintln(os.Stderr, "Unknown subscription: "+id)
+		return 2
+	}
+	_ = os.Unsetenv("ANTHROPIC_API_KEY")
+	_ = os.Setenv("CLAUDE_CODE_OAUTH_TOKEN", l[i].Secret)
+	_ = os.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
+	brut, code := sortieDe(2*time.Minute, "claude", "-p", "Answer exactly: OK", "--model", "haiku", "--max-turns", "1",
+		"--output-format", "stream-json", "--verbose", "--strict-mcp-config")
+	ligne := ""
+	for _, l := range strings.Split(brut, "\n") {
+		if strings.Contains(l, `"rate_limit_event"`) {
+			ligne = strings.TrimSpace(l)
+		}
+	}
+	if ligne == "" {
+		fmt.Fprintf(os.Stderr, "No quota in Claude's answer (code %d): %s\n", code, couperCaracteres(strings.TrimSpace(brut), 300))
+		return 1
+	}
+	f := fichierSondeQuota(kit, id)
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if err := ecrireAtomique(f, []byte(ligne+"\n"), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }

@@ -523,8 +523,11 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { opacity: .45; cursor
 .defil-auto.actif .molette { animation: molette 1.8s ease-in-out infinite; }
 @keyframes molette { 0%, 100% { transform: translateY(0); opacity: 1; } 55% { transform: translateY(2.2px); opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .defil-auto.actif .molette { animation: none; } }
-/* the plan as tall as the column beside it (the quota's end), never under 300 px */
-.grille > .bloc-plan { align-self: stretch; display: flex; flex-direction: column; }
+/* the plan as tall as the column beside it (the quota's end), never under 300 px; longer (milestones unfolded, the
+   archives shown), it scrolls in its block instead of stretching the page */
+.grille > .bloc-plan, .grille > .colonne-plan { align-self: stretch; }
+.grille > .bloc-plan, .colonne-plan > .bloc-plan { display: flex; flex-direction: column; }
+.colonne-plan > .bloc-plan { flex: 1 1 auto; min-height: 0; }
 .bloc-plan > .plan { flex: 1 1 0; min-height: 300px; max-height: none; }
 input:focus, textarea:focus { border-color: var(--accent); outline: none; }
 input:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
@@ -629,6 +632,13 @@ details[open] summary { margin-bottom: 10px; }
 .quota-arret select, .quota-arret input { padding: 2px 6px; font-size: 12px; height: 24px; }
 /* Settings › Claude › Connections: one line per connection, in their order of priority */
 .cx-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+/* Quota limits: one card per subscription on (Settings › Claude, a project's settings), a line per window */
+.carte-limites { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.carte-limites + .carte-limites { margin-top: 10px; }
+.carte-limites h3 { margin: 0 0 6px; font-size: 13.5px; }
+.carte-limites .limite { gap: 8px; padding: 4px 0; }
+.carte-limites .nom-limite { min-width: 150px; }
+.carte-limites select { max-width: 100%; }
 .cx-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .cx-ligne.cx-off { opacity: .65; }
 .cx-ligne .cx-nom, .cx-ligne .cx-secret, .cx-ajout input { width: 14em; max-width: 100%; flex: 0 1 14em; }

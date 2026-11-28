@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,7 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 		return r
 	}
 	choisir := func(permises []string, bascule bool, actuel string) ChoixConnexion {
-		return choisirConnexion(LireEnv(env), kit, nil, permises, bascule, actuel)
+		return choisirConnexion(LireEnv(env), kit, nil, permises, "", bascule, actuel)
 	}
 	if c := choisir(nil, true, ""); c.Connexion.ID != "" || c.Connexion.api() || c.Connexion.secretChoisi() != "jeton-abonnement-1" {
 		t.Fatalf("no list: .env's connection as before, %+v", c)
@@ -48,7 +49,7 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	}
 
 	// no rule switches: the first one, whatever its limit
-	marquerConnexion(kit, l[0].ID, time.Now().Unix()+3600, "test")
+	marquerConnexion(kit, l[0].ID, time.Now().Unix()+3600, 0, "", "test")
 	if c := choisir(nil, false, ""); c.Connexion.Jeton != "jeton-abonnement-1" || c.ALimite {
 		t.Fatalf("without switching: %+v", c)
 	}
@@ -58,13 +59,13 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	}
 	// every one at its limit: the current one kept, the earliest reset
 	tot := time.Now().Unix() + 600
-	marquerConnexion(kit, l[2].ID, tot, "test")
+	marquerConnexion(kit, l[2].ID, tot, 0, "", "test")
 	if c := choisir(nil, true, l[2].ID); !c.ALimite || c.Connexion.ID != l[2].ID || c.Reprise != tot {
 		t.Fatalf("all at their limit: %+v", c)
 	}
 	// the project's own choice; ids gone are all of them
-	marquerConnexion(kit, l[0].ID, 0, "")
-	marquerConnexion(kit, l[2].ID, 0, "")
+	marquerConnexion(kit, l[0].ID, 0, 0, "", "")
+	marquerConnexion(kit, l[2].ID, 0, 0, "", "")
 	if c := choisir([]string{l[2].ID}, true, ""); c.Connexion.ID != l[2].ID {
 		t.Fatalf("the project's choice: %+v", c)
 	}
@@ -110,7 +111,7 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	ecrireFichier(t, filepath.Join(kit, ".env"), "MODEL=sonnet\n", 0o600)
 	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","nom":"Max 1","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","nom":"Max 2","type":"subscription","secret":"jeton-deux-0002","actif":true}]}`, 0o600)
 	s := nouveauServeur(Config{Kit: kit})
-	marquerConnexion(kit, "un", time.Now().Unix()+3600, "test")
+	marquerConnexion(kit, "un", time.Now().Unix()+3600, 0, "", "test")
 	w := httptest.NewRecorder()
 	s.apiConnexionsModifier(w, httptest.NewRequest("POST", "/api/connexions", strings.NewReader(`{"action":"modifier","id":"un","secret":"jeton-renouvele-0003"}`)))
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "jeton-renouvele") || lireListeConnexions(kit)[0].Secret != "jeton-renouvele-0003" || lireEtatsConnexions(kit)["un"].Jusqua != 0 {
@@ -138,7 +139,7 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	quotasConnMu.Lock()
 	quotasConnQuand = time.Time{} // not another test's cache
 	quotasConnMu.Unlock()
-	q := quotasParConnexion([]Projet{a, b})
+	q := quotasParConnexion(kit, []Projet{a, b})
 	u := func(id string) float64 {
 		if q[id] == nil || len(q[id].Fenetres) == 0 || q[id].Fenetres[0].Utilisation == nil {
 			return -1
@@ -147,6 +148,43 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	}
 	if u("un") != 0.77 || u("deux") != 0.42 {
 		t.Fatalf("each connection's newest report: un %v, deux %v", u("un"), u("deux"))
+	}
+	// Settings › Claude › Refresh: its report, newer than the cycles', in their place; an older one does not count
+	ecrireFichier(t, fichierSondeQuota(kit, "deux"), evt(0.05), 0o644)
+	ecrireFichier(t, fichierSondeQuota(kit, "un"), evt(0.01), 0o644)
+	_ = os.Chtimes(fichierSondeQuota(kit, "un"), time.Now().Add(-5*time.Hour), time.Now().Add(-5*time.Hour))
+	oublierQuotasConnexions()
+	if q = quotasParConnexion(kit, []Projet{a, b}); u("deux") != 0.05 || u("un") != 0.77 {
+		t.Fatalf("the Refresh's reports: un %v, deux %v", u("un"), u("deux"))
+	}
+}
+
+// Settings › Claude › Refresh: athanor quota sonde runs a tiny session on that subscription's token alone (never the
+// first one's, never an API key) and keeps Claude Code's rate_limit_event, which then is that connection's quota.
+func TestQuotaSonde(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script as the fake claude")
+	}
+	kit, maison := t.TempDir(), t.TempDir()
+	bin := filepath.Join(maison, ".local", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	trace := filepath.Join(kit, "trace")
+	ecrireFichier(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho \"$CLAUDE_CODE_OAUTH_TOKEN|$ANTHROPIC_API_KEY|$*\" > "+trace+
+		"\necho '{\"type\":\"system\",\"subtype\":\"init\"}'\necho '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"unifiedWindows\":{\"five_hour\":{\"utilization\":0.33,\"resetsAt\":4102444800}}}}'\n", 0o755)
+	t.Setenv("HOME", maison)
+	ecrireFichier(t, filepath.Join(kit, ".env"), "CLAUDE_AUTH=subscription\nCLAUDE_CODE_OAUTH_TOKEN=jeton-un-0001\nANTHROPIC_API_KEY=sk-ant-cle-0003\n", 0o600)
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0002","actif":false},{"id":"cle","type":"api","secret":"sk-ant-cle-0003","actif":true}]}`, 0o600)
+	if c := quotaSonde(kit, "deux"); c != 0 {
+		t.Fatalf("code %d", c)
+	}
+	if b, _ := os.ReadFile(trace); !strings.HasPrefix(string(b), "jeton-deux-0002||-p ") || !strings.Contains(string(b), "--model haiku") {
+		t.Fatalf("the session: %q", b)
+	}
+	if q := quotaDuJournal(fichierSondeQuota(kit, "deux")); q == nil || *q.Fenetres[0].Utilisation != 0.33 {
+		t.Fatalf("its quota: %+v", q)
+	}
+	if c := quotaSonde(kit, "cle"); c != 2 {
+		t.Fatalf("an API key has no subscription quota: %d", c)
 	}
 }
 
@@ -164,7 +202,7 @@ func TestConnexionsLimitesPropres(t *testing.T) {
 		s.apiConnexionsModifier(w, httptest.NewRequest("POST", "/api/connexions", strings.NewReader(corps)))
 		return w.Code
 	}
-	choisir := func() connexionClaude { return choisirConnexion(LireEnv(env), kit, nil, nil, false, "").Connexion }
+	choisir := func() connexionClaude { return choisirConnexion(LireEnv(env), kit, nil, nil, "", false, "").Connexion }
 	if c := choisir(); c.ID != "cle1" || limitesPropres(kit) {
 		t.Fatalf("no limit: the first one, %+v", c)
 	}
@@ -195,7 +233,7 @@ func TestConnexionsLimitesPropres(t *testing.T) {
 	if code := poster(`{"action":"modifier","id":"abo","seuil":60}`); code != http.StatusOK {
 		t.Fatalf("a subscription's own percent: %d", code)
 	}
-	if c := choisirConnexion(LireEnv(env), kit, nil, []string{"abo"}, false, ""); c.Connexion.SeuilPropre != 60 {
+	if c := choisirConnexion(LireEnv(env), kit, nil, []string{"abo"}, "", false, ""); c.Connexion.SeuilPropre != 60 {
 		t.Fatalf("its percent reaches the pilot: %+v", c.Connexion)
 	}
 }

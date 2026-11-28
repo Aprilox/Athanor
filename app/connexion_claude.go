@@ -153,8 +153,8 @@ func (c connexionClaude) environnement(env []string) []string {
 // runs: chat, health, Fix with Claude; they read .env when they start): the first one on of Settings › Claude ›
 // Connections, the first not at its limit when the quota rules switch (connexions.go).
 func appliquerConnexionProcessus(kit string, origine map[string]string) {
-	bascule := basculeDesRegles(reglesSeuils(filepath.Join(kit, "logs", "quota-arret.json")))
-	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, nil, bascule, "").Connexion
+	bascule := basculeConnexions(filepath.Join(kit, "logs", "quota-arret.json"), kit, "")
+	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, nil, "", bascule, "").Connexion
 	_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
 	_ = os.Unsetenv("ANTHROPIC_API_KEY")
 	if c.api() {

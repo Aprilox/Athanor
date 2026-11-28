@@ -206,21 +206,60 @@ func lireReglesQuota(k Kit) map[string]RegleQuota {
 	return out
 }
 
+// fichierReglesConnexions: Settings › Claude's limits of each connection (id → window → rule), over the limits of every
+// connection (quota-arret.json, the only ones before 3.2.3). A rule at 0 is "no limit": the whole quota.
+func fichierReglesConnexions(fichierRegles string) string {
+	return filepath.Join(filepath.Dir(fichierRegles), "quota-arret-connexions.json")
+}
+
+func lireReglesConnexions(fichierRegles string) map[string]map[string]RegleQuota {
+	m := map[string]map[string]RegleQuota{}
+	lireJSONFichier(fichierReglesConnexions(fichierRegles), &m)
+	for id, l := range m {
+		for f, x := range l {
+			if !reIDConnexion.MatchString(id) || !fenetresRegles[f] || x.Seuil < 0 || x.Seuil > 100 || x.Seuil > 0 && !actionsRegles[x.Action] {
+				delete(l, f)
+			}
+		}
+	}
+	return m
+}
+
 var reglesQuotaMu sync.Mutex
 
+// apiReglesQuota: POST /api/quota/arret {fenetre, seuil, action, connexion}: a limit of Settings, the connection's own
+// when connexion names one of Settings › Claude › Connections (seuil 0: no limit on it), else every connection's.
 func (s *Serveur) apiReglesQuota(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Fenetre string `json:"fenetre"`
-		Seuil   int    `json:"seuil"` // 0: no automatic stop for this window
-		Action  string `json:"action"`
+		Fenetre   string `json:"fenetre"`
+		Seuil     int    `json:"seuil"` // 0: no automatic stop for this window
+		Action    string `json:"action"`
+		Connexion string `json:"connexion"`
 	}
-	if err := lireCorps(r, &c); err != nil || !fenetresRegles[c.Fenetre] || c.Seuil < 0 || c.Seuil > 100 || (c.Seuil > 0 && !actionsRegles[c.Action]) {
+	if err := lireCorps(r, &c); err != nil || !fenetresRegles[c.Fenetre] || c.Seuil < 0 || c.Seuil > 100 || (c.Seuil > 0 && !actionsRegles[c.Action]) ||
+		c.Connexion != "" && !reIDConnexion.MatchString(c.Connexion) {
 		s.erreur(w, http.StatusBadRequest, "Invalid setting")
 		return
 	}
 	k := s.kitCourant()
 	reglesQuotaMu.Lock()
 	defer reglesQuotaMu.Unlock()
+	if c.Connexion != "" && len(lireListeConnexions(k.Racine)) > 0 {
+		m := lireReglesConnexions(fichierReglesQuota(k))
+		if m[c.Connexion] == nil {
+			m[c.Connexion] = map[string]RegleQuota{}
+		}
+		m[c.Connexion][c.Fenetre] = RegleQuota{Seuil: c.Seuil, Action: c.Action}
+		if c.Seuil == 0 {
+			m[c.Connexion][c.Fenetre] = RegleQuota{}
+		}
+		if err := ecrireJSONFichier(fichierReglesConnexions(fichierReglesQuota(k)), m, 0o644); err != nil {
+			s.erreur(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.msg(w, "Automatic stop saved: the running pilots apply it at once.")
+		return
+	}
 	d := lireReglesQuota(k)
 	if c.Seuil == 0 {
 		delete(d, c.Fenetre)

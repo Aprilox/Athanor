@@ -79,7 +79,8 @@ func main() {
 		config.Kit = devinerKit()
 	}
 	s := nouveauServeur(config)
-	s.cleAcces = aleatoire(24) // only the windows Athanor opens can use the interface (acces.go)
+	s.cleAcces = aleatoire(24)  // only the windows Athanor opens can use the interface (acces.go)
+	s.reprendreChatsEnAttente() // before the pilots restarted by themselves: a change waited for one of them
 	s.demarrerProjetsAuto()
 	s.fermerTachesInterrompues() // M312c: a Servers task cut by Athanor's stop is closed, its first deployment waits again
 	s.refuserLancementsMission() // M302: what an old mission still asked the owner is refused, with its reason

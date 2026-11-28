@@ -48,9 +48,9 @@ func ecrireReglagesProjets(m map[string]map[string]string) error {
 
 // reglageValide: v is a value setting cle accepts (a known mode, a quota rule).
 func reglageValide(k Kit, cle, v string) bool {
-	fenetre, quota := strings.CutPrefix(cle, "quota_")
+	_, _, quota := cleQuotaProjet(cle)
 	switch {
-	case quota && fenetresRegles[fenetre]:
+	case quota:
 		seuil, action, _ := strings.Cut(v, ":")
 		n, err := strconv.Atoi(seuil)
 		return v == "0" || err == nil && n >= 1 && n <= 100 && actionsRegles[action] && v == fmt.Sprintf("%d:%s", n, action)
@@ -70,6 +70,67 @@ func reglageValide(k Kit, cle, v string) bool {
 func cleEnvProjet(cle string) (string, bool) {
 	k, ok := strings.CutPrefix(cle, "env:")
 	return k, ok && reCle.MatchString(k) && !slices.Contains(clesConnexionClaude, k) && !estCleModeleProjet(k) && !EstSecret(k)
+}
+
+// cleQuotaProjet: a project's own limit, "quota_WINDOW" for every connection (the only one before 3.2.3, and the one of
+// a single connection outside a list) or "quota_WINDOW@ID" for one connection of Settings › Claude › Connections.
+func cleQuotaProjet(cle string) (fenetre, id string, ok bool) {
+	reste, quota := strings.CutPrefix(cle, "quota_")
+	fenetre, id, avecID := strings.Cut(reste, "@")
+	return fenetre, id, quota && fenetresRegles[fenetre] && (!avecID || reIDConnexion.MatchString(id))
+}
+
+// appliquerRegle: a limit given as "N:action" (or "0", no limit) put in place of the window's in r.
+func appliquerRegle(r map[string]regleSeuil, fenetre, v string) {
+	seuil, action, _ := strings.Cut(v, ":")
+	if n, _ := strconv.Atoi(seuil); n > 0 {
+		r[fenetre] = regleSeuil{float64(n), action}
+	} else if seuil == "0" {
+		delete(r, fenetre)
+	}
+}
+
+// reglesConnexion: the quota limits that apply on the connection id, window by window, for the project of dossier (""
+// for Settings alone): the project's own for that connection, else the project's own for every connection, else
+// Settings' for that connection, else that connection's own limit (seuilPropre: switch at N %, any window, before
+// 3.2.3), else Settings' for every connection (fichierRegles, quota-arret.json). "No limit" at a level leaves none.
+func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[string]regleSeuil {
+	r := reglesSeuils(fichierRegles)
+	if seuilPropre > 0 {
+		for f := range fenetresRegles {
+			r[f] = regleSeuil{float64(seuilPropre), "bascule"}
+		}
+	}
+	if id != "" {
+		for f, x := range lireReglesConnexions(fichierRegles)[id] {
+			appliquerRegle(r, f, fmt.Sprintf("%d:%s", x.Seuil, x.Action))
+		}
+	}
+	if dossier == "" {
+		return r
+	}
+	cf := lireConfig()
+	nom := nomProjetDossier(cf, dossier)
+	if nom == "" {
+		return r
+	}
+	for f := range fenetresRegles {
+		appliquerRegle(r, f, reglagePropre(cf, nom, "quota_"+f))
+		if id != "" {
+			appliquerRegle(r, f, reglagePropre(cf, nom, "quota_"+f+"@"+id))
+		}
+	}
+	return r
+}
+
+// basculeConnexions: a limit that switches connections applies to one of them, for this project ("": Settings').
+func basculeConnexions(fichierRegles, kit, dossier string) bool {
+	for _, c := range connexionsEffectives(kit, nil) {
+		if c.Actif && c.Type == modeConnexionAbonnement && basculeDesRegles(reglesConnexion(fichierRegles, dossier, c.ID, c.Seuil)) {
+			return true
+		}
+	}
+	return basculeDesRegles(reglesConnexion(fichierRegles, dossier, "", 0))
 }
 
 // envProjetNom: the settings of Settings › Claude the project replaces ({KEY: value}).
@@ -177,22 +238,9 @@ func variablesReglagesProjet(dossier string) map[string]string {
 }
 
 // reglesQuotaProjet: the automatic stops of the kit (fichierRegles, quota-arret.json) with the project's own rule
-// in their place, window by window ("0": no stop for this project).
+// for every connection in their place, window by window ("0": no stop for this project).
 func reglesQuotaProjet(dossier, fichierRegles string) map[string]regleSeuil {
-	r, cf := reglesSeuils(fichierRegles), lireConfig()
-	nom := nomProjetDossier(cf, dossier)
-	if nom == "" {
-		return r
-	}
-	for fenetre := range fenetresRegles {
-		seuil, action, _ := strings.Cut(reglagePropre(cf, nom, "quota_"+fenetre), ":")
-		if n, _ := strconv.Atoi(seuil); n > 0 {
-			r[fenetre] = regleSeuil{float64(n), action}
-		} else if seuil == "0" {
-			delete(r, fenetre)
-		}
-	}
-	return r
+	return reglesConnexion(fichierRegles, dossier, "", 0)
 }
 
 // definirReglageProjet: the project's own value of cle ("" or "defaut": back to the global one); returns the own
@@ -201,7 +249,9 @@ func definirReglageProjet(projet, cle, valeur string) (string, error) {
 	if valeur == "defaut" {
 		valeur = ""
 	}
-	if _, env := cleEnvProjet(cle); !slices.Contains(clesReglagesProjet, cle) && !env {
+	_, env := cleEnvProjet(cle)
+	fenetre, id, quota := cleQuotaProjet(cle)
+	if !slices.Contains(clesReglagesProjet, cle) && !env && !quota {
 		return "", erreurEntree("Unknown project setting")
 	}
 	if valeur != "" && !reglageValide(Kit{Racine: lireConfig().Kit}, cle, valeur) {
@@ -213,6 +263,17 @@ func definirReglageProjet(projet, cle, valeur string) (string, error) {
 	avant := m[projet][cle]
 	if avant == valeur {
 		return avant, nil // nothing to write: a project that never chose anything leaves no file
+	}
+	// a limit for one connection where the project had one for all of them (before 3.2.3): that one becomes each
+	// connection's own, so that the others keep it and this one can go back to Settings'
+	if ancien := m[projet]["quota_"+fenetre]; quota && id != "" && ancien != "" {
+		for _, c := range lireListeConnexions(lireConfig().Kit) {
+			if _, deja := m[projet]["quota_"+fenetre+"@"+c.ID]; !deja {
+				m[projet]["quota_"+fenetre+"@"+c.ID] = ancien
+			}
+		}
+		delete(m[projet], "quota_"+fenetre)
+		avant = m[projet][cle]
 	}
 	if valeur != "" {
 		if m[projet] == nil {
@@ -267,7 +328,7 @@ func (s *Serveur) apiReglagesProjet(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusNotFound, "Unknown project")
 		return
 	}
-	s.ecrireJSON(w, map[string]any{"projet": nom, "reglages": vueReglagesProjet(nom), "env": vueEnvProjet(s.kitCourant(), nom)})
+	s.ecrireJSON(w, map[string]any{"projet": nom, "reglages": vueReglagesProjet(nom), "env": vueEnvProjet(s.kitCourant(), nom), "limites": s.limitesConnexions(nom)})
 }
 
 // apiReglageProjetModifier: POST /api/projets/{nom}/reglages {cle, valeur, confirmer, mot_de_passe}: valeur "" or
@@ -308,5 +369,5 @@ func (s *Serveur) apiReglageProjetModifier(w http.ResponseWriter, r *http.Reques
 		s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Projet: nom, Action: "reglage du projet: " + c.Cle,
 			Resultat: cmp.Or(avant, "defaut") + " → " + cmp.Or(apres, "defaut")})
 	}
-	s.ecrireJSON(w, map[string]any{"message_key": "Project setting saved.", "args": []string{}, "reglages": vueReglagesProjet(nom), "env": vueEnvProjet(s.kitCourant(), nom)})
+	s.ecrireJSON(w, map[string]any{"message_key": "Project setting saved.", "args": []string{}, "reglages": vueReglagesProjet(nom), "env": vueEnvProjet(s.kitCourant(), nom), "limites": s.limitesConnexions(nom)})
 }

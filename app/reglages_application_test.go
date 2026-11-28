@@ -1,10 +1,12 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // piloteReglagesTest: a pilot of the project in this folder, started with the kit's models (MODEL=sonnet, no
@@ -122,5 +124,90 @@ func TestReglageTacheEnCours(t *testing.T) {
 	modelesPropres(t, s, "demo", map[string]string{"MODEL": ""})
 	if a := modelesCycle(demo); a != "sonnet,,,haiku" { // what the pilot started with stays the default
 		t.Errorf("back to the default: %q", a)
+	}
+}
+
+// Quota limits connection by connection (3.2.3): Settings' own for each subscription over the limits of every
+// connection (a connection's own percent of before still counts, "no limit" leaves the whole quota); a project's own
+// for one connection over them, a project's limit of before for every connection becoming each one's when one is
+// changed; a connection marked at its limit by a percent only stops the projects whose limit there is not higher.
+func TestLimitesParConnexion(t *testing.T) {
+	s, appel := reglagesTest(t)
+	kit := s.config.Kit
+	definir := func(projet, cle, valeur string) {
+		t.Helper()
+		if code, v := appel("POST", projet, "", map[string]any{"cle": cle, "valeur": valeur}); code != 200 {
+			t.Fatalf("%s %s=%s: %d %v", projet, cle, valeur, code, v)
+		}
+	}
+	reglage := func(corps string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.apiReglesQuota(w, httptest.NewRequest("POST", "/api/quota/arret", strings.NewReader(corps)))
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", corps, w.Code, w.Body.String())
+		}
+	}
+	env, regles := filepath.Join(kit, ".env"), filepath.Join(kit, "logs", "quota-arret.json")
+	ecrireFichier(t, env, "MODEL=sonnet\n", 0o600)
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0002","actif":true,"seuil":30}]}`, 0o600)
+	ecrireFichier(t, regles, `{"five_hour":{"seuil":90,"action":"maintenant"}}`, 0o600)
+	demo, _ := s.projetNomme("demo")
+	autre, _ := s.projetNomme("autre")
+	for _, p := range []Projet{demo, autre} { // a project's folder is recognised once it exists (memeFichier)
+		if err := os.MkdirAll(p.Atelier(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Settings: "un" switches at 20 % of the 5 hours and has no limit on the week; "deux" keeps its own 30 % of before
+	reglage(`{"fenetre":"five_hour","seuil":20,"action":"bascule","connexion":"un"}`)
+	reglage(`{"fenetre":"seven_day","seuil":0,"connexion":"un"}`)
+	if r := reglesConnexion(regles, "", "un", 0); len(r) != 1 || r["five_hour"] != (regleSeuil{20, "bascule"}) {
+		t.Fatalf("un in Settings: %v", r)
+	}
+	if r := reglesConnexion(regles, "", "deux", 30); len(r) != 3 || r["five_hour"] != (regleSeuil{30, "bascule"}) {
+		t.Fatalf("deux, its own percent of before: %v", r)
+	}
+
+	// a project: its limit of before for every connection, then one connection's own
+	definir("demo", "quota_five_hour", "50:apres")
+	if r := reglesConnexion(regles, demo.Dossier, "un", 0); r["five_hour"] != (regleSeuil{50, "apres"}) {
+		t.Fatalf("demo's limit for every connection: %v", r)
+	}
+	definir("demo", "quota_five_hour@un", "60:bascule")
+	if p := lireReglagesProjets()["demo"]; p["quota_five_hour"] != "" || p["quota_five_hour@deux"] != "50:apres" || p["quota_five_hour@un"] != "60:bascule" {
+		t.Fatalf("demo's limit of before, each connection's now: %v", p)
+	}
+	definir("demo", "quota_five_hour@deux", "defaut")
+	if r := reglesConnexion(regles, demo.Dossier, "deux", 30); r["five_hour"] != (regleSeuil{30, "bascule"}) {
+		t.Fatalf("deux back to Settings for demo: %v", r)
+	}
+	definir("autre", "quota_five_hour@un", "0")
+	if r := reglesConnexion(regles, autre.Dossier, "un", 0); len(r) != 0 {
+		t.Fatalf("autre: no limit on un: %v", r)
+	}
+
+	// "un" marked at 20 % of the 5 hours by a pilot under Settings' limits
+	choisir := func(dossier string) string {
+		return choisirConnexion(LireEnv(env), kit, nil, nil, dossier, true, "").Connexion.ID
+	}
+	marquerConnexion(kit, "un", time.Now().Unix()+3600, 20, "five_hour", "5-hour session at 21% (threshold 20%)")
+	if a, b, c := choisir(""), choisir(demo.Dossier), choisir(autre.Dossier); a != "deux" || b != "un" || c != "un" {
+		t.Fatalf("marked at 20 %%: Settings %s, demo (60 %%) %s, autre (no limit) %s", a, b, c)
+	}
+	marquerConnexion(kit, "un", time.Now().Unix()+3600, 0, "", "Claude refused, quota full")
+	if a, b := choisir(demo.Dossier), choisir(autre.Dossier); a != "deux" || b != "deux" {
+		t.Fatalf("Claude's refusal: demo %s, autre %s", a, b)
+	}
+
+	// the cards of demo
+	cartes := s.limitesConnexions("demo")
+	if len(cartes) != 2 || cartes[0].ID != "un" || cartes[0].Regles["five_hour"] != (RegleQuota{60, "bascule"}) ||
+		cartes[0].Defaut["five_hour"] != (RegleQuota{20, "bascule"}) || cartes[0].Propre["five_hour"] != "60:bascule" || cartes[1].Propre["five_hour"] != "" {
+		t.Fatalf("demo's cards: %+v", cartes)
+	}
+	if g := s.limitesConnexions(""); len(g) != 2 || g[1].Regles["seven_day"] != (RegleQuota{30, "bascule"}) || g[0].Propre != nil {
+		t.Fatalf("Settings' cards: %+v", g)
 	}
 }

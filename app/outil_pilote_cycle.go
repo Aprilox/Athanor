@@ -667,6 +667,7 @@ fluxTermine:
 	}
 	arreterSessionClaude(true, fSid, fWin, journalArret)
 	_ = os.Remove(fWin)
+	_ = os.Remove(fSid) // its pid, soon another program's: a later stop would kill that one (taskkill /T)
 	assainirAtelier(p.etat)
 	if b, err := os.ReadFile(fCode); err == nil && strings.TrimSpace(string(b)) != "" {
 		return entierPilote(strings.TrimSpace(string(b)), 1)
@@ -3250,7 +3251,7 @@ func lancerPilote(args []string) int {
 				if rq := entier64Pilote(repriseQuota, 0); rq > time.Now().Unix() {
 					jusqua = rq
 				}
-				if p.basculer(jusqua, strings.TrimSpace("Claude refused, quota full "+typeLimite)) {
+				if p.basculer(jusqua, 0, "", strings.TrimSpace("Claude refused, quota full "+typeLimite)) {
 					break
 				}
 			}
@@ -3300,7 +3301,7 @@ func lancerPilote(args []string) int {
 		case "credit":
 			// the API account's credit is used up: the next connection when the rules switch (this key tried again
 			// after the usual wait), else nothing to do but add credit or change the key
-			if p.basculeActive() && p.basculer(time.Now().Unix()+int64(p.loginWaitMin*60), "no API credit left") {
+			if p.basculeActive() && p.basculer(time.Now().Unix()+int64(p.loginWaitMin*60), 0, "", "no API credit left") {
 				break
 			}
 			p.etatPhase = "budget"
