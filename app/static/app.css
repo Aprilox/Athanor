@@ -1156,6 +1156,24 @@ input.large { flex: 1; min-width: 200px; width: auto; }
   .chat-msg { max-width: 100%; }
   .chat-bulle { font-size: 15.5px; padding: 10px 13px; }
 }
+/* a phone held sideways (or a very low window): the module's tabs on one line scrolled sideways, the state band on
+   one line beside its buttons, so that the page keeps most of the little height there is (after the phone rules) */
+@media (max-height: 500px) {
+  .barre-onglets { padding: 4px 14px 0; gap: 10px; }
+  .barre-onglets .selecteur { margin: 0 0 4px; width: 180px; max-width: 40%; }
+  .barre-onglets .sel-projet { padding: 5px 10px; }
+  .onglets-module { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .onglets-module a { padding: 6px 10px 8px; }
+  .bandeau { padding: 6px 14px; gap: 10px; flex-wrap: nowrap; }
+  .etat-phrase, .bandeau-global .etat-phrase { flex: 1 1 0; }
+  .etat-phrase h1 { font-size: 16px; gap: 8px; }
+  .etat-phrase .sous { margin-top: 0; font-size: 12.5px; }
+  .bandeau .actions { width: auto; flex: 0 1 auto; }
+  .bandeau .actions .btn { min-height: 34px; padding: 5px 10px; }
+  .page { padding-top: 12px; }
+  .barre-mobile { padding: 4px 12px; }
+  .btn-menu { width: 34px; height: 34px; }
+}
 /* the 6 digits of the pairing: hidden until the mouse is over them (a tap on a touch screen) */
 .code-pc { position: relative; display: inline-grid; grid-template-columns: auto auto; align-items: center; column-gap: 14px; padding: 10px 18px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel-2); cursor: default; user-select: none; -webkit-user-select: none; }
 .code-pc .masque, .code-pc .vrai { grid-area: 1 / 1; font: 600 30px/1.2 var(--mono); letter-spacing: .12em; }

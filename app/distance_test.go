@@ -407,6 +407,19 @@ func TestDistanceFichiersPublics(t *testing.T) {
 	if sw, _ := fs.ReadFile(sous, "sw.js"); !strings.Contains(string(sw), `badge: "/badge-96.png"`) {
 		t.Fatal("the service worker does not use the badge")
 	}
+	// the page out of reach: sw.js keeps it with its files (addAll keeps nothing when one is missing)
+	sw, _ := fs.ReadFile(sous, "sw.js")
+	_, gardes, _ := strings.Cut(string(sw), "GARDES = [")
+	gardes, _, _ = strings.Cut(gardes, "]")
+	if !strings.Contains(gardes, `"/hors-ligne.html"`) {
+		t.Fatalf("sw.js keeps %q", gardes)
+	}
+	for _, g := range strings.Split(gardes, ",") {
+		nom, _, _ := strings.Cut(strings.Trim(strings.TrimSpace(g), `"/`), "?")
+		if _, err := fs.Stat(sous, nom); err != nil {
+			t.Errorf("sw.js keeps %s, missing from static/", nom)
+		}
+	}
 }
 
 func TestDistanceChiffres(t *testing.T) {

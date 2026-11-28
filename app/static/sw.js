@@ -1,8 +1,23 @@
 // (badge: the small icon of the phone's status bar, which Android draws from its shape only: white on
 // transparent; the icon in colour shows in the notification itself)
-// Athanor's service worker: only the notifications of a paired device (distance_push.go); no cache, no
-// request of the pages goes through it.
-self.addEventListener("install", () => self.skipWaiting());
+// Athanor's service worker, on a paired device: its notifications (distance_push.go), and the page shown
+// when Athanor is out of reach (its computer off, the tunnel down) instead of the browser's or Cloudflare's
+// error. That page is kept at each opening that works; the app's own requests never go through the cache.
+const CACHE = "athanor-hors-ligne", GARDES = ["/hors-ligne.html", "/app.css?hors-ligne", "/logo.svg?hors-ligne"];
+const garder = () => caches.open(CACHE).then((c) => c.addAll(GARDES)).catch(() => {}); // a failed copy keeps the one before
+const horsLigne = (r) => caches.match("/hors-ligne.html").then((p) => p || r || Response.error());
+self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(garder()); });
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (u.origin !== self.location.origin) return;
+  if (GARDES.includes(u.pathname + u.search)) return e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  if (e.request.mode !== "navigate") return;
+  // 502 and over: Cloudflare's answer with nothing behind the tunnel (502, 530…); a network error: no tunnel at all
+  e.respondWith(fetch(e.request).then((r) => {
+    if (r.status < 502) { e.waitUntil(garder()); return r; }
+    return horsLigne(r);
+  }, () => horsLigne()));
+});
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let m = {};

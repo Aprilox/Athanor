@@ -742,6 +742,35 @@ func (s *Serveur) apiDossiers(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"chemin": chemin, "parent": parent, "dossiers": dossiers, "racines": racines, "vide": vide})
 }
 
+// apiCreerDossier: POST /api/dossiers {dans, nom}: a new folder in the one the folder picker shows (from a phone
+// too), with the checks of the local panel's new folder (apiLocalAgir); its path back, for the picker to open it.
+func (s *Serveur) apiCreerDossier(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		Dans string `json:"dans"`
+		Nom  string `json:"nom"`
+	}
+	if lireCorps(r, &a) != nil {
+		s.erreur(w, http.StatusBadRequest, "Invalid request")
+		return
+	}
+	dans := cheminLocal(a.Dans)
+	if dans == "" || !nomLocal(a.Nom) {
+		s.erreur(w, http.StatusBadRequest, errSFTPChemin)
+		return
+	}
+	if dansProtege(dans, dossiersProteges()) {
+		s.erreur(w, http.StatusForbidden, errLocalProtege)
+		return
+	}
+	cible := filepath.Join(dans, a.Nom)
+	if err := os.Mkdir(cible, 0o755); err != nil {
+		s.erreurLocale(w, err)
+		return
+	}
+	s.auditLocal(r, "dossiers.mkdir", cible)
+	s.ecrireJSON(w, map[string]string{"chemin": cible})
+}
+
 // demarrerPilote starts a project's pilot. On Windows, WSL stops the distribution a few seconds after
 // the last wsl.exe ends, which would kill a backgrounded pilot: the pilot therefore runs in the
 // foreground of a hidden, detached wsl.exe that survives the application being closed.

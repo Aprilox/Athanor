@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- Shown by sw.js on a paired device when Athanor is out of reach; kept in its cache with app.css and the
+     logo, so it has the theme chosen in Athanor (splash.js's localStorage) and its language (i18n.js's). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Athanor Hub</title>
+<meta name="theme-color" content="#121a24">
+<link rel="icon" href="/logo.svg?hors-ligne" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css?hors-ligne">
+<style>
+  body { overflow: auto; display: flex; align-items: center; justify-content: center; }
+  .hl { max-width: 440px; padding: 28px 16px; text-align: center; }
+  .hl img { display: block; margin: 0 auto 16px; }
+  .hl p { color: var(--muted); margin: 10px 0 20px; }
+</style>
+</head>
+<body>
+<main class="hl">
+  <img src="/logo.svg?hors-ligne" width="64" height="64" alt="">
+  <h1 id="hl-titre">Athanor is out of reach</h1>
+  <p id="hl-texte">Athanor no longer answers: its computer is off or asleep, or Athanor is stopped there. This page resumes by itself as soon as it answers.</p>
+  <button type="button" class="btn btn-primaire" id="hl-actualiser">Refresh</button>
+</main>
+<script>
+(function () {
+  const T = {
+    fr: ["Athanor est injoignable", "Athanor ne répond plus : son ordinateur est éteint ou en veille, ou Athanor y est arrêté. Cette page reprend toute seule dès qu'il répond.", "Actualiser"],
+    es: ["Athanor no está accesible", "Athanor ya no responde: su ordenador está apagado o en reposo, o Athanor está detenido allí. Esta página se reanuda sola en cuanto responda.", "Actualizar"],
+    de: ["Athanor ist nicht erreichbar", "Athanor antwortet nicht mehr: Sein Computer ist aus oder im Ruhezustand, oder Athanor ist dort beendet. Diese Seite macht von selbst weiter, sobald es antwortet.", "Aktualisieren"],
+    it: ["Athanor non è raggiungibile", "Athanor non risponde più: il suo computer è spento o in sospensione, oppure Athanor è fermo lì. Questa pagina riprende da sola appena risponde.", "Aggiorna"],
+    pt: ["O Athanor está inacessível", "O Athanor já não responde: o computador dele está desligado ou em suspensão, ou o Athanor está parado lá. Esta página retoma sozinha assim que ele responder.", "Atualizar"],
+  };
+  const r = document.documentElement;
+  let langue = "";
+  try {
+    const th = localStorage.getItem("theme"), ac = localStorage.getItem("accent");
+    if (th) r.dataset.theme = th;
+    if (ac) r.dataset.accent = ac;
+    langue = localStorage.getItem("langue") || "";
+  } catch (e) { /* storage unavailable: the default theme */ }
+  langue = langue || (navigator.language || "").slice(0, 2);
+  const x = T[langue];
+  if (x) {
+    r.lang = langue;
+    document.getElementById("hl-titre").textContent = x[0];
+    document.getElementById("hl-texte").textContent = x[1];
+    document.getElementById("hl-actualiser").textContent = x[2];
+  }
+  const recharger = () => location.reload();
+  document.getElementById("hl-actualiser").addEventListener("click", recharger);
+  // Athanor answers again (a small file it gives without a key): the app opens again by itself
+  const verifier = () => { if (!document.hidden) fetch("/manifest.webmanifest", { cache: "no-store" }).then((rep) => { if (rep.ok) recharger(); }, () => {}); };
+  setInterval(verifier, 5000);
+  addEventListener("online", verifier);
+  document.addEventListener("visibilitychange", verifier);
+})();
+</script>
+</body>
+</html>

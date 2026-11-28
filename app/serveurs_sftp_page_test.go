@@ -312,3 +312,43 @@ func TestSFTPLocal(t *testing.T) {
 		t.Error("audit log holds the vault's content")
 	}
 }
+
+// TestCreerDossierSelecteur: the folder picker's new folder (POST /api/dossiers): made in the folder shown and its
+// path given back; a name with a separator or "..", a relative folder, an existing name and Athanor's data folder
+// refused, as in the local panel.
+func TestCreerDossierSelecteur(t *testing.T) {
+	donnees := t.TempDir()
+	t.Setenv("LocalAppData", donnees)
+	t.Setenv("XDG_DATA_HOME", donnees)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	s := serveurCoffreTest(t)
+	mux := http.NewServeMux()
+	s.routes(mux)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	creer := func(dans, nom string, code int) []byte {
+		t.Helper()
+		corps, _ := json.Marshal(map[string]string{"dans": dans, "nom": nom})
+		c, b := requeteSFTPTest(t, s, ts, "POST", "/api/dossiers", string(corps))
+		if c != code {
+			t.Fatalf("%s: %d %s, want %d", corps, c, b, code)
+		}
+		return b
+	}
+	zone := t.TempDir()
+	var r struct{ Chemin string }
+	if json.Unmarshal(creer(zone, "mon-site", http.StatusOK), &r); r.Chemin != filepath.Join(zone, "mon-site") {
+		t.Fatalf("path back: %q", r.Chemin)
+	}
+	if fi, err := os.Stat(r.Chemin); err != nil || !fi.IsDir() {
+		t.Fatalf("not made: %v", err)
+	}
+	creer(zone, "mon-site", http.StatusConflict)
+	creer(zone, "..", http.StatusBadRequest)
+	creer(zone, "a/b", http.StatusBadRequest)
+	creer("relatif", "x", http.StatusBadRequest)
+	athanor := dossierAthanorDefaut()
+	os.MkdirAll(athanor, 0o700)
+	creer(athanor, "x", http.StatusForbidden)
+}

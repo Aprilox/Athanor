@@ -472,6 +472,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/github/connexion", s.garde(false, s.apiGitHubConnexion))
 	mux.HandleFunc("POST /api/github/connexion", s.garde(false, s.apiGitHubConnexion))
 	mux.HandleFunc("GET /api/dossiers", s.garde(false, s.apiDossiers))
+	mux.HandleFunc("POST /api/dossiers", s.garde(false, s.apiCreerDossier))
 	mux.HandleFunc("POST /api/dossiers/choisir", s.garde(false, s.apiChoisirDossier))
 
 	mux.HandleFunc("GET /api/demandes", s.garde(false, s.apiDemandes))

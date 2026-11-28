@@ -3609,22 +3609,38 @@ function selecteurDossier(depart, titre) {
   $("#sd-titre").textContent = titre || t("Choose the project's folder");
   fond.querySelector('[data-sd="annuler"]').textContent = t("Cancel");
   fond.querySelector('[data-sd="ok"]').textContent = t("Use this folder");
+  fond.querySelector('[data-sd="nouveau"]').textContent = t("New folder");
+  fond.querySelector('[data-sd="creer"]').textContent = t("Create");
+  const nom = $("#sd-nom"), erreur = $("#sd-erreur");
+  nom.placeholder = t("Name of the new folder"); nom.value = "";
+  $("#sd-nouveau").hidden = erreur.hidden = true;
   fond.hidden = false;
   let courant = null;
   const montrer = async (chemin) => {
     const r = await api("dossiers?chemin=" + encodeURIComponent(chemin || "")).catch(() => null); if (!r) return;
-    courant = r;
+    courant = r; erreur.hidden = true;
     $("#sd-chemin").textContent = r.chemin;
     $("#sd-racines").innerHTML = r.racines.map((x) => `<button class="btn btn-petit" data-chemin="${h(x.chemin)}">${x.nom === "~" ? t("Home folder") : h(x.nom)}</button>`).join("");
     $("#sd-explorateur").innerHTML = (r.parent ? `<div class="parent" data-chemin="${h(r.parent)}">${ic("haut")} ${t("parent folder")}</div>` : "") + (r.dossiers.map((d) => `<div data-chemin="${h(d.chemin)}">${h(d.nom)}/</div>`).join("") || `<div class="muet">${t("No subfolder.")}</div>`);
   };
   montrer(depart);
+  // a new folder in the one shown, then opened: "Use this folder" takes it
+  const creer = async () => {
+    if (!courant || !nom.value.trim()) return nom.focus();
+    const r = await api("dossiers", "POST", { dans: courant.chemin, nom: nom.value.trim() }).catch((e) => { erreur.textContent = e.message; erreur.hidden = false; return null; });
+    if (r) { nom.value = ""; $("#sd-nouveau").hidden = true; montrer(r.chemin); }
+  };
   return new Promise((resoudre) => {
     const fin = (v) => { fond.hidden = true; fond.onclick = null; document.removeEventListener("keydown", clavier, true); resoudre(v); };
-    const clavier = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(null); } };
+    const clavier = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(null); }
+      if (e.key === "Enter" && e.target === nom) { e.preventDefault(); creer(); }
+    };
     fond.onclick = (e) => {
       const c = e.target.closest("[data-chemin]"); if (c) return montrer(c.dataset.chemin);
       const b = e.target.closest("[data-sd]");
+      if (b && b.dataset.sd === "nouveau") { $("#sd-nouveau").hidden = false; nom.focus(); return; }
+      if (b && b.dataset.sd === "creer") return creer();
       if (b) return fin(b.dataset.sd === "ok" && courant ? { chemin: courant.chemin, vide: !!courant.vide } : null);
       if (e.target === fond) fin(null);
     };
@@ -8893,7 +8909,8 @@ function suivrePlan(force) {
   if (!etat.defilAuto.plan || !li || (!force && cle === etat.planSuivi)) { if (!etat.defilAuto.plan) etat.planSuivi = ""; return; }
   etat.planSuivi = cle;
   const z = li.getBoundingClientRect(), c = liste.getBoundingClientRect();
-  liste.scrollTo({ top: liste.scrollTop + (z.top - c.top) - (liste.clientHeight - li.offsetHeight) / 2, behavior: force ? "smooth" : "auto" });
+  // at once, never smooth: Overview is rebuilt every 1.5 s, which cut a smooth scroll halfway (the plan stopped short of the milestone)
+  liste.scrollTop += (z.top - c.top) - (liste.clientHeight - li.offsetHeight) / 2;
 }
 
 addEventListener("resize", () => suivrePlan());
@@ -9403,6 +9420,8 @@ function suivreDonnees(chemin, d) { etat.suivi = { page: etat.page, chemin, sig:
   await chargerMenu();
   if (location.hash === "#bienvenue") location.hash = "#suivi";
   naviguer();
+  // a paired device keeps the page shown when Athanor is out of reach (sw.js), instead of Cloudflare's error
+  if (v.distant && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   // a hidden page (another tab, a minimized window) asks every 15 s instead of 1.5 s; a tick never overlaps the last
   setInterval(async () => {
     if (etat.rafraichit || (document.hidden && Date.now() - etat.rafraichiLe < 15000)) return;
