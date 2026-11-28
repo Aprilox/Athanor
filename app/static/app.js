@@ -5125,7 +5125,7 @@ pages.reglages = async () => {
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
   // M230: only the connection is needed to begin; the models and the pilot's pace have safe defaults, folded
-  const blocGroupe = ([g, titre]) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI + "</div>" + blocLimitesQuota() : "</div>"}` : ""; };
+  const blocGroupe = ([g, titre]) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI + "</div>" : "</div>"}` : ""; };
   const plus = GROUPES_REGLAGES.slice(1).map(blocGroupe).join("") + (avance.length ? `<div class="bloc"><h2>${t("Advanced")} <span class="muet petit">${t("{0} setting(s)", [avance.length])}</span></h2>${avance.map(ligne).join("")}</div>` : "");
   return `${tete}
   <div class="ligne reglages-tete">
