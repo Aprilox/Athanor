@@ -99,6 +99,10 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	if c := choisir(nil, true, ""); c.Connexion.presente() {
 		t.Fatalf("all off: %+v", c.Connexion)
 	}
+	// off in Settings is "not for every project": a project that ticks it uses it
+	if c := choisir([]string{"partie", l[2].ID}, true, ""); c.Connexion.ID != l[2].ID || c.Connexion.Jeton != "jeton-abonnement-2" {
+		t.Fatalf("ticked, off in Settings: %+v", c.Connexion)
+	}
 	if r := poster(map[string]any{"action": "supprimer", "id": l[0].ID}); len(r["liste"].([]any)) != 3 {
 		t.Fatalf("removed: %v", r["liste"])
 	}

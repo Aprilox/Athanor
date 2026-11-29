@@ -3229,11 +3229,16 @@ function libelleReglageProjet(cle, v) {
 function choixReglageProjet(r) {
   const id = "rp-" + r.cle, defaut = t("As in Settings ({0})", [libelleReglageProjet(r.cle, r.defaut)]);
   if (r.cle === "permission") return selecteurPermissions(id, r.propre, { defaut, distant: (etat.vue || {}).distant });
-  if (r.cle === "connexions") { // the ones ticked, in Settings' order; none ticked: all of them
-    // only the ones on (the pilot skips the others), and one off still ticked, to untick it
-    const choisis = r.propre ? r.propre.split(",") : [], l = (etat.rp.connexions || []).filter((c) => c.actif || choisis.includes(c.id));
-    if (l.length < 2) return `<p class="muet petit m0" id="${id}">${t("One connection on: turn on or add others in Settings › Claude to choose them here.")}</p>`;
-    return `<div class="ligne m0" id="${id}">${l.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${choisis.includes(c.id) ? "checked" : ""}> <span>${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label>`).join("")}</div><p class="muet petit m0">${t("None ticked: all of them, in the order of Settings › Claude.")}</p>`;
+  if (r.cle === "connexions") { // as connexionsPermises: the ones ticked, in the project's order, even off in Settings; none ticked: the ones on
+    const tous = etat.rp.connexions || [], choisis = (r.propre ? r.propre.split(",") : []).filter((x, i, a) => tous.some((c) => c.id === x) && a.indexOf(x) === i);
+    if (!tous.length || (tous.length === 1 && tous[0].actif)) return `<p class="muet petit m0" id="${id}">${t("One connection: add others in Settings › Claude to choose them here.")}</p>`;
+    // the ticked ones first, in their order: a change saves the ticked ones in the page's order (changerReglageProjet)
+    const l = [...choisis.map((x) => tous.find((c) => c.id === x)), ...tous.filter((c) => !choisis.includes(c.id))];
+    const fleche = (sens, off) => `<button type="button" class="btn btn-petit" data-rp-ordre="${sens}" ${off ? "disabled" : ""} title="${h(t(sens === "haut" ? "Move up" : "Move down"))}" aria-label="${h(t(sens === "haut" ? "Move up" : "Move down"))}">${ic(sens)}</button>`;
+    let n = 0;
+    return `<div class="m0" id="${id}">${l.map((c, i) => { const coche = choisis.includes(c.id), rang = (choisis.length ? coche : c.actif) ? ++n : 0;
+      return `<div class="ligne m0 rp-cx"><label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label>${coche && choisis.length > 1 ? fleche("haut", i === 0) + fleche("bas", i === choisis.length - 1) : ""}</div>`; }).join("")}</div>
+      <p class="muet petit m0">${t("The numbers: the order this project uses its connections in (the next one takes over at a quota limit that switches). Ticked: only those, in the order of the arrows, even ones disabled in Settings › Claude. None ticked: the ones enabled there, in its order.")}</p>`;
   }
   const valeurs = ["0", ...SEUILS_QUOTA.flatMap((s) => ACTIONS_QUOTA().map(([a]) => s + ":" + a))];
   if (r.propre && !valeurs.includes(r.propre)) valeurs.push(r.propre);
@@ -3264,6 +3269,13 @@ async function changerEnvProjet(i) {
   const r = await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle: "env:" + i.dataset.rpEnv, valeur: i.value.trim() }));
   if (r) { i.defaultValue = i.value = i.value.trim(); etat.rp.env = r.env || etat.rp.env; } else i.value = i.defaultValue;
 }
+// a ticked connection moved up or down: its line moved, then saved as a tick is (the ticked ones in the page's order)
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-rp-ordre]"), l = b && b.closest(".rp-cx"), autre = l && (b.dataset.rpOrdre === "haut" ? l.previousElementSibling : l.nextElementSibling);
+  if (!autre) return;
+  if (b.dataset.rpOrdre === "haut") autre.before(l); else autre.after(l);
+  changerReglageProjet(l.querySelector("[data-rp-connexion]"));
+});
 async function changerReglageProjet(sel) {
   const cx = sel.dataset.rpConnexion !== undefined, cle = cx ? "connexions" : sel.id.slice(3), z = $("#rp-liste");
   const valeur = cx ? [...z.querySelectorAll("[data-rp-connexion]:checked")].map((x) => x.dataset.rpConnexion).join(",") : sel.value;
@@ -5019,7 +5031,7 @@ function rendreConnexions(liste) {
     <button type="button" class="btn btn-petit" data-cx="descendre" data-id="${h(c.id)}" ${i === liste.length - 1 ? "disabled" : ""} title="${h(t("Move down"))}" aria-label="${h(t("Move down"))}">${ic("bas")}</button>
     <button type="button" class="btn btn-petit" data-cx="cle" data-id="${h(c.id)}">${t("Change the key")}</button>
     <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button></li>`;
-  return `<p class="muet petit">${t("The first connection on is used, by every project unless it chooses its own in Manage. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
+  return `<p class="muet petit">${t("The first connection on is used, by every project that ticks none in Manage; a project that ticks its own uses them, even disabled here. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
   ${liste.some((c) => c.type !== "api") ? `<div class="ligne m0"><span class="espace"></span><button type="button" class="btn btn-petit" data-cx="quotas" title="${h(t("A tiny Haiku session on each subscription gives its quota now."))}">${ic("actualiser")} ${t("Refresh the quotas")}</button></div>` : ""}
   ${liste.length ? `<ol class="cx-liste">${liste.map(ligne).join("")}</ol>` : `<p class="muet petit">${t("No connection yet: Claude Code's own sign-in is used, if any.")}</p>`}
   <div class="ligne cx-ajout"><input type="text" id="cx-nouveau-nom" placeholder="${h(t("Name, e.g. My Max plan"))}" maxlength="60" aria-label="${h(t("Name"))}">

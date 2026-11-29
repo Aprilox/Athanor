@@ -123,10 +123,10 @@ func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[str
 	return r
 }
 
-// basculeConnexions: a limit that switches connections applies to one of them, for this project ("": Settings').
+// basculeConnexions: a limit that switches connections applies to one of those this project uses ("": Settings').
 func basculeConnexions(fichierRegles, kit, dossier string) bool {
-	for _, c := range connexionsEffectives(kit, nil) {
-		if c.Actif && c.Type == modeConnexionAbonnement && basculeDesRegles(reglesConnexion(fichierRegles, dossier, c.ID, c.Seuil)) {
+	for _, c := range connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier)) {
+		if c.Type == modeConnexionAbonnement && basculeDesRegles(reglesConnexion(fichierRegles, dossier, c.ID, c.Seuil)) {
 			return true
 		}
 	}

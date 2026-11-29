@@ -168,8 +168,27 @@ type ChoixConnexion struct {
 	Reprise   int64
 }
 
-// choisirConnexion: the first connection on of the list among permises (the project's choice, nil: all of them; ids
-// gone are ignored, and none left of its choice is all of them: a project is never left without one); with bascule
+// connexionsPermises: the connections a project uses: the ones it ticked in Manage, in its own order, even one off in
+// Settings (off there is "not for every project"); none ticked (nil, or only ids gone): the ones on, in Settings' order.
+func connexionsPermises(l []ConnexionClaude, permises []string) []ConnexionClaude {
+	var out []ConnexionClaude
+	for _, id := range permises {
+		if i := slices.IndexFunc(l, func(c ConnexionClaude) bool { return c.ID == id }); i >= 0 && !slices.ContainsFunc(out, func(c ConnexionClaude) bool { return c.ID == id }) {
+			out = append(out, l[i])
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, c := range l {
+		if c.Actif {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// choisirConnexion: the first connection of connexionsPermises (permises: the project's choice, nil: none); with bascule
 // (the rules switch, or a connection has its own limit), the first not at its limit (an API key: its own budget, or
 // .env's budget of every API key, spent). dossier: the project whose own limits apply ("": Settings').
 // actuel: the id the pilot runs on, kept when all of them are at their limit.
@@ -178,15 +197,7 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 	if len(lireListeConnexions(kit)) == 0 {
 		return ChoixConnexion{Connexion: base} // no list yet: .env's connection, as with a single one
 	}
-	var l []ConnexionClaude
-	for _, c := range connexionsEffectivesLignes(lignes, kit, origine) {
-		if c.Actif && (len(permises) == 0 || slices.Contains(permises, c.ID)) {
-			l = append(l, c)
-		}
-	}
-	if len(l) == 0 && len(permises) > 0 {
-		return choisirConnexion(lignes, kit, origine, nil, dossier, bascule, actuel)
-	}
+	l := connexionsPermises(connexionsEffectivesLignes(lignes, kit, origine), permises)
 	if len(l) == 0 { // every connection switched off: none, as asked
 		base.Jeton, base.Cle = "", ""
 		return ChoixConnexion{Connexion: base}
@@ -236,6 +247,9 @@ func basculeDesRegles(r map[string]regleSeuil) bool {
 
 // connexionsDuProjet: the connections the project of this folder may use (its own setting), nil for all of them.
 func connexionsDuProjet(dossier string) []string {
+	if dossier == "" {
+		return nil // Settings'
+	}
 	cf := lireConfig()
 	nom := nomProjetDossier(cf, dossier)
 	if nom == "" {
@@ -484,7 +498,7 @@ func versRegles(r map[string]regleSeuil) map[string]RegleQuota {
 	return out
 }
 
-// limitesConnexions: the cards of the subscriptions on (for a project: those it may use), Settings' limits, or the
+// limitesConnexions: the cards of the subscriptions on (for a project: those it uses), Settings' limits, or the
 // project's (projet) over them.
 func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
 	k := s.kitCourant()
@@ -498,13 +512,8 @@ func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
 	if len(lireListeConnexions(k.Racine)) == 0 {
 		cartes = append(cartes, LimitesConnexionVue{})
 	} else {
-		permises := connexionsDuProjet(dossier)
-		// as choisirConnexion: none of the project's choice on is all of them
-		if dossier == "" || !slices.ContainsFunc(effectives, func(c ConnexionClaude) bool { return c.Actif && slices.Contains(permises, c.ID) }) {
-			permises = nil
-		}
-		for _, c := range effectives {
-			if c.Actif && c.Type == modeConnexionAbonnement && (permises == nil || slices.Contains(permises, c.ID)) {
+		for _, c := range connexionsPermises(effectives, connexionsDuProjet(dossier)) { // as choisirConnexion
+			if c.Type == modeConnexionAbonnement {
 				cartes = append(cartes, LimitesConnexionVue{ID: c.ID, Nom: c.Nom, Defaut: map[string]RegleQuota{}, Propre: map[string]string{}})
 			}
 		}
