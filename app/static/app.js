@@ -116,10 +116,21 @@ async function api(chemin, methode = "GET", corps, projet = etat.projet) {
     body: corps === undefined ? undefined : JSON.stringify(corps),
   }).catch(() => { throw new Error(t("Athanor no longer answers.")); }).finally(() => { if (methode !== "GET") etat.ecritLe = Date.now(); });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 403 && data.erreur_key === "Request refused (origin)") rechargerApresRedemarrage();
   if (r.status === 401 && data.erreur_key === "Not paired") { afficherNonAppaire(); throw new Error(t("Not paired")); }
   if (r.status === 401 && data.erreur_key === "Locked") { etat.verrouille = true; afficherVerrou(); throw new Error(t("Locked")); }
   if (!r.ok) throw Object.assign(new Error(data.erreur_key ? t(data.erreur_key, data.args || []) : (data.erreur || t("Error {0}", [r.status]))), { data });
   return data;
+}
+// Athanor restarted (an update, a stop then a start): a new secret header, this page's is refused. The page again, with
+// the new one (a paired device goes on as before). Once in 30 s: a page refused for another reason never reloads in a
+// loop (no storage: no reload).
+function rechargerApresRedemarrage() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("athanor.recharge") || 0) < 30000) return;
+    sessionStorage.setItem("athanor.recharge", String(Date.now()));
+  } catch (e) { return; }
+  location.reload();
 }
 let toastTimer;
 function toast(msg, genre = "", duree = 6000) {
@@ -3237,7 +3248,9 @@ function choixReglageProjet(r) {
     const fleche = (sens, off) => `<button type="button" class="btn btn-petit" data-rp-ordre="${sens}" ${off ? "disabled" : ""} title="${h(t(sens === "haut" ? "Move up" : "Move down"))}" aria-label="${h(t(sens === "haut" ? "Move up" : "Move down"))}">${ic(sens)}</button>`;
     let n = 0;
     return `<div class="m0" id="${id}">${l.map((c, i) => { const coche = choisis.includes(c.id), rang = (choisis.length ? coche : c.actif) ? ++n : 0;
-      return `<div class="ligne m0 rp-cx"><label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label>${coche && choisis.length > 1 ? fleche("haut", i === 0) + fleche("bas", i === choisis.length - 1) : ""}</div>`; }).join("")}</div>
+      // the arrows first, so that they stay in place whatever the name's length; an unticked line keeps their room
+      const fleches = choisis.length < 2 ? "" : coche ? `<span>${fleche("haut", i === 0)} ${fleche("bas", i === choisis.length - 1)}</span>` : `<span style="visibility:hidden" aria-hidden="true">${fleche("haut", true)} ${fleche("bas", true)}</span>`;
+      return `<div class="ligne m0 rp-cx">${fleches}<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label></div>`; }).join("")}</div>
       <p class="muet petit m0">${t("The numbers: the order this project uses its connections in (the next one takes over at a quota limit that switches). Ticked: only those, in the order of the arrows, even ones disabled in Settings › Claude. None ticked: the ones enabled there, in its order.")}</p>`;
   }
   const valeurs = ["0", ...SEUILS_QUOTA.flatMap((s) => ACTIONS_QUOTA().map(([a]) => s + ":" + a))];
@@ -9341,6 +9354,7 @@ async function rafraichir(sansHub) {
   try {
     const demande = etat.projet;
     const v = await fetch("/api/etat" + (demande ? "?p=" + encodeURIComponent(demande) : ""), { headers: { "X-Athanor": CSRF } }).then((r) => r.json()).catch((e) => { throw Object.assign(e, { coupure: true }); });
+    if (v.erreur_key === "Request refused (origin)") return rechargerApresRedemarrage(); // the notice of the cut stays until then
     etat.echecs = 0;
     if (etat.coupe) { etat.coupe = false; $("#coupure").hidden = true; rendrePage(); chargerMenu(); } // Athanor answers again: the page resumes by itself
     if (v.erreur_key === "Not paired") return afficherNonAppaire();
