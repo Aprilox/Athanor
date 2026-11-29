@@ -5058,7 +5058,11 @@ function quotaConnexion(c) {
   const q = c.quota, maintenant = Date.now() / 1000;
   if (!q || !(q.fenetres || []).length) return `<span class="muet petit">${t("Quota not known yet")}</span>`;
   const pct = (f) => f.reinit && f.reinit < maintenant ? 0 : f.utilisation == null ? null : Math.round(f.utilisation * 100);
-  return `<span class="petit cx-quota" title="${h(t("Quota as of {0}", [dateLisible(new Date(q.lu * 1000).toISOString())]))}">${q.fenetres.map((f) => `${h(nomFenetre(f.nom))} ${pct(f) == null ? "—" : pct(f) + " %"}`).join(" · ")}</span>`;
+  // the week's reset, its day: one known, even past, gives the next ones (every 7 days); Refresh reads it again
+  const semaine = q.fenetres.find((f) => f.nom === "seven_day") || q.fenetres.find((f) => f.nom.startsWith("seven_day"));
+  let reinit = semaine && semaine.reinit;
+  while (reinit && reinit < maintenant) reinit += 7 * 86400;
+  return `<span class="petit cx-quota" title="${h(t("Quota as of {0}", [dateLisible(new Date(q.lu * 1000).toISOString())]))}">${q.fenetres.map((f) => `${h(nomFenetre(f.nom))} ${pct(f) == null ? "—" : pct(f) + " %"}${f === semaine && reinit ? ` (${t("Resets: {0} ({1})", [quandLisible(reinit), dans(reinit)])})` : ""}`).join(" · ")}</span>`;
 }
 // an API key's own budget (a subscription's limits are its card's, below the list)
 function limiteConnexion(c) {
