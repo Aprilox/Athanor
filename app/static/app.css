@@ -637,9 +637,11 @@ details[open] summary { margin-bottom: 10px; }
 .carte-limites { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .carte-limites + .carte-limites { margin-top: 10px; }
 .carte-limites h3 { margin: 0 0 6px; font-size: 13.5px; }
-.carte-limites .limite { gap: 8px; padding: 4px 0; }
-.carte-limites .nom-limite { min-width: 150px; }
-.carte-limites select { max-width: 100%; }
+/* name | percent | action (or Settings' value): the same columns on every line, whatever the names' length */
+.carte-limites .limite { display: grid; grid-template-columns: minmax(0, 15em) max-content minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; }
+.carte-limites .suite-limite { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.carte-limites select { max-width: 100%; min-width: 0; }
+@media (max-width: 640px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr) max-content; } .carte-limites .suite-limite { grid-column: 1 / -1; } }
 .cx-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .cx-ligne.cx-off { opacity: .65; }
 .cx-ligne .cx-nom, .cx-ligne .cx-secret, .cx-ajout input { width: 14em; max-width: 100%; flex: 0 1 14em; }

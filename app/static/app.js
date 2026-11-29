@@ -3245,7 +3245,7 @@ function choixReglageProjet(r) {
     if (!tous.length || (tous.length === 1 && tous[0].actif)) return `<p class="muet petit m0" id="${id}">${t("One connection: add others in Settings › Claude to choose them here.")}</p>`;
     // the ticked ones first, in their order: a change saves the ticked ones in the page's order (changerReglageProjet)
     const l = [...choisis.map((x) => tous.find((c) => c.id === x)), ...tous.filter((c) => !choisis.includes(c.id))];
-    const fleche = (sens, off) => `<button type="button" class="btn btn-petit" data-rp-ordre="${sens}" ${off ? "disabled" : ""} title="${h(t(sens === "haut" ? "Move up" : "Move down"))}" aria-label="${h(t(sens === "haut" ? "Move up" : "Move down"))}">${ic(sens)}</button>`;
+    const fleche = (sens, off) => `<button type="button" class="btn btn-petit" data-rp-ordre="${sens}" ${off ? "disabled" : ""} title="${h(t(sens === "haut" ? "Move up" : "Move down"))}" aria-label="${h(t(sens === "haut" ? "Move up" : "Move down"))}">${ic(sens === "haut" ? "haut" : "descendre")}</button>`;
     let n = 0;
     return `<div class="m0" id="${id}">${l.map((c, i) => { const coche = choisis.includes(c.id), rang = (choisis.length ? coche : c.actif) ? ++n : 0;
       // the arrows first, so that they stay in place whatever the name's length; an unticked line keeps their room
@@ -5041,7 +5041,7 @@ function rendreConnexions(liste) {
     ${limiteConnexion(c)}
     <label class="interrupteur m0"><input type="checkbox" data-cx-actif="${h(c.id)}" ${c.actif ? "checked" : ""}> <span>${c.actif ? t("enabled") : t("disabled")}</span></label>
     <button type="button" class="btn btn-petit" data-cx="monter" data-id="${h(c.id)}" ${i === 0 ? "disabled" : ""} title="${h(t("Move up"))}" aria-label="${h(t("Move up"))}">${ic("haut")}</button>
-    <button type="button" class="btn btn-petit" data-cx="descendre" data-id="${h(c.id)}" ${i === liste.length - 1 ? "disabled" : ""} title="${h(t("Move down"))}" aria-label="${h(t("Move down"))}">${ic("bas")}</button>
+    <button type="button" class="btn btn-petit" data-cx="descendre" data-id="${h(c.id)}" ${i === liste.length - 1 ? "disabled" : ""} title="${h(t("Move down"))}" aria-label="${h(t("Move down"))}">${ic("descendre")}</button>
     <button type="button" class="btn btn-petit" data-cx="cle" data-id="${h(c.id)}">${t("Change the key")}</button>
     <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button></li>`;
   return `<p class="muet petit">${t("The first connection on is used, by every project that ticks none in Manage; a project that ticks its own uses them, even disabled here. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
@@ -5085,13 +5085,16 @@ function ligneLimite(c, f, projet) {
   const r = (c.regles || {})[f], propre = projet ? (c.propre || {})[f] || "" : "";
   const pourcents = SEUILS_QUOTA.map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
   const valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
-  const choix = projet ? [["", t("As in Settings ({0})", [texteRegle((c.defaut || {})[f])])], sans, ...pourcents] : [sans, ...pourcents];
+  const choix = projet ? [["", t("As in Settings")], sans, ...pourcents] : [sans, ...pourcents]; // short: a select is as wide as its longest choice
   if (!choix.some(([v]) => v === valeur)) choix.push([valeur, t("at {0} %", [valeur])]);
   const action = (projet ? propre.split(":")[1] : "") || (r && r.action) || "apres";
   const nom = nomLimite(f);
-  return `<div class="ligne m0 limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
+  // Settings' value, next to "As in Settings" (out of the select: it made every one of them wide)
+  const suite = valeur && valeur !== "0" ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${ACTIONS_QUOTA().map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
+    : projet && !valeur ? `<span class="muet petit">${h(texteRegle((c.defaut || {})[f]))}</span>` : "";
+  return `<div class="limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
     <select data-limite-seuil aria-label="${h(t("{0}: {1}", [nom, t("Auto stop")]))}">${choix.map(([v, l]) => `<option value="${h(v)}" ${v === valeur ? "selected" : ""}>${h(l)}</option>`).join("")}</select>
-    ${valeur && valeur !== "0" ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${ACTIONS_QUOTA().map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
+    <span class="suite-limite">${suite}</span></div>`;
 }
 function blocLimites(cartes) {
   return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota: when Claude refuses, it switches to the next connection that has some left, or waits for the reset.")}</p>
