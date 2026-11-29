@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -989,7 +990,13 @@ func (p *pilote) depassementQuota() *depassementQuota {
 	if len(regles) == 0 {
 		return nil
 	}
-	fs, _ := filepath.Glob(filepath.Join(p.etat, "logs", "*.jsonl"))
+	logs := filepath.Join(p.etat, "logs")
+	fs, _ := filepath.Glob(filepath.Join(logs, "*.jsonl"))
+	if c.ID != "" { // its own cycles on another key of the list report that key's quota (a pilot started again on a key moved first)
+		cycles := map[string]string{}
+		lireJSONFichier(fichierConnexionsCycles(logs), &cycles)
+		fs = slices.DeleteFunc(fs, func(f string) bool { return cycles[cleCycle(f)] != c.ID })
+	}
 	// the account's quota now: the newest report of any project on this connection, not this project's last one
 	// (stopped at 80 %, the window started again since: another project saw 2 %, this one must not stay blocked)
 	fs = append(fs, p.journauxQuotaCompte()...)

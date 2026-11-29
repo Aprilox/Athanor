@@ -282,7 +282,7 @@ func TestSeuilQuotaCompte(t *testing.T) {
 		_ = os.Chtimes(f, time.Now().Add(-age), time.Now().Add(-age))
 		return f
 	}
-	ecrire(a, "cycle-20261125-100000-0001.jsonl", evt(0.80), 2*time.Hour)
+	fa := ecrire(a, "cycle-20261125-100000-0001.jsonl", evt(0.80), 2*time.Hour)
 	p := &pilote{kit: kit, projet: a.Dossier, etat: a.Atelier()}
 	if s := p.seuilQuota(); !strings.HasPrefix(s, "apres\t") {
 		t.Fatalf("its own report alone, 80 %% past 70 %%: %q", s)
@@ -293,6 +293,7 @@ func TestSeuilQuotaCompte(t *testing.T) {
 		t.Fatalf("the account at 2 %% now (another project's report): still blocked, %q", s)
 	}
 	p.connexion = connexionClaude{ID: "un", Mode: modeConnexionAbonnement, Jeton: "x"}
+	noterConnexionCycle(fa, "un")
 	noterConnexionCycle(fb, "deux")
 	if s := p.seuilQuota(); !strings.HasPrefix(s, "apres\t") {
 		t.Fatalf("another connection's 2 %% is not this account's: %q", s)
@@ -300,5 +301,12 @@ func TestSeuilQuotaCompte(t *testing.T) {
 	noterConnexionCycle(fb, "un")
 	if s := p.seuilQuota(); s != "" {
 		t.Fatalf("the same connection's 2 %%: %q", s)
+	}
+	// the owner's case (3.2.9): its own last cycle ran on "un" at 80 %, then "deux" moved first and the pilot started
+	// again (no switch time): "un"'s 80 %% is not "deux"'s, nothing switches it back
+	p.connexion = connexionClaude{ID: "deux", Mode: modeConnexionAbonnement, Jeton: "y"}
+	noterConnexionCycle(fb, "trois")
+	if s := p.seuilQuota(); s != "" {
+		t.Fatalf("its own cycle on another key: %q", s)
 	}
 }
