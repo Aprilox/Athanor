@@ -493,19 +493,24 @@ func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
 	if p, ok := s.projetNomme(projet); ok {
 		dossier = p.Dossier
 	}
-	var cartes []LimitesConnexionVue
+	cartes := []LimitesConnexionVue{} // never null: the page keeps its cards of before on a null
+	effectives := connexionsEffectives(k.Racine, nil)
 	if len(lireListeConnexions(k.Racine)) == 0 {
 		cartes = append(cartes, LimitesConnexionVue{})
 	} else {
 		permises := connexionsDuProjet(dossier)
-		for _, c := range connexionsEffectives(k.Racine, nil) {
-			if c.Actif && c.Type == modeConnexionAbonnement && (dossier == "" || len(permises) == 0 || slices.Contains(permises, c.ID)) {
+		// as choisirConnexion: none of the project's choice on is all of them
+		if dossier == "" || !slices.ContainsFunc(effectives, func(c ConnexionClaude) bool { return c.Actif && slices.Contains(permises, c.ID) }) {
+			permises = nil
+		}
+		for _, c := range effectives {
+			if c.Actif && c.Type == modeConnexionAbonnement && (permises == nil || slices.Contains(permises, c.ID)) {
 				cartes = append(cartes, LimitesConnexionVue{ID: c.ID, Nom: c.Nom, Defaut: map[string]RegleQuota{}, Propre: map[string]string{}})
 			}
 		}
 	}
 	seuils := map[string]int{}
-	for _, c := range connexionsEffectives(k.Racine, nil) {
+	for _, c := range effectives {
 		seuils[c.ID] = c.Seuil
 	}
 	cf := lireConfig()

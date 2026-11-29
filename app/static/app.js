@@ -1353,7 +1353,11 @@ function rendreAssistant() {
     corps = `<p class="muet">${t("Athanor is installed in its own folder and updates itself there. A shortcut opens it directly: choose where to put it, or skip this step (Settings → Options → Shortcut, later).")}</p>
       <div class="assistant-raccourci">${r ? blocRaccourci(r, false, "", "rc-dossier-assistant") : attenteRaccourci()}</div>`;
   }
-  if (n === 2) { titre = t("Make it yours"); corps = `<p class="muet">${t("Pick a palette and an accent color. You can change them any time in Options.")}</p>${rendreApparence()}`; }
+  if (n === 2) { titre = t("Make it yours"); corps = `<p class="muet">${t("Pick a palette and an accent color. You can change them any time in Options.")}</p>${rendreApparence()}
+    <label class="champ mt-3" for="assistant-nom-app"><span>${t("Name of the app")}</span></label>
+    <input type="text" id="assistant-nom-app" maxlength="30" value="${h(etat.nomAppSaisi ?? ((etat.vue || {}).nom_app || ""))}" placeholder="Athanor Hub">
+    <p class="muet petit mt-1">${t("The name a phone shows under the app's icon (Add to Home screen): set it before adding the app. The icon takes the palette and the accent above, so two Athanors on one phone are told apart at a glance.")}</p>
+    <p class="attention petit">${t("Visible to anyone who has Athanor's address, even without a paired device: put nothing sensitive in it.")}</p>`; }
   if (n === 3) { titre = t("What comes next"); corps = `<p class="muet">${t("Five steps, all from this window. Then you can let it run for days, on several projects at once.")}</p>
     <div class="recap">${[t("Install the tooling"), t("Check and connect"), t("Add a project"), t("Say what you want"), t("Start")].map((x, i) => `<div><b>${i + 1}</b><span>${x}</span></div>`).join("")}</div>
     <p class="muet petit">${t("The overview page keeps these steps until the first project runs.")}</p>`; }
@@ -1370,6 +1374,13 @@ function rendreApparence() {
   return `<div class="palettes">${THEMES.map((th) => `<button class="palette ${(etat.theme || "ardoise") === th.code ? "actif" : ""}" data-theme="${th.code}" style="--ap-bg:${th.ap[0]};--ap-panel:${th.ap[1]};--ap-line:${th.ap[2]};--ap-ink:${th.ap[3]};--ap-muted:${th.ap[4]}"><span class="apercu"><i class="ap-nav"></i><span class="ap-page"><i></i><i></i></span></span><span class="nom">${t(th.nom)}</span></button>`).join("")}</div>
   <div class="accents mt-3">${ACCENTS.map((a) => `<button class="accent ${(etat.accent || "sarcelle") === a.code ? "actif" : ""}" data-accent="${a.code}" style="--c:${a.c}" title="${t(a.nom)}" aria-label="${t(a.nom)}"></button>`).join("")}</div>`;
 }
+// the app's name on the phones (pwa.go), saved when its field is left: a palette's click or Continue blurs it first
+$("#assistant").addEventListener("change", (ev) => {
+  if (ev.target.id !== "assistant-nom-app") return;
+  const nom = ev.target.value.trim();
+  etat.nomAppSaisi = nom; // kept by the re-render that follows (a refresh may bring the state of before the save)
+  action(api("preferences", "POST", { nom_app: nom }));
+});
 $("#assistant").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"); if (!b || b.dataset.raccourci || b.dataset.parcourir) return; // the document's handlers
   if (b.dataset.langue) { await changerLangue(b.dataset.langue); return rendreAssistant(); }
@@ -3219,9 +3230,10 @@ function choixReglageProjet(r) {
   const id = "rp-" + r.cle, defaut = t("As in Settings ({0})", [libelleReglageProjet(r.cle, r.defaut)]);
   if (r.cle === "permission") return selecteurPermissions(id, r.propre, { defaut, distant: (etat.vue || {}).distant });
   if (r.cle === "connexions") { // the ones ticked, in Settings' order; none ticked: all of them
-    const l = etat.rp.connexions || [], choisis = r.propre ? r.propre.split(",") : [];
-    if (l.length < 2) return `<p class="muet petit m0" id="${id}">${t("One connection: add others in Settings › Claude to choose them here.")}</p>`;
-    return `<div class="ligne m0" id="${id}">${l.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${choisis.includes(c.id) ? "checked" : ""}> <span>${h(c.nom || TYPES_CONNEXION()[c.type])}</span></label>`).join("")}</div><p class="muet petit m0">${t("None ticked: all of them, in the order of Settings › Claude.")}</p>`;
+    // only the ones on (the pilot skips the others), and one off still ticked, to untick it
+    const choisis = r.propre ? r.propre.split(",") : [], l = (etat.rp.connexions || []).filter((c) => c.actif || choisis.includes(c.id));
+    if (l.length < 2) return `<p class="muet petit m0" id="${id}">${t("One connection on: turn on or add others in Settings › Claude to choose them here.")}</p>`;
+    return `<div class="ligne m0" id="${id}">${l.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${choisis.includes(c.id) ? "checked" : ""}> <span>${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label>`).join("")}</div><p class="muet petit m0">${t("None ticked: all of them, in the order of Settings › Claude.")}</p>`;
   }
   const valeurs = ["0", ...SEUILS_QUOTA.flatMap((s) => ACTIONS_QUOTA().map(([a]) => s + ":" + a))];
   if (r.propre && !valeurs.includes(r.propre)) valeurs.push(r.propre);

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -209,5 +210,30 @@ func TestLimitesParConnexion(t *testing.T) {
 	}
 	if g := s.limitesConnexions(""); len(g) != 2 || g[1].Regles["seven_day"] != (RegleQuota{30, "bascule"}) || g[0].Propre != nil {
 		t.Fatalf("Settings' cards: %+v", g)
+	}
+}
+
+// TestLimitesConnexionsCocheesOff: a project's cards follow the pilot's choice (choisirConnexion): connections ticked in
+// Manage that are all off in Settings are all of them, never no card.
+func TestLimitesConnexionsCocheesOff(t *testing.T) {
+	s, appel := reglagesTest(t)
+	kit := s.config.Kit
+	ecrireFichier(t, filepath.Join(kit, ".env"), "MODEL=sonnet\n", 0o600)
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0002"},{"id":"trois","type":"subscription","secret":"jeton-trois-0003"}]}`, 0o600)
+	demo, _ := s.projetNomme("demo")
+	if err := os.MkdirAll(demo.Atelier(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"", "deux", "deux,trois", "un,deux,trois"} {
+		if code, r := appel("POST", "demo", "", map[string]any{"cle": "connexions", "valeur": v}); code != 200 {
+			t.Fatalf("%q: %d %v", v, code, r)
+		}
+		if c := s.limitesConnexions("demo"); len(c) != 1 || c[0].ID != "un" {
+			t.Fatalf("ticked %q: cards %+v", v, c)
+		}
+	}
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"api","secret":"cle-un-0001","actif":true}]}`, 0o600)
+	if b, _ := json.Marshal(s.limitesConnexions("demo")); string(b) != "[]" {
+		t.Fatalf("no subscription on: %s, want [] (null keeps the page's cards of before)", b)
 	}
 }
