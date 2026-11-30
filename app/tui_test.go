@@ -725,9 +725,22 @@ func TestTUIDistanceContreLeServeur(t *testing.T) {
 		t.Fatalf("v: no digits:\n%s", e.texteEcran())
 	}
 	w = appelDistance(tunnel, "POST", routeAppairer, cookieAppairage+"="+dem, "chiffres="+url.QueryEscape(chiffres[0]), "Origin", "https://abc-def.trycloudflare.com")
+	if w.Code != http.StatusOK || valeurCookie(w, cookieAppareil) != "" {
+		t.Fatalf("digits: the owner decides first: %d %s", w.Code, w.Body.String())
+	}
+	// the terminal asks its owner by itself (proposerAppairage): Enter allows it
+	a.derniere["distance"] = time.Time{}
+	attendreTUI(t, a, func() bool { return a.dialogue != nil && len(a.dist.Demandes) == 1 })
+	a.dessiner(e)
+	if !strings.Contains(e.texteEcran(), "typed the right code") {
+		t.Fatalf("the request not shown:\n%s", e.texteEcran())
+	}
+	taper(a, "\r")
+	attendreTUI(t, a, func() bool { return len(s.vueDistance().Appareils) == 1 })
+	w = appelDistance(tunnel, "GET", routeAppairer, cookieAppairage+"="+dem, "")
 	cle := valeurCookie(w, cookieAppareil)
 	if w.Code != http.StatusSeeOther || cle == "" {
-		t.Fatalf("digits: %d %s", w.Code, w.Body.String())
+		t.Fatalf("allowed from the terminal: %d %s", w.Code, w.Body.String())
 	}
 	if w := appelDistance(tunnel, "GET", "/api/etat", cle, "", "X-Athanor", s.csrf); w.Code != http.StatusOK {
 		t.Fatalf("the paired device: %d", w.Code)

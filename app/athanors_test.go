@@ -27,6 +27,7 @@ func athanorTest(t *testing.T, nom string) (*Serveur, *httptest.Server) {
 	t.Helper()
 	s := nouveauServeur(Config{Kit: t.TempDir(), NomApp: nom, Langue: "en"})
 	s.csrf, s.cleAcces = aleatoire(16), "cle-"+aleatoire(4)
+	s.coffre = nil // the keys in memory: never the runner's system keystore (macOS's keychain is slow on CI)
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.routesInterface(mux)
@@ -86,7 +87,7 @@ func lierTest(t *testing.T, de, vers *Serveur, reponse string) AthanorLie {
 	if w := fenetreTest(vers, "POST", "/api/distance/demandes/"+l[0].ID, reponse); w.Code != http.StatusOK {
 		t.Fatalf("answer: %d %s", w.Code, w.Body.String())
 	}
-	for i := 0; i < 300; i++ {
+	for i := 0; i < 3000; i++ { // up to 30 s: macOS's keychain (the vault) is slow on CI runners
 		de.mu.Lock()
 		fait := len(de.config.MesAthanor) > n
 		de.mu.Unlock()
@@ -293,6 +294,7 @@ func TestMesAthanorBoutEnBout(t *testing.T) {
 
 // The owner's answer: refused, a name and an access chosen, and what a device can never do.
 func TestAppairageValidation(t *testing.T) {
+	isolerDonnees(t) // its configuration written aside: a later test (TestBarriereI4) expects none in the shared folder
 	s, h, _ := serveurDistance(t)
 	api := []string{"X-Athanor", "jeton"}
 
@@ -350,6 +352,7 @@ func TestAppairageValidation(t *testing.T) {
 // A device with My Athanors is a master: it sees the pairing (link, digits, requests), allows new devices, and gives
 // every device at most the linked Athanors it has itself, never touching the others.
 func TestAppareilMaitre(t *testing.T) {
+	isolerDonnees(t)
 	s, h, _ := serveurDistance(t)
 	api := []string{"X-Athanor", "jeton"}
 	s.config.MesAthanor = []AthanorLie{{ID: "l1", Nom: "Un", URL: "https://un.example"}, {ID: "l2", Nom: "Deux", URL: "https://deux.example"}}
