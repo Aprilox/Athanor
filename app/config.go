@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type Config struct {
@@ -139,8 +140,14 @@ func ecrireConfig(c Config) error {
 	if e := t.Close(); err == nil {
 		err = e
 	}
-	if err == nil {
-		err = os.Rename(t.Name(), f)
+	for essai := 0; err == nil; essai++ {
+		// Windows refuses for an instant to replace a file another reader holds open (a read of the configuration, an
+		// antivirus, a test's other Athanor): tried again a few times
+		if err = os.Rename(t.Name(), f); err == nil || essai == 9 {
+			break
+		}
+		err = nil
+		time.Sleep(20 * time.Millisecond)
 	}
 	if err != nil {
 		os.Remove(t.Name())
