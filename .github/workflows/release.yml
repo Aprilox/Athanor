@@ -116,6 +116,9 @@ jobs:
     needs: [build, mac]
     permissions:
       contents: write
+      # the provenance attestation: a Sigstore certificate (id-token) kept on the repository (attestations)
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +162,14 @@ jobs:
             echo "At its first launch, Athanor asks before creating its folder, then opens. **Updating:** Athanor looks for a new version when it opens: *Update now* at the top of its window (or *Settings → Options → Version*). Running pilots go on."
             echo
             echo "First launch: see the [Quick start](${depot}#quick-start) ([en français](${depot}/blob/main/README.fr.md#démarrage-rapide)). Checksums: \`SHA256SUMS.txt\`."
+            echo
+            echo "Each file comes with a signed attestation that it was built by this repository's Release workflow from this tag's commit: \`gh attestation verify Athanor-Windows-x64.exe -R ${GITHUB_REPOSITORY}\`."
           } > release.md
+
+      # before the release: an attestation that fails publishes nothing (cancel removes the tag)
+      - uses: actions/attest@v4
+        with:
+          subject-path: publie/*
 
       - uses: softprops/action-gh-release@v2
         with:
