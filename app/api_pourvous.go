@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode/utf8"
 )
@@ -730,6 +731,9 @@ func (s *Serveur) surveillerTaches() {
 
 // notifier shows a system notification (best effort, nothing if it fails).
 func notifier(titre, texte string) {
+	if testing.Testing() {
+		return // never a toast from the tests (on Windows, PowerShell wrote in the test's data folder after its end)
+	}
 	switch runtime.GOOS {
 	case "windows":
 		// a toast through PowerShell, under PowerShell's own application identity (always registered)

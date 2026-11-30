@@ -118,6 +118,7 @@ type etatMesAthanor struct {
 	cartes   map[string]*CarteAthanor
 	csrf     map[string]string // each linked Athanor's secret header (read from its page, new at each of its starts)
 	enCours  map[string]bool   // cards being asked
+	fond     sync.WaitGroup    // those asked in the background (the tests wait for them before removing their folder)
 }
 
 func (s *Serveur) mesA() *etatMesAthanor {
@@ -439,7 +440,7 @@ func (s *Serveur) enregistrerLien(base, cle, appareil string) (AthanorLie, error
 		return AthanorLie{}, err
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: "hub", Vers: "athanor:" + l.Nom, Action: "mes athanor: lien", Resultat: "accepté par l'autre ; clé " + map[bool]string{true: "au coffre", false: "en mémoire"}[l.Coffre != ""]})
-	go s.rafraichirCarte(l)
+	s.rafraichirCarteFond(l)
 	return l, nil
 }
 
@@ -501,6 +502,12 @@ var errLienRetire = erreurEntree("The other Athanor removed this one from its de
 
 // rafraichirCarte: ask a linked Athanor for its card (its name, version, projects, and the Athanors it lets this one
 // open), without making it ask its own (cartes=0: no chain of requests, no loop between two Athanors).
+func (s *Serveur) rafraichirCarteFond(l AthanorLie) {
+	m := s.mesA()
+	m.fond.Add(1)
+	go func() { defer m.fond.Done(); s.rafraichirCarte(l) }()
+}
+
 func (s *Serveur) rafraichirCarte(l AthanorLie) {
 	m := s.mesA()
 	m.mu.Lock()
@@ -581,7 +588,7 @@ func (s *Serveur) cartesAthanor(appareil string, permis func(string) bool, frais
 			c := m.cartes[l.ID]
 			m.mu.Unlock()
 			if c == nil || time.Since(time.Unix(c.Lu, 0)) > fraicheurCarte {
-				go s.rafraichirCarte(l)
+				s.rafraichirCarteFond(l)
 			}
 			if c == nil {
 				premieres = append(premieres, l.ID)

@@ -35,6 +35,7 @@ func athanorTest(t *testing.T, nom string) (*Serveur, *httptest.Server) {
 	s.config.Distance.Actif = true
 	srv := httptest.NewTLSServer(s.gestionDistance(mux))
 	t.Cleanup(srv.Close)
+	t.Cleanup(s.mesA().fond.Wait) // before srv.Close and the folder's removal: a card asked in the background writes there
 	d := s.dist()
 	d.mu.Lock()
 	d.tunnel = etatTunnel{etat: "pret", adresse: srv.URL}
