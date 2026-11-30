@@ -255,12 +255,19 @@ func TestMesAthanorBoutEnBout(t *testing.T) {
 		w.Header().Get("Location") != "/athanors/"+lb.ID+"/athanors/"+lc.ID+"/" {
 		t.Fatalf("B's redirect through A keeps both prefixes: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	// B's card on A now names C (asked again: cartes=0 on B, its own cards only)
+	// B's card on A now names C (asked again: cartes=0 on B, its own cards only), and lists B's project, never its folder
+	b.mu.Lock()
+	b.config.Projets = append(b.config.Projets, Projet{Nom: "Site", Dossier: t.TempDir()})
+	b.mu.Unlock()
 	b.rafraichirCarte(lc)
 	a.rafraichirCarte(lb)
-	corpsJSON(t, fenetreTest(a, "GET", "/api/athanors", ""), &vue)
+	w = fenetreTest(a, "GET", "/api/athanors", "")
+	corpsJSON(t, w, &vue)
 	if len(vue.Liste) != 1 || len(vue.Liste[0].Enfants) != 1 || vue.Liste[0].Enfants[0].Nom != "Serveur C" || !vue.Liste[0].Enfants[0].EnLigne {
 		t.Fatalf("B's card names C: %+v", vue.Liste)
+	}
+	if d := vue.Liste[0].Detail; vue.Liste[0].Projets != 1 || len(d) != 1 || d[0].Nom != "Site" || d[0].Actif || strings.Contains(w.Body.String(), `"dossier"`) {
+		t.Fatalf("B's projects on its card: %+v %s", vue.Liste[0], w.Body.String())
 	}
 
 	// B's new address (a quick tunnel after a restart of its computer): the key stays good

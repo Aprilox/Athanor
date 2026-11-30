@@ -33,10 +33,6 @@
   --police-titre: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, "JetBrains Mono", monospace;
 }
-:root[data-theme="minuit"] {
-  --bg: #0b0d11; --panel: #12151b; --panel-2: #1a1e26; --panel-3: #222731; --sombre: #07090c; --sombre-2: #040507;
-  --line: #242933; --line-2: #1b1f27; --ink: #eceff4; --muted: #8f96a4; --faible: #828792; --voile: rgba(5, 6, 8, .96);
-}
 :root[data-theme="ocean"] {
   --bg: #0e1a2b; --panel: #132238; --panel-2: #1a2d47; --panel-3: #223856; --sombre: #0a1420; --sombre-2: #070e17;
   --line: #27405f; --line-2: #1e324b; --ink: #e6eef8; --muted: #90a7c3; --faible: #8596ac; --voile: rgba(8, 16, 28, .96);
@@ -55,14 +51,44 @@
   --ok: #26754f; --attention: #955a0f; --erreur: #bf3b2e; --erreur-vif: var(--erreur); --info: #2b63b8; --violet: #7048c0; --sur-attention: #ffffff;
   --j-pilote: #7a5212; --j-outil: #0f7a6f; --j-outil-m: #178f82; --j-texte-m: #2b2620; --j-erreur: #a8302a; --j-sous: #6239b8; --j-fin: #2d8a5e;
 }
+:root[data-theme="foret"] {
+  --bg: #101a15; --panel: #16221c; --panel-2: #1c2b24; --panel-3: #24352c; --sombre: #0c1410; --sombre-2: #080e0b;
+  --line: #2a3d33; --line-2: #1f2f27; --ink: #e7f0eb; --muted: #97ab9f; --faible: #8a9e92; --voile: rgba(9, 15, 12, .96);
+}
+:root[data-theme="prune"] {
+  --bg: #17121f; --panel: #1f1929; --panel-2: #272033; --panel-3: #30283e; --sombre: #120e18; --sombre-2: #0c0910;
+  --line: #3a3049; --line-2: #2a2236; --ink: #efeaf5; --muted: #a99fb9; --faible: #9c92ac; --voile: rgba(14, 10, 19, .96);
+}
+:root[data-theme="braise"] {
+  --bg: #1b1411; --panel: #241b17; --panel-2: #2d231e; --panel-3: #372b25; --sombre: #16100d; --sombre-2: #0f0b09;
+  --line: #44352d; --line-2: #322720; --ink: #f4ece7; --muted: #b6a59a; --faible: #a8978c; --voile: rgba(18, 13, 11, .96);
+}
+/* OLED black: the page's pixels off; the accent tints the edges, the hover and the raised controls (Midnight
+   before 3.3.1: a browser that still remembers it) */
+:root[data-theme="oled"], :root[data-theme="minuit"] {
+  --bg: #000000; --panel: #070708; --sombre: #000000; --sombre-2: #000000;
+  --panel-2: color-mix(in srgb, var(--accent) 7%, #0e0e10); --panel-3: color-mix(in srgb, var(--accent) 11%, #151518);
+  --line: color-mix(in srgb, var(--accent) 22%, #1c1c20); --line-2: color-mix(in srgb, var(--accent) 12%, #121215);
+  --ink: #ededf0; --muted: #9c9ca6; --faible: #8e8e98; --voile: rgba(0, 0, 0, .96);
+}
 :root[data-accent="bleu"]    { --accent: #5b9dff; --accent-2: #78b0ff; --accent-halo: rgba(91, 157, 255, .2); }
 :root[data-accent="violet"]  { --accent: #a98bff; --accent-2: #bba3ff; --accent-halo: rgba(169, 139, 255, .22); }
 :root[data-accent="ambre"]   { --accent: #f2b441; --accent-2: #f7c566; --accent-halo: rgba(242, 180, 65, .22); }
 :root[data-accent="rose"]    { --accent: #ef7aa6; --accent-2: #f598ba; --accent-halo: rgba(239, 122, 166, .22); }
+:root[data-accent="rouge"]   { --accent: #f4716a; --accent-2: #f78a84; --accent-halo: rgba(244, 113, 106, .22); }
+:root[data-accent="orange"]  { --accent: #f2923f; --accent-2: #f6a660; --accent-halo: rgba(242, 146, 63, .22); }
+:root[data-accent="citron"]  { --accent: #a6d65e; --accent-2: #b8e07b; --accent-halo: rgba(166, 214, 94, .2); }
+:root[data-accent="cyan"]    { --accent: #45c4e0; --accent-2: #66d0e8; --accent-halo: rgba(69, 196, 224, .2); }
+:root[data-accent="argent"]  { --accent: #b9c3cd; --accent-2: #ccd4dc; --accent-halo: rgba(185, 195, 205, .2); }
 :root[data-theme="clair"][data-accent="bleu"],   :root[data-theme="sable"][data-accent="bleu"]   { --accent: #2c69cb; --accent-2: #275cb3; --sur-fort: #ffffff; }
 :root[data-theme="clair"][data-accent="violet"], :root[data-theme="sable"][data-accent="violet"] { --accent: #7a4fd6; --accent-2: #6a43c0; --sur-fort: #ffffff; }
 :root[data-theme="clair"][data-accent="ambre"],  :root[data-theme="sable"][data-accent="ambre"]  { --accent: #96600c; --accent-2: #84540b; --sur-fort: #ffffff; }
 :root[data-theme="clair"][data-accent="rose"],   :root[data-theme="sable"][data-accent="rose"]   { --accent: #b83f6d; --accent-2: #a23760; --sur-fort: #ffffff; }
+:root[data-theme="clair"][data-accent="rouge"],  :root[data-theme="sable"][data-accent="rouge"]  { --accent: #c22f2b; --accent-2: #a92926; --sur-fort: #ffffff; }
+:root[data-theme="clair"][data-accent="orange"], :root[data-theme="sable"][data-accent="orange"] { --accent: #ad510b; --accent-2: #964609; --sur-fort: #ffffff; }
+:root[data-theme="clair"][data-accent="citron"], :root[data-theme="sable"][data-accent="citron"] { --accent: #4b7612; --accent-2: #41670f; --sur-fort: #ffffff; }
+:root[data-theme="clair"][data-accent="cyan"],   :root[data-theme="sable"][data-accent="cyan"]   { --accent: #0a7189; --accent-2: #096277; --sur-fort: #ffffff; }
+:root[data-theme="clair"][data-accent="argent"], :root[data-theme="sable"][data-accent="argent"] { --accent: #4b5563; --accent-2: #3f4753; --sur-fort: #ffffff; }
 :root[data-theme="clair"]:not([data-accent]), :root[data-theme="clair"][data-accent=""], :root[data-theme="clair"][data-accent="sarcelle"],
 :root[data-theme="sable"]:not([data-accent]), :root[data-theme="sable"][data-accent=""], :root[data-theme="sable"][data-accent="sarcelle"] { --accent: #137a62; --accent-2: #116b56; --accent-halo: rgba(19, 122, 98, .18); --sur-fort: #ffffff; }
 
@@ -1960,15 +1986,26 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .bandeau-relais a:hover, .bandeau-relais a:focus-visible { text-decoration: underline; }
 .mesa { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
 .mesa-tete { gap: 12px; flex-wrap: wrap; }
-.mesa-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-width: 560px; }
+/* the form across the card: the link and the code side by side, the help beside the buttons */
+.mesa-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 20px; align-items: end; margin-top: 16px; }
+.mesa-form label.champ { margin: 0; } /* label.champ's own margins win over .m0 */
+.mesa-form > p, .mesa-form > .dialogue-boutons { align-self: center; }
+.mesa-code { width: 220px; }
 .mesa-lien { display: flex; gap: 8px; flex-wrap: wrap; }
 .mesa-lien input { flex: 1 1 260px; min-width: 0; }
-.mesa-chiffres { max-width: 180px; font: 600 22px/1.2 ui-monospace, monospace; letter-spacing: .25em; text-align: center; }
+.mesa-chiffres { font: 600 17px/1.2 ui-monospace, monospace; letter-spacing: .25em; text-align: center; }
+.mesa-plier { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; background: none; border: 0; padding: 2px 4px 2px 0; color: var(--muted); cursor: pointer; text-align: left; }
+.mesa-plier:hover, .mesa-plier[aria-expanded="true"] { color: var(--ink); }
+.mesa-projets { list-style: none; margin: 0; padding: 4px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.mesa-projets li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+.mesa-projet-nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesa-projet-etat { grid-column: 2 / -1; overflow-wrap: anywhere; }
 .mesa-attente { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; border-left: 3px solid var(--accent); }
 .mesa-attente.mesa-refuse, .mesa-attente.mesa-erreur { border-left-color: var(--attention); }
 .mesa-tourne { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: ma-tour .9s linear infinite; }
 .mesa-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
 .mesa-liste > .vide { grid-column: 1 / -1; }
+.mesa-liste > .bloc + .bloc { margin-top: 0; }
 .mesa-carte { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .mesa-nom { gap: 10px; min-width: 0; }
 .mesa-nom h3 { font-size: 16px; overflow-wrap: anywhere; }
@@ -1994,6 +2031,7 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .appareil-reglages td > * + * { margin-top: 8px; }
 @media (max-width: 700px) {
   .mesa-liste { grid-template-columns: 1fr; }
-  .mesa-chiffres { max-width: none; }
+  .mesa-form { grid-template-columns: minmax(0, 1fr); }
+  .mesa-code { width: auto; }
   .bandeau-relais { padding: 8px 12px; }
 }

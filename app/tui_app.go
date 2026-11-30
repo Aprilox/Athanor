@@ -51,19 +51,24 @@ func melange(a, b couleurT, f float64) couleurT {
 func paletteDe(theme, accent string) paletteTUI {
 	themes := map[string][5]string{
 		"ardoise": {"#141b24", "#1b2430", "#2d3a49", "#e9eef3", "#98a6b4"},
-		"minuit":  {"#0b0d11", "#12151b", "#242933", "#eceff4", "#8f96a4"},
 		"ocean":   {"#0e1a2b", "#132238", "#27405f", "#e6eef8", "#90a7c3"},
 		"clair":   {"#f3f5f8", "#ffffff", "#d9dfe7", "#1b2430", "#525e6c"},
 		"sable":   {"#f6f1e8", "#fffdf8", "#e0d6c5", "#2b2620", "#5f574d"},
+		"foret":   {"#101a15", "#16221c", "#2a3d33", "#e7f0eb", "#97ab9f"},
+		"prune":   {"#17121f", "#1f1929", "#3a3049", "#efeaf5", "#a99fb9"},
+		"braise":  {"#1b1411", "#241b17", "#44352d", "#f4ece7", "#b6a59a"},
+		"oled":    {"#000000", "#070708", "#26262b", "#ededf0", "#9c9ca6"}, // app.css tints its edges with the accent
 	}
 	t, ok := themes[theme]
 	if !ok {
 		theme, t = "ardoise", themes["ardoise"]
 	}
 	clair := theme == "clair" || theme == "sable"
-	accents := map[string]string{"sarcelle": "#3fc6a5", "bleu": "#5b9dff", "violet": "#a98bff", "ambre": "#f2b441", "rose": "#ef7aa6"}
+	accents := map[string]string{"sarcelle": "#3fc6a5", "bleu": "#5b9dff", "violet": "#a98bff", "ambre": "#f2b441", "rose": "#ef7aa6",
+		"rouge": "#f4716a", "orange": "#f2923f", "citron": "#a6d65e", "cyan": "#45c4e0", "argent": "#b9c3cd"}
 	if clair {
-		accents = map[string]string{"sarcelle": "#137a62", "bleu": "#2c69cb", "violet": "#7a4fd6", "ambre": "#96600c", "rose": "#b83f6d"}
+		accents = map[string]string{"sarcelle": "#137a62", "bleu": "#2c69cb", "violet": "#7a4fd6", "ambre": "#96600c", "rose": "#b83f6d",
+			"rouge": "#c22f2b", "orange": "#ad510b", "citron": "#4b7612", "cyan": "#0a7189", "argent": "#4b5563"}
 	}
 	a, ok := accents[accent]
 	if !ok {

@@ -73,8 +73,23 @@ type CarteAthanor struct {
 	Relayable bool            `json:"relayable"` // its interface works relayed (3.3.0 and later)
 	Projets   int             `json:"projets"`
 	Actifs    int             `json:"actifs"`
+	Detail    []ProjetAthanor `json:"liste_projets,omitempty"` // its projects, from 3.3.1 on (the card's fold-out)
 	Enfants   []EnfantAthanor `json:"enfants"`
 	Appareils []AccesAppareil `json:"appareils,omitempty"` // the window only: this Athanor's devices, and which may open it
+}
+
+// ProjetAthanor: one project of a linked Athanor, as its card shows it (ProjetVue's names, no folder).
+type ProjetAthanor struct {
+	Nom        string `json:"nom"`
+	Actif      bool   `json:"actif"`
+	Phase      string `json:"phase,omitempty"`
+	Arret      string `json:"arret,omitempty"`
+	Jalon      string `json:"jalon,omitempty"`
+	JalonTitre string `json:"jalon_titre,omitempty"`
+	Faits      int    `json:"faits,omitempty"`
+	Jalons     int    `json:"jalons,omitempty"`
+	Besoin     string `json:"besoin,omitempty"`
+	PourVous   int    `json:"pour_vous,omitempty"`
 }
 
 // EnfantAthanor: an Athanor the linked one opens itself (and this one may open through it).
@@ -94,10 +109,11 @@ type AccesAppareil struct {
 
 // ResumeAthanor: this Athanor, as another one's card shows it.
 type ResumeAthanor struct {
-	Nom     string `json:"nom"`
-	Version string `json:"version"`
-	Projets int    `json:"projets"`
-	Actifs  int    `json:"actifs"`
+	Nom     string          `json:"nom"`
+	Version string          `json:"version"`
+	Projets int             `json:"projets"`
+	Actifs  int             `json:"actifs"`
+	Liste   []ProjetAthanor `json:"liste_projets"`
 }
 
 // VueMesAthanor: GET /api/athanors.
@@ -217,18 +233,17 @@ func (s *Serveur) cleLien(l AthanorLie) (string, error) {
 
 // resumeMoi: this Athanor for the others' cards.
 func (s *Serveur) resumeMoi() ResumeAthanor {
-	s.mu.Lock()
-	projets := append([]Projet{}, s.config.Projets...)
-	s.mu.Unlock()
-	r := ResumeAthanor{Nom: s.nomAthanor(), Version: versionAthanor}
-	for _, p := range projets {
+	r := ResumeAthanor{Nom: s.nomAthanor(), Version: versionAthanor, Liste: []ProjetAthanor{}}
+	for _, p := range s.vuesProjets("") {
 		if p.Archive {
 			continue
 		}
 		r.Projets++
-		if p.PiloteActif() {
+		if p.Actif {
 			r.Actifs++
 		}
+		r.Liste = append(r.Liste, ProjetAthanor{Nom: p.Nom, Actif: p.Actif, Phase: p.Phase, Arret: p.Arret, Jalon: p.Jalon, JalonTitre: p.JalonTitre,
+			Faits: p.Faits, Jalons: p.Jalons, Besoin: p.Besoin, PourVous: p.PourVous})
 	}
 	return r
 }
@@ -523,7 +538,7 @@ func (s *Serveur) rafraichirCarte(l AthanorLie) {
 		var v VueMesAthanor
 		switch {
 		case r.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&v) == nil:
-			c.EnLigne, c.Lu, c.Version, c.Projets, c.Actifs = true, time.Now().Unix(), v.Moi.Version, v.Moi.Projets, v.Moi.Actifs
+			c.EnLigne, c.Lu, c.Version, c.Projets, c.Actifs, c.Detail = true, time.Now().Unix(), v.Moi.Version, v.Moi.Projets, v.Moi.Actifs, v.Moi.Liste
 			if v.Moi.Nom != "" {
 				c.Nom = v.Moi.Nom
 			}
@@ -548,7 +563,7 @@ func (s *Serveur) rafraichirCarte(l AthanorLie) {
 	c.Relayable = c.Version != "" && !versionPlusRecente(versionRelais, c.Version)
 	m.mu.Lock()
 	if avant := m.cartes[l.ID]; avant != nil && !c.EnLigne && c.Erreur == errLienInjoignable.Error() {
-		c.Version, c.Projets, c.Actifs, c.Enfants, c.Relayable, c.Lu = avant.Version, avant.Projets, avant.Actifs, avant.Enfants, avant.Relayable, avant.Lu
+		c.Version, c.Projets, c.Actifs, c.Detail, c.Enfants, c.Relayable, c.Lu = avant.Version, avant.Projets, avant.Actifs, avant.Detail, avant.Enfants, avant.Relayable, avant.Lu
 	}
 	m.cartes[l.ID] = &c
 	delete(m.enCours, l.ID)

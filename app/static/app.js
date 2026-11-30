@@ -5507,7 +5507,7 @@ $("#page").addEventListener("click", async (ev) => {
 // --- My Athanors (athanors.go): the other Athanors this one opens through their remote access. Each one is paired
 // once (its link or QR code, the code of its screen, then its owner's Allow there); its card says how it is, Open
 // shows its whole interface relayed here (athanors/<id>/, relative: it works relayed itself, Athanor in Athanor).
-const mesa = { ajout: false, ouvert: "", sig: "", tic: 0, vue: null };
+const mesa = { ajout: false, ouvert: "", deplies: new Set(), sig: "", tic: 0, vue: null };
 pages.athanors = async () => {
   const v = await api("athanors");
   mesa.vue = v; mesa.sig = JSON.stringify(v);
@@ -5525,11 +5525,11 @@ pages.athanors = async () => {
 function formAjoutMesa(v) {
   if (!mesa.ajout && v.liste.length) return "";
   return `<form class="mesa-form" id="mesa-form" autocomplete="off" novalidate>
-    <label class="champ m0" for="mesa-lien"><span>${t("Pairing link of the other Athanor")}</span></label>
-    <div class="mesa-lien"><input type="url" id="mesa-lien" inputmode="url" placeholder="https://…/appairer?c=…" spellcheck="false">
-      <button type="button" class="btn" data-mesa="scanner">${t("Scan the QR code")}</button></div>
-    <label class="champ m0" for="mesa-chiffres"><span>${t("Code of its screen")}</span></label>
-    <input type="text" id="mesa-chiffres" class="mesa-chiffres" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
+    <div><label class="champ" for="mesa-lien"><span>${t("Pairing link of the other Athanor")}</span></label>
+      <div class="mesa-lien"><input type="url" id="mesa-lien" inputmode="url" placeholder="https://…/appairer?c=…" spellcheck="false">
+        <button type="button" class="btn" data-mesa="scanner">${t("Scan the QR code")}</button></div></div>
+    <div class="mesa-code"><label class="champ" for="mesa-chiffres"><span>${t("Code of its screen")}</span></label>
+      <input type="text" id="mesa-chiffres" class="mesa-chiffres" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"></div>
     <p class="muet petit m0">${t("On the other Athanor: Remote › Pair a device shows the link, its QR code, and the code under the mouse (it changes every 20 seconds). Its owner then allows this one on its screen.")}</p>
     <div class="dialogue-boutons">${v.liste.length ? `<button type="button" class="btn" data-mesa="fermer-ajout">${t("Cancel")}</button>` : ""}<button class="btn btn-primaire" id="mesa-envoyer">${t("Pair")}</button></div>
   </form>`;
@@ -5548,9 +5548,13 @@ function listeMesa(v) {
 function carteMesa(c, v) {
   const etatTxt = c.erreur ? t(c.erreur) : c.en_ligne ? [c.version && t("version {0}", [c.version]), tn(c.projets, "1 project", "{0} projects", [c.projets]), c.actifs && tn(c.actifs, "1 running", "{0} running", [c.actifs])].filter(Boolean).join(" · ") : t("Out of reach");
   const enfants = c.enfants.length ? `<div class="mesa-enfants"><span class="muet petit">${t("It opens:")}</span>${c.enfants.map((e) => `<span class="badge"><span class="point-appareil ${e.en_ligne ? "en-ligne" : ""}" aria-hidden="true"></span> ${h(e.nom)}</span>`).join("")}</div>` : "";
+  // its projects (3.3.1 and later): the summary unfolds them, from the card's own refresh (no request more)
+  const lp = c.en_ligne && !c.erreur ? c.liste_projets || [] : [], deplie = lp.length > 0 && mesa.deplies.has(c.id);
   return `<article class="bloc mesa-carte" data-mesa-carte="${h(c.id)}">
     <div class="ligne m0 mesa-nom"><span class="point-appareil ${c.en_ligne ? "en-ligne" : ""}" title="${h(c.en_ligne ? t("Connected now") : t("Not connected"))}"></span><h3 class="m0">${h(c.nom)}</h3></div>
-    <p class="petit m0 ${c.erreur ? "attention" : "muet"}">${h(etatTxt)}</p>
+    ${lp.length ? `<button type="button" class="mesa-plier petit" data-mesa="projets" data-id="${h(c.id)}" aria-expanded="${deplie}">${ic(deplie ? "bas" : "droite")}<span>${h(etatTxt)}</span></button>`
+      : `<p class="petit m0 ${c.erreur ? "attention" : "muet"}">${h(etatTxt)}</p>`}
+    ${deplie ? `<ul class="mesa-projets">${lp.map(projetMesa).join("")}</ul>` : ""}
     ${enfants}
     ${c.en_ligne && !c.relayable && !c.erreur ? `<p class="petit attention m0">${t("Update it to Athanor 3.3.0 or later to open it from here.")}</p>` : ""}
     <div class="ligne m0 mesa-actions">
@@ -5560,6 +5564,13 @@ function carteMesa(c, v) {
     </div>
     ${(v.gerer || v.partager) && mesa.ouvert === c.id ? reglagesMesa(c, v) : ""}
   </article>`;
+}
+// one project of a linked Athanor: its state (what it waits for from its owner first), its milestone, its progress
+function projetMesa(x) {
+  const b = besoinProjet(x), jalon = x.actif ? x.jalon_titre || x.jalon : "";
+  return `<li><span class="dot ${classePhase(x)}" aria-hidden="true"></span><span class="mesa-projet-nom">${h(x.nom)}</span>
+    <span class="muet petit">${x.jalons ? h(t("{0} / {1} milestones done", [x.faits || 0, x.jalons])) : ""}</span>
+    <span class="petit mesa-projet-etat ${b ? "attention" : "muet"}">${h(b ? b.texte : phraseProjet(x))}${jalon ? ` · ${md(jalon)}` : ""}</span></li>`;
 }
 function reglagesMesa(c, v) {
   const l = c.appareils || [];
@@ -5595,6 +5606,7 @@ $("#page").addEventListener("click", async (ev) => {
   if (quoi === "scanner") return scannerQR();
   if (quoi === "ouvrir") { location.href = "athanors/" + encodeURIComponent(id) + "/"; return; }
   if (quoi === "reglages") { mesa.ouvert = mesa.ouvert === id ? "" : id; return majMesAthanor(true); }
+  if (quoi === "projets") { if (!mesa.deplies.delete(id)) mesa.deplies.add(id); return majMesAthanor(true); }
   if (quoi === "retirer") {
     if (!(await confirmer(t("Remove {0} from My Athanors? This Athanor forgets its key and asks it to forget this one; to open it again, pair it again.", [b.dataset.nom || ""]), { ok: t("Remove"), danger: true }))) return;
     b.disabled = true;

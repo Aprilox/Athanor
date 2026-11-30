@@ -64,6 +64,17 @@ func TestPaletteCommeAppCSS(t *testing.T) {
 	}
 }
 
+// TestMinuitDevientOLED: Midnight, removed in 3.3.1, comes back as OLED black, its accent kept.
+func TestMinuitDevientOLED(t *testing.T) {
+	isolerDonnees(t)
+	if err := ecrireConfig(Config{Theme: "minuit", Accent: "rose"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := lireConfig(); c.Theme != "oled" || c.Accent != "rose" {
+		t.Fatalf("read back: %q %q", c.Theme, c.Accent)
+	}
+}
+
 // TestAppTelephone: the manifest carries this Athanor's name (the default without one) and its theme's colors, with
 // icons whose address follows the theme; the icon is the logo in that theme (transparent corners, or a full
 // square for Android's adaptive icons); a name too long or with a control character is refused, "" is the default.
