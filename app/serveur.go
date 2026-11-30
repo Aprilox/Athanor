@@ -65,7 +65,10 @@ type Serveur struct {
 	distantsOnce sync.Once
 	distantsEtat *magasinDistants
 	distEtat     *distance
-	mux          http.Handler
+	// My Athanors (athanors.go): pairings under way, the cards, the other Athanors' secret headers
+	mesAOnce sync.Once
+	mesAEtat *etatMesAthanor
+	mux      http.Handler
 	// the vault (coffre_serveur.go); coffreErr: its file exists but could not be read
 	coffre    *Coffre
 	coffreErr error
@@ -594,6 +597,15 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/distance/appareils/{id}", s.garde(false, s.apiDistanceAppareil))
 	mux.HandleFunc("DELETE /api/distance/appareils/{id}", s.garde(false, s.apiDistanceAppareil))
 	mux.HandleFunc("POST /api/distance/domaine", s.garde(false, s.apiDistanceDomaine))
+	mux.HandleFunc("POST /api/distance/demandes/{id}", s.garde(false, s.apiDistanceDemande)) // allow or refuse a pairing
+
+	// My Athanors (athanors.go): the other Athanors this one opens, and their interface relayed
+	mux.HandleFunc("GET /api/athanors", s.garde(false, s.apiAthanors))
+	mux.HandleFunc("POST /api/athanors", s.garde(false, s.apiAthanorsLier))
+	mux.HandleFunc("POST /api/athanors/{id}", s.garde(false, s.apiAthanorModifier))
+	mux.HandleFunc("DELETE /api/athanors/{id}", s.garde(false, s.apiAthanorModifier))
+	mux.HandleFunc("DELETE /api/athanors/attentes/{id}", s.garde(false, s.apiAthanorAttente))
+	mux.HandleFunc(prefixeRelais, s.relaisAthanor)
 
 	// several computers on a project (api_pcs.go)
 	mux.HandleFunc("GET /api/pcs", s.garde(false, s.apiPCs))

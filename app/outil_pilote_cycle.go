@@ -2266,7 +2266,11 @@ func lancerPilote(args []string) int {
 	_ = os.Setenv("JOURNAL_ARRET", filepath.Join(p.prive, "arret.log"))
 
 	sigCh := make(chan os.Signal, 2)
-	signal.Notify(sigCh, signauxArretPilote()...)
+	if s := signauxArretPilote(); len(s) > 0 {
+		signal.Notify(sigCh, s...)
+	} else { // Windows: a Ctrl+C in the console it shares with Claude's programs is never a stop (outil_pilote_windows.go)
+		signal.Ignore(os.Interrupt)
+	}
 	go func() {
 		select {
 		case <-sigCh:
@@ -2294,6 +2298,11 @@ func lancerPilote(args []string) int {
 					_ = os.Remove(fArret)
 					p.arretOnce.Do(func() { close(p.arretCh) })
 					return
+				}
+				if estWindows { // what the cycle opens on purpose, out of its job (detache_pilote.go)
+					for _, l := range servirDetaches(p.prive, lancerDetachePilote) {
+						p.log("Opened on purpose by the cycle, out of it: " + l + ". It stays open after the cycle and the pilot.")
+					}
 				}
 			case <-tBattement.C:
 				if !fichierRegulierPilote(filepath.Join(p.prive, "pilot.pid")) {

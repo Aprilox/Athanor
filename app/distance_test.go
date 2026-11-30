@@ -79,16 +79,38 @@ func ouvrirDemandeTest(t *testing.T, s *Serveur, h http.Handler) string {
 	return cookieAppairage + "=" + dem
 }
 
-// appairerTest: scan, then the digits the window shows: the device's key
+// appairerTest: scan, the digits the window shows, the owner's Allow there: the device's key
 func appairerTest(t *testing.T, s *Serveur, h http.Handler) string {
 	t.Helper()
 	dem := ouvrirDemandeTest(t, s, h)
 	w := appelDistance(h, "POST", routeAppairer, dem, "chiffres="+url.QueryEscape(chiffresLisiblesTest(s.vueDistance().Chiffres)), "Origin", "https://abc-def.trycloudflare.com")
+	if w.Code != http.StatusOK || valeurCookie(w, cookieAppareil) != "" || !strings.Contains(w.Body.String(), `http-equiv="refresh"`) {
+		t.Fatalf("digits: the owner decides first: %d %s", w.Code, w.Body.String())
+	}
+	repondreDemandeTest(t, s, `{"accepter":true}`)
+	w = appelDistance(h, "GET", routeAppairer, dem, "")
 	cle := valeurCookie(w, cookieAppareil)
 	if w.Code != http.StatusSeeOther || cle == "" {
-		t.Fatalf("digits: %d %s", w.Code, w.Body.String())
+		t.Fatalf("allowed: %d %s", w.Code, w.Body.String())
 	}
 	return cle
+}
+
+// repondreDemandeTest: the owner answers, in the window, the one pairing waiting there
+func repondreDemandeTest(t *testing.T, s *Serveur, corps string) {
+	t.Helper()
+	l := s.demandesEnAttente()
+	if len(l) != 1 {
+		t.Fatalf("pairings waiting: %+v", l)
+	}
+	r := httptest.NewRequest("POST", "/api/distance/demandes/"+l[0].ID, strings.NewReader(corps))
+	r.Header.Set("X-Athanor", "jeton")
+	r.AddCookie(&http.Cookie{Name: cookieAcces, Value: "cle"})
+	w := httptest.NewRecorder()
+	s.mux.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("answer: %d %s", w.Code, w.Body.String())
+	}
 }
 
 func chiffresLisiblesTest(c string) string { return c[:3] + " " + c[3:] } // typed with the space the window shows
@@ -157,12 +179,27 @@ func TestDistanceAppairage(t *testing.T) {
 		t.Fatalf("digits: %+v", v)
 	}
 	w = appelDistance(h, "POST", routeAppairer, dem, "chiffres="+v.Chiffres, "Origin", "https://abc-def.trycloudflare.com")
+	if w.Code != http.StatusOK || valeurCookie(w, cookieAppareil) != "" || !strings.Contains(w.Body.String(), `http-equiv="refresh"`) {
+		t.Fatalf("right digits: the owner decides first: %d %s", w.Code, w.Body.String())
+	}
+	// waiting: no key yet, the page asks again by itself; the window sees the request with the proposed name
+	if w := appelDistance(h, "GET", routeAppairer, dem, ""); w.Code != http.StatusOK || valeurCookie(w, cookieAppareil) != "" {
+		t.Fatalf("waiting: %d", w.Code)
+	}
+	if l := s.vueDistance().Demandes; len(l) != 1 || l[0].Nom != "iPhone · Safari" || l[0].Athanor || l[0].Lieu != "203.0.113.7" {
+		t.Fatalf("the window's request: %+v", l)
+	}
+	repondreDemandeTest(t, s, `{"accepter":true}`)
+	w = appelDistance(h, "GET", routeAppairer, dem, "")
 	ck := strings.Join(w.Header().Values("Set-Cookie"), " ; ")
 	cle := valeurCookie(w, cookieAppareil)
 	if w.Code != http.StatusSeeOther || cle == "" || !strings.Contains(ck, "HttpOnly") || !strings.Contains(ck, "Secure") || !strings.Contains(ck, "SameSite=Lax") {
 		t.Fatalf("pairing: %d %q", w.Code, ck)
 	}
 	// the request is over: its cookie gives nothing more
+	if w := appelDistance(h, "GET", routeAppairer, dem, ""); w.Code != http.StatusForbidden || valeurCookie(w, cookieAppareil) != "" {
+		t.Fatalf("key collected twice: %d", w.Code)
+	}
 	if w := appelDistance(h, "POST", routeAppairer, dem, "chiffres="+s.vueDistance().Chiffres); w.Code != http.StatusForbidden {
 		t.Fatalf("request used twice: %d", w.Code)
 	}

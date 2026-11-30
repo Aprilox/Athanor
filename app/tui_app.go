@@ -157,6 +157,7 @@ type appTUI struct {
 	hub            *reponseHubTUI // the home's tiles (tui_accueil.go)
 	selApp         int
 	chiffresJusque time.Time // the 6 digits shown until then
+	demandeVue     string    // the pairing request already put to the owner (tui_distance.go)
 }
 
 func nouvelleAppTUI(c *clientTUI, proprio bool) *appTUI {

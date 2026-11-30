@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -198,6 +199,11 @@ type moduleAProjet interface{ ProjetCourant() bool }
 // waiting for the owner first), the bell's alerts and the history of the ignored ones.
 func (s *Serveur) apiHub(w http.ResponseWriter, r *http.Request) {
 	v, el := s.vueHub()
+	if acces, _ := s.accesMesAthanor(appareilDe(r)); !acces { // My Athanors: in the menu of the devices allowed to only
+		for i := range v {
+			v[i].Pages = slices.DeleteFunc(v[i].Pages, func(p PageModule) bool { return p.Hash == "#athanors" })
+		}
+	}
 	actives, cachees := s.alertesHub(el)
 	s.ecrireJSON(w, map[string]any{"modules": v, "elements": el, "alertes": actives, "ignorees": cachees})
 }
@@ -223,7 +229,8 @@ func (moduleHub) ID() string  { return "hub" }
 func (moduleHub) Nom() string { return "Home" }
 func (moduleHub) Pages() []PageModule {
 	return []PageModule{{Hash: "#accueil", Ordre: 0, Icone: "accueil", Libelle: "Home"}, {Hash: "#global", Ordre: 1, Icone: "projets", Libelle: "Projects", Fils: []string{"#nouveau", "#archives"}},
-		{Hash: "#audit", Ordre: 90, Icone: "audit", Libelle: "Audit log"}} // 90 and up: at the bottom of the menu
+		{Hash: "#athanors", Ordre: 3, Icone: "athanors", Libelle: "My Athanors"}, // athanors.go: the other Athanors this one opens
+		{Hash: "#audit", Ordre: 90, Icone: "audit", Libelle: "Audit log"}}        // 90 and up: at the bottom of the menu
 }
 func (moduleHub) Resume(*Serveur) ResumeModule {
 	return ResumeModule{Stats: []StatModule{}, Etat: "inactif"}

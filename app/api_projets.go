@@ -171,6 +171,10 @@ type EtatVue struct {
 	PermisDistance *PermissionsDistance `json:"permis_distance,omitempty"`
 	// the device paired last ("id|name"): the window says so when it changes (Athanor's window only)
 	DernierAppareil string `json:"dernier_appareil,omitempty"`
+	// the pairings waiting for an Allow or a Refuse (the window, or a device with My Athanors, unlocked)
+	Appairages []DemandeVue `json:"appairages,omitempty"`
+	// the one that asks may use My Athanors (athanors.go; the window always)
+	MesAthanor bool `json:"mes_athanor,omitempty"`
 	// API mode: the spend, in place of the quota (connexion_claude.go)
 	Depense *EtatDepense `json:"depense,omitempty"`
 }
@@ -209,6 +213,10 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	if !vue.Distant {
 		vue.DernierAppareil = s.dernierAppareil()
+	}
+	vue.MesAthanor, _ = s.accesMesAthanor(appareilDe(r))
+	if vue.MesAthanor && !verrou { // the window, or a device with My Athanors: it answers the pairings too
+		vue.Appairages = s.demandesEnAttente()
 	}
 	p, ok := s.projet(r)
 	if ok {

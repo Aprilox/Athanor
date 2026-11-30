@@ -7,7 +7,7 @@
 <meta name="csrf" content="__CSRF__">
 <meta name="lancement" content="__LANCEMENT__">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="icone-app.png?taille=180">
 <meta name="theme-color" content="#121a24">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -67,6 +67,8 @@
   </aside>
 
   <main class="principal">
+    <!-- My Athanors (athanors.go): this page relayed by another Athanor, the way back to it -->
+    <div class="bandeau-relais" id="bandeau-relais" hidden><a href="../../#athanors" id="relais-retour"></a><span class="muet" id="relais-nom"></span></div>
     <!-- the module's pages: one line of tabs (Dev: with its project selector) -->
     <div class="barre-onglets" id="barre-onglets" hidden>
       <div class="selecteur" id="selecteur" hidden>
@@ -84,6 +86,18 @@
   <div class="notifs" id="distants" hidden role="dialog" aria-labelledby="distants-titre"></div>
 
   <div class="assistant" id="assistant" hidden></div>
+  <!-- a device or another Athanor typed the right code: the owner allows it (its name, its access) or refuses it -->
+  <div class="dialogue" id="appairage" hidden role="dialog" aria-modal="true" aria-labelledby="appairage-titre">
+    <div class="dialogue-carte appairage-carte" id="appairage-carte"></div>
+  </div>
+  <!-- My Athanors: the camera reads another Athanor's QR code -->
+  <div class="dialogue" id="scan-qr" hidden role="dialog" aria-modal="true" aria-labelledby="scan-titre">
+    <div class="dialogue-carte scan-carte"><h3 id="scan-titre"></h3>
+      <div class="scan-cadre"><video id="scan-video" playsinline muted></video></div>
+      <p class="muet petit" id="scan-aide"></p>
+      <div class="dialogue-boutons"><button type="button" class="btn" id="scan-fermer"></button></div>
+    </div>
+  </div>
   <div class="dialogue" id="dialogue" hidden role="dialog" aria-modal="true" aria-labelledby="dialogue-texte">
     <div class="dialogue-carte">
       <h3 id="dialogue-titre" hidden></h3>

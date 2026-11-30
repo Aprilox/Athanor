@@ -6,8 +6,9 @@ Third-party files shipped inside Athanor's interface.
 |---|---|---|---|---|
 | `app/static/xterm/xterm.js`, `app/static/xterm/xterm.css` | xterm.js | 6.0.0 (xterm.css: scrollbar fade shortened to 300 ms) | MIT (`app/static/xterm/LICENSE`) | npm `@xterm/xterm`, https://github.com/xtermjs/xterm.js |
 | `app/static/xterm/addon-fit.js` | xterm.js fit add-on | 0.11.0 | MIT (same authors, same licence) | npm `@xterm/addon-fit` |
+| `app/static/jsqr/jsQR.js` | jsQR | 1.4.0 | Apache 2.0 (`app/static/jsqr/LICENSE`) | npm `jsqr`, https://github.com/cozmo/jsQR |
 
-The files are copied as published, without their source maps; they load only on a server's terminal page and never from the network.
+The files are copied as published, without their source maps, and never load from the network: xterm.js only on a server's terminal page, jsQR only when My Athanors scans a QR code on a browser that cannot read one by itself (Safari).
 
 ## Terminal colour themes
 

@@ -240,10 +240,15 @@ var pushMu sync.Mutex // one round of notifications at a time
 // notifierAppareils: a notification on every paired device that switched them on (best effort, in the
 // background; a device the push service forgot loses its subscription).
 func (s *Serveur) notifierAppareils(m MessagePush) {
+	s.notifierAppareilsSi(m, func(Appareil) bool { return true })
+}
+
+// notifierAppareilsSi: the same, on the devices garder keeps only (a pairing waiting: those that may answer it).
+func (s *Serveur) notifierAppareilsSi(m MessagePush, garder func(Appareil) bool) {
 	s.mu.Lock()
 	var cibles []Appareil
 	for _, a := range s.config.Distance.Appareils {
-		if a.Push != nil {
+		if a.Push != nil && garder(a) {
 			cibles = append(cibles, a)
 		}
 	}

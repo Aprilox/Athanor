@@ -54,6 +54,8 @@ type Config struct {
 	FinsVues map[string]string `json:"fins_vues,omitempty"`
 	// remote access: on or off, its local port, the trusted devices (distance.go; hashes of keys only)
 	Distance DistanceConfig `json:"distance"`
+	// My Athanors (athanors.go): the other Athanors this one is a trusted device of (their keys in the vault)
+	MesAthanor []AthanorLie `json:"mes_athanor,omitempty"`
 	// the shortcuts to the installed Athanor made from the window (raccourci.go)
 	Raccourcis []string `json:"raccourcis,omitempty"`
 }

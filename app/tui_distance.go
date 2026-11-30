@@ -25,8 +25,40 @@ func (a *appTUI) chargerDistance() {
 		if err := c.lire("distance", &v); err != nil {
 			return nil, err
 		}
-		return func(a *appTUI) { a.dist = &v }, nil
+		return func(a *appTUI) { a.dist = &v; a.proposerAppairage(false) }, nil
 	})
+}
+
+// proposerAppairage: a device or another Athanor typed the right digits: its owner allows or refuses it here, as in
+// the window (distance_appairage.go). Asked once per request; a asks again.
+func (a *appTUI) proposerAppairage(encore bool) {
+	d := a.dist
+	if d == nil || len(d.Demandes) == 0 || a.dialogue != nil || a.form != nil {
+		return
+	}
+	dem := d.Demandes[0]
+	if !encore && dem.ID == a.demandeVue {
+		return
+	}
+	a.demandeVue = dem.ID
+	titre := a.t("A device asks for access")
+	if dem.Athanor {
+		titre = a.t("Another Athanor asks for access")
+	}
+	chemin := "distance/demandes/" + url.PathEscape(dem.ID)
+	a.demander(titre, a.texteDemandeTUI(dem), []choixTUI{{id: "oui", texte: a.t("Allow")}, {id: "mesa", texte: a.t("Allow, with My Athanors")},
+		{id: "non", texte: a.t("Refuse"), danger: true}, {id: "", texte: a.t("Cancel")}}, func(id string) {
+		if id != "" {
+			a.agir("POST", chemin, map[string]any{"accepter": id != "non", "mes_athanor": id == "mesa"}, func(map[string]any) { a.derniere["distance"] = time.Time{} })
+		}
+	})
+}
+
+func (a *appTUI) texteDemandeTUI(dem DemandeVue) string {
+	if dem.Lieu != "" {
+		return a.t("{0} typed the right code, from {1}. Allow it only if it is yours.", dem.Nom, dem.Lieu)
+	}
+	return a.t("{0} typed the right code. Allow it only if it is yours.", dem.Nom)
 }
 
 func (a *appTUI) raccourcisDistance() []raccourci {
@@ -35,6 +67,9 @@ func (a *appTUI) raccourcisDistance() []raccourci {
 		return nil
 	}
 	r := []raccourci{{"o", t("Remote access")}}
+	if len(a.dist.Demandes) > 0 {
+		r = append(r, raccourci{"a", t("Allow")})
+	}
 	if a.dist.Chiffres != "" {
 		r = append(r, raccourci{"v", t("Show the code")})
 	}
@@ -135,6 +170,9 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 		interr = "● " + a.t("on")
 	}
 	lignes = append(lignes, segTUI{a.t("Remote access") + ": " + interr + "   (o)", a.gras(p.encre, fond)})
+	for _, dem := range d.Demandes { // waiting for the owner's answer (a)
+		ajouter("⏳ "+a.texteDemandeTUI(dem)+"   (a)", a.gras(p.attention, fond))
+	}
 	switch d.Etat {
 	case "arret":
 		ajouter(a.t("Off: no device can reach Athanor."), a.st(p.muet, fond))
@@ -290,6 +328,8 @@ func (a *appTUI) toucheDistance(k string, defiler func(*int, int)) {
 		if d.Chiffres != "" {
 			a.chiffresJusque = time.Now().Add(montrerChiffresTUI)
 		}
+	case "a":
+		a.proposerAppairage(true)
 	case "r", "d":
 		if a.selApp < 0 || a.selApp >= len(d.Appareils) {
 			return

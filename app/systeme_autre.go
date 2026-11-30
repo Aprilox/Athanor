@@ -236,6 +236,11 @@ func LancerIsole(args []string) int {
 	return 2
 }
 
+// lancerDetachePilote: a native Windows pilot's only (detache_pilote.go).
+func lancerDetachePilote(demandeDetache) (int, error) {
+	return 0, fmt.Errorf("native Windows only")
+}
+
 func remettreBureau() {}
 
 func GardienRetour(args []string) int { return 2 }

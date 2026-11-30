@@ -2,6 +2,9 @@
 "use strict";
 
 const CSRF = document.querySelector('meta[name="csrf"]').content;
+// My Athanors (athanors.go): this page relayed by another Athanor, under its /athanors/<id>/. Every path asked is
+// relative for it; the service worker and the notifications stay the other Athanor's (its own origin).
+const RELAIS = location.pathname !== "/";
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // M239: a sober icon drawn by a CSS mask in the text colour (no emoji, no symbol font), hidden from screen readers
@@ -111,7 +114,7 @@ async function api(chemin, methode = "GET", corps, projet = etat.projet) {
   if (methode !== "GET") { etat.hubLu = 0; etat.ecritLe = Infinity; } // a change: the next lireHub() asks again; ecritLe: see rafraichir
   if (projet) chemin += (chemin.includes("?") ? "&" : "?") + "p=" + encodeURIComponent(projet);
   // Athanor stopped or out of reach: said in plain words, never the browser's "Failed to fetch" (M313b3)
-  const r = await fetch("/api/" + chemin, {
+  const r = await fetch("api/" + chemin, {
     method: methode, headers: { "X-Athanor": CSRF, "Content-Type": "application/json" },
     body: corps === undefined ? undefined : JSON.stringify(corps),
   }).catch(() => { throw new Error(t("Athanor no longer answers.")); }).finally(() => { if (methode !== "GET") etat.ecritLe = Date.now(); });
@@ -1225,14 +1228,15 @@ const entreeModule = (m) => (m.pages.some((p) => p.hash === etat.pagesModules[m.
 function rendreMenu(modules) {
   etat.hubModules = modules;
   const lien = (cible, attrs, icone, libelle) => `<a data-href="${h(cible)}" tabindex="0" ${attrs}><span class="ico ico-${h(icone)}" aria-hidden="true"></span><span class="nav-lib">${h(t(libelle))}</span><span class="nb"></span></a>`;
-  let haut = "", bas = "";
+  let haut = "", bas = "", autres = "";
   for (const m of modules) {
     if (!(m.pages || []).length) continue;
-    // the hub's pages of order 90 and up (the audit log) sit at the bottom, above Settings
-    if (m.id === "hub") for (const p of m.pages) { const l = lien(p.hash, `data-module="hub" data-page="${h(p.hash.slice(1))}"`, p.icone, p.libelle); if (p.ordre >= 90) bas += l; else haut += l; }
+    // the hub's pages of order 90 and up (the audit log) sit at the bottom, above Settings; My Athanors apart
+    if (m.id === "hub") for (const p of m.pages) { const l = lien(p.hash, `data-module="hub" data-page="${h(p.hash.slice(1))}"`, p.icone, p.libelle); if (p.hash === "#athanors") autres = l; else if (p.ordre >= 90) bas += l; else haut += l; }
     else if (m.id === "reglages") bas += lien(entreeModule(m), `data-module="${h(m.id)}"`, m.id, m.nom);
     else haut += lien(entreeModule(m), `data-module="${h(m.id)}"`, m.id, m.nom);
   }
+  if (autres) haut += `<div class="nav-separation" role="separator"></div>${autres}`; // the other Athanors, after this one's own parts
   if (haut + bas !== etat.menuHtml) { etat.menuHtml = haut + bas; garderFocus($("#nav-tiroir"), () => { $("#nav-menu").innerHTML = haut; $("#nav-bas").innerHTML = bas; }); }
   marquerMenu();
   if (etat.vue) rendreBandeau(etat.vue); // the header knows the page's module now
@@ -2745,7 +2749,7 @@ async function majHubChat(force) {
   if (st) st.hidden = !d.en_cours;
 }
 async function envoyerPieceHub(f) {
-  const r = await fetch("/api/hub/chat/piece", { method: "POST", headers: { "X-Athanor": CSRF, "X-Nom-Fichier": encodeURIComponent(f.name) }, body: f });
+  const r = await fetch("api/hub/chat/piece", { method: "POST", headers: { "X-Athanor": CSRF, "X-Nom-Fichier": encodeURIComponent(f.name) }, body: f });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.erreur_key ? t(d.erreur_key, d.args || []) : t("Error {0}", [r.status]));
   return d;
@@ -3978,7 +3982,7 @@ async function repondreTache(b) {
     // files first (they go to .athanor/attachments/for-you-ID/), then the answer that lists them
     const fichiers = [];
     for (const f of etat.pieces["pv-" + id] || []) {
-      const r = await fetch("/api/pieces?p=" + encodeURIComponent(p) + "&cible=todo-" + encodeURIComponent(id), {
+      const r = await fetch("api/pieces?p=" + encodeURIComponent(p) + "&cible=todo-" + encodeURIComponent(id), {
         method: "POST", headers: { "X-Athanor": CSRF, "X-Nom-Fichier": encodeURIComponent(f.name) }, body: f });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(t("{0} could not be attached: {1}", [f.name, d.erreur_key ? t(d.erreur_key, d.args || []) : t("Error {0}", [r.status])]));
@@ -4579,7 +4583,7 @@ function ajouterPieces(id, fichiers) {
 }
 // one file into the workshop ({nom, chemin, taille}); cible: "demande", a queue file or "chat" (api_pieces.go)
 async function envoyerPiece(f, cible, projet) {
-  const r = await fetch("/api/pieces?p=" + encodeURIComponent(projet) + "&cible=" + encodeURIComponent(cible), {
+  const r = await fetch("api/pieces?p=" + encodeURIComponent(projet) + "&cible=" + encodeURIComponent(cible), {
     method: "POST", headers: { "X-Athanor": CSRF, "X-Nom-Fichier": encodeURIComponent(f.name) }, body: f });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.erreur_key ? t(d.erreur_key, d.args || []) : t("Error {0}", [r.status]));
@@ -5446,14 +5450,14 @@ $("#page").addEventListener("change", async (ev) => {
 });
 
 // --- on a paired device, its Remote page: its own notifications (distance_push.go, static/sw.js)
-const pushPossible = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+const pushPossible = () => !RELAIS && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
 function cleOctets(b) { const s = atob(b.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b.length + 3) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
 function memeClePush(sub, cle) {
   const k = sub.options && sub.options.applicationServerKey; if (!k) return true;
   const a = new Uint8Array(k), b = cleOctets(cle);
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
-async function abonnementLocal() { if (!pushPossible()) return null; const r = await navigator.serviceWorker.getRegistration("/"); return r ? r.pushManager.getSubscription() : null; }
+async function abonnementLocal() { if (!pushPossible()) return null; const r = await navigator.serviceWorker.getRegistration("./"); return r ? r.pushManager.getSubscription() : null; }
 async function rendreCetAppareil() {
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent), installe = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   let corps;
@@ -5477,7 +5481,7 @@ $("#page").addEventListener("change", async (ev) => {
   try {
     if (i.checked) {
       const v = await api("push");
-      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const reg = await navigator.serviceWorker.register("sw.js", { scope: "./" });
       await navigator.serviceWorker.ready;
       if (await Notification.requestPermission() !== "granted") throw new Error(t("Notifications were not allowed."));
       let sub = await reg.pushManager.getSubscription();
@@ -5500,6 +5504,250 @@ $("#page").addEventListener("click", async (ev) => {
 });
 
 // --- remote access (distance.go): the switch, the pairing link and its QR code, the trusted devices
+// --- My Athanors (athanors.go): the other Athanors this one opens through their remote access. Each one is paired
+// once (its link or QR code, the code of its screen, then its owner's Allow there); its card says how it is, Open
+// shows its whole interface relayed here (athanors/<id>/, relative: it works relayed itself, Athanor in Athanor).
+const mesa = { ajout: false, ouvert: "", sig: "", tic: 0, vue: null };
+pages.athanors = async () => {
+  const v = await api("athanors");
+  mesa.vue = v; mesa.sig = JSON.stringify(v);
+  if (!v.acces) return `<div class="vide"><p>${t("This device has no access to My Athanors: on the computer, Remote › its Access button gives it some.")}</p></div>`;
+  return `<div class="mesa">
+    <div class="bloc"><div class="ligne m0 mesa-tete"><h2 class="m0">${t("My Athanors")}</h2><span class="espace"></span>
+      ${mesa.ajout || !v.liste.length ? "" : `<button type="button" class="btn btn-primaire" data-mesa="ajouter">${ic("plus")} ${t("Add an Athanor")}</button>`}</div>
+      <p class="intro petit mt-1">${t("Open your other Athanors from this one, from anywhere, without installing each one's app. Each one is paired once through its remote access: its link or QR code, the code of its screen, then its owner allows it there.")}</p>
+      ${formAjoutMesa(v)}
+    </div>
+    <div id="mesa-attentes">${attentesMesa(v)}</div>
+    <div id="mesa-liste" class="mesa-liste">${listeMesa(v)}</div>
+  </div>`;
+};
+function formAjoutMesa(v) {
+  if (!mesa.ajout && v.liste.length) return "";
+  return `<form class="mesa-form" id="mesa-form" autocomplete="off" novalidate>
+    <label class="champ m0" for="mesa-lien"><span>${t("Pairing link of the other Athanor")}</span></label>
+    <div class="mesa-lien"><input type="url" id="mesa-lien" inputmode="url" placeholder="https://…/appairer?c=…" spellcheck="false">
+      <button type="button" class="btn" data-mesa="scanner">${t("Scan the QR code")}</button></div>
+    <label class="champ m0" for="mesa-chiffres"><span>${t("Code of its screen")}</span></label>
+    <input type="text" id="mesa-chiffres" class="mesa-chiffres" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
+    <p class="muet petit m0">${t("On the other Athanor: Remote › Pair a device shows the link, its QR code, and the code under the mouse (it changes every 20 seconds). Its owner then allows this one on its screen.")}</p>
+    <div class="dialogue-boutons">${v.liste.length ? `<button type="button" class="btn" data-mesa="fermer-ajout">${t("Cancel")}</button>` : ""}<button class="btn btn-primaire" id="mesa-envoyer">${t("Pair")}</button></div>
+  </form>`;
+}
+function attentesMesa(v) {
+  return (v.attentes || []).map((a) => {
+    const txt = a.etat === "refuse" ? t("{0} refused this Athanor.", [a.hote]) : a.etat === "erreur" ? t(a.erreur || "The pairing did not finish.") : t("Waiting for {0}: allow this Athanor on its screen.", [a.hote]);
+    return `<div class="bloc mesa-attente mesa-${h(a.etat)}"><p class="m0">${a.etat === "attente" ? '<span class="mesa-tourne" aria-hidden="true"></span>' : ""}${h(txt)}</p>
+      ${v.gerer ? `<button type="button" class="btn btn-petit" data-mesa="annuler-attente" data-id="${h(a.id)}">${t(a.etat === "attente" ? "Cancel" : "Close")}</button>` : ""}</div>`;
+  }).join("");
+}
+function listeMesa(v) {
+  if (!v.liste.length) return `<div class="vide">${t("No Athanor yet: pair one above.")}</div>`;
+  return v.liste.map((c) => carteMesa(c, v)).join("");
+}
+function carteMesa(c, v) {
+  const etatTxt = c.erreur ? t(c.erreur) : c.en_ligne ? [c.version && t("version {0}", [c.version]), tn(c.projets, "1 project", "{0} projects", [c.projets]), c.actifs && tn(c.actifs, "1 running", "{0} running", [c.actifs])].filter(Boolean).join(" · ") : t("Out of reach");
+  const enfants = c.enfants.length ? `<div class="mesa-enfants"><span class="muet petit">${t("It opens:")}</span>${c.enfants.map((e) => `<span class="badge"><span class="point-appareil ${e.en_ligne ? "en-ligne" : ""}" aria-hidden="true"></span> ${h(e.nom)}</span>`).join("")}</div>` : "";
+  return `<article class="bloc mesa-carte" data-mesa-carte="${h(c.id)}">
+    <div class="ligne m0 mesa-nom"><span class="point-appareil ${c.en_ligne ? "en-ligne" : ""}" title="${h(c.en_ligne ? t("Connected now") : t("Not connected"))}"></span><h3 class="m0">${h(c.nom)}</h3></div>
+    <p class="petit m0 ${c.erreur ? "attention" : "muet"}">${h(etatTxt)}</p>
+    ${enfants}
+    ${c.en_ligne && !c.relayable && !c.erreur ? `<p class="petit attention m0">${t("Update it to Athanor 3.3.0 or later to open it from here.")}</p>` : ""}
+    <div class="ligne m0 mesa-actions">
+      <button type="button" class="btn btn-primaire" data-mesa="ouvrir" data-id="${h(c.id)}" ${c.relayable ? "" : "disabled"}>${t("Open")}</button>
+      ${v.gerer || v.partager ? `<button type="button" class="btn" data-mesa="reglages" data-id="${h(c.id)}" aria-expanded="${mesa.ouvert === c.id}">${t("Settings")}</button>` : ""}
+      ${v.gerer ? `<span class="espace"></span><button type="button" class="btn btn-danger" data-mesa="retirer" data-id="${h(c.id)}" data-nom="${h(c.nom)}">${t("Remove")}</button>` : ""}
+    </div>
+    ${(v.gerer || v.partager) && mesa.ouvert === c.id ? reglagesMesa(c, v) : ""}
+  </article>`;
+}
+function reglagesMesa(c, v) {
+  const l = c.appareils || [];
+  return `<div class="mesa-reglages">
+    <h4 class="m0">${t("Who may open it from a paired device")}</h4>
+    ${l.length ? `<div class="mesa-appareils">${l.map((a) => `<label class="interrupteur m0"><input type="checkbox" data-mesa-appareil="${h(a.id)}" data-carte="${h(c.id)}" ${a.ok ? "checked" : ""}><span>${h(a.nom)}${a.athanor ? ' <span class="badge">Athanor</span>' : ""}</span></label>`).join("")}</div>
+      <p class="muet petit m0">${t("This computer's window always opens it. A device ticked here gets My Athanors too.")}</p>` : `<p class="muet petit m0">${t("No paired device yet (Remote).")}</p>`}
+    ${v.gerer ? reglagesAdresseMesa(c) : ""}
+  </div>`;
+}
+// its address: the computer only
+function reglagesAdresseMesa(c) {
+  return `<h4 class="m0">${t("Its address")}</h4>
+    <p class="muet petit m0 code">${h(c.url || "")}</p>
+    <div class="mesa-lien"><input type="url" id="mesa-url-${h(c.id)}" placeholder="${h(t("New address or pairing link"))}" spellcheck="false"><button type="button" class="btn" data-mesa="adresse" data-id="${h(c.id)}">${t("Save")}</button></div>
+    <p class="muet petit m0">${t("A quick tunnel changes address at each start of its computer: paste its new address or pairing link here, no need to pair again.")}</p>`;
+}
+// the cards and the pairings under way, in place every 3 s (never the form being typed, nor a card's open settings)
+async function majMesAthanor(force) {
+  const v = await api("athanors").catch(() => null); if (!v || !v.acces) return;
+  const sig = JSON.stringify(v); if (!force && sig === mesa.sig) return;
+  mesa.vue = v; mesa.sig = sig;
+  const za = $("#mesa-attentes"), zl = $("#mesa-liste");
+  if (za) za.innerHTML = attentesMesa(v);
+  if (zl && (force || !zl.contains(document.activeElement) || !document.activeElement.matches("input"))) garderFocus(zl, () => { zl.innerHTML = listeMesa(v); });
+  if (!v.liste.length && !$("#mesa-form")) rendrePage(); // the last one removed: the form again
+}
+$("#page").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-mesa]"); if (!b || etat.page !== "athanors") return;
+  const quoi = b.dataset.mesa, id = b.dataset.id || "";
+  if (quoi === "ajouter") { mesa.ajout = true; await rendrePage(); return $("#mesa-lien")?.focus(); }
+  if (quoi === "fermer-ajout") { mesa.ajout = false; return rendrePage(); }
+  if (quoi === "scanner") return scannerQR();
+  if (quoi === "ouvrir") { location.href = "athanors/" + encodeURIComponent(id) + "/"; return; }
+  if (quoi === "reglages") { mesa.ouvert = mesa.ouvert === id ? "" : id; return majMesAthanor(true); }
+  if (quoi === "retirer") {
+    if (!(await confirmer(t("Remove {0} from My Athanors? This Athanor forgets its key and asks it to forget this one; to open it again, pair it again.", [b.dataset.nom || ""]), { ok: t("Remove"), danger: true }))) return;
+    b.disabled = true;
+    if (await action(api("athanors/" + encodeURIComponent(id), "DELETE"))) { if (mesa.ouvert === id) mesa.ouvert = ""; await majMesAthanor(true); }
+    return;
+  }
+  if (quoi === "adresse") {
+    const i = $("#mesa-url-" + CSS.escape(id)); if (!i || !i.value.trim()) return i?.focus();
+    b.disabled = true;
+    const r = await action(api("athanors/" + encodeURIComponent(id), "POST", { url: i.value.trim() }));
+    b.disabled = false;
+    if (r) { toast(t("Address saved: this Athanor asks it again now."), "ok"); await majMesAthanor(true); }
+    return;
+  }
+  if (quoi === "annuler-attente") { if (await action(api("athanors/attentes/" + encodeURIComponent(id), "DELETE"))) await majMesAthanor(true); }
+});
+$("#page").addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "mesa-form") return;
+  ev.preventDefault();
+  const lien = $("#mesa-lien").value.trim(), chiffres = $("#mesa-chiffres").value.replace(/\D/g, "");
+  if (!/^https:\/\/[^/]+\/appairer\?c=/.test(lien)) { toast(t("Paste the pairing link of the other Athanor (Remote › Pair a device), or scan its QR code."), "erreur"); return $("#mesa-lien").focus(); }
+  if (chiffres.length !== 6) { toast(t("Type the 6 digits the other Athanor shows under its QR code."), "erreur"); return $("#mesa-chiffres").focus(); }
+  const b = $("#mesa-envoyer"); b.disabled = true; b.textContent = t("Pairing…");
+  const r = await action(api("athanors", "POST", { lien, chiffres }));
+  if (!r) { b.disabled = false; b.textContent = t("Pair"); return; }
+  mesa.ajout = false;
+  toast(r.etat === "fini" ? t("Athanor added.") : t("Now allow this Athanor on {0}'s screen.", [r.hote]), "ok");
+  await rendrePage();
+});
+$("#page").addEventListener("change", async (ev) => {
+  const i = ev.target; if (!i.dataset.mesaAppareil) return;
+  const z = i.closest(".mesa-appareils"), ids = [...z.querySelectorAll("[data-mesa-appareil]:checked")].map((x) => x.dataset.mesaAppareil);
+  z.querySelectorAll("input").forEach((x) => { x.disabled = true; });
+  const r = await action(api("athanors/" + encodeURIComponent(i.dataset.carte), "POST", { appareils: ids }));
+  if (!r) i.checked = !i.checked;
+  await majMesAthanor(true);
+});
+
+// the camera reads another Athanor's QR code: the browser's own reader when it has one (Chrome on Android), else
+// the bundled jsQR (Safari), loaded at the first scan only; its link fills the form, then the code of its screen
+let lecteurQRCharge = null;
+async function lecteurQR() {
+  if ("BarcodeDetector" in window) {
+    try {
+      if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) { const d = new BarcodeDetector({ formats: ["qr_code"] }); return async (v) => ((await d.detect(v))[0] || {}).rawValue || null; }
+    } catch (e) { /* the bundled reader instead */ }
+  }
+  await (lecteurQRCharge ||= new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "jsqr/jsQR.js"; s.onload = ok; s.onerror = () => { lecteurQRCharge = null; ko(new Error(t("Error {0}", ["jsQR"]))); }; document.head.append(s); }));
+  const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+  return async (v) => {
+    if (!v.videoWidth) return null;
+    const l = Math.min(720, v.videoWidth), ht = Math.round(v.videoHeight * l / v.videoWidth);
+    c.width = l; c.height = ht; x.drawImage(v, 0, 0, l, ht);
+    const r = window.jsQR(x.getImageData(0, 0, l, ht).data, l, ht, { inversionAttempts: "dontInvert" });
+    return r ? r.data : null;
+  };
+}
+async function scannerQR() {
+  const d = $("#scan-qr"), video = $("#scan-video");
+  $("#scan-titre").textContent = t("Scan the other Athanor's QR code");
+  $("#scan-aide").textContent = t("Point the camera at the QR code of Remote › Pair a device, on the other Athanor.");
+  $("#scan-fermer").textContent = t("Cancel");
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return toast(t("No camera here: paste the link instead."), "erreur");
+  let flux, lire;
+  try { [flux, lire] = await Promise.all([navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }), lecteurQR()]); }
+  catch (e) { if (flux) flux.getTracks().forEach((p) => p.stop()); return toast(t("The camera is not available or was refused: paste the link instead."), "erreur"); }
+  let fini = false;
+  const avant = document.activeElement;
+  const fermer = () => { if (fini) return; fini = true; flux.getTracks().forEach((p) => p.stop()); video.srcObject = null; d.hidden = true; document.removeEventListener("keydown", clavier, true); if (avant && avant.focus) avant.focus(); };
+  const clavier = (e) => { if (e.key === "Escape") { e.preventDefault(); fermer(); } };
+  document.addEventListener("keydown", clavier, true);
+  $("#scan-fermer").onclick = fermer;
+  video.srcObject = flux; d.hidden = false; $("#scan-fermer").focus();
+  await video.play().catch(() => {});
+  const tour = async () => {
+    if (fini) return;
+    const texte = await lire(video).catch(() => null);
+    if (texte && /^https:\/\/[^/]+\/appairer\?c=/.test(texte)) {
+      fermer();
+      const i = $("#mesa-lien"); if (i) i.value = texte;
+      $("#mesa-chiffres")?.focus();
+      return toast(t("QR code read: now type the code of its screen."), "ok");
+    }
+    if (texte) $("#scan-aide").textContent = t("This QR code is not an Athanor pairing link.");
+    setTimeout(tour, 250);
+  };
+  tour();
+}
+
+// a device or another Athanor typed the right code: its owner answers, from the window or a device with My Athanors
+// (v.appairages: the server sends them to those only; a device gives at most the linked Athanors it has)
+const appr = { id: "", liste: [] };
+async function majAppairages(v) {
+  const l = (!v.verrouille && v.appairages) || [], d = $("#appairage");
+  const dem = l.find((x) => x.id === appr.id) || l[0];
+  if (!dem) { if (!d.hidden) { d.hidden = true; appr.id = ""; } return; }
+  if (!d.hidden && appr.id === dem.id) { const r = $("#appairage-reste"); if (r) r.textContent = t("{0} left to answer.", [dureeCourte(dem.expire)]); return; }
+  appr.id = dem.id;
+  appr.liste = ((await api("athanors?cartes=0").catch(() => null)) || {}).liste || [];
+  if (appr.id !== dem.id) return;
+  $("#appairage-carte").innerHTML = `<h3 id="appairage-titre">${dem.athanor ? t("Another Athanor asks for access") : t("A device asks for access")}</h3>
+    <p>${h(dem.lieu ? t("{0} typed the right code, from {1}. Allow it only if it is yours.", [dem.nom, dem.lieu]) : t("{0} typed the right code. Allow it only if it is yours.", [dem.nom]))}</p>
+    <label class="champ m0" for="appairage-nom"><span>${t("Its name here")}</span><input type="text" id="appairage-nom" maxlength="40" value="${h(dem.nom)}"></label>
+    <label class="interrupteur m0"><input type="checkbox" id="appairage-mesa"><span>${t("Access to My Athanors")}</span></label>
+    <div class="appairage-athanors" id="appairage-athanors" hidden>
+      ${appr.liste.length ? `${appr.liste.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-appr-athanor="${h(c.id)}"><span>${h(c.nom)}</span></label>`).join("")}
+        <button type="button" class="btn btn-petit" id="appairage-tous">${t("Tick all")}</button>` : `<p class="muet petit m0">${t("No Athanor in My Athanors yet: it will be able to add some.")}</p>`}
+      <p class="muet petit m0">${t("It opens only the ones ticked; an Athanor added later is given by hand (Remote › its Access button).")}</p>
+    </div>
+    <p class="muet petit m0" id="appairage-reste">${t("{0} left to answer.", [dureeCourte(dem.expire)])}</p>
+    <div class="dialogue-boutons"><button type="button" class="btn btn-danger" id="appairage-refuser">${t("Refuse")}</button><button type="button" class="btn btn-primaire" id="appairage-accepter">${t("Allow")}</button></div>`;
+  d.hidden = false;
+  $("#appairage-nom").focus();
+}
+$("#appairage").addEventListener("change", (ev) => { if (ev.target.id === "appairage-mesa") $("#appairage-athanors").hidden = !ev.target.checked; });
+$("#appairage").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b || !appr.id) return;
+  if (b.id === "appairage-tous") { document.querySelectorAll("[data-appr-athanor]").forEach((x) => { x.checked = true; }); return; }
+  if (b.id !== "appairage-accepter" && b.id !== "appairage-refuser") return;
+  const accepter = b.id === "appairage-accepter", mesaOk = $("#appairage-mesa").checked;
+  const corps = { accepter, nom: $("#appairage-nom").value.trim(), mes_athanor: mesaOk, athanors: mesaOk ? [...document.querySelectorAll("[data-appr-athanor]:checked")].map((x) => x.dataset.apprAthanor) : [] };
+  document.querySelectorAll("#appairage button").forEach((x) => { x.disabled = true; });
+  const r = await action(api("distance/demandes/" + encodeURIComponent(appr.id), "POST", corps));
+  $("#appairage").hidden = true; appr.id = "";
+  if (r && accepter) toast(t("{0} is paired.", [corps.nom || "—"]), "ok");
+  if (etat.page === "distance") rendrePage();
+  rafraichir();
+});
+
+// this page relayed by another Athanor: a band says so, with the way back to its My Athanors
+function bandeauRelais(v) {
+  $("#relais-retour").innerHTML = `${ic("gauche")} ${h(t("Back"))}`;
+  $("#relais-nom").textContent = t("{0}, opened from another Athanor", [v.nom_app || "Athanor Hub"]);
+  $("#bandeau-relais").hidden = false;
+}
+
+// Remote › a device's Access button: My Athanors for it, and the linked Athanors it may open (the window only)
+$("#page").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-reglage-appareil], [data-tous-athanors]"); if (!b || etat.page !== "distance") return;
+  if (b.dataset.reglageAppareil) { etat.appareilReglage = etat.appareilReglage === b.dataset.reglageAppareil ? "" : b.dataset.reglageAppareil; return rendrePage(); }
+  return accesAppareil(b.dataset.tousAthanors, { athanors: (etat.distMesa || []).map((c) => c.id) });
+});
+$("#page").addEventListener("change", (ev) => {
+  const i = ev.target; if (etat.page !== "distance") return;
+  if (i.dataset.accesMesa) return accesAppareil(i.dataset.accesMesa, { mes_athanor: i.checked });
+  if (i.dataset.accesAthanor) return accesAppareil(i.dataset.appareil, { athanors: [...document.querySelectorAll(`[data-acces-athanor][data-appareil="${CSS.escape(i.dataset.appareil)}"]:checked`)].map((x) => x.dataset.accesAthanor) });
+});
+async function accesAppareil(id, corps) {
+  document.querySelectorAll(".appareil-reglages input, .appareil-reglages button").forEach((x) => { x.disabled = true; });
+  await action(api("distance/appareils/" + encodeURIComponent(id), "POST", corps));
+  rendrePage();
+}
+
 pages.distance = async () => {
   // on a paired device: its notifications, the state, the trusted devices and this computer; never the
   // switch, the address nor the pairing (the server gives a device none of it)
@@ -5519,27 +5767,25 @@ pages.distance = async () => {
     const tr = document.querySelector(`[data-appareil-ligne="${CSS.escape(etat.appareilVise)}"]`); etat.appareilVise = "";
     if (tr) { tr.classList.add("vise"); tr.scrollIntoView({ block: "center" }); tr.querySelector("input")?.focus(); }
   }, 0);
+  // My Athanors (athanors.go): the window, or a device with My Athanors (a master: within the linked Athanors it has,
+  // the only ones the server lists to it), gives each device its access by its Access button, and pairs new devices
+  const maitre = !distant || !!(etat.vue || {}).mes_athanor;
+  etat.distMesa = maitre ? ((await api("athanors?cartes=0").catch(() => null)) || {}).liste || [] : [];
+  const accesAppareil = (a) => !a.mes_athanor ? "" : ` · ${tn(a.athanors.length, "My Athanors: 1", "My Athanors: {0}", [a.athanors.length])}`;
+  const reglagesAppareil = (a) => `<tr class="appareil-reglages"><td></td><td colspan="2">
+      <label class="interrupteur m0"><input type="checkbox" data-acces-mesa="${h(a.id)}" ${a.mes_athanor ? "checked" : ""}><span>${t("Access to My Athanors")}</span></label>
+      ${!a.mes_athanor ? `<p class="muet petit m0">${t("Without it, this device opens this Athanor only.")}</p>` : etat.distMesa.length ? `<div class="appareil-athanors">${etat.distMesa.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-acces-athanor="${h(c.id)}" data-appareil="${h(a.id)}" ${a.athanors.includes(c.id) ? "checked" : ""}><span>${h(c.nom)}</span></label>`).join("")}
+        <button type="button" class="btn btn-petit" data-tous-athanors="${h(a.id)}">${t("Tick all")}</button></div>
+        <p class="muet petit m0">${t("It opens only the ones ticked; an Athanor added later is given by hand, here.")}</p>` : `<p class="muet petit m0">${t("No Athanor in My Athanors yet: it will be able to add some.")}</p>`}</td></tr>`;
   const appareils = d.appareils.length ? `<table class="tab appareils"><tbody>${d.appareils.map((a) => `<tr data-appareil-ligne="${h(a.id)}">
       <td class="etroit"><span class="point-appareil ${a.en_ligne ? "en-ligne" : ""}" title="${h(a.en_ligne ? t("Connected now") : t("Not connected"))}"></span></td>
       <td><input class="nom-appareil" data-renommer="${h(a.id)}" value="${h(a.nom)}" maxlength="40" aria-label="${h(t("Name"))}">
-        <div class="muet petit">${a.moi ? `<span class="badge">${t("this device")}</span> ` : ""}${a.en_ligne ? `<b class="ok">${t("Connected now")}</b>` : a.vu_le ? h(t("Last seen {0}", [dateLisible(a.vu_le)])) : ""}${a.lieu ? " · " + h(a.lieu) : ""} · ${h(t("paired {0}", [dateLisible(a.ajoute)]))}${a.notifs ? ` · ${t("notifications on")}` : ""}</div></td>
-      <td class="droite"><button class="btn btn-petit btn-danger" data-retirer-appareil="${h(a.id)}" data-nom="${h(a.nom)}" ${a.moi ? "data-moi" : ""} title="${h(t("Remove from the trusted devices"))}" aria-label="${h(t("Remove from the trusted devices"))}">${ic("croix")}</button></td></tr>`).join("")}</tbody></table>`
+        <div class="muet petit">${a.moi ? `<span class="badge">${t("this device")}</span> ` : ""}${a.athanor ? '<span class="badge">Athanor</span> ' : ""}${a.en_ligne ? `<b class="ok">${t("Connected now")}</b>` : a.vu_le ? h(t("Last seen {0}", [dateLisible(a.vu_le)])) : ""}${a.lieu ? " · " + h(a.lieu) : ""} · ${h(t("paired {0}", [dateLisible(a.ajoute)]))}${a.notifs ? ` · ${t("notifications on")}` : ""}${h(accesAppareil(a))}</div></td>
+      <td class="droite"><span class="appareil-boutons">${!maitre ? "" : `<button class="btn btn-petit" data-reglage-appareil="${h(a.id)}" aria-expanded="${etat.appareilReglage === a.id}">${t("Access")}</button>`}<button class="btn btn-petit btn-danger" data-retirer-appareil="${h(a.id)}" data-nom="${h(a.nom)}" ${a.moi ? "data-moi" : ""} title="${h(t("Remove from the trusted devices"))}" aria-label="${h(t("Remove from the trusted devices"))}">${ic("croix")}</button></span></td></tr>
+      ${maitre && etat.appareilReglage === a.id ? reglagesAppareil(a) : ""}`).join("")}</tbody></table>`
     : `<div class="vide">${t("No device yet.")}</div>`;
-  const gauche = distant ? `${await rendreCetAppareil()}
-      <div class="bloc"><h2>${t("Remote access")}</h2>
-        <p class="petit ${statut[0]}">${statut[2] ? ic(statut[2]) + " " : ""}${h(statut[1])}</p>
-        <p class="muet petit">${t("This device is paired: it follows and drives Athanor from anywhere. The switch, the address and the pairing of new devices are on the computer only.")} ${lienGuide("distance")}</p>
-      </div>
-      ${blocPermissions(d, true)}` : `
-      <div class="bloc"><h2>${t("Remote access")}</h2>
-        <p class="intro petit">${t("Follow and drive Athanor from your phone or another computer, from anywhere: through a Cloudflare tunnel (https, nothing to set up). Only the devices you pair here get in.")} ${lienGuide("distance")}</p>
-        <label class="interrupteur"><input type="checkbox" id="dist-actif" ${d.actif ? "checked" : ""}><span>${t("Remote access")}</span></label>
-        <p class="petit ${statut[0]}" id="dist-statut">${statut[2] ? ic(statut[2]) + " " : ""}${h(statut[1])}</p>
-        <p class="muet petit">${d.domaine ? t("While remote access is on, the computer does not go to sleep (the screen can still turn off); Athanor must stay open.") : t("The address changes when the computer restarts: scan the code again then. While remote access is on, the computer does not go to sleep (the screen can still turn off); Athanor must stay open.")}</p>
-      </div>
-      ${blocPermissions(d, false)}
-      ${blocDomaine(d)}
-      ${d.etat === "pret" && d.lien ? `<div class="bloc"><h2>${t("Pair a device")}</h2>
+  // the link, its QR code and the digits: the window, and a device with My Athanors (the server gives them to those only)
+  const appairage = d.etat === "pret" && d.lien ? `<div class="bloc"><h2>${t("Pair a device")}</h2>
         <div class="appairage"><img class="qr-distance" src="${h(d.qr)}" alt="${h(t("QR code of the pairing link"))}">
           <div><p class="m0">${t("Scan it with the phone's camera, or open this link on the device:")}</p>
             <div class="ligne mt-1"><input type="text" class="code" id="dist-lien" readonly value="${h(d.lien)}"><button class="btn btn-petit" id="dist-copier">${t("Copy")}</button></div>
@@ -5550,7 +5796,23 @@ pages.distance = async () => {
           <span class="indice">${t("Move the mouse over it")}</span></div>
         <div class="barre-chiffres"><i id="dist-chiffres-barre" style="width:${Math.round(100 * (d.chiffres_expire || 0) / 20000)}%"></i></div>
         <p class="muet petit mt-1">${t("Shown only here, renewed every 20 seconds: a photo of the QR code is not enough, the device must see this screen. Three wrong codes and it must scan again.")}</p>
-      </div>` : ""}`;
+      </div>` : "";
+  const gauche = distant ? `${await rendreCetAppareil()}
+      <div class="bloc"><h2>${t("Remote access")}</h2>
+        <p class="petit ${statut[0]}">${statut[2] ? ic(statut[2]) + " " : ""}${h(statut[1])}</p>
+        <p class="muet petit">${maitre ? t("This device has My Athanors: it pairs new devices too, and gives them at most the Athanors it has. The switch and the address are on the computer only.") : t("This device is paired: it follows and drives Athanor from anywhere. The switch, the address and the pairing of new devices are on the computer only.")} ${lienGuide("distance")}</p>
+      </div>
+      ${blocPermissions(d, true)}
+      ${appairage}` : `
+      <div class="bloc"><h2>${t("Remote access")}</h2>
+        <p class="intro petit">${t("Follow and drive Athanor from your phone or another computer, from anywhere: through a Cloudflare tunnel (https, nothing to set up). Only the devices you pair here get in.")} ${lienGuide("distance")}</p>
+        <label class="interrupteur"><input type="checkbox" id="dist-actif" ${d.actif ? "checked" : ""}><span>${t("Remote access")}</span></label>
+        <p class="petit ${statut[0]}" id="dist-statut">${statut[2] ? ic(statut[2]) + " " : ""}${h(statut[1])}</p>
+        <p class="muet petit">${d.domaine ? t("While remote access is on, the computer does not go to sleep (the screen can still turn off); Athanor must stay open.") : t("The address changes when the computer restarts: scan the code again then. While remote access is on, the computer does not go to sleep (the screen can still turn off); Athanor must stay open.")}</p>
+      </div>
+      ${blocPermissions(d, false)}
+      ${blocDomaine(d)}
+      ${appairage}`;
   return `<div class="grille grille-2">
     <div class="colonne">${gauche}
     </div>
@@ -5621,7 +5883,7 @@ function blocDomaine(d) {
   </div>`;
 }
 // (a device's "last seen" moves at each of its requests: the list is rebuilt only when one comes or goes)
-function signatureDistance(d) { return JSON.stringify({ ...d, expire: 0, chiffres: "", chiffres_expire: 0, appareils: (d.appareils || []).map((a) => ({ ...a, vu_le: "" })) }); }
+function signatureDistance(d) { return JSON.stringify({ ...d, expire: 0, chiffres: "", chiffres_expire: 0, appareils: (d.appareils || []).map((a) => ({ ...a, vu_le: "" })), demandes: (d.demandes || []).map((x) => ({ ...x, expire: 0 })) }); }
 function chiffresLisibles(c) { return c ? c.slice(0, 3) + " " + c.slice(3) : ""; }
 function dureeCourte(s) { s = Math.max(0, Math.round(s || 0)); return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`; }
 function dateLisible(iso) {
@@ -7512,7 +7774,7 @@ function fermerOnglet(cle) {
     if (montre) { if (term.session) agirTerminal({ fermer: true }); montrerSsh(autre.cle); }
     const e = o.etat || {};
     if (e.lecteur) e.lecteur.abort();
-    if (e.session && !montre) fetch(`/api/serveurs/${encodeURIComponent(term.id)}/terminal/${encodeURIComponent(e.session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: '{"fermer":true}' }).catch(() => {});
+    if (e.session && !montre) fetch(`api/serveurs/${encodeURIComponent(term.id)}/terminal/${encodeURIComponent(e.session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: '{"fermer":true}' }).catch(() => {});
     if (e.obs) e.obs.disconnect(); if (e.x) e.x.dispose();
   } else if (cle === ong.sftp) montrerSftp(autre.cle);
   ong.liste = ong.liste.filter((x) => x.cle !== cle); majOnglets();
@@ -7698,7 +7960,7 @@ async function connecterTerminal() {
 async function lireTerminal(id, session, neuve) {
   const ctl = new AbortController(), x = term.x, cleS = cleSession(); term.lecteur = ctl;
   try {
-    const r = await fetch(`/api/serveurs/${encodeURIComponent(id)}/terminal/${encodeURIComponent(session)}`, { headers: { "X-Athanor": CSRF }, signal: ctl.signal });
+    const r = await fetch(`api/serveurs/${encodeURIComponent(id)}/terminal/${encodeURIComponent(session)}`, { headers: { "X-Athanor": CSRF }, signal: ctl.signal });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
       term.lecteur = null;
@@ -7720,7 +7982,7 @@ async function lireTerminal(id, session, neuve) {
   if (term.lecteur !== ctl) { for (const o of ong.liste) if (o.etat && o.etat.lecteur === ctl) o.etat.lecteur = null; return; }
   term.lecteur = null;
   // the stream ended: the terminal closed; the Go side says why
-  const f = await fetch(`/api/serveurs/${encodeURIComponent(id)}/terminal/${encodeURIComponent(session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: "{}" })
+  const f = await fetch(`api/serveurs/${encodeURIComponent(id)}/terminal/${encodeURIComponent(session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: "{}" })
     .then((r) => r.json()).catch(() => ({}));
   if (term.session !== session) return;
   if (f.reconnexion) return suivreReconnexion(id, session, f);
@@ -7752,7 +8014,7 @@ function finTerminal(raison, tentatives) {
 }
 async function agirTerminal(corps) {
   if (!term.session) return null;
-  const r = await fetch(`/api/serveurs/${encodeURIComponent(term.serveur)}/terminal/${encodeURIComponent(term.session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: JSON.stringify(corps) }).catch(() => null);
+  const r = await fetch(`api/serveurs/${encodeURIComponent(term.serveur)}/terminal/${encodeURIComponent(term.session)}`, { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: JSON.stringify(corps) }).catch(() => null);
   return r && r.json().catch(() => ({}));
 }
 // keystrokes in order, gathered while one request is on its way (a paste: in pieces under the Go side's limit)
@@ -7785,7 +8047,7 @@ const panneauSftp = () => ({ chemin: null, entrees: [], vues: [], tronque: false
   avant: [], apres: [], filtre: "", tri: "nom", sens: 1, actif: -1, ancre: -1, choisi: new Set(), racines: [], sep: "/", parent: "", serveur: "", jeton: 0 });
 const sf = { onglet: "terminal", vue: "serveur", caches: localStorage.getItem("athanor.sftp.caches") !== "0", dernier: "serveur", local: panneauSftp(), serveur: panneauSftp(),
   transferts: [], envois: [], etats: {}, minuteur: 0, question: "", ecartes: new Set(), glisse: "" }; // envois: files dropped from the system's explorer, sent by the page itself
-const urlSftp = (suite = "") => `/api/serveurs/${encodeURIComponent(term.serveur)}/sftp/${encodeURIComponent(term.session)}${suite}`;
+const urlSftp = (suite = "") => `api/serveurs/${encodeURIComponent(term.serveur)}/sftp/${encodeURIComponent(term.session)}${suite}`;
 const joindreSftp = (dossier, nom) => (dossier === "/" ? "" : dossier) + "/" + nom;
 const erreurSftp = (r, d) => d.erreur_key ? t(d.erreur_key) : d.erreur || t("Error {0}", [r ? r.status : 0]);
 function cheminDe(cote, nom) {
@@ -7832,7 +8094,7 @@ async function chargerPanneau(cote, cible, mode = "nouveau") {
   try {
     if (cible === RACINES_SFTP) d = { chemin: RACINES_SFTP, parent: "", entrees: p.racines.map((nom) => ({ nom, dossier: true, taille: 0, modifie: 0, mode: "" })) };
     else {
-      const r = await fetch(cote === "local" ? "/api/serveurs/local/sftp?chemin=" + encodeURIComponent(cible || "") : urlSftp("?chemin=" + encodeURIComponent(cible || "")), { headers: { "X-Athanor": CSRF } });
+      const r = await fetch(cote === "local" ? "api/serveurs/local/sftp?chemin=" + encodeURIComponent(cible || "") : urlSftp("?chemin=" + encodeURIComponent(cible || "")), { headers: { "X-Athanor": CSRF } });
       d = await r.json().catch(() => ({}));
       const refus = d.erreur_key === "The server refused: permission denied"; // not the paired-device refusal (also a 403)
       code = refus ? 403 : r.status === 403 ? 400 : r.status;
@@ -8097,7 +8359,7 @@ $("#page").addEventListener("scroll", (ev) => { // capture: a list's own scroll 
 // dialogs (a name, the permissions, a text file), drag and drop between the panels or from the system's explorer,
 // and the transfers at the bottom (the queue lives in Go: serveurs_sftp_transferts.go; the page polls it).
 async function agirSftp(cote, corps) {
-  const r = await fetch(cote === "local" ? "/api/serveurs/local/sftp" : urlSftp(), { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: JSON.stringify(corps) }).catch(() => null);
+  const r = await fetch(cote === "local" ? "api/serveurs/local/sftp" : urlSftp(), { method: "POST", headers: { "X-Athanor": CSRF, "Content-Type": "application/json" }, body: JSON.stringify(corps) }).catch(() => null);
   const d = r ? await r.json().catch(() => ({})) : {};
   if (!r || !r.ok) { toast(erreurSftp(r, d), "erreur"); return null; }
   return d;
@@ -9360,13 +9622,14 @@ async function rafraichir(sansHub) {
   const depart = etat.rafraichiLe = Date.now();
   try {
     const demande = etat.projet;
-    const v = await fetch("/api/etat" + (demande ? "?p=" + encodeURIComponent(demande) : ""), { headers: { "X-Athanor": CSRF } }).then((r) => r.json()).catch((e) => { throw Object.assign(e, { coupure: true }); });
+    const v = await fetch("api/etat" + (demande ? "?p=" + encodeURIComponent(demande) : ""), { headers: { "X-Athanor": CSRF } }).then((r) => r.json()).catch((e) => { throw Object.assign(e, { coupure: true }); });
     if (v.erreur_key === "Request refused (origin)") return rechargerApresRedemarrage(); // the notice of the cut stays until then
     etat.echecs = 0;
     if (etat.coupe) { etat.coupe = false; $("#coupure").hidden = true; rendrePage(); chargerMenu(); } // Athanor answers again: the page resumes by itself
     if (v.erreur_key === "Not paired") return afficherNonAppaire();
     if (etat.projet !== demande) return; // another project chosen meanwhile: this answer is stale, the choice refreshes again
     etat.vue = v;
+    majAppairages(v); // a pairing waiting for the owner's Allow (the window only)
     document.body.classList.toggle("distant", !!v.distant);
     for (const n of ["assistant", "missions"]) document.body.classList.toggle("peut-" + n, !!(v.permis_distance || {})[n]);
     if (!v.distant && v.dernier_appareil !== etat.dernierAppareil) {
@@ -9432,6 +9695,7 @@ async function rafraichir(sansHub) {
 // servers) held it back for seconds, and a check, the tunnel or a server task seemed frozen until the page was left
 async function suivrePage() {
   if (etat.page === "distance") await majDistance();
+  if (etat.page === "athanors" && ++mesa.tic % 2 === 0) await majMesAthanor();
   // after "Connect to GitHub": the window is the user's; the blocks follow until the connection is there
   if (etat.ghConnexionSuivi && Date.now() < etat.ghConnexionSuivi) {
     const c = await majConnexionGH();
@@ -9478,7 +9742,8 @@ function suivreDonnees(chemin, d) { etat.suivi = { page: etat.page, chemin, sig:
   if (location.hash === "#bienvenue") location.hash = "#suivi";
   naviguer();
   // a paired device keeps the page shown when Athanor is out of reach (sw.js), instead of Cloudflare's error
-  if (v.distant && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  if (v.distant && !RELAIS && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
+  if (RELAIS) bandeauRelais(v);
   // a hidden page (another tab, a minimized window) asks every 15 s instead of 1.5 s; a tick never overlaps the last
   setInterval(async () => {
     if (etat.rafraichit || (document.hidden && Date.now() - etat.rafraichiLe < 15000)) return;

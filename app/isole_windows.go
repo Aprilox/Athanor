@@ -14,11 +14,13 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -200,8 +202,22 @@ func LancerIsole(args []string) int {
 	}
 	var pi syscall.ProcessInformation
 	if detache {
-		// out of the job Athanor.exe runs in (a native Windows cycle's, see finTout): a detached program (an
-		// editor) stays open after the cycle; refused by a job that does not allow it, it starts in it
+		// a native Windows cycle's job lets nothing leave it (finTout): its pilot, out of it, starts the program
+		// (detache_pilote.go) and its PID comes back to the cycle, which stops it when it wants
+		if j := os.Getenv("JOURNAL_ARRET"); j != "" {
+			d := demandeDetache{Ligne: texteLigne, Env: os.Environ()}
+			d.Dossier, _ = os.Getwd()
+			if nomBureau != nil {
+				d.Bureau = `WinSta0\` + nomBureauIsole
+			}
+			if pid, err := demanderDetache(filepath.Dir(j), d, attenteDetache); err == nil {
+				fmt.Printf("Athanor: %s runs on its own (PID %d) and stays open after this cycle. To stop it: taskkill /PID %d /T /F\n", programmeDeLigne(texteLigne), pid, pid)
+				return 0
+			} else {
+				fmt.Fprintln(os.Stderr, "Athanor: the pilot did not start it (", err, "): it starts in this cycle and stops with it.")
+			}
+		}
+		// elsewhere: out of the job Athanor.exe runs in when that job allows it, else in it
 		err := syscall.CreateProcess(nil, ligne, nil, nil, heriter, drapeaux|createBreakawayFromJob, nil, nil, si, &pi)
 		if err != nil {
 			err = syscall.CreateProcess(nil, ligne, nil, nil, heriter, drapeaux, nil, nil, si, &pi)
@@ -226,13 +242,13 @@ func LancerIsole(args []string) int {
 		return 0
 	}
 	// Job "kill on close": when Athanor.exe is stopped (command cancelled), the program and its children
-	// stop too. Lifted once the program ends normally: what it started on purpose keeps running.
+	// stop too. Lifted once the program ends normally: what it started on purpose keeps running. A native
+	// pilot's cycle (finTout) never allows a breakaway: Git Bash takes every process it starts out of a job
+	// that allows one, and a background check outlived its stopped pilot; what must stay open goes through
+	// the pilot (--detache, detache_pilote.go).
 	job, _, _ := pCreateJobObjectW.Call(0, 0)
 	if job != 0 {
 		l := limitesJob{drapeaux: 0x2000} // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-		if finTout {
-			l.drapeaux |= 0x800 // JOB_OBJECT_LIMIT_BREAKAWAY_OK: only for what asks for it (a detached editor)
-		}
 		pSetInformationJobObject.Call(job, 9, uintptr(unsafe.Pointer(&l)), unsafe.Sizeof(l))
 		pAssignProcessToJob.Call(job, uintptr(pi.Process))
 	}
@@ -245,6 +261,50 @@ func LancerIsole(args []string) int {
 	var code uint32
 	syscall.GetExitCodeProcess(pi.Process, &code)
 	return int(code)
+}
+
+// lancerDetachePilote: the pilot starts what its cycle asked to keep open (detache_pilote.go), out of the cycle's job
+// and of its own when that one allows it, in the cycle's folder, environment and desktop; its PID.
+func lancerDetachePilote(d demandeDetache) (int, error) {
+	ligne, err := syscall.UTF16PtrFromString(d.Ligne)
+	if err != nil {
+		return 0, err
+	}
+	si := &syscall.StartupInfo{}
+	if d.Bureau != "" {
+		si.Desktop, _ = syscall.UTF16PtrFromString(d.Bureau)
+	}
+	si.Cb = uint32(unsafe.Sizeof(*si))
+	var dossier *uint16
+	if d.Dossier != "" {
+		dossier, _ = syscall.UTF16PtrFromString(d.Dossier)
+	}
+	var env *uint16
+	drapeaux := uint32(createNoWindow)
+	if len(d.Env) > 0 { // the block CreateProcess reads: "K=V\0…\0\0", in UTF-16
+		var bloc []uint16
+		for _, v := range d.Env {
+			if !strings.ContainsRune(v, 0) && strings.Contains(v, "=") {
+				bloc = append(append(bloc, utf16.Encode([]rune(v))...), 0)
+			}
+		}
+		bloc = append(bloc, 0)
+		env, drapeaux = &bloc[0], drapeaux|0x400 // CREATE_UNICODE_ENVIRONMENT
+	}
+	var pi syscall.ProcessInformation
+	err = syscall.CreateProcess(nil, ligne, nil, nil, false, drapeaux|createBreakawayFromJob, env, dossier, si, &pi)
+	if err != nil {
+		err = syscall.CreateProcess(nil, ligne, nil, nil, false, drapeaux, env, dossier, si, &pi)
+	}
+	if err != nil {
+		return 0, err
+	}
+	go func() { // a program connects to its desktop when its window code starts: our handle keeps it alive until then
+		pWaitForInputIdle.Call(uintptr(pi.Process), 30000)
+		syscall.CloseHandle(pi.Process)
+		syscall.CloseHandle(pi.Thread)
+	}()
+	return int(pi.ProcessId), nil
 }
 
 // -------------------------------------------------------------------- looking at Claude's desktop

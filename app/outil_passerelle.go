@@ -289,16 +289,19 @@ func (p *passerelle) windowsVar(args []string) int {
 }
 
 func (p *passerelle) pcExec(args []string) int {
-	admin := false
-	if argGH(args, 0) == "--admin" {
-		admin, args = true, args[1:]
+	// --garder: kept open on purpose, out of the cycle (its pilot starts it, detache_pilote.go), its PID said to stop
+	// it later; anything else a cycle starts stops with it
+	admin, garder := false, false
+	for len(args) > 0 && (args[0] == "--admin" || args[0] == "--garder") {
+		admin, garder = admin || args[0] == "--admin", garder || args[0] == "--garder"
+		args = args[1:]
 	}
 	prog := argGH(args, 0)
 	if len(args) > 0 {
 		args = args[1:]
 	}
 	if prog == "" || !fichierP(prog) {
-		p.refus(2, "Usage: pc-exec PATH/program.exe [arguments...]")
+		p.refus(2, "Usage: pc-exec [--admin | --garder] PATH/program.exe [arguments...]")
 	}
 	reel := realpathP(prog)
 	if !prefixeP(reel, p.kit+"/tools/windows/") && !prefixeP(reel, p.projet+"/") &&
@@ -337,13 +340,13 @@ func (p *passerelle) pcExec(args []string) int {
 	var code int
 	switch ext {
 	case ".exe":
-		code = p.lancerWindows(false, reel, conv...)
+		code = p.lancerWindows(garder, reel, conv...)
 	case ".msi":
 		code = p.lancer("msiexec.exe", append([]string{"/i", versWindowsP(reel), "/qn", "/norestart"}, conv...)...)
 	case ".ps1":
-		code = p.lancerWindows(false, "powershell.exe", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", versWindowsP(reel)}, conv...)...)
+		code = p.lancerWindows(garder, "powershell.exe", append([]string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", versWindowsP(reel)}, conv...)...)
 	default:
-		code = p.lancerWindows(false, "cmd.exe", append([]string{"/c", versWindowsP(reel)}, conv...)...)
+		code = p.lancerWindows(garder, "cmd.exe", append([]string{"/c", versWindowsP(reel)}, conv...)...)
 	}
 	// 740 = ERROR_ELEVATION_REQUIRED (the program's manifest asks for administrator rights); 1603 = MSI needs
 	// elevation (seen from WSL as 740 % 256 = 228)

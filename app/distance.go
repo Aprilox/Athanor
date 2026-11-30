@@ -8,7 +8,8 @@ package main
 //   - pairing: Athanor's window shows a link and its QR code holding a single-use code (random, 2 minutes,
 //     renewed by itself). The device that opens it is then asked for 6 digits the window shows under the
 //     mouse only, renewed every 20 seconds (distance_appairage.go): a photo of the QR code is not enough,
-//     one must be in front of the computer. Then the device gets its own key (a cookie); the configuration
+//     one must be in front of the computer. Then the window asks its owner to allow it (its name, its access to
+//     My Athanors: athanors.go), and only then does the device get its own key (a cookie); the configuration
 //     only keeps a hash of it.
 //   - every request: the key of a device still in the list (✕ in Settings removes it: its next request is
 //     refused), the address of the tunnel in Host, and the interface's secret header as in the window.
@@ -24,6 +25,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -53,6 +55,12 @@ type Appareil struct {
 	Lieu   string `json:"lieu,omitempty"` // the address it was last seen from (Cloudflare's CF-Connecting-IP)
 	// its notifications, when it switched them on (distance_push.go)
 	Push *AbonnementPush `json:"push,omitempty"`
+	// another Athanor (athanors.go: My Athanors) rather than a browser
+	Athanor bool `json:"athanor,omitempty"`
+	// My Athanors from this device: the page and adding to it (MesAthanor), and the linked Athanors it may open
+	// (Athanors, ids of Config.MesAthanor): none by default, an Athanor linked later is never given by itself
+	MesAthanor bool     `json:"mes_athanor,omitempty"`
+	Athanors   []string `json:"athanors,omitempty"`
 }
 
 type DistanceConfig struct {
@@ -228,18 +236,23 @@ func nomAppareil(ua string) string {
 	return sys + " · " + nav
 }
 
-// creerAppareil: the device typed the computer's code: its key, then the interface.
-func (s *Serveur) creerAppareil(w http.ResponseWriter, r *http.Request) {
+// nouvelAppareil: the owner allowed a pairing (distance_appairage.go): the device is trusted, its key ("id.key", the
+// device's cookie) is returned once and never kept.
+func (s *Serveur) nouvelAppareil(dem *demandeAppairage, nom string, mesAthanor bool, athanors []string) (Appareil, string, error) {
 	cle := aleatoire(longueurCleDist)
-	a := Appareil{ID: aleatoire(6), Nom: nomAppareil(r.UserAgent()), Hash: hacherCle(cle), Ajoute: time.Now().Format(time.RFC3339), VuLe: time.Now().Format(time.RFC3339), Lieu: lieuRequete(r)}
+	a := Appareil{ID: aleatoire(6), Nom: nom, Hash: hacherCle(cle), Ajoute: time.Now().Format(time.RFC3339), VuLe: time.Now().Format(time.RFC3339), Lieu: dem.lieu,
+		Athanor: dem.athanor, MesAthanor: mesAthanor}
 	s.mu.Lock()
+	a.Athanors = athanorsConnus(s.config, athanors)
 	s.config.Distance.Appareils = append(s.config.Distance.Appareils, a)
 	err := ecrireConfig(s.config)
+	if err != nil {
+		s.config.Distance.Appareils = s.config.Distance.Appareils[:len(s.config.Distance.Appareils)-1]
+	}
 	langue := s.config.Langue
 	s.mu.Unlock()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return Appareil{}, "", err
 	}
 	d := s.dist()
 	d.mu.Lock()
@@ -247,9 +260,21 @@ func (s *Serveur) creerAppareil(w http.ResponseWriter, r *http.Request) {
 	d.mu.Unlock()
 	titre, texte := texteNouvelAppareil(langue, a.Nom)
 	go notifier(titre, texte)
-	// Lax: the first visit comes from the camera or another app (a Strict cookie would not follow it)
-	http.SetCookie(w, &http.Cookie{Name: cookieAppareil, Value: a.ID + "." + cle, Path: "/", MaxAge: 400 * 24 * 3600, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return a, a.ID + "." + cle, nil
+}
+
+// nomAppareilValide: a device's name as typed (trimmed, 40 characters, no control character); "" when empty.
+func nomAppareilValide(nom string) string {
+	nom = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, nom))
+	if len([]rune(nom)) > 40 {
+		nom = strings.TrimSpace(string([]rune(nom)[:40]))
+	}
+	return nom
 }
 
 func lieuRequete(r *http.Request) string {
@@ -303,11 +328,13 @@ var fichiersPublicsDistance = map[string]bool{"/manifest.webmanifest": true, "/i
 func interditDistance(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
-	case p == "/api/distance" && r.Method == http.MethodGet, strings.HasPrefix(p, "/api/distance/appareils/"):
+	case p == "/api/distance" && r.Method == http.MethodGet, strings.HasPrefix(p, "/api/distance/appareils/"),
+		strings.HasPrefix(p, "/api/distance/demandes/"): // a pairing answered by a device with My Athanors (apiDistanceDemande)
 		return false
 	case strings.HasPrefix(p, "/api/distance"), strings.HasPrefix(p, "/api/instance"),
 		p == "/api/mot-de-passe", p == "/api/ouvrir", p == "/api/quitter", strings.HasPrefix(p, "/api/mcp"), // the hub's MCP and its pairing: local only
-		p == "/api/clients", p == "/api/annonce", p == "/api/instances", p == "/api/distants": // MCP clients, the instances of this PC: the computer only
+		p == "/api/clients", p == "/api/annonce", p == "/api/instances", p == "/api/distants", // MCP clients, the instances of this PC: the computer only
+		strings.HasPrefix(p, "/api/athanors/") && (r.Method != http.MethodPost || strings.HasPrefix(p, "/api/athanors/attentes/")): // My Athanors: a linked one removed (who may open it: apiAthanorModifier)
 		return true
 	case p == "/api/env" && r.URL.Query().Get("secrets") != "":
 		return true
@@ -442,6 +469,12 @@ func (s *Serveur) pageDistance(w http.ResponseWriter, code int, quoi string) {
 		} else {
 			texte = textesChiffres["en"][4]
 		}
+	case "refuse": // the owner refused it (distance_appairage.go)
+		if c, ok := textesAttente[langue]; ok {
+			texte = c[2]
+		} else {
+			texte = textesAttente["en"][2]
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -538,6 +571,19 @@ type AppareilVue struct {
 	Moi     bool   `json:"moi,omitempty"` // the device that asks
 	Lieu    string `json:"lieu,omitempty"`
 	Notifs  bool   `json:"notifs,omitempty"` // it gets the notifications (distance_push.go)
+	// another Athanor, and its access to My Athanors (Appareil)
+	Athanor    bool     `json:"athanor,omitempty"`
+	MesAthanor bool     `json:"mes_athanor,omitempty"`
+	Athanors   []string `json:"athanors"`
+}
+
+// DemandeVue: a device that typed the computer's digits and waits for the owner's answer (the window only).
+type DemandeVue struct {
+	ID      string `json:"id"`
+	Nom     string `json:"nom"` // the name it proposes (its browser, or the other Athanor's own name)
+	Athanor bool   `json:"athanor,omitempty"`
+	Lieu    string `json:"lieu,omitempty"`
+	Expire  int    `json:"expire"` // seconds left to answer
 }
 
 type DistanceVue struct {
@@ -558,16 +604,19 @@ type DistanceVue struct {
 	DomaineLien    string              `json:"domaine_lien,omitempty"`
 	Appareils      []AppareilVue       `json:"appareils"`
 	Permissions    PermissionsDistance `json:"permissions"`
+	// the pairings waiting for the owner's answer (the window only: a device never lets another one in)
+	Demandes []DemandeVue `json:"demandes"`
 }
 
 func (s *Serveur) vueDistance() DistanceVue { return s.vueDistanceDe("") }
 
-// vueDistanceDe: the Remote page for Athanor's window (appareil ""), or for a trusted device: never what
-// pairs a device (the link, its QR code, the digits) nor the domain's sign-in, so that a device can never
-// let another one in.
+// vueDistanceDe: the Remote page for Athanor's window (appareil ""), or for a trusted device: never the domain's
+// sign-in, and what pairs a device (the link, its QR code, the digits, the requests) only to a device with My
+// Athanors (athanors.go: it lets others in, with at most the linked Athanors it has); any other one never lets
+// another device in.
 func (s *Serveur) vueDistanceDe(appareil string) DistanceVue {
 	s.mu.Lock()
-	v := DistanceVue{Actif: s.config.Distance.Actif, Appareils: []AppareilVue{}}
+	v := DistanceVue{Actif: s.config.Distance.Actif, Appareils: []AppareilVue{}, Demandes: []DemandeVue{}}
 	appareils := append([]Appareil{}, s.config.Distance.Appareils...)
 	s.mu.Unlock()
 	v.Permissions = s.permissionsDistance()
@@ -596,7 +645,9 @@ func (s *Serveur) vueDistanceDe(appareil string) DistanceVue {
 	if v.Actif && v.Etat == "pret" && t.adresse != "" {
 		v.Adresse = t.adresse
 	}
-	if v.Actif && v.Etat == "pret" && t.adresse != "" && appareil == "" {
+	// a device with My Athanors pairs new devices too (athanors.go): the link, its QR code, the digits and the requests
+	maitre, _ := s.accesMesAthanor(appareil)
+	if v.Actif && v.Etat == "pret" && t.adresse != "" && maitre {
 		code, fin := s.codeAppairage()
 		v.Lien = t.adresse + routeAppairer + "?c=" + code
 		v.QR = imageQR(v.Lien)
@@ -604,8 +655,12 @@ func (s *Serveur) vueDistanceDe(appareil string) DistanceVue {
 		ch, finCh := s.codeChiffres()
 		v.Chiffres, v.ChiffresExpire = ch, max(1, int(time.Until(finCh).Milliseconds()))
 	}
+	if maitre {
+		v.Demandes = s.demandesEnAttente()
+	}
 	for _, a := range appareils {
-		av := AppareilVue{ID: a.ID, Nom: a.Nom, Ajoute: a.Ajoute, VuLe: a.VuLe, Lieu: a.Lieu, Notifs: a.Push != nil, Moi: appareil != "" && a.ID == appareil}
+		av := AppareilVue{ID: a.ID, Nom: a.Nom, Ajoute: a.Ajoute, VuLe: a.VuLe, Lieu: a.Lieu, Notifs: a.Push != nil, Moi: appareil != "" && a.ID == appareil,
+			Athanor: a.Athanor, MesAthanor: a.MesAthanor, Athanors: append([]string{}, a.Athanors...)}
 		if x, ok := vu[a.ID]; ok {
 			av.VuLe = x.Format(time.RFC3339)
 			av.EnLigne = v.Actif && time.Since(x) < enLigneDist
@@ -655,36 +710,60 @@ func (s *Serveur) apiDistanceActif(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, s.vueDistanceDe(appareilDe(r)))
 }
 
-// apiDistanceAppareil: rename a device (POST {nom}) or remove it from the trusted ones (DELETE).
+// apiDistanceAppareil: rename a device and set its access to My Athanors (POST {nom?, mes_athanor?, athanors?}),
+// or remove it from the trusted ones (DELETE). The access: the window, or a device with My Athanors within the linked
+// Athanors it has (athanorsDonnes); a device without it never gives itself, nor any other, more.
 func (s *Serveur) apiDistanceAppareil(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var c struct {
-		Nom string `json:"nom"`
+		Nom        *string   `json:"nom"`
+		MesAthanor *bool     `json:"mes_athanor"`
+		Athanors   *[]string `json:"athanors"`
 	}
+	maitre, permis := s.accesMesAthanor(appareilDe(r))
 	if r.Method == http.MethodPost {
-		if err := lireCorps(r, &c); err != nil || strings.TrimSpace(c.Nom) == "" {
+		if err := lireCorps(r, &c); err != nil || c.Nom != nil && nomAppareilValide(*c.Nom) == "" || c.Nom == nil && c.MesAthanor == nil && c.Athanors == nil {
 			s.erreur(w, http.StatusBadRequest, "A name")
 			return
 		}
-		c.Nom = strings.TrimSpace(c.Nom)
-		if len([]rune(c.Nom)) > 40 {
-			c.Nom = string([]rune(c.Nom)[:40])
+		if (c.MesAthanor != nil || c.Athanors != nil) && !maitre {
+			s.erreur(w, http.StatusForbidden, "Not available from a remote device")
+			return
 		}
 	}
-	var trouve bool
+	var trouve, refus bool
 	var err error
 	if r.Method == http.MethodDelete {
 		trouve, err = s.retirerAppareilDistance(id, "")
 	} else {
 		s.mu.Lock()
 		for i, a := range s.config.Distance.Appareils {
-			if a.ID == id {
-				trouve = true
-				s.config.Distance.Appareils[i].Nom = c.Nom
+			if a.ID != id {
+				continue
+			}
+			trouve = true
+			// My Athanors taken back: only by one that has every linked Athanor this device opens
+			if refus = c.MesAthanor != nil && !*c.MesAthanor && slices.ContainsFunc(a.Athanors, func(x string) bool { return !permis(x) }); refus {
+				break
+			}
+			if c.Nom != nil {
+				s.config.Distance.Appareils[i].Nom = nomAppareilValide(*c.Nom)
+			}
+			if c.MesAthanor != nil {
+				s.config.Distance.Appareils[i].MesAthanor = *c.MesAthanor
+			}
+			if c.Athanors != nil {
+				s.config.Distance.Appareils[i].Athanors = athanorsDonnes(s.config, a.Athanors, *c.Athanors, permis)
 			}
 		}
-		err = ecrireConfig(s.config)
+		if !refus {
+			err = ecrireConfig(s.config)
+		}
 		s.mu.Unlock()
+	}
+	if refus {
+		s.erreur(w, http.StatusForbidden, "It opens linked Athanors this device does not have: only the computer, or a device that has them, takes them back.")
+		return
 	}
 	if !trouve {
 		s.erreur(w, http.StatusNotFound, "Unknown")

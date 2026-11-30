@@ -61,8 +61,12 @@ func arreterSessionClaude(kill bool, fSid, fWin, journalArret string) {
 
 func ignorerSIGPIPE() {}
 
+// signauxArretPilote: none on Windows. A pilot shares its hidden console with Claude and every program Claude starts
+// (console_windows.go), so a Ctrl+C one of them sent to its console (a script stopping a game server, Git Bash's
+// timeout) reached the pilot too, which stopped "without a reason" while its cycle's background work went on. A
+// Windows pilot stops by its "arreter" file only (the application, the launcher: signalerArret sends nothing here).
 func signauxArretPilote() []os.Signal {
-	return []os.Signal{os.Interrupt}
+	return nil
 }
 
 func processusVivantPilote(pid int) bool {
