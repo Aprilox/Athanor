@@ -13,11 +13,13 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+# nothing by default: each job takes only what it needs (only publish and cancel write)
+permissions: {}
 
 jobs:
   version:
+    permissions:
+      contents: read
     # the tag is the version the executables say they are (app/commandes.go): otherwise every Athanor that
     # updates to it would still read an older version than the latest release and offer the same update again
     runs-on: ubuntu-latest
@@ -49,10 +51,14 @@ jobs:
 
   checks:
     # the whole CI on the tagged commit, on the three systems
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci.yml
 
   build:
     needs: [version, checks]
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +86,8 @@ jobs:
     # Athanor.app signed on a Mac (an ad-hoc signature: no Apple account; macOS asks once to allow it),
     # checked, then zipped
     needs: build
+    # no checkout: the artifacts go through the run's own token
+    permissions: {}
     runs-on: macos-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -106,6 +114,8 @@ jobs:
 
   publish:
     needs: [build, mac]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -169,6 +179,8 @@ jobs:
     # stays behind, neither the release nor its tag
     needs: [version, checks, build, mac, publish]
     if: ${{ failure() || cancelled() }}
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
