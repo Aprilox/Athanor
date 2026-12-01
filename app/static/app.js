@@ -5075,11 +5075,13 @@ function limiteConnexion(c) {
     <span class="muet petit">${t("{0} $ spent", [(c.depense || 0).toFixed(2)])}</span>${c.depense ? `<button type="button" class="btn btn-petit" data-cx="zero" data-id="${h(c.id)}">${t("Count again from now")}</button>` : ""}`;
 }
 // Quota limits, one card per subscription on (connexions.go, limitesConnexions): for each window a percent and what the
-// pilot does at it, or no limit (the whole quota: when Claude refuses, the next connection that has some left, else
-// the wait for the reset). Settings › Claude: Settings' own; a project's settings (projet): its own over them.
+// pilot does at it, or no limit (the whole quota) and what it does when Claude refuses: an action, stored at 100 %, or
+// automatic, no rule (the next connection that has some left, else the wait for the reset: actionQuotaPlein).
+// Settings › Claude: Settings' own; a project's settings (projet): its own over them.
 const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
 const nomLimite = (f) => f === "modele" ? t("This week, each model") : nomFenetre(f);
-const texteRegle = (r) => r && r.seuil ? t("{0}: {1}", [t("at {0} %", [r.seuil]), (ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1]]) : t("No limit (the whole quota)");
+const ACTION_AUTO = () => t("automatic: next connection or wait");
+const texteRegle = (r) => `${r && r.seuil && r.seuil < 100 ? t("at {0} %", [r.seuil]) : t("No limit (the whole quota)")} → ${r && r.seuil ? (ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1] : ACTION_AUTO()}`;
 function cartesLimites(cartes, projet) {
   if (!(cartes || []).length) return `<p class="muet petit">${t("No subscription on: these limits are a subscription's (an API key has its budget).")}</p>`;
   return cartes.map((c) => `<div class="carte-limites" data-cx-limites="${h(c.id)}"${projet ? ` data-projet="${h(projet)}"` : ""}><h3>${h(c.nom || (c.id ? TYPES_CONNEXION().subscription : t("Your connection to Claude")))}</h3>
@@ -5087,29 +5089,33 @@ function cartesLimites(cartes, projet) {
 }
 function ligneLimite(c, f, projet) {
   const r = (c.regles || {})[f], propre = projet ? (c.propre || {})[f] || "" : "";
-  const pourcents = SEUILS_QUOTA.map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
-  const valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
+  const pourcents = SEUILS_QUOTA.filter((s) => s < 100).map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
+  let valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
+  let action = (projet ? propre.split(":")[1] : "") || (r && r.action) || "apres";
+  if (valeur === "100") valeur = "0"; // no limit with an action
+  else if (valeur === "0") action = ""; // no limit, automatic
   const choix = projet ? [["", t("As in Settings")], sans, ...pourcents] : [sans, ...pourcents]; // short: a select is as wide as its longest choice
   if (!choix.some(([v]) => v === valeur)) choix.push([valeur, t("at {0} %", [valeur])]);
-  const action = (projet ? propre.split(":")[1] : "") || (r && r.action) || "apres";
-  const nom = nomLimite(f);
+  const nom = nomLimite(f), actions = valeur === "0" ? [["", ACTION_AUTO()], ...ACTIONS_QUOTA()] : ACTIONS_QUOTA();
   // Settings' value, next to "As in Settings" (out of the select: it made every one of them wide)
-  const suite = valeur && valeur !== "0" ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${ACTIONS_QUOTA().map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
-    : projet && !valeur ? `<span class="muet petit">${h(texteRegle((c.defaut || {})[f]))}</span>` : "";
+  const suite = valeur ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${actions.map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
+    : projet ? `<span class="muet petit">${h(texteRegle((c.defaut || {})[f]))}</span>` : "";
   return `<div class="limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
     <select data-limite-seuil aria-label="${h(t("{0}: {1}", [nom, t("Auto stop")]))}">${choix.map(([v, l]) => `<option value="${h(v)}" ${v === valeur ? "selected" : ""}>${h(l)}</option>`).join("")}</select>
     <span class="suite-limite">${suite}</span></div>`;
 }
 function blocLimites(cartes) {
-  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota: when Claude refuses, it switches to the next connection that has some left, or waits for the reset.")}</p>
+  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota, then does what you choose (automatic: the next connection that has some left, or the wait for the reset).")}</p>
   ${cartesLimites(cartes)}`;
 }
 async function changerLimite(i) {
   const carte = i.closest("[data-cx-limites]"), ligne = i.closest("[data-fenetre]"), f = ligne.dataset.fenetre, id = carte.dataset.cxLimites;
-  const seuil = ligne.querySelector("[data-limite-seuil]").value, a = ligne.querySelector("[data-limite-action]");
-  const quoi = a ? a.value : "apres";
+  const a = ligne.querySelector("[data-limite-action]"), auto = !a || !a.value;
+  let seuil = ligne.querySelector("[data-limite-seuil]").value;
+  if (seuil === "0" && !auto) seuil = "100"; // no limit with an action: at the quota full
+  const quoi = auto ? "apres" : a.value;
   i.disabled = true;
-  if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit, "N:action"
+  if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit (automatic), "N:action"
     const r = await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST",
       { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi }));
     if (r) etat.rp.limites = r.limites || etat.rp.limites;

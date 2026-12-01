@@ -702,6 +702,17 @@ func (p *pilote) basculeActive() bool {
 	return basculeConnexions(filepath.Join(p.kit, "logs", "quota-arret.json"), p.kit, p.projet) || limitesPropres(p.kit)
 }
 
+// actionQuotaPlein: what the limit of the window Claude refused (five_hour, seven_day, seven_day_<model>) says on the
+// connection in use: its percent is passed, "no limit" with an action is 100 %; "" none (automatic).
+func (p *pilote) actionQuotaPlein(typeLimite string) string {
+	f := typeLimite
+	if strings.HasPrefix(f, "seven_day_") {
+		f = "modele"
+	}
+	c := p.connexionActuelle()
+	return reglesConnexion(filepath.Join(p.kit, "logs", "quota-arret.json"), p.projet, c.ID, c.SeuilPropre)[f].action
+}
+
 // basculer: the connection in use is at its limit until jusqua (raison: which window, how full): marked for every
 // pilot (seuil, fenetre: the percent of the window reached; 0, "" for Claude's refusal or a spent budget), then the next
 // one allowed is taken.

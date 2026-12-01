@@ -3254,8 +3254,14 @@ func lancerPilote(args []string) int {
 			} else {
 				attente = attenteQuotaCalcul(texteResultat+" "+finLog, time.Now(), p.quotaWaitMin)
 			}
-			// Claude's own limit (full, not a threshold of the rules): with rules that switch, the next connection at once
-			if p.basculeActive() {
+			// Claude's own limit (the window full): what that window's limit says, else automatic: the next connection
+			// at once when there are several, else the wait for the reset
+			a := p.actionQuotaPlein(typeLimite)
+			if a == "apres" || a == "maintenant" {
+				p.etatPhase = "arrete"
+				p.terminer(fmt.Sprintf("Quota full (%s): the pilot stopped, as its limit says (Start to resume).", typeLimite))
+			}
+			if a != "pause" && p.basculeActive() {
 				jusqua := time.Now().Unix() + int64(attente)
 				if rq := entier64Pilote(repriseQuota, 0); rq > time.Now().Unix() {
 					jusqua = rq

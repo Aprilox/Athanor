@@ -778,8 +778,8 @@ func TestBancPilote(t *testing.T) {
 			t.Logf("pilot output:\n%s", sortie)
 		}
 	})
-	// Two subscriptions in Settings › Claude › Connections and a rule that switches: Claude refuses the first one
-	// (its quota full), the pilot goes on at once with the second, no wait, the first one marked until its reset
+	// Two subscriptions in Settings › Claude › Connections and no limit at all (the whole quota): Claude refuses the
+	// first one (its quota full), the pilot goes on at once with the second, no wait, the first one marked until its reset
 	t.Run("bascule_quota_plein", func(t *testing.T) {
 		kit := preparerKitEssaiPilote(t, binTemp)
 		fakeClaude := filepath.Join(kit, "fake-claude-plein.sh")
@@ -787,7 +787,6 @@ func TestBancPilote(t *testing.T) {
 			t.Fatal(err)
 		}
 		ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"plein","nom":"Max 1","type":"subscription","secret":"jeton-plein","actif":true},{"id":"libre","nom":"Max 2","type":"subscription","secret":"jeton-libre","actif":true}]}`, 0o600)
-		ecrireFichier(t, filepath.Join(kit, "logs", "quota-arret.json"), `{"five_hour":{"seuil":100,"action":"bascule"}}`, 0o644)
 		projet := filepath.Join(dossierEssaiPilote(t), "projet")
 		_ = os.MkdirAll(filepath.Join(projet, ".athanor"), 0o755)
 		_ = os.WriteFile(filepath.Join(projet, ".athanor", "REQUEST.md"), []byte("# Request\n\nBuild M1.\n"), 0o644)

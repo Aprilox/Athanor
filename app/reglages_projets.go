@@ -123,9 +123,15 @@ func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[str
 	return r
 }
 
-// basculeConnexions: a limit that switches connections applies to one of those this project uses ("": Settings').
+// basculeConnexions: the pilots skip a connection at its limit: this project ("": Settings') uses several (Claude's
+// refusal, a quota full, takes the next one: "no limit" is the whole quota, then the next), or a limit that switches
+// applies to the one it uses.
 func basculeConnexions(fichierRegles, kit, dossier string) bool {
-	for _, c := range connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier)) {
+	l := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
+	if len(l) > 1 {
+		return true
+	}
+	for _, c := range l {
 		if c.Type == modeConnexionAbonnement && basculeDesRegles(reglesConnexion(fichierRegles, dossier, c.ID, c.Seuil)) {
 			return true
 		}

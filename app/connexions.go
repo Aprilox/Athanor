@@ -8,7 +8,8 @@ package main
 // A quota rule whose action is "bascule" (quota.go) makes the pilots skip a connection at its limit: at the threshold
 // at the end of the cycle, at Claude's own refusal at once, until that window starts again (logs/connexions-etat.json,
 // shared by every pilot: the quota is the account's). All of them at their limit: the pilot pauses until the first
-// one is back. Without such a rule, the first connection on is used, as with a single one.
+// one is back. Without such a rule, Claude's refusal alone switches (a quota full; a threshold marked by another
+// project's rule counts only where this project's own limit is as low); a single connection: always that one.
 
 import (
 	"cmp"

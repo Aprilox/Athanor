@@ -211,6 +211,15 @@ func TestLimitesParConnexion(t *testing.T) {
 	if g := s.limitesConnexions(""); len(g) != 2 || g[1].Regles["seven_day"] != (RegleQuota{30, "bascule"}) || g[0].Propre != nil {
 		t.Fatalf("Settings' cards: %+v", g)
 	}
+
+	// Claude's refusal, the window full: that window's action ("no limit" with one is 100 %), none: automatic ("")
+	definir("autre", "quota_seven_day@un", "100:pause")
+	definir("autre", "quota_modele@un", "100:maintenant")
+	p := &pilote{kit: kit, projet: autre.Dossier}
+	p.connexion.ID = "un"
+	if a, b, c := p.actionQuotaPlein("seven_day"), p.actionQuotaPlein("seven_day_opus"), p.actionQuotaPlein("five_hour"); a != "pause" || b != "maintenant" || c != "" {
+		t.Fatalf("at Claude's refusal: week %q, a model's week %q, 5 hours (no limit) %q", a, b, c)
+	}
 }
 
 // TestLimitesConnexionsCocheesOff: a project's cards follow the pilot's choice (connexionsPermises): the connections ticked
