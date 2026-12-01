@@ -2940,7 +2940,7 @@ function blocRaccourci(r, titre, plus, champ = "rc-dossier") {
     : r.systeme === "windows" ? t("An Athanor shortcut that opens the installed Athanor (the copy kept in Athanor's folder, which updates itself), also added to the Start menu: the downloaded file can then be deleted.")
     : t("A launcher that opens the installed Athanor (also added to the applications menu): the downloaded file can then be deleted.");
   return `${titre ? `<h2>${t("Shortcut")}</h2>` : ""}<p class="muet petit m0">${explication}</p>
-    ${faits.map((f) => `<p class="ok petit m0">${ic("ok")} <code title="${h(f)}">${h(nomRaccourci(f))}</code> <span class="muet">${h(f.replace(/[\\/][^\\/]*$/, ""))}</span></p>`).join("")}
+    ${faits.map((f) => `<p class="ok petit m0 rc-fait">${ic("ok")} <code title="${h(f)}">${h(nomRaccourci(f))}</code> <span class="muet">${h(f.replace(/[\\/][^\\/]*$/, ""))}</span></p>`).join("")}
     <label class="champ mt-1"><span>${t("Folder of the shortcut")}</span>${champDossier(champ, r.defaut || "", "", false, t("Choose the shortcut's folder"))}</label>
     <div class="ligne mt-1"><button class="btn ${faits.length || champ === "rc-dossier" ? "" : "btn-primaire"}" data-raccourci="creer" data-champ="${champ}">${faits.length ? t("Make another shortcut") : t("Create the shortcut")}</button>${plus || ""}</div>`;
 }

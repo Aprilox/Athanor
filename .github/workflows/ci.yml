@@ -110,15 +110,28 @@ jobs:
           echo "single executable OK ($v): $(ls -A "$kit" | tr '\n' ' ')"
 
   targets:
+    # on a tag (release.yml), this build is the one published: no Go cache, and dist kept for the Mac and publish
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: app/go.mod
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
       - name: Every build target
         working-directory: app
+        # every target into dist/, each one carrying the kit's files (and Athanor.exe the Linux executable of
+        # the WSL mode), and Athanor.app (both Mac executables in one); the Windows icon and version come from
+        # the committed rsrc_windows_amd64.syso
         run: go run . construire --all
+      # a tar keeps the executables' modes (the artifacts do not)
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: tar czf dist.tgz dist
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist.tgz
 
   two-instances:
     # two real Athanor executables in separate folders (app/deux_instances_test.go): paired by a 6-digit code

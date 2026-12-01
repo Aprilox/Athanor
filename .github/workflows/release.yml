@@ -50,42 +50,16 @@ jobs:
           PY
 
   checks:
-    # the whole CI on the tagged commit, on the three systems
+    # the whole CI on the tagged commit, on the three systems; its targets job builds the files published
+    # (artifact dist: built once, without the Go cache)
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
 
-  build:
-    needs: [version, checks]
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: app/go.mod
-          cache: false
-
-      - name: Build
-        working-directory: app
-        # every target into dist/, each one carrying the kit's files (and Athanor.exe the Linux executable of
-        # the WSL mode), and Athanor.app (both Mac executables in one); the Windows icon and version come from
-        # the committed rsrc_windows_amd64.syso
-        run: go run . construire --all
-
-      # a tar keeps the executables' modes (the artifacts do not)
-      - run: tar czf dist.tgz dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist.tgz
-
   mac:
     # Athanor.app signed on a Mac (an ad-hoc signature: no Apple account; macOS asks once to allow it),
     # checked, then zipped
-    needs: build
+    needs: [version, checks]
     # no checkout: the artifacts go through the run's own token
     permissions: {}
     runs-on: macos-latest
@@ -113,7 +87,7 @@ jobs:
           path: Athanor-macOS.zip
 
   publish:
-    needs: [build, mac]
+    needs: [version, checks, mac]
     permissions:
       contents: write
       # the provenance attestation: a Sigstore certificate (id-token) kept on the repository (attestations)
@@ -187,7 +161,7 @@ jobs:
   cancel:
     # a check, the build, the Mac's signature or the publishing failed (or the run was cancelled): no version
     # stays behind, neither the release nor its tag
-    needs: [version, checks, build, mac, publish]
+    needs: [version, checks, mac, publish]
     if: ${{ failure() || cancelled() }}
     permissions:
       contents: write

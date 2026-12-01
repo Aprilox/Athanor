@@ -896,7 +896,7 @@ textarea.en-attente { opacity: .55; }
 .cadenas::before { content: ""; position: absolute; left: 6px; bottom: 100%; width: 12px; height: 13px; border: 3px solid var(--muted); border-bottom: 0; border-radius: 9px 9px 0 0; }
 .verrou-carte form { display: flex; flex-direction: column; gap: 8px; }
 .verrou-erreur { color: var(--erreur); min-height: 1.4em; margin: 0; }
-.assistant { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 35; overflow: auto; padding: 24px; }
+.assistant { position: fixed; inset: 0; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 35; overflow: auto; padding: 24px; } /* minmax: a long word never widens the card past the screen */
 .assistant-carte { width: min(680px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px 32px; box-shadow: var(--ombre); display: flex; flex-direction: column; gap: 18px; }
 .assistant-tete { display: flex; align-items: center; gap: 12px; color: var(--accent); }
 .assistant-tete h1 { color: var(--ink); font-size: 24px; }
@@ -986,6 +986,7 @@ input.large { flex: 1; min-width: 200px; width: auto; }
 .pv-bandeau { display: block; text-decoration: none; color: inherit; border-color: var(--attention); }
 .pv-bandeau:hover { filter: brightness(1.1); }
 .bandeau-raccourci { border-color: var(--accent); }
+.rc-fait { overflow-wrap: anywhere; } /* a shortcut's folder (Start Menu\Programs) wraps on a phone */
 .pv-carte.pv-close { opacity: .8; }
 .pv-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pv-etat { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; white-space: nowrap; }
