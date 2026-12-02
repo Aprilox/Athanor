@@ -65,6 +65,14 @@ func TestModeleLeger(t *testing.T) {
 	if got := modeleLeger(QuotaIntelligent{}, cles, map[string]*EtatQuota{"a": cinq(1), "b": cinq(1)}, m, "opus", ""); got != "" {
 		t.Errorf("off: %q", got)
 	}
+	// 3.3.6: the model chosen in Settings, never a heavier one than the project's
+	plein := map[string]*EtatQuota{"a": cinq(0.95), "b": cinq(0.95)}
+	for _, c := range []struct{ choix, main, secours, veut string }{{"haiku", "opus", "sonnet-x", "haiku"}, {"haiku", "claude-haiku-4-5", "", ""},
+		{"haiku", "sonnet", "", "haiku"}, {"sonnet", "opus", "sonnet-x", "sonnet"}, {"sonnet", "sonnet", "", ""}, {"sonnet", "haiku", "", ""}} {
+		if got := modeleLeger(QuotaIntelligent{Leger: 15, LegerModele: c.choix}, cles, plein, m, c.main, c.secours); got != c.veut {
+			t.Errorf("%s, main %q: %q, want %q", c.choix, c.main, got, c.veut)
+		}
+	}
 }
 
 // TestASonder: the quick check asks only the subscriptions that play, not reported nor checked within the interval;
@@ -128,9 +136,17 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	if a, b := choisir(""), choisir(demo.Dossier); a != "un" || b != "un" {
 		t.Fatalf("off: the list's order, Settings %s, demo %s", a, b)
 	}
-	if q := lireQuotaIntelligent(kit); q.Actif || !q.Prevision || q.Leger != 15 || q.SondeMin != 30 || previsionQuota(kit) {
+	if q := lireQuotaIntelligent(kit); q.Actif || !q.Prevision || q.Leger != 0 || q.SondeMin != 30 || previsionQuota(kit) {
 		t.Fatalf("defaults: %+v, forecast %v", q, previsionQuota(kit))
 	}
+	// 3.3.6: the lighter model is off unless chosen; 3.3.5's default (15, saved with any other option) is off too
+	for fichier, veut := range map[string]int{`{"actif":false,"leger":15}`: 0, `{"actif":false,"leger":20}`: 20, `{"actif":false,"leger":15,"leger_choisi":true}`: 15} {
+		ecrireFichier(t, fichierQuotaIntelligent(kit), fichier, 0o644)
+		if q := lireQuotaIntelligent(kit); q.Leger != veut {
+			t.Fatalf("%s: %d", fichier, q.Leger)
+		}
+	}
+	_ = os.Remove(fichierQuotaIntelligent(kit))
 	if q := intelligent(`{"actif":true}`, 200); !q.Cles["un"] || !q.Cles["deux"] || q.Cles["cle"] {
 		t.Fatalf("the keys by default, the API key left out: %v", q.Cles)
 	}
@@ -140,8 +156,11 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	if !previsionQuota(kit) || reglageProjet("demo", "intelligent") != "1" {
 		t.Fatalf("on: forecast %v, demo's default %q", previsionQuota(kit), reglageProjet("demo", "intelligent"))
 	}
-	// the pilot's side: a lighter model only once every key it plays with is nearly full (15 % left by default)
+	// the pilot's side: a lighter model only once chosen, and every key it plays with nearly full
 	p := &pilote{kit: kit, projet: demo.Dossier, model: "opus"}
+	if q := intelligent(`{"leger":15}`, 200); q.Leger != 15 || !q.LegerChoisi {
+		t.Fatalf("lighter model chosen: %+v", q)
+	}
 	if mod, _ := p.modeleLegerPilote(); mod != "" {
 		t.Fatalf("room left: %q", mod)
 	}
@@ -152,6 +171,19 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	if mod, pct := p.modeleLegerPilote(); mod != "sonnet" || pct != 15 {
 		t.Fatalf("every key nearly full: %q %d", mod, pct)
 	}
+	// the model chosen in Settings; the project's own threshold in Manage, over Settings' (off for it, or on for it alone)
+	intelligent(`{"leger_modele":"haiku"}`, 200)
+	if mod, _ := p.modeleLegerPilote(); mod != "haiku" {
+		t.Fatalf("Haiku chosen: %q", mod)
+	}
+	for _, c := range []struct{ reglages, propre, veut string }{{"15", "0", ""}, {"0", "30", "haiku"}, {"0", "", ""}} {
+		intelligent(`{"leger":`+c.reglages+`}`, 200)
+		definir("demo", "leger", c.propre)
+		if mod, _ := p.modeleLegerPilote(); mod != c.veut {
+			t.Fatalf("Settings %s %%, demo's own %q: %q", c.reglages, c.propre, mod)
+		}
+	}
+	intelligent(`{"leger_modele":""}`, 200)
 	var ordres []string
 	for _, c := range s.quotasConnexions(s.config.Projets) {
 		ordres = append(ordres, fmt.Sprintf("%s:%d", c.ID, c.Ordre))
@@ -176,10 +208,12 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	if q := intelligent(`{"cle":"un","joue":false,"leger":0,"sonde_min":60,"prevision":false}`, 200); q.Cles["un"] || q.Leger != 0 || q.SondeMin != 60 || previsionQuota(kit) {
 		t.Fatalf("options: %+v", q)
 	}
-	for _, mauvais := range []string{`{"leger":60}`, `{"sonde_min":-1}`, `{"cle":"../x","joue":true}`, `nope`} {
+	for _, mauvais := range []string{`{"leger":60}`, `{"leger_modele":"opus"}`, `{"sonde_min":-1}`, `{"cle":"../x","joue":true}`, `nope`} {
 		intelligent(mauvais, 400)
 	}
-	if code, _ := appel("POST", "demo", "", map[string]any{"cle": "intelligent", "valeur": "2"}); code != 400 {
-		t.Fatalf("intelligent=2: %d", code)
+	for _, c := range [][2]string{{"intelligent", "2"}, {"leger", "12"}, {"leger", "015"}} {
+		if code, _ := appel("POST", "demo", "", map[string]any{"cle": c[0], "valeur": c[1]}); code != 400 {
+			t.Fatalf("%s=%s: %d", c[0], c[1], code)
+		}
 	}
 }

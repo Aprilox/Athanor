@@ -548,6 +548,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/raccourci", s.garde(false, s.apiRaccourci))
 	mux.HandleFunc("POST /api/raccourci", s.garde(false, s.apiRaccourci))
 	mux.HandleFunc("GET /api/maj", s.garde(false, s.apiMaj))
+	mux.HandleFunc("GET /api/maj/versions", s.garde(false, s.apiVersionsPubliees))
 	mux.HandleFunc("POST /api/maj/installer", s.garde(false, s.apiInstallerMaj))
 	mux.HandleFunc("POST /api/options", s.garde(false, s.apiEcrireOptions))
 	mux.HandleFunc("POST /api/options/rappels-natif", s.garde(false, s.apiRappelsNatif))
@@ -617,6 +618,12 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pcs/machine", s.garde(false, s.apiPCsMachine))
 	mux.HandleFunc("GET /api/push", s.garde(false, s.apiPush))
 	mux.HandleFunc("POST /api/push", s.garde(false, s.apiPush))
+	// telephone.go: a notification's button (its own checks: a service worker has no secret header), My projects, the
+	// API key until the subscriptions are back
+	mux.HandleFunc("POST /api/push/action", s.apiPushAction)
+	mux.HandleFunc("GET /api/telephone", s.garde(false, s.apiTelephone))
+	mux.HandleFunc("GET /api/projets/{nom}/cle-api", s.garde(false, s.apiCleApi))
+	mux.HandleFunc("POST /api/projets/{nom}/cle-api", s.garde(false, s.apiCleApi))
 	for _, m := range modulesHub() {
 		if r, ok := m.(moduleRoutes); ok {
 			r.Routes(mux, s)

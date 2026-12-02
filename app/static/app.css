@@ -2056,3 +2056,26 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .journee-legende span { display: inline-flex; align-items: center; gap: 6px; }
 .journee-legende i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .journee-detail { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; }
+
+/* My projects (3.3.6): a paired phone's page, big buttons for the thumb; the API key's confirmation */
+.ico-mes-projets { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><rect x='6.5' y='2.5' width='11' height='19' rx='2.5'/><path d='M10.5 18.5h3'/></svg>"); }
+.mes-projets { display: grid; gap: 12px; max-width: 640px; }
+.carte-tel { display: grid; gap: 6px; min-width: 0; }
+.carte-tel.besoin { border-color: var(--attention); }
+.carte-tel .el-etat > span:last-child, .carte-tel .el-etat { white-space: normal; overflow-wrap: anywhere; }
+.tel-q { margin-top: 4px; overflow-wrap: anywhere; }
+.tel-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.tel-boutons .btn { flex: 1 1 0; min-height: 44px; justify-content: center; text-align: center; }
+.cle-api { display: grid; gap: 12px; max-width: 640px; }
+.cle-api-liste { display: grid; gap: 8px; }
+.cle-api-liste label { gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; flex-wrap: wrap; }
+/* the changelog (3.3.6): every version, the newer ones open, the others folded; the window scrolls, its buttons stay */
+.changelog-modale .dialogue-carte { max-height: calc(100dvh - 32px); }
+.changelog { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }
+.version-carte { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--panel-2); }
+.version-carte summary { cursor: pointer; }
+.notes-version { font-size: 14px; line-height: 1.5; margin-top: 6px; }
+.notes-version ul { margin: 4px 0 8px; padding-left: 20px; }
+.notes-version li { margin: 6px 0; }
+.notes-version p, .dialogue-carte .notes-version p { margin: 4px 0; font-size: 14px; white-space: normal; }
+.notes-version h4 { margin: 8px 0 4px; font-size: 14px; }

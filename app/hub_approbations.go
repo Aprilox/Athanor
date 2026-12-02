@@ -471,7 +471,7 @@ func (s *Serveur) messageApprobation(x Approbation) MessagePush {
 		}
 		if m := x.Details["mission"]; m != "" { // M168: the mission's prod accord opens its page; P7: where and what changes
 			texte = fmt.Sprintf(s.textePush("appr_prod_t"), x.Projet, x.Details["commit"], cmp.Or(x.Details["url"], "—"), cmp.Or(x.Details["commits"], "?"), cmp.Or(x.Details["changements"], "—"))
-			return MessagePush{Titre: titre, Texte: texte, URL: "/#missions/" + m, Tag: "appr-" + x.ID}
+			return s.boutonsApprobation(x, MessagePush{Titre: titre, Texte: texte, URL: "/#missions/" + m, Tag: "appr-" + x.ID})
 		}
 	}
 	if x.Action == actionPlanServeur { // "Plan for web-1", the plan's summary below
@@ -480,7 +480,7 @@ func (s *Serveur) messageApprobation(x Approbation) MessagePush {
 			texte = s.textePush("durcir")
 		}
 	}
-	return MessagePush{Titre: titre, Texte: texte, URL: "/#pourvous", Tag: "appr-" + x.ID}
+	return s.boutonsApprobation(x, MessagePush{Titre: titre, Texte: texte, URL: "/#pourvous", Tag: "appr-" + x.ID})
 }
 
 // exigerAccord (I6): an action on prod or that destroys data waits for the owner's accord, unless the

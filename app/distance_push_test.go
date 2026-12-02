@@ -192,12 +192,40 @@ func TestDistancePush(t *testing.T) {
 	if l := attendre(2); l[1].Texte != "Create the Stripe account" || l[1].URL != "/#pourvous" {
 		t.Fatalf("notification: %+v", l[1])
 	}
+	// 3.3.6: a task's buttons come with a token of this device's own, good for that task
+	s.notifierAppareils(s.boutonsTache(Projet{Nom: "demo"}, TacheUtilisateur{ID: "T1", Titre: "Buy the domain"}, MessagePush{Titre: "Claude needs you · demo", URL: urlProjet("demo", "pourvous"), Tag: "pv-T1"}))
+	l := attendre(3)
+	s.mu.Lock()
+	appareil := s.config.Distance.Appareils[0].ID
+	s.mu.Unlock()
+	if m := l[2]; len(m.Actions) != 2 || m.Actions[0].Action != "fait" || m.Actions[1].Action != "passer" || m.Jeton == "" || m.URL != "/?projet=demo#pourvous" {
+		t.Fatalf("a task's buttons: %+v", m)
+	}
+	if c, ok := prendreJetonAction(l[2].Jeton, appareil, "fait", time.Now()); !ok || c != (cibleAction{"pv", "demo", "T1"}) {
+		t.Fatalf("the token: %v %+v", ok, c)
+	}
+	// every connection of a running project full: told once per wait (never at the first look), with Use an API key
+	// when one is left out of its list (its page, no token) and Wait (it closes)
+	ecrireFichier(t, fichierConnexions(s.kitCourant().Racine), `{"liste":[{"id":"abo","type":"subscription","secret":"jeton-abo-0001","actif":true},{"id":"cle","type":"api","secret":"sk-ant-api-0001","actif":false}]}`, 0o600)
+	pv := ProjetVue{Nom: "demo", Dossier: t.TempDir(), Actif: true, Phase: "quota", Raison: &MessageMoteur{Cle: raisonToutesPleines}, Reprise: "2026-12-02 18:30"}
+	vus := map[string]string{}
+	s.notifierQuotaPlein(pv, vus, true)  // already full at the first look
+	s.notifierQuotaPlein(pv, vus, false) // the same wait
+	pv.Reprise = "2026-12-02 19:30"
+	s.notifierQuotaPlein(pv, vus, false)
+	if m := attendre(4)[3]; m.Tag != "plein-demo" || !strings.Contains(m.Texte, "19:30") || len(m.Actions) != 2 || m.Actions[0].URL != "/?projet=demo#cle-api" || !m.Actions[1].Fermer || m.Jeton != "" {
+		t.Fatalf("every key full: %+v", m)
+	}
+	pv.Actif = false
+	if s.notifierQuotaPlein(pv, vus, false); vus["demo"] != "" {
+		t.Fatal("a stopped project's wait kept")
+	}
 	// the push service forgot the device
 	mu.Lock()
 	code = http.StatusGone
 	mu.Unlock()
 	s.notifierAppareils(MessagePush{Titre: "x"})
-	attendre(3)
+	attendre(5)
 	for i := 0; i < 100 && s.config.Distance.Appareils[0].Push != nil; i++ {
 		time.Sleep(20 * time.Millisecond)
 	}

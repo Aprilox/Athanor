@@ -106,8 +106,10 @@ func TestWebTraduction(t *testing.T) {
 		errDossierAthanor.Error(), errDossierSysteme.Error(), errDossiersTrop.Error(), errPieceAccueilTropGrosse.Error(),
 		"This type of file is not accepted: images, PDF and text files only.") // the home conversation's folders and files (M196)
 	cles = append(cles, errSFTPAbsent, errSFTPExiste, errSFTPInconnu, errSFTPRefuse, errSFTPDossier, errSFTPChemin, errSFTPMemeNom, errSFTPTropGros, errSFTPLien, errLocalProtege) // the files panel (M231c), the folder picker
-	cles = append(cles, clesMoteur(t)...)                                                                                                                                          // the engine's messages (B79)
-	cles = append(cles, clesJournalMission(t)...)                                                                                                                                  // a mission's journal (M171)
+	cles = append(cles, "The pilot goes on with the API key within a minute, until {0}.", "The API key is no longer used by this project.",
+		"Not every subscription of this project is full: nothing to replace.") // the API key until the subscriptions are back (3.3.6)
+	cles = append(cles, clesMoteur(t)...)         // the engine's messages (B79)
+	cles = append(cles, clesJournalMission(t)...) // a mission's journal (M171)
 	for _, l := range []string{"fr", "es", "de", "it", "pt"} {
 		dico := dicoTUI(l)
 		if len(dico) < 1000 {

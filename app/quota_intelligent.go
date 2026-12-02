@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,9 +25,19 @@ type QuotaIntelligent struct {
 	// a connection's own choice; none: a subscription plays, an API key (paid per use) does not
 	Cles      map[string]bool `json:"cles"`
 	Prevision bool            `json:"prevision"` // the forecast on the quota cards
-	Leger     int             `json:"leger"`     // a lighter model under this percent left (0: never)
-	SondeMin  int             `json:"sonde_min"` // the quick check, at most every N minutes for each key (0: never)
+	Leger     int             `json:"leger"`     // a lighter model under this percent left (0: never, the default)
+	// LegerChoisi: Leger set in Settings (3.3.6: an untouched 15, 3.3.5's default, is off); LegerModele: "" for the
+	// project's fallback else Sonnet, or "sonnet", "haiku"
+	LegerChoisi bool   `json:"leger_choisi,omitempty"`
+	LegerModele string `json:"leger_modele,omitempty"`
+	SondeMin    int    `json:"sonde_min"` // the quick check, at most every N minutes for each key (0: never)
 }
+
+// modelesLegers: the lighter models Settings offers ("": the project's fallback, else Sonnet).
+var modelesLegers = []string{"", "sonnet", "haiku"}
+
+// seuilsLegers: the thresholds of the lighter model a project may choose in Manage (0: off for it).
+var seuilsLegers = []int{0, 10, 15, 20, 25, 30}
 
 func fichierQuotaIntelligent(kit string) string {
 	return filepath.Join(kit, "logs", "quota-intelligent.json")
@@ -34,8 +45,11 @@ func fichierQuotaIntelligent(kit string) string {
 
 // lireQuotaIntelligent: Settings' smart quota (off until switched on; its options as the mockup chose them).
 func lireQuotaIntelligent(kit string) QuotaIntelligent {
-	q := QuotaIntelligent{Prevision: true, Leger: 15, SondeMin: 30}
+	q := QuotaIntelligent{Prevision: true, SondeMin: 30}
 	lireJSONFichier(fichierQuotaIntelligent(kit), &q)
+	if !q.LegerChoisi && q.Leger == 15 {
+		q.Leger = 0
+	}
 	return q
 }
 
@@ -126,8 +140,8 @@ func resteQuota(q *EtatQuota, maintenant int64) float64 {
 }
 
 // modeleLeger: the model of a cycle when every key that plays the smart quota for this project has less than Leger %
-// left (main: the project's main model, secours: its fallback); "" when not: off, room left, a key not known yet, or
-// nothing lighter than the main model (already a Sonnet or a Haiku, without a fallback of its own).
+// left (main: the project's main model, secours: its fallback): LegerModele, else the fallback, else Sonnet; "" when
+// not: off, room left, a key not known yet, or nothing lighter than the main model (already that one, or a Haiku).
 func modeleLeger(q QuotaIntelligent, cles map[string]bool, quotas map[string]*EtatQuota, maintenant int64, main, secours string) string {
 	if q.Leger <= 0 || len(cles) == 0 {
 		return ""
@@ -143,10 +157,17 @@ func modeleLeger(q QuotaIntelligent, cles map[string]bool, quotas map[string]*Et
 	if plus*100 >= float64(q.Leger) {
 		return ""
 	}
-	if secours != "" && secours != main {
+	m := strings.ToLower(main)
+	if q.LegerModele == "haiku" {
+		if strings.Contains(m, "haiku") {
+			return ""
+		}
+		return "haiku"
+	}
+	if q.LegerModele == "" && secours != "" && secours != main {
 		return secours
 	}
-	if m := strings.ToLower(main); strings.Contains(m, "sonnet") || strings.Contains(m, "haiku") {
+	if strings.Contains(m, "sonnet") || strings.Contains(m, "haiku") {
 		return ""
 	}
 	return "sonnet"
@@ -169,6 +190,12 @@ func aSonder(l []ConnexionClaude, cles map[string]bool, quotas map[string]*EtatQ
 // modeleLegerPilote: modeleLeger for this pilot's project, from its own cycles and the quick checks.
 func (p *pilote) modeleLegerPilote() (string, int) {
 	q := lireQuotaIntelligent(p.kit)
+	cf := lireConfig()
+	if nom := nomProjetDossier(cf, p.projet); nom != "" { // Manage: the project's own threshold, or off for it
+		if v, err := strconv.Atoi(reglagePropre(cf, nom, "leger")); err == nil {
+			q.Leger = v
+		}
+	}
 	if q.Leger <= 0 {
 		return "", 0
 	}
@@ -260,18 +287,20 @@ func previsionQuota(kit string) bool {
 	return false
 }
 
-// apiQuotaIntelligent: POST /api/quota/intelligent {actif?, cle + joue?, prevision?, leger?, sonde_min?}: Settings' smart
+// apiQuotaIntelligent: POST /api/quota/intelligent {actif?, cle + joue?, prevision?, leger?, leger_modele?, sonde_min?}: Settings' smart
 // quota, the pilots read it at their next cycle.
 func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Actif     *bool  `json:"actif"`
-		Cle       string `json:"cle"`
-		Joue      *bool  `json:"joue"`
-		Prevision *bool  `json:"prevision"`
-		Leger     *int   `json:"leger"`
-		SondeMin  *int   `json:"sonde_min"`
+		Actif     *bool   `json:"actif"`
+		Cle       string  `json:"cle"`
+		Joue      *bool   `json:"joue"`
+		Prevision *bool   `json:"prevision"`
+		Leger     *int    `json:"leger"`
+		Modele    *string `json:"leger_modele"`
+		SondeMin  *int    `json:"sonde_min"`
 	}
 	if lireCorps(r, &c) != nil || c.Joue != nil && !reIDConnexion.MatchString(c.Cle) || c.Leger != nil && (*c.Leger < 0 || *c.Leger > 50) ||
+		c.Modele != nil && !slices.Contains(modelesLegers, *c.Modele) ||
 		c.SondeMin != nil && (*c.SondeMin < 0 || *c.SondeMin > 1440) {
 		s.erreur(w, http.StatusBadRequest, "Invalid setting")
 		return
@@ -293,7 +322,10 @@ func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 		q.Prevision = *c.Prevision
 	}
 	if c.Leger != nil {
-		q.Leger = *c.Leger
+		q.Leger, q.LegerChoisi = *c.Leger, true
+	}
+	if c.Modele != nil {
+		q.LegerModele = *c.Modele
 	}
 	if c.SondeMin != nil {
 		q.SondeMin = *c.SondeMin
@@ -302,6 +334,6 @@ func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "quota intelligent", Resultat: fmt.Sprintf("actif=%v leger=%d sonde=%d", q.Actif, q.Leger, q.SondeMin)})
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "quota intelligent", Resultat: fmt.Sprintf("actif=%v leger=%d %s sonde=%d", q.Actif, q.Leger, cmp.Or(q.LegerModele, "secours"), q.SondeMin)})
 	s.ecrireJSON(w, map[string]any{"message_key": "Smart quota saved: the pilots take it at their next cycle.", "args": []string{}, "intelligent": vueQuotaIntelligent(kit)})
 }

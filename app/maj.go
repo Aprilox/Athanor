@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -229,6 +230,78 @@ func lireDerniereVersion() (version, page, notes, fichier, sommes string, err er
 		}
 	}
 	return m[1], rel.Page, notesMaj(rel.Corps), fichier, sommes, nil
+}
+
+// VersionPubliee: a release of Athanor and what it brought, for the changelog (3.3.6): every version, not only the
+// latest, so that going from 3.3.3 to 3.3.5 also shows 3.3.4.
+type VersionPubliee struct {
+	Version string `json:"version"`
+	Date    string `json:"date"` // published, YYYY-MM-DD
+	Page    string `json:"page"`
+	Notes   string `json:"notes"`
+}
+
+// urlVersionsPubliees: GitHub's releases of Athanor, the last 30 (a test points it at its own server).
+var urlVersionsPubliees = "https://api.github.com/repos/Aprilox/Athanor/releases?per_page=30"
+
+// versionsPubliees: the releases read, kept 30 minutes (GitHub allows 60 calls an hour without an account).
+var versionsPubliees struct {
+	sync.Mutex
+	lu time.Time
+	l  []VersionPubliee
+}
+
+// lireVersionsPubliees: the published releases, newest first (drafts, pre-releases and odd tags left out).
+func lireVersionsPubliees() ([]VersionPubliee, error) {
+	versionsPubliees.Lock()
+	defer versionsPubliees.Unlock()
+	if versionsPubliees.l != nil && time.Since(versionsPubliees.lu) < 30*time.Minute {
+		return versionsPubliees.l, nil
+	}
+	ctx, fin := context.WithTimeout(context.Background(), 15*time.Second)
+	defer fin()
+	req, _ := http.NewRequestWithContext(ctx, "GET", urlVersionsPubliees, nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Athanor/"+versionAthanor)
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, errors.New("GitHub cannot be reached: check the connection.")
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return nil, fmt.Errorf("GitHub answered %d.", r.StatusCode)
+	}
+	var rels []struct {
+		Tag    string `json:"tag_name"`
+		Page   string `json:"html_url"`
+		Corps  string `json:"body"`
+		Publie string `json:"published_at"`
+		Brouil bool   `json:"draft"`
+		Pre    bool   `json:"prerelease"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&rels); err != nil {
+		return nil, errors.New("Unreadable answer from GitHub.")
+	}
+	l := []VersionPubliee{}
+	for _, x := range rels {
+		if m := reVersionMaj.FindStringSubmatch(strings.TrimSpace(x.Tag)); m != nil && !x.Brouil && !x.Pre {
+			l = append(l, VersionPubliee{m[1], x.Publie[:min(10, len(x.Publie))], x.Page, notesMaj(x.Corps)})
+		}
+	}
+	sort.SliceStable(l, func(i, j int) bool { return versionPlusRecente(l[i].Version, l[j].Version) })
+	versionsPubliees.l, versionsPubliees.lu = l, time.Now()
+	return l, nil
+}
+
+// apiVersionsPubliees: GET /api/maj/versions, the changelog: the installed version and the releases (asked only when
+// the owner opens it).
+func (s *Serveur) apiVersionsPubliees(w http.ResponseWriter, r *http.Request) {
+	l, err := lireVersionsPubliees()
+	if err != nil {
+		s.erreur(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	s.ecrireJSON(w, map[string]any{"installee": versionAthanor, "versions": l})
 }
 
 // telechargerMaj: url into f (size at most max), calling avance with the percent done.

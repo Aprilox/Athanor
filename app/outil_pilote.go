@@ -769,7 +769,7 @@ func (p *pilote) attendreConnexionLibre() bool {
 	if reprise > 0 {
 		quand = "about " + time.Unix(reprise+60, 0).Format("2006-01-02 15:04")
 	}
-	p.attendre("quota", &MessageMoteur{Cle: "Every connection of this project is at its limit."})
+	p.attendre("quota", &MessageMoteur{Cle: raisonToutesPleines})
 	p.etatReprise = ""
 	if reprise > 0 {
 		p.etatReprise = time.Unix(reprise+60, 0).Format("2006-01-02 15:04")

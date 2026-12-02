@@ -23,9 +23,10 @@ import (
 // clesReglagesProjet: the settings a project may replace, in the page's order. A quota_<window> value is
 // "<percent>:<action>" (a rule of quota.go), "0" for no automatic stop; connexions: the ids of Settings › Claude ›
 // Connections it may use, in their order there ("": all of them, connexions.go); intelligent: the smart quota on ("1")
-// or off ("0") for it, intelligent_cles: the ids that play it for it ("": Settings', quota_intelligent.go).
+// or off ("0") for it, intelligent_cles: the ids that play it for it ("": Settings', quota_intelligent.go), leger: its
+// lighter model's threshold (a percent left, "0": off for it).
 // The project's own models are set in its Working mode (modeles_projet.go, 2.53.0), its one place.
-var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "intelligent", "intelligent_cles", "permission"}
+var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "intelligent", "intelligent_cles", "leger", "permission"}
 
 var reglagesProjetsMu sync.Mutex
 
@@ -59,6 +60,9 @@ func reglageValide(k Kit, cle, v string) bool {
 		return slices.Contains(modesAutorisation, v)
 	case cle == "intelligent":
 		return v == "1" || v == "0"
+	case cle == "leger":
+		n, err := strconv.Atoi(v)
+		return err == nil && slices.Contains(seuilsLegers, n) && v == strconv.Itoa(n)
 	case cle == "connexions" || cle == "intelligent_cles":
 		return !slices.ContainsFunc(strings.Split(v, ","), func(id string) bool { return !reIDConnexion.MatchString(id) })
 	}
@@ -203,6 +207,8 @@ func reglageGlobal(cf Config, cle string) string {
 			return "1"
 		}
 		return "0"
+	case cle == "leger":
+		return strconv.Itoa(lireQuotaIntelligent(cf.Kit).Leger)
 	case cle == "permission":
 		if m := cf.PermissionsUsage["missions"]; slices.Contains(modesAutorisation, m) {
 			return m

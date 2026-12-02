@@ -225,3 +225,36 @@ func TestPreparerMajZipMac(t *testing.T) {
 		t.Fatalf("archive left: %v", l)
 	}
 }
+
+// TestVersionsPubliees (3.3.6): the changelog reads every release, newest first, without the drafts, the
+// pre-releases, odd tags and the downloads table; kept a while, then asked again.
+func TestVersionsPubliees(t *testing.T) {
+	appels := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		appels++
+		fmt.Fprint(w, `[{"tag_name":"v3.3.4","html_url":"https://github.com/x/3.3.4","body":"## What's new in 3.3.4\n- a\n\n---\n\n## Nouveautés de la 3.3.4\n- a fr\n\n## Downloads\n| x |","published_at":"2026-12-02T09:00:00Z"},
+		{"tag_name":"v3.3.10","html_url":"p10","body":"## What's new in 3.3.10","published_at":"2026-12-09T09:00:00Z"},
+		{"tag_name":"v3.4.0-rc1","body":"rc","published_at":"2026-12-03T09:00:00Z"},
+		{"tag_name":"v3.3.9","body":"pre","prerelease":true},{"tag_name":"v3.3.8","body":"draft","draft":true},
+		{"tag_name":"v3.3.5","html_url":"p5","body":"## What's new in 3.3.5","published_at":"2026-12-02T15:00:00Z"}]`)
+	}))
+	defer srv.Close()
+	ancien := urlVersionsPubliees
+	urlVersionsPubliees = srv.URL
+	versionsPubliees.l = nil
+	defer func() { urlVersionsPubliees, versionsPubliees.l = ancien, nil }()
+	l, err := lireVersionsPubliees()
+	var vus []string
+	for _, v := range l {
+		vus = append(vus, v.Version+" "+v.Date)
+	}
+	if err != nil || strings.Join(vus, ", ") != "3.3.10 2026-12-09, 3.3.5 2026-12-02, 3.3.4 2026-12-02" {
+		t.Fatalf("%v %v", vus, err)
+	}
+	if n := l[2].Notes; !strings.HasSuffix(n, "- a fr") || strings.Contains(n, "Downloads") || l[2].Page != "https://github.com/x/3.3.4" {
+		t.Fatalf("notes: %q", n)
+	}
+	if _, err := lireVersionsPubliees(); err != nil || appels != 1 {
+		t.Fatalf("asked again at once: %d %v", appels, err)
+	}
+}

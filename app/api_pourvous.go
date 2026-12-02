@@ -720,7 +720,11 @@ func (s *Serveur) surveillerTaches() {
 					}
 					notifier(l[titre]+" · "+p.Nom, t.Titre)
 					// and on the paired devices that switched notifications on (distance_push.go)
-					s.notifierAppareils(MessagePush{Titre: l[titre] + " · " + p.Nom, Texte: t.Titre, URL: "/#pourvous", Tag: "pv-" + t.ID})
+					m := MessagePush{Titre: l[titre] + " · " + p.Nom, Texte: t.Titre, URL: urlProjet(p.Nom, "pourvous"), Tag: "pv-" + t.ID}
+					if t.Etat == "pour_vous" { // telephone.go: Done or Answer, and Skip
+						m = s.boutonsTache(p, t.TacheUtilisateur, m)
+					}
+					s.notifierAppareils(m)
 				}
 			}
 		}

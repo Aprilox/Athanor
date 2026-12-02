@@ -199,7 +199,14 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 	if len(lireListeConnexions(kit)) == 0 {
 		return ChoixConnexion{Connexion: base} // no list yet: .env's connection, as with a single one
 	}
-	l := connexionsPermises(connexionsEffectivesLignes(lignes, kit, origine), permises)
+	tous := connexionsEffectivesLignes(lignes, kit, origine)
+	l := connexionsPermises(tous, permises)
+	// telephone.go: the API key given from the phone until the subscriptions are back, after the project's own
+	if id := cleApiTemporaire(kit, dossier, time.Now().Unix()); id != "" && !slices.ContainsFunc(l, func(c ConnexionClaude) bool { return c.ID == id }) {
+		if i := slices.IndexFunc(tous, func(c ConnexionClaude) bool { return c.ID == id && c.Type == modeConnexionAPI }); i >= 0 {
+			l = append(l, tous[i])
+		}
+	}
 	if len(l) == 0 { // every connection switched off: none, as asked
 		base.Jeton, base.Cle = "", ""
 		return ChoixConnexion{Connexion: base}

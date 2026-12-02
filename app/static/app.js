@@ -2255,6 +2255,87 @@ document.addEventListener("click", (ev) => {
   etat.filtreProjets = b.dataset.filtreProjets; rendrePage();
 });
 
+// --- My projects (3.3.6): a paired device's page (the computer has the whole app), the projects by urgency: those that
+// ask you something, the stopped ones, the working ones, the others; big buttons to answer, decide, pause, stop, start
+const rangTel = (e, x) => (x && (x.taches || x.accords.length)) || e.attente ? 0 : e.etat === "inactif" ? 1 : e.etat === "actif" ? 2 : 3;
+// carteTel: e a Studio project of /api/hub (null: a project of the approvals only, a server's), x its /api/telephone part
+function carteTel(nom, e, x) {
+  const bouton = (attr, lib, cl = "") => `<button type="button" class="btn${cl}" ${attr}>${h(lib)}</button>`;
+  const lien = (page, lib) => `<a class="btn" href="#${page}" data-projet="${h(nom)}" data-cible="${page}">${h(lib)}</a>`;
+  const tache = x && x.tache ? `<div class="tel-q"><b>${h(x.tache.titre)}</b>${x.taches > 1 ? ` <span class="muet petit">${h(t("and {0} more", [x.taches - 1]))}</span>` : ""}</div>
+    <div class="tel-boutons">${x.tache.simple ? bouton(`data-tel-pv="fait" data-id="${h(x.tache.id)}"`, t("Done"), " btn-primaire") : ""}${bouton(`data-tel-pv="passer" data-id="${h(x.tache.id)}"`, t("Skip"))}${lien("pourvous", t("Write…"))}</div>` : "";
+  // an accord: Accept only an ordinary one (telephone.go's accordSimple), else its card first (See)
+  const accords = (x ? x.accords : []).map((ap) => `<div class="tel-q"><b>${h(ap.titre)}</b><div class="muet petit">${h(ap.texte)}</div></div>
+    <div class="tel-boutons">${ap.simple ? bouton(`data-tel-accord="accepter" data-id="${h(ap.id)}"`, t("Accept"), " btn-primaire") : `<a class="btn" href="#pourvous">${t("See")}</a>`}${bouton(`data-tel-accord="refuser" data-id="${h(ap.id)}"`, t("Refuse"))}</div>`).join("");
+  if (!e) return `<section class="bloc carte-tel besoin" data-tel-projet="${h(nom)}"><div class="cp-tete"><b class="cp-nom">${h(nom)}</b></div>${accords}</section>`;
+  const [classe, libelle] = ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement;
+  const etatTel = e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> ${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}`
+    : e.raison ? h([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
+    : h(t(TITRES_ARRET[e.arret] || libelle));
+  const pilote = e.etat === "actif" ? bouton('data-tel-pilote="pause"', t("Pause")) + bouton('data-tel-pilote="arreter"', t("Stop"), " btn-danger")
+    : e.etat === "termine" ? lien("suivi", t("See"))
+    : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
+  return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}" data-tel-projet="${h(nom)}">
+    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
+    <div class="el-etat petit">${etatTel}</div>
+    ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
+    ${tache}${accords}<div class="tel-boutons">${pilote}</div>
+  </section>`;
+}
+pages.telephone = async () => {
+  const [d, x] = await Promise.all([lireHub(), api("telephone", "GET", undefined, null)]);
+  suivreDonnees("telephone", x);
+  etat.telSig = JSON.stringify([d.modules || [], d.elements || []]);
+  const p = x.projets || {}, tous = (d.elements || []).filter((e) => e.module === "dev" && e.projet && !e.distant);
+  tous.sort((a, b) => rangTel(a, p[a.projet]) - rangTel(b, p[b.projet]));
+  const autres = Object.keys(p).filter((n) => p[n].accords.length && !tous.some((e) => e.projet === n));
+  const demandes = tous.filter((e) => rangTel(e, p[e.projet]) === 0).length + autres.length;
+  return `<div class="mes-projets">
+    <div class="ligne m0"><h2 class="m0">${t("My projects")}</h2><span class="espace"></span>${demandes ? `<span class="badge">${h(demandes === 1 ? t("1 asks you") : t("{0} ask you", [demandes]))}</span>` : ""}</div>
+    ${autres.map((n) => carteTel(n, null, p[n])).join("")}${tous.map((e) => carteTel(e.projet, e, p[e.projet])).join("")}
+    ${tous.length || autres.length ? "" : `<div class="vide">${t("No project.")}</div>`}
+    <a class="btn btn-fantome" href="#accueil">${t("The whole app")} →</a>
+  </div>`;
+};
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-tel-pv], [data-tel-accord], [data-tel-pilote]"); if (!b) return;
+  const nom = b.closest("[data-tel-projet]").dataset.telProjet;
+  if (b.dataset.telPilote === "arreter" && !(await confirmer(t("Stop the pilot of {0} now? Start picks it up where it stopped.", [nom]), { ok: t("Stop"), danger: true }))) return;
+  b.disabled = true;
+  if (b.dataset.telPv) await action(api("pourvous", "POST", { id: b.dataset.id, action: b.dataset.telPv }, nom));
+  else if (b.dataset.telAccord) await deciderApprobation({ id: b.dataset.id, decision: b.dataset.telAccord });
+  else {
+    const r = await api("pilote/" + b.dataset.telPilote, "POST", undefined, nom).catch((e) => e);
+    if (!(r instanceof Error)) { const m = messageDe(r); if (m) toast(m, "ok"); }
+    else if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.message !== t("Locked")) toast(r.message, "erreur");
+  }
+  etat.hubLu = 0; setTimeout(() => { if (etat.page === "telephone") rendrePage(); }, 800);
+});
+// The API key until the subscriptions are back (3.3.6): opened by "Every key is full"'s button; it costs money, so it
+// is said here, with the key, its budget and until when, before anything changes
+const retourCleApi = () => (TEL.matches && (etat.vue || {}).distant ? "#telephone" : "#suivi");
+pages["cle-api"] = async () => {
+  const nom = etat.projet, d = await api("projets/" + encodeURIComponent(nom) + "/cle-api", "GET", undefined, null);
+  const quand = d.jusqua ? quandLisible(d.jusqua) : "", cles = d.cles || [];
+  const retour = `<a class="btn" href="${retourCleApi()}">${t("Wait")}</a>`;
+  let corps;
+  if (d.active) corps = `<p>${t("The API key {0} is used by {1} until {2}.", [h((cles.find((c) => c.id === d.active.id) || {}).nom || d.active.id), h(nom), quandLisible(d.active.jusqua)])}</p>
+    <div class="tel-boutons"><button type="button" class="btn" data-cle-api-retirer>${t("Stop using it")}</button>${retour}</div>`;
+  else if (!cles.length) corps = `<p>${t("No API key is left out of this project: every key it may use is full. Add one in Settings › Claude.")}</p><div class="tel-boutons"><a class="btn" href="#claude">${t("Open Settings › Claude")}</a>${retour}</div>`;
+  else if (!d.jusqua) corps = `<p>${t("Not every subscription of {0} is full: nothing to replace.", [h(nom)])}</p><div class="tel-boutons">${retour}</div>`;
+  else corps = `<p>${t("Every subscription of {0} is full until {1}. An API key is paid per use: the pilot uses it until then, then goes back to the subscriptions by itself.", [h(nom), quand])}</p>
+    <div class="cle-api-liste">${cles.map((c, i) => `<label class="ligne m0"><input type="radio" name="cle-api" value="${h(c.id)}"${i ? "" : " checked"}> <b>${h(c.nom)}</b><span class="espace"></span><span class="muet petit">${c.budget ? t("Budget of its own: {0} $", [c.budget]) : t("No budget of its own: Settings › Claude's applies.")}</span></label>`).join("")}</div>
+    <div class="tel-boutons"><button type="button" class="btn btn-primaire" data-cle-api-utiliser>${t("Use it until {0}", [quand])}</button>${retour}</div>`;
+  return `<div class="bloc cle-api"><h2 class="m0">${t("Use an API key")}</h2>${corps}</div>`;
+};
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-cle-api-utiliser], [data-cle-api-retirer]"); if (!b) return;
+  const corps = b.dataset.cleApiRetirer !== undefined ? { retirer: true } : { cle: (document.querySelector('input[name="cle-api"]:checked') || {}).value, confirme: true };
+  b.disabled = true;
+  if (await action(api("projets/" + encodeURIComponent(etat.projet) + "/cle-api", "POST", corps, null))) location.hash = retourCleApi();
+  else b.disabled = false;
+});
+
 // --- Home of the hub: the "What do you want to do?" bar, one tile per module of /api/hub, the missions
 const ETATS_MODULE = { ok: ["travaille", "Active"], attention: ["quota", "Needs attention"], inactif: ["", "Idle"] };
 const STATUTS_QUOTA = { allowed: "OK", allowed_warning: "Near the limit", rejected: "Limit reached" };
@@ -3306,10 +3387,11 @@ document.addEventListener("click", (ev) => {
 // One control for all of them: its first entry is "Default (<the value of Settings>)", the others the project's own.
 // (the project's own models are in its Working mode, the Models block)
 const nomReglageProjet = (cle) => cle.startsWith("quota_") ? t("{0}: {1}", [t("Auto stop"), cle === "quota_modele" ? t("This week, each model") : nomFenetre(cle.slice(6))])
-  : cle === "connexions" ? t("Connections to Claude") : cle === "intelligent" ? t("Smart quota") : cle === "intelligent_cles" ? t("Smart quota: keys concerned") : t("Permissions");
+  : cle === "connexions" ? t("Connections to Claude") : cle === "intelligent" ? t("Smart quota") : cle === "intelligent_cles" ? t("Smart quota: keys concerned") : cle === "leger" ? t("Lighter model when the quota is tight") : t("Permissions");
 function libelleReglageProjet(cle, v) {
   if (cle === "permission") return titrePermission(v);
   if (cle === "intelligent") return v === "1" ? t("enabled") : t("disabled");
+  if (cle === "leger") return v === "0" ? t("off") : t("under {0} % left", [v]);
   const [seuil, a] = v.split(":");
   return a ? t("{0}: {1}", [t("at {0} %", [seuil]), (ACTIONS_QUOTA().find(([x]) => x === a) || [a, a])[1]]) : t("off");
 }
@@ -3329,7 +3411,7 @@ function choixReglageProjet(r) {
       return `<div class="ligne m0 rp-cx">${fleches}<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label></div>`; }).join("")}</div>
       <p class="muet petit m0">${t("The numbers: the order this project uses its connections in (the next one takes over at a quota limit that switches). Ticked: only those, in the order of the arrows, even ones disabled in Settings › Claude. None ticked: the ones enabled there, in its order.")}</p>`;
   }
-  if (r.cle === "intelligent") return `<select id="${id}">${["", "1", "0"].map((v) => `<option value="${v}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
+  if (r.cle === "intelligent" || r.cle === "leger") return `<select id="${id}">${["", ...(r.cle === "leger" ? ["0", "10", "15", "20", "25", "30"] : ["1", "0"])].map((v) => `<option value="${v}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
   if (r.cle === "intelligent_cles") { // ticked: this project's own; none: Settings' (its keys among the ones this project uses)
     const l = connexionsDuProjetRp(), choisis = r.propre ? r.propre.split(",") : [], nom = (c) => c.nom || TYPES_CONNEXION()[c.type];
     const reglages = l.filter((c) => ((etat.rp.intelligent || {}).cles || {})[c.id]).map(nom).join(", ") || t("none");
@@ -3346,9 +3428,9 @@ function connexionsDuProjetRp() {
   const choisis = (r && r.propre ? r.propre.split(",") : []).map((id) => tous.find((c) => c.id === id)).filter(Boolean);
   return choisis.length ? choisis : tous.filter((c) => c.actif);
 }
-// the smart quota's keys only while it is on for this project
+// the smart quota's keys and lighter model only while it is on for this project
 const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).valeur === "1";
-const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => !r.cle.startsWith("quota_") && (r.cle !== "intelligent_cles" || intelligentProjet(l))).map((r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
+const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => !r.cle.startsWith("quota_") && (r.cle !== "intelligent_cles" && r.cle !== "leger" || intelligentProjet(l))).map((r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
   <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`).join("");
 async function rendreReglagesProjet() {
   const [r, mode, cx] = await Promise.all([api("projets/" + encodeURIComponent(etat.projet) + "/reglages"), rendreMode(), api("connexions").catch(() => ({}))]);
@@ -5204,7 +5286,7 @@ function blocIntelligent(q, liste) {
   if (!q) return "";
   const types = TYPES_CONNEXION(), cles = q.cles || {};
   const inter = (cle, nom) => `<label class="interrupteur m0"><input type="checkbox" data-qi="${cle}" ${q[cle] ? "checked" : ""} aria-label="${h(nom)}"> <span>${q[cle] ? t("enabled") : t("disabled")}</span></label>`;
-  const choix = (cle, valeurs, nom, libelle) => `<select data-qi="${cle}" aria-label="${h(libelle)}">${valeurs.map((v) => `<option value="${v}" ${q[cle] === v ? "selected" : ""}>${h(nom(v))}</option>`).join("")}</select>`;
+  const choix = (cle, valeurs, nom, libelle) => `<select data-qi="${cle}" aria-label="${h(libelle)}">${valeurs.map((v) => `<option value="${v}" ${(q[cle] ?? "") === v ? "selected" : ""}>${h(nom(v))}</option>`).join("")}</select>`;
   const reglage = (nom, aide, champ) => `<div class="reglage"><div><div class="nom-reglage">${h(nom)}</div><div class="aide">${h(aide)}</div></div><div>${champ}</div></div>`;
   return `<h3 class="mt-2">${t("Smart quota")}</h3>
   <p class="muet petit">${t("Uses first the subscription whose weekly quota starts again the earliest, since what it has left would be lost, instead of the list's order (the list's order between equals). A project can choose otherwise in Manage.")}</p>
@@ -5212,13 +5294,15 @@ function blocIntelligent(q, liste) {
   ${liste.length ? reglage(t("Keys concerned"), t("The ticked ones are used in the smart order; the others come after them, in the list's order."),
     `<div class="qi-cles">${liste.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-qi-cle="${h(c.id)}" ${cles[c.id] ? "checked" : ""}> <span>${h(c.nom || types[c.type])}${c.type === "api" ? ` <span class="muet petit">${t("paid per use: left out unless ticked")}</span>` : ""}</span></label>`).join("")}</div>`) : ""}
   ${reglage(t("Forecast when it is full"), t("On the quota cards: at the pace of the window so far, when it would be full."), inter("prevision", t("Forecast when it is full")))}
-  ${reglage(t("Lighter model when the quota is tight"), t("When every key concerned has less than this left, the cycles run with the fallback model (else Sonnet) until there is more."),
+  ${reglage(t("Lighter model when the quota is tight"), t("Off unless you choose a threshold. When every key concerned has less than this left, the cycles run with the lighter model below until there is more. A project can choose its own threshold in Manage."),
     choix("leger", [0, 10, 15, 20, 25, 30], (v) => v ? t("under {0} % left", [v]) : t("off"), t("Lighter model when the quota is tight")))}
+  ${reglage(t("Lighter model"), t("The model of those cycles; never one heavier than the project's own."),
+    choix("leger_modele", ["", "sonnet", "haiku"], (v) => v === "sonnet" ? "Sonnet" : v === "haiku" ? "Haiku" : t("The project's fallback, else Sonnet"), t("Lighter model")))}
   ${reglage(t("Quick check of the quota"), t("A tiny session on each key concerned whose quota is older than this, before a cycle. Only when a running project uses the smart quota: when none does, no check."),
     choix("sonde_min", [15, 30, 60, 120, 0], (v) => !v ? t("off") : v < 60 ? t("every {0} min", [v]) : t("every {0} h", [v / 60]), t("Quick check of the quota")))}`;
 }
 async function changerIntelligent(i) {
-  const corps = i.dataset.qiCle ? { cle: i.dataset.qiCle, joue: i.checked } : { [i.dataset.qi]: i.type === "checkbox" ? i.checked : Number(i.value) };
+  const corps = i.dataset.qiCle ? { cle: i.dataset.qiCle, joue: i.checked } : { [i.dataset.qi]: i.type === "checkbox" ? i.checked : i.dataset.qi === "leger_modele" ? i.value : Number(i.value) };
   i.disabled = true;
   const r = await action(api("quota/intelligent", "POST", corps));
   i.disabled = false;
@@ -6308,15 +6392,52 @@ function rendreBlocMaj(o) {
   else if (m.disponible) etatTexte = `<p class="attention m0"><b>${t("Athanor {0} is available (you have {1})", [h(m.derniere), h(v.version)])}</b></p>`;
   else if (m.derniere) etatTexte = `<p class="ok petit">${ic("ok")} ${t("Up to date (checked {0}).", [h(quand)])}</p>`;
   if (m.erreur && !m.en_cours) etatTexte += `<p class="attention petit">${h(t(m.erreur))}</p>`;
-  const langue = document.documentElement.lang || "en", parties = String(m.notes || "").split(/\n---\n/);
-  const notes = m.disponible && m.notes ? `<details class="mt-1"><summary class="petit">${t("What's new")}</summary><div class="notes-maj">${mdChat((langue === "fr" && parties[1] ? parties[1] : parties[0]).trim())}</div></details>` : "";
-  const occupe = !!m.en_cours;
-  return `<p class="m0"><b>Athanor ${h(v.version || "?")}</b></p>${etatTexte}${notes}
-    ${m.possible ? `<div class="ligne mt-1">${m.disponible ? `<button class="btn btn-primaire btn-petit" data-maj="installer" ${occupe ? "disabled" : ""}>${t("Update now")}</button>` : ""}<button class="btn btn-petit" data-maj="verifier" ${occupe ? "disabled" : ""}>${t("Check for updates")}</button>${m.page ? `<a href="#" class="petit" data-lien="${h(m.page)}">${t("Release page")}</a>` : ""}</div>
+  const occupe = !!m.en_cours, historique = `<button class="btn btn-petit" data-maj="changelog">${t("Changelog")}</button>`; // 3.3.6: every version, not only the latest
+  return `<p class="m0"><b>Athanor ${h(v.version || "?")}</b></p>${etatTexte}
+    ${m.possible ? `<div class="ligne mt-1">${m.disponible ? `<button class="btn btn-primaire btn-petit" data-maj="installer" ${occupe ? "disabled" : ""}>${t("Update now")}</button>` : ""}${historique}<button class="btn btn-petit" data-maj="verifier" ${occupe ? "disabled" : ""}>${t("Check for updates")}</button></div>
     <label class="interrupteur mt-1"><input type="checkbox" id="op-maj" data-option ${($("#op-maj") ? $("#op-maj").checked : o.verifier_maj) ? "checked" : ""}><span>${t("Look for an update when Athanor opens")}</span></label>
-    <p class="muet petit">${t("Only asks GitHub for the latest version: nothing about you or your projects is sent. The update keeps your token, settings, projects, logs and tools; running pilots go on.")}</p>` : ""}`;
+    <p class="muet petit">${t("Only asks GitHub for the latest version: nothing about you or your projects is sent. The update keeps your token, settings, projects, logs and tools; running pilots go on.")}</p>` : `<div class="ligne mt-1">${historique}</div>`}`;
+}
+// The changelog (3.3.6): every published version, those newer than the installed one first and open (going from 3.3.3
+// to 3.3.5 shows 3.3.4 too), the installed one and the earlier ones folded; each in the reader's language (a release
+// is English, then French after its "---")
+const cmpVersion = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+// a release's notes: its "- " lines as a list, the others as paragraphs; **bold**, *italic* and `code` kept
+function notesHtml(texte) {
+  const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>");
+  let html = "", liste = false;
+  for (const l of String(texte).split("\n")) {
+    const puce = /^\s*[-*] (.*)$/.exec(l);
+    if (puce && !liste) { html += "<ul>"; liste = true; }
+    if (!puce && liste && l.trim()) { html += "</ul>"; liste = false; }
+    if (puce) html += `<li>${enLigne(puce[1])}</li>`;
+    else if (/^#{1,4} /.test(l)) html += `<h4>${enLigne(l.replace(/^#+ /, ""))}</h4>`;
+    else if (l.trim()) html += `<p>${enLigne(l)}</p>`;
+  }
+  return html + (liste ? "</ul>" : "");
+}
+function carteVersion(v, statut, ouverte) {
+  const parties = String(v.notes || "").split(/\n---\n/), fr = (document.documentElement.lang || "en") === "fr";
+  const texte = (fr && parties[1] ? parties[1] : parties[0]).trim().replace(/^##[^\n]*\n*/, ""); // its title ("What's new in 3.3.5") is the card's
+  const date = v.date ? new Date(v.date + "T12:00:00").toLocaleDateString(document.documentElement.lang || "en", { dateStyle: "long" }) : "";
+  const badge = statut === "nouvelle" ? ` <span class="badge ok">${t("new")}</span>` : statut === "installee" ? ` <span class="badge">${t("installed")}</span>` : "";
+  const tete = `<b>Athanor ${h(v.version)}</b>${badge} <span class="muet petit">· ${h(date)}</span>`;
+  const corps = `<div class="notes-version">${texte ? notesHtml(texte) : `<p class="muet petit">${t("No notes for this version.")}</p>`}${v.page ? `<a href="#" class="petit" data-lien="${h(v.page)}">${t("Release page")}</a>` : ""}</div>`;
+  return ouverte ? `<section class="version-carte"><div>${tete}</div>${corps}</section>` : `<details class="version-carte"><summary>${tete}</summary>${corps}</details>`;
+}
+async function ouvrirChangelog() {
+  const d = await action(api("maj/versions"));
+  if (!d) return;
+  const l = d.versions || [], nouvelles = l.filter((v) => cmpVersion(v.version, d.installee) > 0), autres = l.filter((v) => cmpVersion(v.version, d.installee) <= 0);
+  const intro = !nouvelles.length ? t("Athanor {0} is installed: no newer version.", [d.installee])
+    : nouvelles.length === 1 ? t("Athanor {0} is installed. What the newer version brings:", [d.installee])
+    : t("Athanor {0} is installed. What the {1} newer versions bring, the newest first:", [d.installee, nouvelles.length]);
+  const corps = `<div class="changelog"><p class="muet">${h(intro)}</p>${nouvelles.map((v) => carteVersion(v, "nouvelle", true)).join("")}
+    ${autres.length ? `<h4 class="m0 mt-1">${t("Installed and earlier versions")}</h4>${autres.map((v) => carteVersion(v, v.version === d.installee ? "installee" : "", false)).join("")}` : ""}</div>`;
+  await modaleSftp(t("Changelog"), corps, [{ id: "", texte: t("Close") }], { large: true, init: (el) => el.classList.add("changelog-modale") });
 }
 async function actionMaj(quoi) {
+  if (quoi === "changelog") return ouvrirChangelog();
   if (quoi === "voir") { etat.ongletReglages = "options"; if (etat.page !== "reglages") { location.hash = "reglages"; } else await rendrePage(); setTimeout(() => { const b = $("#bloc-version"); if (b) b.scrollIntoView({ behavior: "smooth", block: "center" }); }, 150); return; }
   if (quoi === "verifier") {
     if (etat.vue && etat.vue.maj) etat.vue.maj.en_cours = "verification";
@@ -9797,7 +9918,7 @@ async function rafraichir(sansHub) {
           const cloche = (x) => JSON.stringify([(x || {}).alertes, (x || {}).ignorees]), change = cloche(d) !== cloche(etat.hub);
           etat.hub = d; etat.hubLu = Date.now(); proposerTutoriel(); // the first /api/hub of a visit: the page's tour may wait for it
           const sig = JSON.stringify([d.modules || [], d.elements || []]);
-          if (etat.page === "global" ? sig !== etat.globalSig : etat.page === "accueil" && sig !== etat.hubSig) rendrePage();
+          if (etat.page === "global" ? sig !== etat.globalSig : etat.page === "accueil" ? sig !== etat.hubSig : etat.page === "telephone" && sig !== etat.telSig) rendrePage();
           if (change) rendreBandeau(v);
         }
       }
@@ -9870,8 +9991,12 @@ async function suivrePage() {
 function suivreDonnees(chemin, d) { etat.suivi = { page: etat.page, chemin, sig: JSON.stringify(d) }; return d; }
 
 (async () => {
+  // a notification's page (3.3.6): its project chosen before anything shows, the address left clean
+  const projetLien = new URLSearchParams(location.search).get("projet");
+  if (projetLien) { history.replaceState(null, "", location.pathname + location.hash); etat.projet = projetLien; await api("projets/choisir", "POST", { nom: projetLien }).catch(() => {}); }
   await rafraichir();
   const v = etat.vue || {};
+  if (!location.hash && v.distant && TEL.matches) history.replaceState(null, "", "#telephone"); // a paired phone opens on My projects
   etat.langue = v.langue || "en"; appliquerLangue(etat.langue); traduireNav();
   await chargerMenu();
   if (location.hash === "#bienvenue") location.hash = "#suivi";

@@ -19,21 +19,37 @@ self.addEventListener("fetch", (e) => {
   }, () => horsLigne()));
 });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+const page = (u) => typeof u === "string" && u.startsWith("/") && !u.startsWith("//") ? u : "";
 self.addEventListener("push", (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (_) { m = { texte: e.data ? e.data.text() : "" }; }
+  // its buttons (3.3.6, two at most; an iPhone shows none: a tap opens the page): open a page, close, or ask Athanor
+  const actions = (Array.isArray(m.actions) ? m.actions : []).slice(0, 2).filter((a) => a && typeof a.action === "string" && typeof a.titre === "string");
   e.waitUntil(self.registration.showNotification(m.titre || "Athanor Hub", {
     body: m.texte || "", icon: "/icone-180.png", badge: "/badge-96.png", tag: m.tag || undefined,
-    renotify: !!m.tag, data: { url: typeof m.url === "string" && m.url.startsWith("/") && !m.url.startsWith("//") ? m.url : "/#suivi" },
+    renotify: !!m.tag, actions: actions.map((a) => ({ action: a.action, title: a.titre })),
+    data: { url: page(m.url) || "/#suivi", actions, jeton: typeof m.jeton === "string" ? m.jeton : "" },
   }));
+});
+const ouvrir = (url) => self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((liste) => {
+  for (const c of liste) {
+    if (new URL(c.url).origin === self.location.origin && "focus" in c) return c.focus().then((f) => (f && "navigate" in f ? f.navigate(url) : f)).catch(() => {});
+  }
+  return self.clients.openWindow(url);
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/#suivi"; // a bare "/" opens Home now, the Overview before
-  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((liste) => {
-    for (const c of liste) {
-      if (new URL(c.url).origin === self.location.origin && "focus" in c) return c.focus().then((f) => (f && "navigate" in f ? f.navigate(url) : f)).catch(() => {});
-    }
-    return self.clients.openWindow(url);
-  }));
+  const d = e.notification.data || {}, url = d.url || "/#suivi"; // a bare "/" opens Home now, the Overview before
+  const a = (d.actions || []).find((x) => x.action === e.action);
+  if (a && a.fermer) return;
+  if (a && !a.url && d.jeton) {
+    // done by Athanor with this device's key (its cookie) and the notification's single-use token; refused (locked, gone,
+    // decided meanwhile) or out of reach: the page opens instead, where it can be done
+    e.waitUntil(fetch("/api/push/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jeton: d.jeton, action: a.action }) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((r) => self.registration.showNotification(e.notification.title, { body: r.texte || "", icon: "/icone-180.png", badge: "/badge-96.png", tag: e.notification.tag || undefined, data: { url } }))
+      .catch(() => ouvrir(url)));
+    return;
+  }
+  e.waitUntil(ouvrir(page(a && a.url) || url));
 });
