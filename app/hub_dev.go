@@ -41,7 +41,7 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 		}
 		switch {
 		case pv.Actif:
-			e.Etat, e.Activite = "actif", firstNonEmpty(pv.JalonTitre, pv.Jalon)
+			e.Etat, e.Activite, e.Raison, e.Reprise = "actif", firstNonEmpty(pv.JalonTitre, pv.Jalon), pv.Raison, pv.Reprise
 			if p, ok := s.projetParNom(pv.Nom); ok {
 				e.Action = s.activiteChef(p)
 			}
@@ -94,6 +94,8 @@ func attenteDev(pv ProjetVue) *AttenteElement {
 		return &AttenteElement{Raison: "Connection problem", Page: "#suivi"}
 	case "budget":
 		return &AttenteElement{Raison: "API budget or credit used up, Claude is waiting", Page: "#suivi"}
+	case "imprevu": // a new stop is a new alert (its last line)
+		return &AttenteElement{Raison: "The pilot stopped unexpectedly: Start picks it up where it stopped.", Page: "#suivi", Cle: "imprevu:" + pv.DerniereLigne}
 	}
 	return nil
 }
@@ -173,6 +175,9 @@ func besoinProjet(pv ProjetVue) string {
 	}
 	if pv.Actif && (pv.Phase == "attente_vous" || pv.Phase == "connexion" || pv.Phase == "budget") {
 		return pv.Phase
+	}
+	if pv.Imprevu {
+		return "imprevu"
 	}
 	return ""
 }

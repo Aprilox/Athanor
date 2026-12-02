@@ -93,6 +93,9 @@ func (a *appTUI) dessinerToast(e *ecranT) {
 // couleurPhase: the colour of a project's state (the app's dot).
 func (a *appTUI) couleurPhase(pv ProjetVue) couleurT {
 	p := a.pal
+	if pv.Imprevu {
+		return p.erreur
+	}
 	if !pv.Actif {
 		return p.muet
 	}
@@ -275,7 +278,27 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 	if v.Etat != nil {
 		e = *v.Etat
 	}
+	// why the pilot waits (3.3.4), before what follows it
+	avecRaison := func(suite string) string {
+		if e.Raison == nil {
+			return suite
+		}
+		r := t(e.Raison.Cle, e.Raison.Args...)
+		if suite == "" {
+			return r
+		}
+		return r + " · " + suite
+	}
+	reprise := func() string {
+		if e.ReprisePrevue == "" {
+			return ""
+		}
+		return t("Resumes {0}", e.ReprisePrevue)
+	}
 	arrete := func() (string, string, couleurT) {
+		if v.Projet != nil && v.Projet.Imprevu {
+			return t("The pilot stopped unexpectedly"), firstNonEmpty(v.Projet.DerniereLigne, t("Start picks it up where it stopped.")), p.erreur
+		}
 		if e.DernierCommit != "" {
 			return t("Pilot stopped"), t("Last saved work: {0}", e.DernierCommit), p.muet
 		}
@@ -332,17 +355,28 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 			sous = append(sous, t("context {0} tokens", fmtTokensTUI(v.Contexte)))
 		}
 		return titre, strings.Join(sous, " · "), p.ok
+	case "demarrage":
+		return t("Starting"), t("Athanor prepares the cycle: Claude's tools, the connection, the plan."), p.ok
 	case "quota":
-		return t("Usage limit reached, Claude is waiting"), t("Resumes {0} · cycle {1}", firstNonEmpty(e.ReprisePrevue, t("as soon as possible")), e.Cycle), p.attention
+		return t("Usage limit reached, Claude is waiting"), avecRaison(t("Resumes {0} · cycle {1}", firstNonEmpty(e.ReprisePrevue, t("as soon as possible")), e.Cycle)), p.attention
 	case "budget":
+		if e.Raison != nil {
+			return t("API budget or credit used up, Claude is waiting"), avecRaison(""), p.attention
+		}
 		return t("API budget or credit used up, Claude is waiting"), t("Raise the budget, count again (API spend, below) or put another API key in Settings: the pilot resumes at once."), p.attention
 	case "attente_vous":
 		return t("Claude is waiting for you"), tuiPluriel(t, v.PourVous, "1 task on the For you page: the pilot resumes as soon as you answer it.", "{0} tasks on the For you page: the pilot resumes as soon as you answer one."), p.attention
 	case "entre_cycles":
 		return t("Between two cycles"), t("Cycle {0} is done, the next one starts with a fresh context.", e.Cycle), p.ok
 	case "erreur":
+		if e.Raison != nil {
+			return t("Error, retry scheduled"), avecRaison(reprise()), p.erreur
+		}
 		return t("Error, retry scheduled"), e.Etat, p.erreur
 	case "connexion":
+		if e.Raison != nil {
+			return t("Connection problem"), avecRaison(reprise()), p.erreur
+		}
 		return t("Connection problem"), t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once."), p.erreur
 	case "termine":
 		return t("Project finished"), t("The deliverable and the final report are in the project folder. To go on, add a request or a note, then Start."), p.ok

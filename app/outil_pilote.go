@@ -136,6 +136,13 @@ type pilote struct {
 	// the quota rules switch connections and every one allowed is at its limit: the first back, about then
 	connexionsALimite bool
 	repriseConnexions int64
+
+	// why it waits, for the phase raisonPhase (pourquoi_pilote.go); the troubles it goes on despite; the last
+	// phase written in phases.tsv
+	etatRaison  *MessageMoteur
+	raisonPhase string
+	soucis      map[string]*MessageMoteur
+	phaseNotee  string
 }
 
 // logUneFois: a message said once while its cause lasts (oublierLogUneFois: it may be said again).
@@ -225,7 +232,14 @@ func publierFichier(dest string, contenu []byte) error {
 		_ = os.Remove(nom)
 		return err
 	}
-	if err := os.Rename(nom, dest); err != nil {
+	err = os.Rename(nom, dest)
+	// Windows: dest open for an instant by a reader (the app reads STATE.json all the time) refuses the rename;
+	// given up, the page kept the state before (a pilot just started still said "stopped")
+	for i := 0; err != nil && estWindows && i < 40; i++ {
+		time.Sleep(25 * time.Millisecond)
+		err = os.Rename(nom, dest)
+	}
+	if err != nil {
 		_ = os.Remove(nom)
 		return err
 	}
@@ -379,6 +393,10 @@ func (p *pilote) statut(etat string) {
 	o.mettre("demandes_en_attente", attente)
 	o.mettre("reglages", p.empreinteReglages)
 	o.mettre("modes", p.modesLus)
+	raison := p.raisonEcrite(phase)
+	o.mettre("raison", raison)
+	o.mettre("soucis", p.soucisEcrits())
+	p.noterPhase(phase, raison, now)
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
@@ -617,6 +635,8 @@ func (p *pilote) terminer(msg string) {
 	p.log(msg)
 	if p.etatPhase == "" {
 		p.etatPhase = "termine"
+	} else if p.etatPhase != "termine" {
+		p.etatPhase = "arrete" // stopped by itself (maximum duration…): never read as an unexpected stop
 	}
 	p.statut(msg)
 	if p.stayAliveAtEnd == "1" {
@@ -748,7 +768,8 @@ func (p *pilote) attendreConnexionLibre() bool {
 	if reprise > 0 {
 		quand = "about " + time.Unix(reprise+60, 0).Format("2006-01-02 15:04")
 	}
-	p.etatPhase, p.etatReprise = "quota", ""
+	p.attendre("quota", &MessageMoteur{Cle: "Every connection of this project is at its limit."})
+	p.etatReprise = ""
 	if reprise > 0 {
 		p.etatReprise = time.Unix(reprise+60, 0).Format("2006-01-02 15:04")
 	}
@@ -787,7 +808,7 @@ func (p *pilote) attendreBudget() bool {
 		return false
 	}
 	c := p.connexionActuelle()
-	p.etatPhase = "budget"
+	p.attendre("budget", &MessageMoteur{Cle: "API budget reached: {0} $ spent of {1} $.", Args: []any{fmt.Sprintf("%.2f", depense), fmt.Sprintf("%.2f", c.Budget)}})
 	p.etatReprise = ""
 	p.log(fmt.Sprintf("API budget reached: %.2f $ spent of %.2f $. The pilot waits: raise the budget, count again (Overview › API spend) or put another API key in Settings, and it resumes at once.", depense, c.Budget))
 	p.statut(fmt.Sprintf("API budget reached (%.2f $ of %.2f $): waiting for Settings", depense, c.Budget))
@@ -1056,7 +1077,7 @@ func (p *pilote) appliquerSeuilQuota() {
 	}
 	if action == "pause" && reinit > 0 {
 		reprise := time.Unix(reinit+60, 0).Format("2006-01-02 15:04")
-		p.etatPhase = "quota"
+		p.attendre("quota", raisonSeuil(d))
 		p.etatReprise = reprise
 		p.log(fmt.Sprintf("Quota threshold reached: %s. Pausing until about %s, then resuming automatically.", message, reprise))
 		p.statut(fmt.Sprintf("Quota threshold reached (%s), resuming around %s", message, reprise))

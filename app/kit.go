@@ -194,6 +194,9 @@ type Etat struct {
 	// when its cycle started; empty for a pilot older than 2.52.1
 	Reglages string `json:"reglages"`
 	Modes    string `json:"modes"`
+	// why it waits (3.3.4, pourquoi_pilote.go) and the troubles it goes on despite; absent before 3.3.4
+	Raison *MessageMoteur   `json:"raison,omitempty"`
+	Soucis []*MessageMoteur `json:"soucis,omitempty"`
 }
 
 func (p Projet) LireEtat() (Etat, bool) {

@@ -138,6 +138,8 @@ type depassementQuota struct {
 	action, message, fenetre string
 	reinit                   int64
 	seuil                    int
+	nom                      string // the window as Claude Code names it (seven_day_opus…), and how full it is
+	pct                      int
 }
 
 // quotaVerifierRegles: quotaVerifier on rules already read, as the pilot.sh of before printed it.
@@ -194,7 +196,7 @@ func verifierReglesQuota(r map[string]regleSeuil, journaux []string) *depassemen
 			if libelle == "" {
 				libelle = "week of " + titrePython(strings.ReplaceAll(strings.TrimPrefix(nom, "seven_day_"), "_", " "))
 			}
-			return &depassementQuota{action: regle.action, reinit: int64(reinit), fenetre: cle, seuil: int(regle.seuil),
+			return &depassementQuota{action: regle.action, reinit: int64(reinit), fenetre: cle, seuil: int(regle.seuil), nom: nom, pct: int(u * 100),
 				message: fmt.Sprintf("%s at %d%% (threshold %d%%)", libelle, int64(u*100), int64(regle.seuil))}
 		}
 	}

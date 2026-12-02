@@ -89,8 +89,10 @@ type ElementHub struct {
 	Activite   string          `json:"activite,omitempty"` // what it is on (a milestone's title)
 	Action     string          `json:"action,omitempty"`   // what its worker does now (i18n key or text)
 	Attente    *AttenteElement `json:"attente,omitempty"`  // nil: nothing waits for the owner
-	Lien       string          `json:"lien"`               // the page that opens it
-	Projet     string          `json:"projet,omitempty"`   // the Dev project to select before opening Lien
+	Raison     *MessageMoteur  `json:"raison,omitempty"`   // why it waits on its own (a full quota…), and until when
+	Reprise    string          `json:"reprise,omitempty"`
+	Lien       string          `json:"lien"`             // the page that opens it
+	Projet     string          `json:"projet,omitempty"` // the Dev project to select before opening Lien
 	// a project of a remote Athanor (hub_dev_distants.go): the remote's id, the project's name there, greyed offline
 	Distant    string `json:"distant,omitempty"`
 	NomDistant string `json:"nom_distant,omitempty"`

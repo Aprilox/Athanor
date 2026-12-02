@@ -469,6 +469,9 @@ a[data-href] { cursor: pointer; }
 .etat-phrase h1 { font-size: clamp(18px, 1.6vw, 24px); display: flex; align-items: center; gap: 12px; }
 .etat-phrase h1 > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .etat-phrase .sous { color: var(--muted); margin-top: 4px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* what the pilot goes on despite (3.3.4): never a stop, said in yellow under the state */
+.etat-phrase .soucis { color: var(--attention); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge-souci { color: var(--attention); border-color: var(--attention); }
 .mode-ligne .ligne { align-items: center; gap: 10px 16px; }
 .mode-ligne h2 { font-size: 15px; margin: 0; }
 .mode-grille { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
@@ -1141,7 +1144,7 @@ input.large { flex: 1; min-width: 200px; width: auto; }
   .principal { flex: 1; min-height: 0; height: auto; }
   .bandeau { padding: 14px 14px 12px; gap: 10px; }
   .etat-phrase { flex-basis: 100%; }
-  .etat-phrase .sous { white-space: normal; }
+  .etat-phrase .sous, .etat-phrase .soucis { white-space: normal; }
   .bandeau .actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .bandeau .actions .btn:not(.cloche):not(.btn-guide) { flex: 1 1 auto; justify-content: center; } /* the bell and Guide keep their own width */
   /* a module page (no project): its title is in the bar above; the line of state, the bell and the “?” share one row */
@@ -2037,3 +2040,14 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
   .mesa-code { width: auto; }
   .bandeau-relais { padding: 8px 12px; }
 }
+
+/* Today on the Overview (3.3.4): the pilot's phases since midnight, each colour its time */
+.journee-frise { position: relative; height: 14px; border-radius: 5px; background: var(--panel-2); overflow: hidden; margin-top: 8px; }
+.journee-frise i { position: absolute; top: 0; bottom: 0; min-width: 2px; }
+.j-travaille { background: var(--ok); } .j-quota { background: var(--attention); } .j-vous { background: var(--info); }
+.j-erreur { background: var(--erreur); } .j-arret { background: var(--line); }
+.journee-heures { display: flex; justify-content: space-between; margin-top: 3px; }
+.journee-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.journee-legende span { display: inline-flex; align-items: center; gap: 6px; }
+.journee-legende i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.journee-detail { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; }

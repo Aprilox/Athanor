@@ -12,7 +12,7 @@ const ic = (n) => `<i class="ic ic-${n}" aria-hidden="true"></i>`;
 // what this page may do: everything on the computer; on a paired device, what Remote › Permissions allows
 const permis = (n) => !(etat.vue || {}).distant || !!((etat.vue || {}).permis_distance || {})[n];
 // pilot phase (STATE.json) -> status dot class
-const classePhase = (x) => !x || !x.actif ? "" : ({ travail: "travaille", quota: "quota", budget: "quota", attente_vous: "quota", erreur: "erreur", connexion: "erreur", entre_cycles: "entre_cycles" }[x.phase] || "travaille");
+const classePhase = (x) => x && x.imprevu ? "erreur" : !x || !x.actif ? "" : ({ travail: "travaille", quota: "quota", budget: "quota", attente_vous: "quota", erreur: "erreur", connexion: "erreur", entre_cycles: "entre_cycles" }[x.phase] || "travaille");
 // escaped text with `code` spans rendered (the plan and requests are Markdown-ish)
 const md = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 // a milestone as the pilot reports it is the full plan line: find its short title in the plan
@@ -658,8 +658,11 @@ function phraseEtat(v) {
   return p;
 }
 const TITRES_ARRET = { pause: "Paused", arret: "Project stopped", jalon: "Stopped at the end of the milestone" };
+// why the pilot waits (3.3.4: the pilot's own words, raison) before what follows it
+const avecRaison = (e, ...suite) => [e.raison ? texteMessage(e.raison) : "", ...suite].filter(Boolean).join(" · ");
 function phraseEtatSeule(v) {
   const e = v.etat || {};
+  const reprise = e.reprise_prevue ? t("Resumes {0}", [e.reprise_prevue]) : "";
   // no saved work yet: the project was never started, so "resume" would mislead a newcomer
   // paused or stopped now (relais.pause): the deployment is held too, and the screen says so
   const termine = { classe: "", titre: t("Project finished"), sous: t("The deliverable and the final report are in the project folder. To go on, add a request or a note, then Start.") };
@@ -667,6 +670,8 @@ function phraseEtatSeule(v) {
   const arrete = () => {
     const a = (v.projet || {}).arret;
     if ((etat.demarrage[(v.projet || {}).nom] || 0) > Date.now()) return { classe: "", titre: t("Starting…"), sous: t("Claude takes a few seconds to show up.") };
+    // gone without a stop (the PC off, a crash): what it said last, and that Start goes on
+    if ((v.projet || {}).imprevu) return { classe: "erreur", titre: t("The pilot stopped unexpectedly"), sous: [v.projet.derniere_ligne && lignePilote(v.projet.derniere_ligne), t("Start picks it up where it stopped.")].filter(Boolean).join(" · ") };
     if (e.phase === "termine") return termine;
     if (!e.dernier_commit) return { classe: "", titre: t("Ready to start"), sous: t("Click Start: Claude begins with your request.") };
     return { classe: "", titre: t(TITRES_ARRET[a] || "Pilot stopped"), sous: [t("Last saved work: {0}", [e.dernier_commit]), a === "pause" && t("Start picks it up where it stopped."), v.relais && v.relais.pause && t("Its deployment waits for Start.")].filter(Boolean).join(" · ") };
@@ -682,12 +687,14 @@ function phraseEtatSeule(v) {
     // the pilot has just stopped (its last heartbeat is still recent): same wording as a stopped pilot
     case "arrete": return arrete();
     case "travail": return { classe: "travaille", titre: e.ouvriers ? t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")]) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
-    case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle]) };
-    case "budget": return { classe: "quota", titre: t("API budget or credit used up, Claude is waiting"), sous: t("Raise the budget, count again (API spend, below) or put another API key in Settings: the pilot resumes at once.") };
+    // the seconds of preparation before its first cycle (its tools, the connection): it is starting, not stopped
+    case "demarrage": return { classe: "travaille", titre: t("Starting"), sous: t("Athanor prepares the cycle: Claude's tools, the connection, the plan.") };
+    case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: avecRaison(e, t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle])) };
+    case "budget": return { classe: "quota", titre: t("API budget or credit used up, Claude is waiting"), sous: e.raison ? avecRaison(e) : t("Raise the budget, count again (API spend, below) or put another API key in Settings: the pilot resumes at once.") };
     case "attente_vous": return { classe: "quota", titre: t("Claude is waiting for you"), sous: tn(v.pour_vous || 0, "1 task on the For you page: the pilot resumes as soon as you answer it.", "{0} tasks on the For you page: the pilot resumes as soon as you answer one.", [v.pour_vous || 0]) };
     case "entre_cycles": return { classe: "entre_cycles", titre: t("Between two cycles"), sous: t("Cycle {0} is done, the next one starts with a fresh context.", [e.cycle]) };
-    case "erreur": return { classe: "erreur", titre: t("Error, retry scheduled"), sous: e.etat };
-    case "connexion": return { classe: "connexion", titre: t("Connection problem"), sous: t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once.") };
+    case "erreur": return { classe: "erreur", titre: t("Error, retry scheduled"), sous: e.raison ? avecRaison(e, reprise) : e.etat };
+    case "connexion": return { classe: "connexion", titre: t("Connection problem"), sous: e.raison ? avecRaison(e, reprise) : t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once.") };
     case "termine": return termine;
     default: return { classe: "", titre: e.etat ? t(e.etat) : t("Pilot started"), sous: t("cycle {0}", [e.cycle || 0]) };
   }
@@ -820,12 +827,15 @@ function besoinProjet(x) {
     case "attente_vous": return { texte: t("Claude is waiting for you"), page: "pourvous" };
     case "connexion": return { texte: t("Connection problem"), page: "suivi" };
     case "budget": return { texte: t("API budget or credit used up, Claude is waiting"), page: "suivi" };
+    case "imprevu": return { texte: t("The pilot stopped unexpectedly"), page: "suivi" };
   }
   return null;
 }
 function phraseProjet(x) {
+  if (x.imprevu) return t("The pilot stopped unexpectedly");
   if (!x.actif) return x.phase === "termine" ? t("Project finished") : t(TITRES_ARRET[x.arret] || "Pilot stopped");
-  return { travail: t("Claude is working"), quota: t("Usage limit reached, Claude is waiting"), budget: t("API budget or credit used up, Claude is waiting"), attente_vous: t("Claude is waiting for you"), entre_cycles: t("Between two cycles"), erreur: t("Error, retry scheduled"), connexion: t("Connection problem") }[x.phase] || t("Pilot started");
+  const base = { demarrage: t("Starting"), travail: t("Claude is working"), quota: t("Usage limit reached, Claude is waiting"), budget: t("API budget or credit used up, Claude is waiting"), attente_vous: t("Claude is waiting for you"), entre_cycles: t("Between two cycles"), erreur: t("Error, retry scheduled"), connexion: t("Connection problem") }[x.phase] || t("Pilot started");
+  return [base, x.raison ? texteMessage(x.raison) : "", x.reprise ? t("Resumes {0}", [x.reprise]) : ""].filter(Boolean).join(" · ");
 }
 const projetsVisibles = (v) => (v.projets || []).filter((x) => !x.archive);
 // the bell: in Athanor's title bar (Windows), else at the end of the header; the alerts of every module (/api/hub)
@@ -1025,12 +1035,28 @@ function blocAccesDemarrer(ac) {
   return `<span class="acces-demarrer"><a class="badge" href="#acces" title="${h(t("Open the Access panel"))}">${pl(ac.total) ? t("{0} accesses", [ac.total]) : t("{0} access", [ac.total])}</a>${verrou}<span class="muet petit">${h(phrase)}</span></span>`;
 }
 
+// the button that unblocks what the pilot waits for (3.3.4): the page where it is done
+function boutonDeblocage(v) {
+  const e = v.etat || {}, lien = (href, lib, cl = "") => `<a class="btn${cl}" href="${href}">${t(lib)}</a>`;
+  if (!v.actif) return (v.projet || {}).imprevu ? lien("#journal", "View the log") : "";
+  switch (e.phase) {
+    case "attente_vous": return lien("#pourvous", "Answer", " btn-primaire");
+    case "quota": return lien("#projet", "Connections and limits");
+    case "budget": case "connexion": return lien("#claude", "Settings › Claude");
+    case "erreur": return lien("#journal", "View the log");
+  }
+  return "";
+}
 function rendreBandeau(v) {
   const mp = moduleDePage(pageParente(etat.page)), global = !avecProjet(mp);
   const p = global ? phraseGlobale(mp) : phraseEtat(v);
   const boutons = [];
+  // what the pilot goes on despite (an MCP server, the GitHub push): never a stop, said in yellow
+  const soucis = !global && v.actif ? ((v.etat || {}).soucis || []).map(texteMessage) : [];
   if (v.projet && !global && v.projet.acces && (v.projet.acces.total || v.projet.acces.etat === "verrouille")) boutons.push(blocAccesDemarrer(v.projet.acces));
   if (v.kit_valide && v.projet && !global) {
+    const deblocage = boutonDeblocage(v);
+    if (deblocage) boutons.push(deblocage);
     if (v.actif) {
       // what was changed while this pilot runs and that it has not taken yet (en_attente, from what the pilot
       // itself says it read): the working mode at its next cycle, the settings when it restarts (asked by
@@ -1057,7 +1083,7 @@ function rendreBandeau(v) {
   if (!cadre.actif) boutons.push(boutonDistance(v, "btn"), boutonCloche(v, "btn"), boutonGuide("btn"));
   rendreBarre(v);
   const nbActifs = (v.projets || []).filter((x) => x.actif).length;
-  const html = `<div class="etat-phrase"><h1 title="${h(p.titre)}"><span class="point ${p.classe}"></span><span>${h(p.titre)}</span></h1><div class="sous" title="${h(p.sous)}">${h(p.sous)}</div></div><div class="actions">${boutons.join("")}</div>`;
+  const html = `<div class="etat-phrase"><h1 title="${h(p.titre)}"><span class="point ${p.classe}"></span><span>${h(p.titre)}</span></h1><div class="sous" title="${h(p.sous)}">${h(p.sous)}</div>${soucis.length ? `<div class="soucis petit" title="${h(soucis.join(" · "))}"><span class="badge badge-souci">${t("non-blocking")}</span> ${h(soucis.join(" · "))}</div>` : ""}</div><div class="actions">${boutons.join("")}</div>`;
   // rebuilt only when it changed, keeping the focus (the bell, the "?" under the keyboard)
   $("#bandeau").classList.toggle("bandeau-global", global); // C-M218-12: on a phone its title is already in the bar above
   if ($("#bandeau").dataset.html !== html) garderFocus($("#bandeau"), () => { $("#bandeau").innerHTML = html; $("#bandeau").dataset.html = html; });
@@ -2175,7 +2201,9 @@ function ligneElement(e, modules) {
   const lien = e.projet ? `href="${h(cible)}" data-projet="${h(e.projet)}" data-cible="${h(cible.replace(/^#/, ""))}"` : `href="${h(cible)}"`;
   return `<a ${lien} class="bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}">
     <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
-    <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>` : `<span class="muet">${t(TITRES_ARRET[e.arret] || libelle)}</span>`}</div>
+    <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>`
+      : e.raison ? ((r) => `<span class="el-raison muet" title="${h(r)}">${h(r)}</span>`)([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
+      : `<span class="muet">${t(TITRES_ARRET[e.arret] || libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${a.total ? texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan }) : ""}${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
   </a>`;
@@ -2796,6 +2824,29 @@ document.addEventListener("change", async (ev) => {
 });
 document.addEventListener("input", (ev) => { if (ev.target.id === "accueil-texte") etat.accueilTexte = ev.target.value; if (LISTES_MENTIONS[ev.target.id]) chercherMentions(ev.target); });
 
+// Today (3.3.4): the pilot's phases since midnight on one bar (each colour its time), and on a click each
+// change with its hour and its reason (pourquoi.go)
+const CLASSES_JOURNEE = { travail: "travaille", entre_cycles: "travaille", demarrage: "travaille", attente: "travaille", quota: "quota", budget: "quota", attente_vous: "vous", erreur: "erreur", connexion: "erreur" };
+const LEGENDE_JOURNEE = [["travaille", "working"], ["quota", "quota"], ["vous", "your answer"], ["erreur", "errors"], ["arret", "stopped"]];
+const PHRASES_JOURNEE = { travail: "Claude is working", entre_cycles: "Between two cycles", demarrage: "Starting", attente: "Waiting", quota: "Usage limit reached, Claude is waiting", budget: "API budget or credit used up, Claude is waiting", attente_vous: "Claude is waiting for you", erreur: "Error, retry scheduled", connexion: "Connection problem", arrete: "Pilot stopped", termine: "Project finished" };
+function blocJournee(l) {
+  if (!(l || []).length) return "";
+  const lang = document.documentElement.lang || "en", heure = (ms) => new Date(ms).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  const duree = (m) => m >= 60 ? t("{0} h {1} min", [Math.floor(m / 60), String(m % 60).padStart(2, "0")]) : t("{0} min", [m]);
+  const minuit = new Date(l[0].debut.slice(0, 10) + "T00:00:00").getTime(), fin = Math.max(Date.now(), minuit + 60000), total = fin - minuit;
+  const segs = l.map((x, i) => ({ ...x, a: new Date(x.debut).getTime(), b: i + 1 < l.length ? new Date(l[i + 1].debut).getTime() : fin, classe: CLASSES_JOURNEE[x.phase] || "arret" })).filter((s) => s.b > s.a);
+  const phrase = (s) => [t(PHRASES_JOURNEE[s.phase] || s.phase), s.raison ? texteMessage(s.raison) : ""].filter(Boolean).join(" · ");
+  const temps = {};
+  for (const s of segs) temps[s.classe] = (temps[s.classe] || 0) + (s.b - s.a);
+  const barre = segs.map((s) => `<i class="j-${s.classe}" style="left:${((s.a - minuit) / total) * 100}%;width:${((s.b - s.a) / total) * 100}%" title="${h(heure(s.a) + " · " + phrase(s))}"></i>`).join("");
+  const legende = LEGENDE_JOURNEE.filter(([c]) => temps[c]).map(([c, lib]) => `<span><i class="j-${c}"></i>${t(lib)} ${duree(Math.round(temps[c] / 60000))}</span>`).join("");
+  return `<div class="bloc journee"><h2>${t("Today")}</h2>
+    <div class="journee-frise" role="img" aria-label="${h(t("The pilot today, phase after phase"))}">${barre}</div>
+    <div class="journee-heures muet petit"><span>${heure(minuit)}</span><span>${t("now")} (${heure(fin)})</span></div>
+    <div class="journee-legende petit">${legende}</div>
+    <details class="plus-options"${ouvertIci("journee") ? " open" : ""} id="journee"><summary>${t("The detail")}</summary>
+      <ul class="journee-detail petit">${segs.map((s) => `<li><span class="muet">${heure(s.a)}</span> ${h(phrase(s))}</li>`).join("")}</ul></details></div>`;
+}
 pages.suivi = async () => {
   const v = etat.vue; if (!v) return "";
   // a computer joining a team from a new folder: the switch is there before any request (the team's comes)
@@ -2830,6 +2881,7 @@ pages.suivi = async () => {
         <button class="btn btn-petit" data-ouvrir="atelier">${t("Workshop (.athanor)")}</button>
         <button class="btn btn-petit" data-ouvrir="deliverable">${t("Deliverable")}</button></div></details>
     </div>
+    ${blocJournee(v.journee)}
     ${blocJalonsDeploiement(v.jalons_deploiement)}
     ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
     <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${plan.length ? boutonDefil("plan") : ""}</div>
@@ -4014,7 +4066,8 @@ pages.equipe = async () => {
   if (!v.actif) for (const a of [chef, ...agents]) if (a.statut === "travaille" || a.statut === "attend") { a.statut = "arrete"; a.activite = ""; }
   // the pilot runs but no cycle is under way (quota, waiting for you, a pause after an error): say why
   const phase = (v.etat || {}).phase;
-  if (v.actif && phase && phase !== "travail" && chef.statut !== "termine") { chef.statut = "attend"; chef.activite = phraseEtat(v).titre; chef.actions = []; chef.derniere = 0; }
+  if (v.actif && phase === "demarrage") { chef.statut = "travaille"; chef.activite = "Prepares the cycle"; } // its first seconds: not "waiting"
+  else if (v.actif && phase && phase !== "travail" && chef.statut !== "termine") { chef.statut = "attend"; chef.activite = phraseEtat(v).titre; chef.actions = []; chef.derniere = 0; }
   const appelsCycle = {};
   for (const a of agents) if (a.genre === "sous_agent") appelsCycle[a.nom] = (appelsCycle[a.nom] || 0) + 1;
   const membres = equipe.map((m) => `<div class="membre ${appelsCycle[m.nom] ? "utilise" : ""} ${m.perso ? "perso" : ""}">
@@ -5364,7 +5417,7 @@ function erreurPCs(e) {
 }
 // Overview's folded blocks stay as the owner leaves them, on this device, for every project: Usage unfolded by
 // default, Other computers folded (element id → its key in localStorage, and its default)
-const REPLIS_ICI = { conso: ["consoOuverte", true], "pcs-repli": ["pcsOuvert", false] };
+const REPLIS_ICI = { conso: ["consoOuverte", true], "pcs-repli": ["pcsOuvert", false], journee: ["journeeOuverte", false] };
 function ouvertIci(id) {
   const [cle, defaut] = REPLIS_ICI[id];
   etat.ouvertsIci = etat.ouvertsIci || {};

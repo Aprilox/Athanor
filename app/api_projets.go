@@ -45,6 +45,11 @@ type ProjetVue struct {
 	// a large request cut into stages: the stage under way, out of how many (etapesPlan)
 	Etape  int `json:"etape,omitempty"`
 	Etapes int `json:"etapes,omitempty"`
+	// why its running pilot waits and until when (pourquoi.go); a pilot gone without a stop, and its last words
+	Raison        *MessageMoteur `json:"raison,omitempty"`
+	Reprise       string         `json:"reprise,omitempty"`
+	Imprevu       bool           `json:"imprevu,omitempty"`
+	DerniereLigne string         `json:"derniere_ligne,omitempty"`
 }
 
 // FinVue: the pilot of a project stopped by itself (delivery, maximum duration…) and the user has not
@@ -74,15 +79,22 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 			s.verifierEnFond(p)
 		}
 		pv.AVerifier = p.AVerifier()
-		if e, ok := p.LireEtat(); ok {
+		e, lu := p.LireEtat()
+		if lu {
 			pv.Phase, pv.Jalon = e.Phase, e.JalonEnCours
 			// "termine": the pilot ended on its own (a stop asked by the user is "arrete")
 			if e.Phase == "termine" && e.Maj != "" && vues[p.Dossier] != e.Maj {
 				pv.Fin = &FinVue{Cle: e.Maj, Livre: projetLivre(p), Message: e.Etat}
 			}
+			if pv.Actif {
+				pv.Raison, pv.Reprise = e.Raison, e.ReprisePrevue
+			}
 		}
 		if !pv.Actif && pv.Phase != "termine" { // a project that ended on its own since is finished, not stopped
 			pv.Arret = relais[p.Nom].Arret
+		}
+		if pv.Imprevu = arretImprevu(pv.Actif, e, lu, pv.Arret); pv.Imprevu {
+			pv.DerniereLigne = derniereLignePilote(p)
 		}
 		pv.Attente = len(p.LireFileAttente())
 		pv.idsPourVous = p.IDsPourVous()
@@ -177,6 +189,8 @@ type EtatVue struct {
 	MesAthanor bool `json:"mes_athanor,omitempty"`
 	// API mode: the spend, in place of the quota (connexion_claude.go)
 	Depense *EtatDepense `json:"depense,omitempty"`
+	// the project's pilot today, phase after phase (the Overview's Today, pourquoi.go)
+	Journee []PhaseJour `json:"journee,omitempty"`
 }
 
 func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
@@ -281,6 +295,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Relais = s.etatRelais(p.Nom)
 		vue.JalonsDeploiement = s.jalonsDeploiement(p.Nom)
 		vue.Stats = p.LireStats()
+		vue.Journee = journeeProjet(p, time.Now())
 		vue.Gains = calculerGains(vue.Stats, ponytailDansEnv(kit.Env()))
 		vue.Eco = p.EcoActif()
 		vue.Rapide = p.modeActif("FAST")

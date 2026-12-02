@@ -815,6 +815,13 @@ func TestBancPilote(t *testing.T) {
 		ids := slices.Sorted(maps.Values(cycles))
 		verifier(slices.Equal(ids, []string{"libre", "plein"}), "the connection of each cycle (the Overview's quota per connection): %v", cycles)
 		verifier(strings.HasPrefix(etat.Etat, "DONE"), "final state: %+v", etat)
+		// 3.3.4: "starting" written before the first cycle (the page no longer reads the last stop's state), the
+		// switch made without a quota wait, the end said
+		var phases []string
+		for _, l := range QueueFichier(fichierPhases(p.Atelier()), 100) {
+			phases = append(phases, strings.Split(l, "\t")[1])
+		}
+		verifier(len(phases) > 2 && phases[0] == "demarrage" && slices.Contains(phases, "travail") && !slices.Contains(phases, "quota") && phases[len(phases)-1] == "termine", "phases.tsv: %q", phases)
 		if echec {
 			t.Logf("pilot output:\n%s", sortie)
 		}

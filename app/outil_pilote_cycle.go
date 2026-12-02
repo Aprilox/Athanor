@@ -1414,12 +1414,13 @@ func (p *pilote) appliquerIdentite() {
 
 // githubPousser: the automatic push after a milestone (athanor github pousser --auto, here); its exit
 // code: 0 pushed or up to date, 3 nothing to do, 4 blocked (a secret), 5 refused by GitHub, 1 an error.
-func (p *pilote) githubPousser() int {
+func (p *pilote) githubPousser() (code int) {
+	defer func() { p.souciGitHub(code) }()     // a failed push never stops the pilot: the page shows it, in yellow
 	if code, equipe := p.pousserPC(); equipe { // several computers: the others' work merged first
 		return code
 	}
 	var out bytes.Buffer
-	code := pousserGH([]string{p.projet, "--auto"}, &out)
+	code = pousserGH([]string{p.projet, "--auto"}, &out)
 	if code != 3 {
 		lignes := strings.Split(strings.TrimRight(out.String(), "\r\n"), "\n")
 		derniere := lignes[len(lignes)-1]
@@ -2334,6 +2335,9 @@ func lancerPilote(args []string) int {
 	}
 
 	p.log("=== Athanor starting ===")
+	// said at once: until its first cycle (seconds of preparation) the page read the state of the last stop
+	p.attendre("demarrage", nil)
+	p.statut("Starting: preparing the cycle")
 
 	nomExe := "athanor"
 	if exe, err := os.Executable(); err == nil {
@@ -2344,6 +2348,7 @@ func lancerPilote(args []string) int {
 	dejaSignale := false
 	p.atelierLien() // the team's workshop through the direct link: this computer's given, the team's brought
 	for !demandeRempliePilote(p.etat) {
+		p.attendre("", nil) // waiting for the request (the state says which one)
 		// the team's workshop through the direct link: the request comes from the master's
 		if _, ok := equipeDirectePilote(p.prive); ok {
 			p.atelierLien()
@@ -2694,9 +2699,11 @@ func lancerPilote(args []string) int {
 		if !p.connexionPresente() {
 			if p.connexionActuelle().api() {
 				p.log("NO CONNECTION to Claude: API mode, and no API key in Settings (Claude › Connection). The pilot resumes as soon as one is saved.")
+				p.attendre("connexion", &MessageMoteur{Cle: "No API key in Settings › Claude."})
 				p.statut("Waiting for connection (no API key in Settings)")
 			} else {
 				p.log("NO CONNECTION to Claude: put your token in Settings (Claude › Connection), or run configure. The pilot resumes as soon as one is saved.")
+				p.attendre("connexion", &MessageMoteur{Cle: "No subscription token in Settings › Claude."})
 				p.statut("Waiting for connection (token missing in .env)")
 			}
 			p.dormir(p.loginWaitMin * 60)
@@ -3050,6 +3057,7 @@ func lancerPilote(args []string) int {
 
 		apres := p.gitHead(p.projet)
 		texteResultat, enErreur, repriseQuota, typeLimite, finLog, serveursMCP := analyserJournalCycle(p.fichierLog)
+		p.souciMCP(p.fichierLog)
 		motifArret := lireTexteCourt(filepath.Join(p.prive, "cycle_arrete"))
 		_ = os.Remove(filepath.Join(p.prive, "cycle_arrete"))
 		clos := fichierRegulierPilote(filepath.Join(p.prive, "cycle_clos"))
@@ -3183,7 +3191,7 @@ func lancerPilote(args []string) int {
 				alerte := fmt.Sprintf("# Alert: no plan\n%s: %d framing cycles in a row without a plan.\nLook at .athanor/LOG.md and logs/. You can refine your request.\n", time.Now().Format("2006-01-02 15:04"), sansProgres)
 				_ = os.WriteFile(filepath.Join(p.etat, "ALERT.md"), []byte(alerte), 0o644)
 				p.log(fmt.Sprintf("ALERT: %d framing cycles without a plan, 30 min pause (see .athanor/ALERT.md).", sansProgres))
-				p.etatPhase = "erreur"
+				p.attendre("erreur", &MessageMoteur{Cle: "{0} framing cycles in a row without a plan: 30 min pause (see .athanor/ALERT.md).", Args: []any{strconv.Itoa(sansProgres)}})
 				p.statut(fmt.Sprintf("Paused after %d framing cycles without a plan", sansProgres))
 				sansProgres = 0
 				p.dormir(1800)
@@ -3215,7 +3223,7 @@ func lancerPilote(args []string) int {
 					alerte := fmt.Sprintf("# Alert: no progress\n%s: %d cycles in a row without a commit.\nLook at .athanor/LOG.md, BLOCKERS.md and logs/. You can refine your request.\n", time.Now().Format("2006-01-02 15:04"), sansProgres)
 					_ = os.WriteFile(filepath.Join(p.etat, "ALERT.md"), []byte(alerte), 0o644)
 					p.log(fmt.Sprintf("ALERT: %d cycles without progress, 30 min pause (see .athanor/ALERT.md).", sansProgres))
-					p.etatPhase = "erreur"
+					p.attendre("erreur", &MessageMoteur{Cle: "{0} cycles in a row without a new commit: 30 min pause (see .athanor/ALERT.md).", Args: []any{strconv.Itoa(sansProgres)}})
 					p.statut(fmt.Sprintf("Paused after %d cycles without progress", sansProgres))
 					sansProgres = 0
 					p.dormir(1800)
@@ -3271,7 +3279,7 @@ func lancerPilote(args []string) int {
 				}
 			}
 			reprise := time.Unix(time.Now().Unix()+int64(attente), 0).Format("2006-01-02 15:04")
-			p.etatPhase = "quota"
+			p.attendre("quota", raisonQuotaPlein(typeLimite, p.connexionActuelle()))
 			p.etatReprise = reprise
 			_ = os.Remove(filepath.Join(p.prive, "sonde_quota"))
 			estCompte := typeLimite == "five_hour" || typeLimite == "seven_day"
@@ -3309,7 +3317,8 @@ func lancerPilote(args []string) int {
 			erreurs = 0
 			p.log(fmt.Sprintf("Cycle %d: context full (%sk tokens). A fresh session takes over the milestone now, from the relay notes.", p.cycle, lireTexteCourt(filepath.Join(p.prive, "relais_k"))))
 		case "connexion":
-			p.etatPhase = "connexion"
+			p.attendre("connexion", raisonConnexion(p.connexionActuelle()))
+			p.etatReprise = time.Now().Add(time.Duration(p.loginWaitMin) * time.Minute).Format("2006-01-02 15:04")
 			p.log(fmt.Sprintf("Connection problem (the %s expired or is invalid?). Put a new one in Settings: the pilot resumes at once (else it tries again in %d min).", p.connexionActuelle().nom(), p.loginWaitMin))
 			p.statut("Connection problem: check the token or the API key in Settings")
 			p.dormir(p.loginWaitMin * 60)
@@ -3319,7 +3328,11 @@ func lancerPilote(args []string) int {
 			if p.basculeActive() && p.basculer(time.Now().Unix()+int64(p.loginWaitMin*60), 0, "", "no API credit left") {
 				break
 			}
-			p.etatPhase = "budget"
+			if c := p.connexionActuelle(); c.Nom != "" {
+				p.attendre("budget", &MessageMoteur{Cle: "No API credit left on {0}.", Args: []any{c.Nom}})
+			} else {
+				p.attendre("budget", &MessageMoteur{Cle: "No API credit left on the API account."})
+			}
 			p.etatReprise = ""
 			p.log(fmt.Sprintf("The API account has no credit left (Claude Code: credit balance too low). Add credit, or put another API key in Settings: the pilot resumes at once (else it tries again in %d min).", p.loginWaitMin))
 			p.statut("API credit used up: waiting for credit or another key")
@@ -3331,18 +3344,19 @@ func lancerPilote(args []string) int {
 				// the same stop again and again: said once, with a long pause, rather than a restart every few minutes
 				_ = os.WriteFile(filepath.Join(p.etat, "ALERT.md"), []byte(fmt.Sprintf("# Alert: cycles stopped by the watchdog\n%s: %d cycles in a row stopped by the watchdog (the last one: %s).\nThe last lines of each cycle log (.athanor/logs/) show where Claude stopped. You can refine your request.\n", time.Now().Format("2006-01-02 15:04"), arrets, motifArret)), 0o644)
 				p.log(fmt.Sprintf("ALERT: %d cycles in a row stopped by the watchdog (%s), 30 min pause (see .athanor/ALERT.md).", arrets, motifArret))
-				p.etatPhase = "erreur"
+				p.attendre("erreur", &MessageMoteur{Cle: "{0} cycles in a row stopped by the watchdog (the last one: {1}): 30 min pause (see .athanor/ALERT.md).", Args: []any{strconv.Itoa(arrets), motifArret}})
+				p.etatReprise = time.Now().Add(30 * time.Minute).Format("2006-01-02 15:04")
 				p.statut(fmt.Sprintf("Paused after %d cycles stopped by the watchdog", arrets))
 				arrets = 0
 				p.dormir(1800)
 			} else {
 				p.log(fmt.Sprintf("Cycle %d stopped by the watchdog (%s). The work already done stays in the folder; resuming in %d min.", p.cycle, motifArret, p.errorWaitMin))
-				p.etatPhase = "erreur"
+				p.attendre("erreur", &MessageMoteur{Cle: "Cycle {0} stopped by the watchdog: {1}.", Args: []any{strconv.Itoa(p.cycle), motifArret}})
+				p.etatReprise = time.Now().Add(time.Duration(p.errorWaitMin) * time.Minute).Format("2006-01-02 15:04")
 				p.statut(fmt.Sprintf("Cycle stopped (%s), resuming in %d min", motifArret, p.errorWaitMin))
 				p.dormir(p.errorWaitMin * 60)
 			}
 		case "erreur":
-			p.etatPhase = "erreur"
 			erreurs++
 			pause := p.errorWaitMin
 			for i := 1; i < erreurs && pause < p.errorWaitMaxMin; i++ {
@@ -3351,6 +3365,8 @@ func lancerPilote(args []string) int {
 			if pause > p.errorWaitMaxMin {
 				pause = p.errorWaitMaxMin
 			}
+			p.attendre("erreur", raisonErreur(p.cycle, code, texteResultat))
+			p.etatReprise = time.Now().Add(time.Duration(pause) * time.Minute).Format("2006-01-02 15:04")
 			p.log(fmt.Sprintf("Error on cycle %d (code %d, %d in a row). Retrying in %d min.", p.cycle, code, erreurs, pause))
 			p.statut(fmt.Sprintf("Error, retrying in %d min", pause))
 			p.dormir(pause * 60)
