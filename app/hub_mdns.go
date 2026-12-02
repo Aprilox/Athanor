@@ -1,7 +1,7 @@
 package main
 
 // mDNS discovery (ARCHITECTURE.md §Ouverture, stage 11): the "mdns" setting is OFF by default and only the
-// owner turns it on (Settings › Remote Athanors, written to the audit log). On: Athanor answers the queries
+// owner turns it on (Settings › Integrations › Remote Athanors, written to the audit log). On: Athanor answers the queries
 // for _athanor._tcp.local with its name and its remote access tunnel URL only (nothing at all without a
 // tunnel: no address, no port, the API is never served outside 127.0.0.1) and looks for the others; an
 // instance found is only a proposal (its URL, then the 6-digit code of Remote Athanors › Add). The only

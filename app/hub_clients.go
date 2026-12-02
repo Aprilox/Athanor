@@ -1,7 +1,7 @@
 package main
 
 // External MCP clients (ARCHITECTURE.md §Ouverture, stage 11): Claude Desktop, Claude Code or another
-// Athanor get a client token only by pairing. The window (Settings › MCP clients › Connect) shows a 6-digit
+// Athanor get a client token only by pairing. The window (Settings › Integrations › MCP clients › Connect) shows a 6-digit
 // code (10 minutes, 5 tries then closed); the client sends it to POST /api/mcp/appairer, then asks
 // POST /api/mcp/appairer/statut until the owner accepts on screen with a scope (projects, tools). The token
 // is handed over once and stored hashed in hub/clients.json (0600). The emergency stop suspends every
@@ -183,7 +183,7 @@ func (s *Serveur) apiAppairerClient(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditClient(c.Nom, "mcp appairage", res)
 		time.Sleep(pauseRefusClient)
-		repondreDirect(w, 403, map[string]string{"erreur": "This code is wrong or expired: open a new one in Athanor (Settings › MCP clients › Connect)."})
+		repondreDirect(w, 403, map[string]string{"erreur": "This code is wrong or expired: open a new one in Athanor (Settings › Integrations › MCP clients › Connect)."})
 		return
 	}
 	s.auditClient(c.Nom, "mcp appairage", "code bon, en attente de l'accord")

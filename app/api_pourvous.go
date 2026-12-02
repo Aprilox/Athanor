@@ -578,7 +578,7 @@ func (s *Serveur) apiPourVous(w http.ResponseWriter, r *http.Request) {
 		cle, demander := "", false
 		switch {
 		case modeNatif.Load() && (s.acces == nil || !s.acces.Projet(p.Nom).ForcerInfraNatif):
-			cle = "Native Windows mode has no barrier: an infrastructure key ({0}) is not given to the pilot here. Give it in the Vault, switch to WSL in Settings › Options, or tick Force on the Access page, knowing the risk."
+			cle = "Native Windows mode has no barrier: an infrastructure key ({0}) is not given to the pilot here. Give it in the Vault, switch to WSL in Settings › This computer › Execution mode, or tick Force on the Access page, knowing the risk."
 		case !c.Confirme:
 			demander = true
 			cle = "{0} looks like an infrastructure key (GitHub, AWS, Cloudflare, SSH…). Answered here, it will be given to the pilot, which can then use it on its own. Give it anyway?"

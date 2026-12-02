@@ -129,7 +129,7 @@ func TestHubChatActionsServeur(t *testing.T) {
 	if !strings.Contains(consigneActionsAccueil, `{"type": "serveur"`) || strings.Contains(consigneActionsAccueil, `"mission"`) {
 		t.Error("the card instructions still propose a mission, or no `serveur` card")
 	}
-	cles := []string{"Task started on {0}.", "Unknown server", "Unknown vault entry", "A task needs at least one server or one API", "Native Windows mode has no barrier: this card starts no task here. Switch to WSL in Settings › Options, or tick “Don't show the native Windows mode warnings anymore” there, knowing the risk."}
+	cles := []string{"Task started on {0}.", "Unknown server", "Unknown vault entry", "A task needs at least one server or one API", "Native Windows mode has no barrier: this card starts no task here. Switch to WSL in Settings › This computer › Execution mode, or tick “Don't show the native Windows mode warnings anymore” there, knowing the risk."}
 	for _, i := range []int{1, 2, 3} {
 		c := b.carte(i)
 		cles = append(append(cles, c.Quoi), c.Acces...)

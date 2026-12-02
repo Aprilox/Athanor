@@ -30,7 +30,7 @@ var outilsAPISeule = append([]string{"proposer_plan"}, slices.DeleteFunc(slices.
 
 var (
 	errServeursAgent = errors.New("the Servers tools answer only a Servers agent's session")
-	errServeursNatif = errors.New("Native Windows mode has no barrier: Athanor gives no agent its servers here. Switch to WSL in Settings › Options, or the owner ticks Force on this project's Access page, knowing the risk")
+	errServeursNatif = errors.New("Native Windows mode has no barrier: Athanor gives no agent its servers here. Switch to WSL in Settings › This computer › Execution mode, or the owner ticks Force on this project's Access page, knowing the risk")
 )
 
 func init() {

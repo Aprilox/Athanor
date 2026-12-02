@@ -27,7 +27,7 @@ import (
 // without bwrap (deploiements_construire_test.go), never by the product.
 var constructionSansCage = runtime.GOOS == "windows"
 
-var errConstruireSansBarriere = errors.New("Native Windows mode has no barrier: a deployment's build command could reach every file of this PC, so it is refused. Switch to WSL in Settings › Options, or tick Force, knowing the risk on this project's Access page.")
+var errConstruireSansBarriere = errors.New("Native Windows mode has no barrier: a deployment's build command could reach every file of this PC, so it is refused. Switch to WSL in Settings › This computer › Execution mode, or tick Force, knowing the risk on this project's Access page.")
 
 func lancerConstruireDeploiement(args []string) int {
 	sans, i := false, 0

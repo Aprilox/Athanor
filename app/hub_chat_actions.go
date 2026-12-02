@@ -421,7 +421,7 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		case a.Permission != "" && !slices.Contains(modesAutorisation, a.Permission):
 			c.Erreur = "Unknown permission mode (manuel, auto, modifications or ignorer)"
 		case modeNatif.Load() && !s.sansRappelsNatif(): // as the project's preparation: only once the owner turned native mode's reminders off
-			c.Erreur = "Native Windows mode has no barrier: this card starts no task here. Switch to WSL in Settings › Options, or tick “Don't show the native Windows mode warnings anymore” there, knowing the risk."
+			c.Erreur = "Native Windows mode has no barrier: this card starts no task here. Switch to WSL in Settings › This computer › Execution mode, or tick “Don't show the native Windows mode warnings anymore” there, knowing the risk."
 		}
 	case "pilote":
 		a.Titre, a.Texte, a.Dossier = "", "", ""

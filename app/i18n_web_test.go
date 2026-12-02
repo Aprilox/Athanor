@@ -40,8 +40,12 @@ func clesWeb(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	js := strings.ReplaceAll(string(b), "\r\n", "\n")
+	ciel, err := os.ReadFile("static/replay.js") // the code's sky: its own file, the same dictionary
+	if err != nil {
+		t.Fatal(err)
+	}
 	// clesTUI also gives the terminal's own few keys (its pages, its form help): translated all the same
-	cles := clesTUI(js)
+	cles := clesTUI(js + "\n" + string(ciel))
 	vu := map[string]bool{}
 	for _, c := range cles {
 		vu[c] = true

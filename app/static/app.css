@@ -75,6 +75,12 @@
   --line: color-mix(in srgb, var(--accent) 22%, #1c1c20); --line-2: color-mix(in srgb, var(--accent) 12%, #121215);
   --ink: #ededf0; --muted: #9c9ca6; --faible: #8e8e98; --voile: rgba(0, 0, 0, .96);
 }
+/* Glass: frosted panels over a coloured backdrop (its rules at the end of this file); these opaque values are its
+   fallback without backdrop-filter, the terminal's and the phone icon's colours */
+:root[data-theme="verre"] {
+  --bg: #0b1022; --panel: #19203a; --panel-2: #212a48; --panel-3: #2a3456; --sombre: #080c1a; --sombre-2: #05080f;
+  --line: #313c60; --line-2: #242d4a; --ink: #f3f6fc; --muted: #b3bdd0; --faible: #9ea9be; --voile: rgba(6, 9, 20, .55);
+}
 :root[data-accent="bleu"]    { --accent: #5b9dff; --accent-2: #78b0ff; --accent-halo: rgba(91, 157, 255, .2); }
 :root[data-accent="violet"]  { --accent: #a98bff; --accent-2: #bba3ff; --accent-halo: rgba(169, 139, 255, .22); }
 :root[data-accent="ambre"]   { --accent: #f2b441; --accent-2: #f7c566; --accent-halo: rgba(242, 180, 65, .22); }
@@ -942,6 +948,9 @@ textarea.en-attente { opacity: .55; }
 .palette .apercu .ap-page { background: var(--ap-bg); padding: 7px; display: flex; flex-direction: column; gap: 4px; }
 .palette .apercu .ap-page i { height: 6px; border-radius: 3px; background: var(--ap-ink); opacity: .85; width: 70%; }
 .palette .apercu .ap-page i + i { background: var(--ap-muted); width: 50%; opacity: .7; }
+.palette[data-theme="verre"] .apercu { background: radial-gradient(circle at 100% 0, rgba(98, 84, 230, .75), transparent 70%), radial-gradient(circle at 0 40%, rgba(63, 198, 165, .45), transparent 70%), linear-gradient(165deg, #0b1030, #15164a 50%, #0a1a38); }
+.palette[data-theme="verre"] .apercu :is(.ap-nav, .ap-page) { background: rgba(255, 255, 255, .07); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); } /* Glass's preview: clear glass over its colours */
+.palette[data-theme="verre"] .apercu .ap-page { background: transparent; }
 .palette .nom { font-size: 13px; }
 .accents { display: flex; gap: 10px; flex-wrap: wrap; }
 .accent { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; background: var(--c); box-shadow: 0 0 0 2px var(--bg) inset; }
@@ -2214,7 +2223,7 @@ li.nouveau { color: var(--ok); }
 .titre-section { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
 .jalon-resume-liste { margin: 0; padding-left: 18px; }
 .jalon-ecrans { gap: 8px; } .jalon-formes, .jalon-nav { display: inline-flex; align-items: center; gap: 6px; }
-.jalon-preuve .btn.actif { border-color: var(--accent); color: var(--ink); background: var(--panel-2); }
+.jalon-preuve .btn.actif, .jalon-plein .btn.actif { border-color: var(--accent); color: var(--ink); background: var(--panel-2); }
 .avant-apres { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .avant-apres figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .avant-apres img, .jalon-galerie img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
@@ -2224,6 +2233,30 @@ li.nouveau { color: var(--ok); }
 .jalon-galerie button { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
 .jalon-galerie button:focus-visible { outline: 2px solid var(--accent); border-radius: 8px; }
 .jalon-galerie img { max-height: 200px; object-fit: contain; }
+/* 3.4.2: a proof's image full screen on a click (always dark, whatever the theme) */
+.jalon-loupe { all: unset; display: block; cursor: zoom-in; border-radius: 8px; }
+.avant-apres.telephone .jalon-loupe { width: fit-content; margin: 0 auto; }
+.jalon-loupe:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.jalon-loupe img { transition: filter .15s; }
+.jalon-loupe:hover img { filter: brightness(1.1); }
+.jalon-plein { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px 18px calc(10px + env(safe-area-inset-bottom));
+  background: #05070c; color: #eef2f7; outline: none;
+  --panel-2: rgba(255, 255, 255, .08); --panel-3: rgba(255, 255, 255, .15); --line: rgba(255, 255, 255, .18); --ink: #eef2f7; --muted: #aab4c3; }
+.jalon-plein-barre { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.jalon-plein-titre { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.jalon-plein-titre b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jalon-plein-choix { display: inline-flex; gap: 4px; }
+.jalon-plein-scene { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 0; }
+.jalon-plein-scene img { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); background: #11151c; }
+.jalon-plein-nav { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); color: inherit; display: grid; place-items: center; cursor: pointer; }
+.jalon-plein-nav:hover:not(:disabled) { background: var(--panel-3); }
+.jalon-plein-nav:disabled { opacity: .3; cursor: default; }
+.jalon-plein-nav:focus-visible { outline: 2px solid var(--accent); }
+.jalon-plein-aide { text-align: center; margin: 0; }
+@media (max-width: 700px) { /* the arrows on the image's edges: the image takes the whole width */
+  .jalon-plein { padding: 10px 10px calc(8px + env(safe-area-inset-bottom)); } .jalon-plein-scene { position: relative; } .jalon-plein-aide { display: none; }
+  .jalon-plein-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 38px; height: 38px; background: rgba(5, 7, 12, .7); }
+  .jalon-plein-nav:first-child { left: 2px; } .jalon-plein-nav:last-child { right: 2px; } .jalon-plein-nav:disabled { display: none; } }
 .jalon-liens { gap: 8px; }
 .jalon-changements { display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 700px) {
@@ -2254,4 +2287,222 @@ li.nouveau { color: var(--ok); }
   .rg-groupe > button, .reglages-sommaire > button { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-weight: 500; width: auto; }
   .rg-groupe.ouvert > button { box-shadow: none; border-color: var(--accent); }
   .rg-sous, .rg-groupe.ouvert .rg-sous { display: none; }
+}
+
+/* The code's sky (replay.js): always a night panel, whatever the theme; its controls drawn for it */
+.ciel-place { position: relative; height: 470px; margin-top: 12px; }
+.ciel { --ink: #e6ebf3; --mu: #97a3b6; --ligne: rgba(160,180,210,.18); --teal: #3fc6a5; position: absolute; inset: 0; overflow: hidden; border-radius: var(--rayon); background: #070b16; color: var(--ink); font-size: 14px; line-height: 1.45; container-type: inline-size; }
+.ciel:fullscreen { border-radius: 0; }
+.ciel-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ciel-charge { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 24px; text-align: center; color: var(--mu); }
+.ciel-haut, .ciel-bas { position: absolute; left: 0; right: 0; padding: 0 16px; pointer-events: none; transition: opacity .5s; }
+.ciel-haut { top: 12px; display: flex; justify-content: space-between; gap: 8px 20px; align-items: flex-start; flex-wrap: wrap; }
+.ciel-ligne-etat { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ciel-etat { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--ligne); white-space: nowrap; }
+.ciel-etat:empty { display: none; }
+.ciel-etat.direct, .ciel-etat.livre { border-color: rgba(63,198,165,.5); color: #8ff0d3; }
+.ciel-etat.direct::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); animation: ciel-pouls 1.6s ease-in-out infinite; }
+.ciel-etat.livre::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--ic-ok) center / contain no-repeat; mask: var(--ic-ok) center / contain no-repeat; }
+@keyframes ciel-pouls { 50% { opacity: .25; } }
+.ciel-quand { font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; transition: color .3s; }
+.ciel.en-attente .ciel-quand { color: #f2a93b; }
+.ciel-attente { display: flex; gap: 8px; align-items: center; margin-top: 6px; color: #ffd9a0; max-width: 420px; }
+.ciel-attente svg { flex: none; color: #f2a93b; }
+.ciel-aiguille { transform-origin: 12px 12px; animation: ciel-tour .6s linear infinite; }
+.ciel-aiguille.h { animation-duration: 7s; }
+@keyframes ciel-tour { to { transform: rotate(360deg); } }
+.ciel-compteurs { display: flex; gap: clamp(12px, 3cqw, 30px); text-align: right; transition: opacity .5s; }
+.ciel-compteurs b { display: block; font-size: clamp(18px, 2.6cqw, 26px); line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ciel-compteurs span { color: var(--mu); font-size: 12px; }
+.ciel-bas { bottom: 12px; }
+.ciel-legende { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; font-size: 12px; color: var(--mu); }
+.ciel-legende i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; }
+.ciel-commit { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; min-height: 22px; }
+.ciel-puce { flex: none; background: var(--teal); color: #03110c; font: 600 12px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.ciel-msg { color: #d3dce8; font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ciel-barre { display: flex; gap: 6px; align-items: center; pointer-events: auto; background: rgba(10,15,27,.82); border: 1px solid var(--ligne); border-radius: 10px; padding: 6px; }
+.ciel button, .ciel select { font: inherit; font-weight: 600; font-size: 13px; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--ligne); border-radius: 7px; height: 36px; min-width: 36px; padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.ciel select option { background: #101624; color: var(--ink); }
+.ciel button:hover, .ciel select:hover { background: rgba(255,255,255,.13); }
+.ciel button:focus-visible, .ciel select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ciel button.ciel-plein { background: var(--teal); color: #03110c; border-color: var(--teal); }
+.ciel button.ciel-plein:hover { background: #5fd6b8; }
+.ciel-frise { flex: 1; height: 36px; cursor: pointer; display: block; touch-action: none; min-width: 60px; }
+.ciel-chapitre { position: absolute; left: 0; top: 46%; transform: translateY(-50%); padding: 18px 48px 18px 16px; width: min(100%, 640px); background: linear-gradient(90deg, rgba(7,11,22,.92), rgba(7,11,22,.78) 55%, rgba(7,11,22,0)); pointer-events: none; opacity: 0; transition: opacity .25s; --accent-c: var(--teal); }
+.ciel-chapitre.vue { opacity: 1; }
+.ciel-chapitre.livraison { --accent-c: #8ff0d3; }
+.ciel-chapitre.rouvert { --accent-c: #ffd9a0; }
+.ciel-c-quoi { display: block; color: var(--accent-c); font-weight: 600; }
+.ciel-c-titre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(24px, 6cqw, 50px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; color: #fff; }
+.ciel-c-sous { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; color: #c4cfdd; max-width: 52ch; }
+.ciel-c-sous:empty { display: none; }
+.ciel-chapitre i { display: block; height: 3px; background: var(--accent-c); margin-top: 12px; width: 0; }
+.ciel-chapitre.vue i { width: 120px; transition: width 1.7s linear; }
+.ciel-fin { position: absolute; left: 0; right: 0; text-align: center; padding: 0 16px; opacity: 0; transition: opacity .9s ease; pointer-events: none; }
+.ciel-fin.vue { opacity: 1; pointer-events: auto; }
+.ciel-fin.instant, .ciel-fin.instant * { transition: none !important; }
+.ciel-fin-haut svg { display: block; margin: 0 auto 10px; }
+.ciel-fin-haut circle, .ciel-fin-haut path { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ciel-fin-haut.vue circle { stroke-dashoffset: 0; transition: stroke-dashoffset .7s ease; }
+.ciel-fin-haut.vue path { stroke-dashoffset: 0; transition: stroke-dashoffset .35s ease .6s; }
+.ciel-fin-haut h3 { font-size: clamp(34px, 8cqw, 60px); line-height: 1; font-weight: 800; letter-spacing: -.02em; margin: 0; color: #fff; }
+.ciel-fin-haut p { margin: 8px 0 0; color: #c4cfdd; }
+.ciel-f-cles { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; font-size: 12.5px; color: var(--mu); }
+.ciel-f-cles i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.ciel-f-chiffres { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; margin-top: 18px; color: var(--mu); }
+.ciel-f-chiffres b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 6px; }
+.ciel-f-suite { margin: 10px auto 0; color: var(--mu); font-size: 13px; max-width: 60ch; }
+.ciel-f-suite:empty { display: none; }
+.ciel-fin-bas button { margin-top: 18px; }
+.ciel.en-fin .ciel-legende, .ciel.en-fin .ciel-commit, .ciel.en-fin .ciel-compteurs { opacity: 0; }
+.ciel.en-fin .ciel-bas { opacity: 0; visibility: hidden; }
+.ciel.vide .ciel-haut, .ciel.vide .ciel-bas { visibility: hidden; }
+@container (max-width: 560px) {
+  .ciel-compteurs { text-align: left; width: 100%; justify-content: space-between; }
+  .ciel-legende { display: none; }
+  .ciel-barre { flex-wrap: wrap; }
+  .ciel-frise { flex: 1 1 100%; order: -1; }
+  .ciel-lecture { flex: 1; }
+  .ciel-chapitre { padding-right: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .ciel-haut, .ciel-bas, .ciel-compteurs, .ciel-chapitre, .ciel-chapitre i, .ciel-quand { transition: none !important; } .ciel-aiguille, .ciel-etat::before { animation: none !important; } }
+
+/* Suivi: the sky on the left, Progress on the right; one put forward folds the other on its side. Narrow screens: one
+   under the finger at a time, the other a swipe away. */
+.duo { margin-top: var(--e4); }
+.duo-piste { display: grid; gap: var(--e4); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+.duo.duo-ciel .duo-piste { grid-template-columns: minmax(0, 1fr) 52px; }
+.duo.duo-avancement .duo-piste { grid-template-columns: 52px minmax(0, 1fr); }
+.duo.duo-seul .duo-piste { grid-template-columns: minmax(0, 1fr); }
+.duo-piste > * { min-width: 0; display: flex; }
+.duo-piste > * > .bloc { flex: 1; min-width: 0; margin: 0; }
+.duo-tete { gap: 8px; flex-wrap: wrap; }
+.duo-repli { display: none; flex: 1; flex-direction: column; align-items: center; gap: 14px; padding: 12px 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--rayon); color: var(--ink); cursor: pointer; font: inherit; }
+.duo-repli:hover { border-color: var(--accent); }
+.duo-repli:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.duo-fleche { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); font-size: 15px; transition: background .15s, border-color .15s, color .15s; }
+.duo-repli:hover .duo-fleche { background: var(--accent); border-color: var(--accent); color: var(--sur-fort); }
+.duo-repli b { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.duo.duo-ciel .duo-av > .bloc, .duo.duo-avancement .duo-c > .bloc { display: none; }
+.duo.duo-ciel .duo-av > .duo-repli, .duo.duo-avancement .duo-c > .duo-repli { display: flex; }
+.duo.duo-ciel .ciel-place { height: 540px; }
+.duo-onglets { display: none; }
+@media (max-width: 900px) {
+  .duo-piste, .duo.duo-ciel .duo-piste, .duo.duo-avancement .duo-piste { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .duo-piste::-webkit-scrollbar { display: none; }
+  .duo-piste > * { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+  .duo.duo-ciel .duo-av > .bloc, .duo.duo-avancement .duo-c > .bloc { display: block; }
+  .duo .duo-piste > * > .duo-repli, .duo .duo-bouton { display: none; }
+  .duo:not(.duo-seul) .duo-onglets { display: flex; gap: 6px; margin-bottom: 10px; }
+  .duo-onglets button { flex: 1; height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+  .duo-onglets button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+  .ciel-place, .duo.duo-ciel .ciel-place { height: min(540px, 70vh); }
+}
+.ciel-livraison { margin-bottom: var(--e4); }
+.ciel-livraison .ciel-place { height: 440px; }
+
+/* ------------------------------------------------------------------ Glass theme (data-theme="verre")
+   Clear glass, in the manner of Apple's: surfaces that let a coloured backdrop through, blurred and brightened, a
+   light rim (bright where the light hits, top-left, softer bottom-right) and a faint glow inside, over a backdrop of
+   soft folds that the glass shows as it moves over them. Cards, the menu and the layers above the page blur what is
+   behind them; the phone's tab bar blurs through its ::before, since a blur on the bar itself would trap its More
+   menu (a fixed element) inside it. Without backdrop-filter, the opaque tokens at the top of this file stay. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="verre"] {
+    --panel: rgba(16, 20, 42, .3); --panel-2: rgba(255, 255, 255, .08); --panel-3: rgba(255, 255, 255, .14);
+    --line: rgba(255, 255, 255, .14); --line-2: rgba(255, 255, 255, .08);
+    --sombre: rgba(4, 6, 16, .45); --sombre-2: rgba(2, 4, 10, .5);
+    --voile: rgba(6, 8, 20, .4);
+    --ombre: 0 24px 60px rgba(2, 4, 14, .45);
+    --rayon: 20px;
+    --verre: blur(22px) saturate(185%) brightness(1.05);
+    --verre-epais: blur(40px) saturate(190%);
+    --verre-teinte: linear-gradient(150deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02) 38%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .035));
+    --rebord: inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .5), inset -1px -1px 0 -.5px rgba(255, 255, 255, .26),
+      inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 -14px 26px -20px rgba(255, 255, 255, .22);
+    --porte: 0 10px 34px rgba(4, 6, 20, .26);
+    scrollbar-color: rgba(255, 255, 255, .22) transparent;
+  }
+  /* the backdrop: silk, soft folds of blue and indigo, the accent's light on the left, no hard edge */
+  :root[data-theme="verre"] body {
+    background:
+      radial-gradient(ellipse 120% 85% at 115% 115%, transparent 40%, rgba(130, 140, 255, .16) 47%, transparent 56%),
+      radial-gradient(ellipse 110% 80% at -15% 120%, transparent 44%, rgba(90, 200, 255, .12) 50%, transparent 58%),
+      radial-gradient(110% 75% at 105% 0%, rgba(98, 84, 230, .55), transparent 58%),
+      radial-gradient(85% 65% at -5% 25%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 62%),
+      radial-gradient(100% 60% at 55% 115%, rgba(20, 110, 255, .38), transparent 62%),
+      linear-gradient(165deg, #0b1030, #15164a 50%, #0a1a38);
+  }
+  /* cards: clear glass */
+  :root[data-theme="verre"] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) {
+    background: var(--verre-teinte), var(--panel);
+    border-color: rgba(255, 255, 255, .06);
+    box-shadow: var(--rebord), var(--porte);
+    -webkit-backdrop-filter: var(--verre); backdrop-filter: var(--verre);
+  }
+  /* a card in a card: the glass around it already blurs, the rim only */
+  :root[data-theme="verre"] :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau, .duo-repli) {
+    background: rgba(255, 255, 255, .04); box-shadow: var(--rebord);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  /* layers above the page: a thicker glass */
+  :root[data-theme="verre"] :is(.notifs, .palette-voile > .palette, .onglet-plus-menu, .menu-projets, .dialogue-carte, .assistant-carte, .visite, .av-liste, .av-bulle, .toast, .sftp-menu, .liste-mentions) {
+    background: var(--verre-teinte), rgba(20, 24, 50, .5);
+    border-color: rgba(255, 255, 255, .08);
+    box-shadow: var(--rebord), var(--ombre);
+    -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
+  }
+  :root[data-theme="verre"] :is(.dialogue, .verrou, .palette-voile, .voile-menu) { background: var(--voile); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  :root[data-theme="verre"] .assistant { background: transparent; }
+  :root[data-theme="verre"] :is(.fb, .barre-mobile) { background: rgba(12, 16, 36, .35); border-color: rgba(255, 255, 255, .07); }
+  /* the menu: a floating pane of glass, its open page a capsule */
+  :root[data-theme="verre"] .nav {
+    background: var(--verre-teinte), rgba(16, 20, 42, .26);
+    box-shadow: var(--rebord), var(--porte); border-color: rgba(255, 255, 255, .06);
+    -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
+  }
+  @media (min-width: 701px) {
+    :root[data-theme="verre"] .nav { margin: 10px 0 10px 10px; border: 1px solid rgba(255, 255, 255, .06); border-radius: 26px; }
+  }
+  :root[data-theme="verre"] .nav nav a { border-radius: 14px; }
+  :root[data-theme="verre"] .nav nav a.actif { background: rgba(255, 255, 255, .12); box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .45), inset -1px -1px 0 -.5px rgba(255, 255, 255, .18); }
+  :root[data-theme="verre"] .nav-chercher { border-radius: 999px; background: rgba(0, 0, 0, .16); border-color: rgba(255, 255, 255, .08); }
+  /* tabs: the open one a capsule of glass */
+  :root[data-theme="verre"] :is(.barre-onglets, .bandeau) { border-bottom-color: rgba(255, 255, 255, .07); }
+  :root[data-theme="verre"] :is(.onglets-module a, .onglet-plus-bouton) { border-radius: 999px; border-bottom-color: transparent; }
+  :root[data-theme="verre"] :is(.onglets-module a.actif, .onglet-plus-bouton.actif) {
+    background: rgba(255, 255, 255, .12); border-bottom-color: transparent;
+    box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .45), inset -1px -1px 0 -.5px rgba(255, 255, 255, .18);
+  }
+  :root[data-theme="verre"] .onglets-module .onglet-plus-menu a { border-radius: 12px; }
+  /* buttons: capsules with the rim; the main one a lit drop of the accent */
+  :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu) { border-radius: 999px; box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .4), inset -1px -1px 0 -.5px rgba(255, 255, 255, .16); }
+  :root[data-theme="verre"] .btn-primaire {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 24%), var(--accent));
+    box-shadow: inset 1px 1.5px 0 -.5px rgba(255, 255, 255, .7), inset -1px -1px 0 -.5px rgba(255, 255, 255, .3), 0 6px 20px color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  :root[data-theme="verre"] .btn-primaire:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 34%), var(--accent-2)); }
+  /* fields: a hollow in the glass */
+  :root[data-theme="verre"] :is(textarea, select, input[type=text], input[type=password], input[type=number], input[type=url], input[type=search], .champ-mentions, .sel-projet, .composeur, .explorateur) {
+    background: rgba(0, 0, 0, .2); border-color: rgba(255, 255, 255, .1); border-radius: 12px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(255, 255, 255, .06);
+  }
+  :root[data-theme="verre"] .composeur :is(textarea, input) { background: transparent; box-shadow: none; }
+  :root[data-theme="verre"] select option { background: #19203a; }
+  :root[data-theme="verre"] .composeur { border-radius: 22px; }
+  :root[data-theme="verre"] :is(.palette-voile > .palette, .menu-projets) input { background: transparent; box-shadow: none; }
+  /* the phone: a floating capsule of tabs at the bottom */
+  @media (max-width: 700px) {
+    :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) .onglets-module {
+      left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 4px; overflow: visible;
+      border: 1px solid rgba(255, 255, 255, .07); border-radius: 999px;
+      background: var(--verre-teinte), rgba(16, 20, 42, .32); box-shadow: var(--rebord), var(--ombre);
+    }
+    :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) .onglets-module::before {
+      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+      -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
+    }
+    :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) :is(.onglets-module > a, .onglet-plus-bouton) { border-radius: 999px; }
+    :root[data-theme="verre"] body:has(.barre-onglets:not([hidden]) .onglet-plus) .principal { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  }
 }

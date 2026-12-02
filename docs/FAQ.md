@@ -23,6 +23,18 @@ Yes. A request added with *Requests → Right away* is read at the start of the 
 </details>
 
 <details>
+<summary><b>Why is the pilot waiting?</b></summary>
+
+The line at the top of the project says why and until when: a full quota window and on which connection, a quota limit reached, the API budget spent, a question for you, an error with Claude's last words; its button opens the page that unblocks it. A full quota is the usual reason: the pilot resumes by itself at the reset, and the Overview's *Progress* shows each of those waits as an orange band. To wait less, add another subscription or an API key in *Settings → Claude → Connection* (the next one takes over at the limit) and switch on *Smart quota* there, so that the subscription whose week starts again first is spent first. What the pilot goes on despite (an MCP server that did not connect, a push that failed) is in yellow, *non-blocking*: it never waits for it. Details: [Configuration](REFERENCE.md#configuration).
+</details>
+
+<details>
+<summary><b>Where is my delivered project?</b></summary>
+
+In its folder (*Open the folder*), with the deliverable in `deliverable/` when there is one. The *Delivery* tab (in *More*) reads the final report for you: the alerts to read first, the figures, *In short*, *How to launch and test* with a *Copy* button for each command, *What was built*, then *See online* when the project is deployed and *Full report*. Every delivery is kept (Delivery 1, 2…) in `.athanor/done/livraisons/`, and a project reopened later says what changed since the previous one.
+</details>
+
+<details>
 <summary><b>Will it get in my way while I use the PC?</b></summary>
 
 The pilots run in the background, without a window. The programs they open (an editor, a game under test) go to the "Claude" desktop, never on your screen. The PC stays awake on its own while a pilot runs.
@@ -31,13 +43,13 @@ The pilots run in the background, without a window. The programs they open (an e
 <details>
 <summary><b>Does the project stay clean?</b></summary>
 
-Yes: Athanor only adds `.athanor/`, kept out of git through `.git/info/exclude` (never through your `.gitignore`). Delete it when you are done and the project is as you left it. To share the workshop with the people you work with, tick *Share the workshop (.athanor/) on GitHub* in the project's GitHub settings: whoever clones the repository and adds it to Athanor picks the work up where it stopped.
+Yes: Athanor only adds `.athanor/`, kept out of git through `.git/info/exclude` (never through your `.gitignore`). Delete it when you are done and the project is as you left it. To share the workshop with the people you work with, tick *Share the workshop (.athanor/) on GitHub* in *Manage → GitHub*: whoever clones the repository and adds it to Athanor picks the work up where it stopped.
 </details>
 
 <details>
 <summary><b>Can I use it on several PCs?</b></summary>
 
-Yes. Nothing is tied to a user name or a drive letter: paths come from your profile and software is detected on every drive. Download Athanor on each PC and run *Install everything* there. To go on with the same project from another PC: link it to GitHub with *Share the workshop (.athanor/) on GitHub*; on the other PC, connect to GitHub, create a project in an empty folder linked to the same repository (*Use one of my repositories*) and *Get GitHub's work* (*Start* offers it too): the plan comes along and the pilot takes it up where it stopped. Both at the same time: [Several computers](STUDIO.md#several-computers).
+Yes. Nothing is tied to a user name or a drive letter: paths come from your profile and software is detected on every drive. Download Athanor on each PC and run *Install everything* there. To go on with the same project from another PC: link it to GitHub with *Share the workshop (.athanor/) on GitHub*; on the other PC, connect to GitHub, create a project in an empty folder linked to the same repository (*Use one of my repositories*) and *Get GitHub's work* (*Start* offers it too): the plan comes along and the pilot takes it up where it stopped. Both at the same time: [Several computers](STUDIO.md#several-computers). To see them all from one: *My Athanors*, in the menu, opens your other Athanors' whole interface from this one, once paired through their remote access.
 </details>
 
 <details>
@@ -75,8 +87,8 @@ Nothing you have to do. The update moves nothing: projects, settings, the reques
 | Sandbox test: "CMD.EXE LAUNCHED FROM THE SANDBOX" | the seccomp filter is missing: *Repair* on the *System sandbox* line |
 | Unreal: "MCP unavailable for this cycle" | editor 5.8 with the Unreal MCP plugins, *Auto Start Server* checked, WSL network "mirrored" (`Athanor.exe reseau-unreal`) |
 | `tool`: "Docker not found" | start Docker Desktop, enable *WSL integration* |
-| "Usage limit reached, Claude is waiting" | expected; with `FALLBACK_MODEL`, Claude goes on with the fallback model, unless the limit hit is the account's own (5 hours, the week), which the fallback model shares |
-| "Connection problem" | missing or wrong token: *Settings*, or *Repair* on the *Token and model access* line |
+| "Usage limit reached, Claude is waiting" | expected: the line at the top of the project says which window and until when. Another connection in *Settings → Claude → Connection* takes over at the limit; with `FALLBACK_MODEL`, Claude goes on with the fallback model, unless the limit hit is the account's own (5 hours, the week), which the fallback model shares |
+| "Connection problem" | missing or wrong token: *Settings → Claude → Connection* (*Change the key*), or *Repair* on the *Token and model access* line |
 | An installation needs administrator rights | *Setup & health* → *Administrator rights for installations* → *Repair* (once) |
 | “The vault is locked” on an action of Servers or a deployment | unlock Athanor (its password, in the window or on a paired phone): the *infra* key opens only with it |
 | A server refused with “the host key changed” | the server was reinstalled, or someone is in between: check the new fingerprint on the server itself (`for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done`), then remove and add the server again |

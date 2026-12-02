@@ -23,6 +23,18 @@ Oui. Une demande ajoutée avec *Demandes → Tout de suite* est lue au début du
 </details>
 
 <details>
+<summary><b>Pourquoi le pilote attend-il ?</b></summary>
+
+La ligne en haut du projet dit pourquoi et jusqu'à quand : une fenêtre de quota pleine et sur quelle connexion, une limite de quota atteinte, le budget API dépensé, une question pour vous, une erreur avec les derniers mots de Claude ; son bouton ouvre la page qui le débloque. Un quota plein est la raison habituelle : le pilote reprend seul à la réinitialisation, et l'*Avancement* de *Suivi* montre chacune de ces attentes en bande orange. Pour attendre moins, ajoutez un autre abonnement ou une clé API dans *Réglages → Claude → Connexion* (la suivante prend le relais à la limite) et activez-y le *Quota intelligent*, pour que l'abonnement dont la semaine repart le premier soit dépensé en premier. Ce malgré quoi le pilote continue (un serveur MCP qui ne s'est pas connecté, un push raté) est en jaune, *non bloquant* : il ne l'attend jamais. Détails : [Configuration](REFERENCE.fr.md#configuration).
+</details>
+
+<details>
+<summary><b>Où est mon projet livré ?</b></summary>
+
+Dans son dossier (*Ouvrir le dossier*), avec le livrable dans `deliverable/` s'il y en a un. L'onglet *Livraison* (dans *Plus*) vous lit le rapport final : les alertes à lire d'abord, les chiffres, *En bref*, *Comment lancer et tester* avec un bouton *Copier* pour chaque commande, *Ce qui a été construit*, puis *Voir en ligne* quand le projet est déployé et *Rapport complet*. Chaque livraison est gardée (Livraison 1, 2…) dans `.athanor/done/livraisons/`, et un projet rouvert plus tard dit ce qui a changé depuis la précédente.
+</details>
+
+<details>
 <summary><b>Va-t-il me gêner pendant que j'utilise le PC ?</b></summary>
 
 Les pilotes tournent en arrière-plan, sans fenêtre. Les programmes qu'ils ouvrent (un éditeur, un jeu en test) vont sur le bureau « Claude », jamais sur votre écran. Le PC reste éveillé tout seul tant qu'un pilote tourne.
@@ -31,13 +43,13 @@ Les pilotes tournent en arrière-plan, sans fenêtre. Les programmes qu'ils ouvr
 <details>
 <summary><b>Le projet reste-t-il propre ?</b></summary>
 
-Oui : Athanor n'ajoute que `.athanor/`, tenu hors de git par `.git/info/exclude` (jamais par votre `.gitignore`). Supprimez-le à la fin et le projet est tel que vous l'avez laissé. Pour partager l'atelier avec ceux qui travaillent avec vous, cochez *Partager l'atelier (.athanor/) sur GitHub* dans les réglages GitHub du projet : qui clone le dépôt et l'ajoute à Athanor reprend le travail là où il s'était arrêté.
+Oui : Athanor n'ajoute que `.athanor/`, tenu hors de git par `.git/info/exclude` (jamais par votre `.gitignore`). Supprimez-le à la fin et le projet est tel que vous l'avez laissé. Pour partager l'atelier avec ceux qui travaillent avec vous, cochez *Partager l'atelier (.athanor/) sur GitHub* dans *Gérer → GitHub* : qui clone le dépôt et l'ajoute à Athanor reprend le travail là où il s'était arrêté.
 </details>
 
 <details>
 <summary><b>Puis-je l'utiliser sur plusieurs PC ?</b></summary>
 
-Oui. Rien n'est lié à un nom d'utilisateur ni à une lettre de disque : les chemins viennent de votre profil et les logiciels sont détectés sur tous les disques. Téléchargez Athanor sur chaque PC et lancez-y *Tout installer*. Pour continuer le même projet depuis un autre PC : liez-le à GitHub avec *Partager l'atelier (.athanor/) sur GitHub* ; sur l'autre PC, connectez-vous à GitHub, créez un projet dans un dossier vide lié au même dépôt (*Utiliser un de mes dépôts*) et *Récupérer le travail de GitHub* (*Démarrer* le propose aussi) : le plan suit et le pilote le reprend là où il s'était arrêté. Les deux en même temps : [Plusieurs ordinateurs](STUDIO.fr.md#plusieurs-ordinateurs).
+Oui. Rien n'est lié à un nom d'utilisateur ni à une lettre de disque : les chemins viennent de votre profil et les logiciels sont détectés sur tous les disques. Téléchargez Athanor sur chaque PC et lancez-y *Tout installer*. Pour continuer le même projet depuis un autre PC : liez-le à GitHub avec *Partager l'atelier (.athanor/) sur GitHub* ; sur l'autre PC, connectez-vous à GitHub, créez un projet dans un dossier vide lié au même dépôt (*Utiliser un de mes dépôts*) et *Récupérer le travail de GitHub* (*Démarrer* le propose aussi) : le plan suit et le pilote le reprend là où il s'était arrêté. Les deux en même temps : [Plusieurs ordinateurs](STUDIO.fr.md#plusieurs-ordinateurs). Pour les voir tous depuis un seul : *Mes Athanor*, dans le menu, ouvre toute l'interface de vos autres Athanor depuis celui-ci, une fois appairés par leur accès à distance.
 </details>
 
 <details>
@@ -75,8 +87,8 @@ Rien que vous ayez à faire. La mise à jour ne déplace rien : projets, réglag
 | Test de la barrière : « cmd.exe lancé depuis la barrière » | le filtre seccomp manque : *Réparer* sur la ligne *Barrière du système* |
 | Unreal : « MCP indisponible pour ce cycle » | éditeur 5.8 avec les plugins Unreal MCP, *Auto Start Server* coché, réseau WSL « mirrored » (`Athanor.exe reseau-unreal`) |
 | `tool` : « Docker introuvable » | lancez Docker Desktop, activez *WSL integration* |
-| « Quota atteint, Claude patiente » | normal ; avec `FALLBACK_MODEL`, Claude continue sur le modèle de secours, sauf si la limite atteinte est celle du compte (5 heures, la semaine), que le modèle de secours partage |
-| « Problème de connexion » | jeton absent ou faux : *Réglages*, ou *Réparer* sur la ligne *Jeton et accès au modèle* |
+| « Quota atteint, Claude patiente » | normal : la ligne en haut du projet dit quelle fenêtre et jusqu'à quand. Une autre connexion dans *Réglages → Claude → Connexion* prend le relais à la limite ; avec `FALLBACK_MODEL`, Claude continue sur le modèle de secours, sauf si la limite atteinte est celle du compte (5 heures, la semaine), que le modèle de secours partage |
+| « Problème de connexion » | jeton absent ou faux : *Réglages → Claude → Connexion* (*Changer la clé*), ou *Réparer* sur la ligne *Jeton et accès au modèle* |
 | Une installation demande les droits administrateur | *Installation & santé* → *Droits administrateur pour les installations* → *Réparer* (une seule fois) |
 | « Le coffre est verrouillé » sur une action de Serveurs ou un déploiement | déverrouillez Athanor (son mot de passe, dans la fenêtre ou sur un téléphone appairé) : la clé *infra* ne s'ouvre qu'avec lui |
 | Un serveur refusé avec « la clé d'hôte a changé » | le serveur a été réinstallé, ou quelqu'un s'est glissé entre les deux : vérifiez la nouvelle empreinte sur le serveur lui-même (`for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done`), puis retirez et ajoutez de nouveau le serveur |

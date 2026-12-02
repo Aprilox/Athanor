@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.4.1.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/3.5.0.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
 
@@ -33,8 +33,15 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hub.png" alt="La page d'accueil d'Athanor Hub : une grande conversation avec l'assistant à gauche, la marque d'Athanor et des façons de commencer tant qu'elle est vide, ses options toujours visibles sous le champ ; à droite, les projets qui attendent votre réponse et ceux qui sont en cours, chacun avec ses jalons" width="100%">
+  <img src="docs/images/hub.png" alt="La page d'accueil d'Athanor Hub : à gauche, le menu en groupes (Travail, Construire, Réseau) avec Chercher… et Ctrl K en haut et Arrêt d'urgence en bas ; au milieu, l'assistant, encore vide, avec la marque d'Athanor, trois façons de commencer et ses options sous le champ ; à droite, les projets qui attendent votre réponse et ceux qui sont en cours, chacun avec ses jalons faits" width="100%">
 </p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="Le Suivi d'un projet livré : Le code à côté de l'Avancement, avec le final de la livraison 2 (la composition du projet par langage, ses jalons, commits, fichiers, lignes, temps de travail et attente de quota) et le bouton Rejouer ; l'Avancement avec ses attentes de quota ; la Consommation en dessous" width="100%"><br><sub><b>Le code</b>, à côté de l'Avancement : le projet rejoué depuis son premier commit, et son final une fois livré.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/milestones.png" alt="La fenêtre Jalons et preuves : cinq jalons faits avec le nombre d'images de chacun ; M3 ouvert avec ses fichiers, ses tests, son temps de travail et sa part du quota de la semaine, ce qui a changé en trois lignes, puis l'écran d'accueil avant et après, sur l'ordinateur ou le téléphone" width="100%"><br><sub><b>Jalons et preuves</b> : chaque jalon fait avec ses chiffres et ses écrans avant et après.</sub></td>
+  </tr>
+</table>
 
 Athanor Hub est un **hub** : un seul programme, une seule fenêtre, d'où vous pilotez des **modules** qui travaillent ensemble, sans jamais accéder aux données ni aux secrets les uns des autres. **Studio** lance [Claude Code](https://claude.com/claude-code) cycle après cycle sur votre propre PC, avec votre propre abonnement Claude, jusqu'à la livraison d'un jeu, d'un site, d'une application ou d'un outil. **Serveurs** prépare votre VPS, son DNS et ses certificats, et met en ligne ce que Studio construit. Le **coffre** garde chaque clé chiffrée et ne donne à chaque projet que ce que vous lui accordez. Une seule phrase sur la page d'accueil peut tous les mettre au travail :
 
@@ -53,13 +60,16 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 ## Ce qu'il permet de faire
 
 - **Construire un projet entier pendant que vous faites autre chose.** Décrivez un jeu, un site, une app ou un outil avec vos mots. Claude Code travaille cycle après cycle, un jalon à chaque fois, teste et committe, des heures ou des jours, jusqu'à la livraison : limites d'usage, erreurs, redémarrages et nuits compris.
+- **Voir ce qui a été construit, jalon après jalon.** Chaque jalon fait garde ses preuves : ses chiffres et ses écrans avant et après, pris dans la vérification du projet lui-même, sans dépenser de quota. *Le code* dessine le projet en un ciel de fichiers qui grandit commit après commit, et *Rejouer* le rejoue depuis le premier commit. *Livraison* met en forme le rapport final de chaque livraison, ses alertes d'abord.
 - **Aller plus vite, ou dépenser moins.** Le mode parallèle met jusqu'à 10 ouvriers sur des jalons indépendants à la fois, le mode éco ménage le quota, le mode fast garde la vérification complète pour la fin ; plusieurs ordinateurs peuvent même construire un projet ensemble, par son dépôt GitHub.
+- **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API, dans votre ordre, chacun avec son quota sous les yeux et sa propre limite ; le quota intelligent utilise d'abord celui dont la semaine repart le plus tôt, et un projet peut garder ses propres clés.
 - **Une vraie équipe, de vrais outils.** Un chef de projet avec des éclaireurs, un architecte, des développeurs, un testeur et un critique ; des skills et des serveurs MCP d'un catalogue vérifié ; les logiciels de votre PC (Unreal Engine, Blender, le SDK Android, Docker) par une passerelle contrôlée.
 - **Le mettre en ligne sur vos propres serveurs.** Ajoutez un VPS : Athanor le lit, le prépare, règle son DNS et son HTTPS par Cloudflare, déploie après chaque jalon ou à la livraison, vérifie le site toutes les 15 minutes et revient à la version précédente en un clic.
 - **Gérer vos serveurs en le demandant.** Une mission sur des serveurs seuls (*installe nginx sur web-1 et PostgreSQL sur db-1, et relie-les*) : un pilote des serveurs la découpe en jalons, propose chaque changement et vous demande avant tout ce qui est risqué, ou travaille seul si vous l'y autorisez.
 - **Garder chaque clé hors de portée de l'IA.** Clés d'API, jetons et clés SSH vivent dans un coffre chiffré ; chaque projet reçoit exactement les clés que vous cochez ; l'IA demande, Athanor agit avec la clé, et chaque action va dans un journal d'audit.
-- **Tout suivre, de partout.** Une page d'accueil et une cloche pour tout ; votre téléphone, appairé par un code, montre le même Athanor et vous prévient quand Claude a besoin de vous ou qu'un projet est livré ; Claude Desktop peut piloter Athanor par son MCP.
+- **Tout suivre, de partout.** Une page d'accueil et une cloche pour tout ; votre téléphone, appairé par un code, s'ouvre sur *Mes projets* et vous prévient quand Claude a besoin de vous ou qu'un projet est livré (sur Android, les boutons de la notification y répondent) ; *Mes Athanor* ouvre vos autres Athanor, un portable ou un VPS, depuis celui-ci ; Claude Desktop peut piloter Athanor par son MCP.
 - **Ce que Claude ne peut pas faire, il vous le demande.** Créer un compte, payer, un code reçu par SMS deviennent des tâches aux étapes précises dans *Pour vous*, pendant que Claude continue le reste.
+- **Tout retrouver, à votre goût.** *Chercher…* ou Ctrl K trouve une page, un réglage, une action ou un mot du journal ; les Réglages tiennent en cinq catégories (Général, Claude, Sécurité, Cet ordinateur, Intégrations) ; six langues et dix palettes, dont Verre.
 
 ---
 
@@ -67,13 +77,13 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 
 | Module | Ce qu'il fait | Où |
 |---|---|---|
-| **[Le hub](docs/HUB.fr.md#le-hub)** | La page d'accueil : une conversation avec un assistant qui connaît Athanor, une tuile par module avec ses chiffres en direct, ce qui est en cours et ce qui vous attend. Une seule cloche pour toutes les alertes, une page *Projets* pour tout ce qui est en cours, un Guide et un court tutoriel pour chaque partie. | *Accueil*, *Projets* |
-| **[Studio](docs/STUDIO.fr.md#studio--les-projets-que-claude-construit)** | Les projets que Claude construit, un jalon par cycle : plan, équipe de sous-agents, modes parallèle, éco et fast, plusieurs ordinateurs sur un même projet, skills et serveurs MCP, GitHub, tâches pour vous. | *Studio* |
-| **[Coffre et accès](docs/VAULT.fr.md#coffre-et-accès)** | Vos clés, jetons et réglages, chiffrés et classés dans vos propres catégories. *Collez* un bloc `.env` et chaque clé est reconnue ; *Tester* la vérifie auprès de son propre service. Cochez une clé pour un projet (ou glissez-la) : le pilote reçoit exactement cela. | *Coffre*, *Studio › Accès* |
+| **[Le hub](docs/HUB.fr.md#le-hub)** | La page d'accueil : une conversation avec un assistant qui connaît Athanor, une tuile par module avec ses chiffres en direct, ce qui est en cours et ce qui vous attend. Une seule cloche pour toutes les alertes, une page *Projets* pour tout ce qui est en cours, le menu en groupes (Travail, Construire, Réseau), *Chercher…* ou Ctrl K pour aller partout, un Guide et un court tutoriel pour chaque partie. | *Accueil*, *Projets* |
+| **[Studio](docs/STUDIO.fr.md#studio--les-projets-que-claude-construit)** | Les projets que Claude construit, un jalon par cycle : plan, équipe de sous-agents, modes parallèle, éco et fast, plusieurs ordinateurs sur un même projet, quota intelligent, skills et serveurs MCP, GitHub, tâches pour vous. Le *Suivi* de chaque projet montre *Le code* à côté de l'*Avancement*, avec *Rejouer*, et ses jalons avec leurs preuves ; *Livraison* garde le rapport de chaque livraison. | *Studio* |
+| **[Coffre et accès](docs/VAULT.fr.md#coffre-et-accès)** | Vos clés, jetons et réglages, chiffrés et classés dans vos propres catégories. *Collez* un bloc `.env` et chaque clé est reconnue ; *Tester* la vérifie auprès de son propre service. Cochez une clé pour un projet (ou glissez-la) : le pilote reçoit exactement cela. | *Coffre*, *Studio › Plus › Accès* |
 | **[Serveurs](docs/SERVERS.fr.md#serveurs)** | Vos VPS et serveurs maison : une fiche lue en une minute, un agent d'exploitation qui propose des plans que vous acceptez, DNS et HTTPS Cloudflare, des déploiements avec retour arrière en un clic, des bilans de santé toutes les 15 minutes. | *Serveurs* |
 | **[Missions](docs/HUB.fr.md#missions)** | Un seul formulaire relie un projet Studio, ses serveurs et ses clés API (ou seulement des serveurs) : ce qu'il faut faire, le projet, le serveur avec un choix parmi trois (*A besoin de moi*, *Autonome avec l'IA* ou *Autonomie totale*), la clé ; *Lancer*. Chaque mission a son cadre : le projet et ses jalons, le serveur et son état (terminal, arrêter, relancer), la clé ; pause, arrêt, reprise, modification et suppression dans tout état. | *Missions* |
-| **[Déploiement et approbations](docs/SERVERS.fr.md#déploiement-et-approbations)** | Chaque projet a un onglet *Déploiement* : un serveur, une adresse, un plan avec vos mots et quand déployer ; Athanor prépare le serveur et met le projet en ligne. Chaque demande d'un agent vous parvient sous forme d'approbation ; tout est écrit dans un journal d'audit chaîné ; un bouton rouge arrête tout. | *Studio › Déploiement*, *Pour vous*, *Journal d'audit* |
-| **[MCP et Athanor distants](docs/HUB.fr.md#mcp-et-athanor-distants)** | Claude Desktop ou Claude Code pilotent Athanor par son MCP ; un autre Athanor (un portable, un VPS qui fait tourner Serveurs seul) rejoint le vôtre. Toujours appairé par un code **et** votre accord à l'écran. | *Réglages* |
+| **[Déploiement et approbations](docs/SERVERS.fr.md#déploiement-et-approbations)** | Chaque projet a un onglet *Déploiement* : un serveur, une adresse, un plan avec vos mots et quand déployer ; Athanor prépare le serveur et met le projet en ligne. Chaque demande d'un agent vous parvient sous forme d'approbation ; tout est écrit dans un journal d'audit chaîné ; un bouton rouge arrête tout. | *Studio › Déploiement*, *Studio › Plus › Pour vous*, *Journal d'audit* |
+| **[MCP et Athanor distants](docs/HUB.fr.md#mcp-et-athanor-distants)** | Claude Desktop ou Claude Code pilotent Athanor par son MCP ; un autre Athanor (un portable, un VPS qui fait tourner Serveurs seul) rejoint le vôtre ; *Mes Athanor* ouvre toute l'interface de vos autres Athanor depuis celui-ci. Toujours appairé par un code **et** votre accord à l'écran. | *Réglages › Intégrations*, *Mes Athanor* |
 
 Chaque module garde ses propres données (`modules/<nom>/` dans le dossier d'Athanor) et ne parle aux autres que par le hub, qui vérifie, journalise et vous demande quand c'est important. *Guide › Se repérer* en fait le tour, dans la fenêtre et dans le [terminal](docs/HUB.fr.md#dans-un-terminal).
 
@@ -116,13 +126,13 @@ Tout ce qui est à lui y va : sa copie de l'exécutable, ses réglages et votre 
 
 **Windows**
 
-1. Double-cliquez sur **`Athanor-Windows-x64.exe`**, puis *Oui*. Choisissez la langue, l'endroit du raccourci (le Bureau par défaut), le thème et l'accent : le guide du premier démarrage vous accompagne ensuite.
+1. Double-cliquez sur **`Athanor-Windows-x64.exe`**, puis *Oui*. Choisissez la langue, l'endroit du raccourci (le Bureau par défaut), la palette et l'accent : le guide du premier démarrage vous accompagne ensuite.
 2. **Installer** : une installation neuve démarre en **Windows natif** (rien d'autre à installer : *Tout installer* pose Git pour Windows, Python, Node.js, quelques petits outils et Claude Code pour Windows). Pour Claude dans une barrière, ouvrez l'onglet **WSL** d'*Installation & santé* : *Tout installer* y installe WSL2, Claude Code et la barrière (Linux demande un mot de passe une fois ; la toute première fois, un redémarrage peut être nécessaire, ouvrez ensuite « Ubuntu » une fois pour créer votre utilisateur et relancez l'installation). Une courte visite montre ensuite le mode, *Installation & santé*, un nouveau projet et *Démarrer*.
-3. **Se connecter** : *Installation & santé* → *Tout vérifier*. Sur la ligne *Jeton et accès au modèle*, cliquez sur *Réparer* : une fenêtre vous connecte à votre compte Claude. Collez le jeton dans *Réglages*.
+3. **Se connecter** : *Installation & santé* → *Tout vérifier*. Sur la ligne *Jeton et accès au modèle*, cliquez sur *Réparer* : une fenêtre vous connecte à votre compte Claude. Collez le jeton dans *Réglages → Claude → Connexion*, puis *Ajouter*.
 4. **Facultatif, recommandé** : *Installation & santé* → *Droits administrateur pour les installations* → *Réparer*. Windows vous demande votre accord **une seule fois** ; Claude n'aura plus jamais besoin d'un clic UAC.
 5. **Ajouter un projet** : un nom, son dossier (existant ou à créer, sur n'importe quel disque) et ce que vous voulez. Les technologies sont libres sauf si vous en imposez. ✨ *Améliorer avec Claude* transforme quelques mots en une demande complète ; vous pouvez revenir à la vôtre.
 6. **Démarrer.** Ajoutez d'autres projets de la même façon et faites-les tourner en même temps.
-7. **GitHub** (facultatif) : *Réglages → Options → GitHub → Se connecter à GitHub*, une fois ; ensuite *Gérer → GitHub* lie chaque projet à un dépôt (voir [GitHub](docs/STUDIO.fr.md#github) plus bas, et le *Guide* de l'application).
+7. **GitHub** (facultatif) : *Réglages → Intégrations → GitHub → Se connecter à GitHub*, une fois ; ensuite *Gérer → GitHub* lie chaque projet à un dépôt (voir [GitHub](docs/STUDIO.fr.md#github) plus bas, et le *Guide* de l'application).
 
 **Linux** (tout tourne nativement, sans WSL)
 
@@ -132,30 +142,30 @@ chmod +x Athanor-Linux-x64    # une fois : un fichier téléchargé n'est pas en
 ./Athanor-Linux-x64 tui       # un ordinateur sans écran (en SSH : d'elle-même) : son état, et l'appairage du téléphone
 ```
 
-Puis *Installation & santé* → *Tout installer* (Claude Code, la barrière et les outils ; Linux demande votre mot de passe une fois), le jeton dans *Réglages*, un projet et *Démarrer*, comme sous Windows (étapes 3, 5 et 6).
+Puis *Installation & santé* → *Tout installer* (Claude Code, la barrière et les outils ; Linux demande votre mot de passe une fois), le jeton dans *Réglages → Claude → Connexion*, un projet et *Démarrer*, comme sous Windows (étapes 3, 5 et 6).
 
 #### macOS, pas à pas
 
 1. Téléchargez [**Athanor-macOS.zip**](https://github.com/Aprilox/Athanor/releases/latest/download/Athanor-macOS.zip). Safari l'ouvre tout seul : **Athanor.app** est dans *Téléchargements* (avec un autre navigateur, double-cliquez une fois sur le zip). Une application est un dossier, c'est pourquoi elle voyage zippée. Athanor.app marche depuis *Téléchargements* ; dans *Applications*, il est chez lui (macOS l'y rouvre ensuite après une mise à jour et à l'ouverture de session).
 2. Ouvrez Athanor.app (double-clic). La première fois, macOS dit qu'il ne peut pas vérifier l'application, parce qu'elle n'est pas signée par Apple : cliquez sur *Terminé*, ouvrez *Réglages Système → Confidentialité et sécurité*, descendez jusqu'à *« Athanor » a été bloqué* et cliquez sur **Ouvrir quand même**, puis votre mot de passe. Une seule fois.
 3. *Créer* : le dossier d'Athanor est créé, puis sa fenêtre s'ouvre. Juste après la langue, elle propose un raccourci dans *Applications* : l'Athanor.app téléchargé ne sert alors plus.
-4. *Installation & santé* → *Tout installer*, *Tout vérifier*, puis la ligne *Jeton* → *Réparer*, et collez le jeton dans *Réglages*.
+4. *Installation & santé* → *Tout installer*, *Tout vérifier*, puis la ligne *Jeton* → *Réparer*, et collez le jeton dans *Réglages → Claude → Connexion*.
 5. Ajoutez un projet et *Démarrer*.
 
 Ce que *Tout installer* met sur le Mac, sa fenêtre et sa barrière : [macOS en détail](docs/REFERENCE.fr.md#macos-en-détail).
 
 ### 3. Vos dix premières minutes
 
-1. **L'accueil.** Athanor s'ouvre sur son hub. Posez à l'assistant n'importe quelle question sur Athanor, ou dites ce que vous voulez faire : il propose une carte, et rien ne démarre avant que vous appuyiez sur *Lancer*. *Guide*, à côté de la cloche, ouvre le Guide ; chaque module (Accueil, Studio, Coffre, Serveurs) montre une courte visite à votre première venue, à rejouer depuis *Guide › Tutoriels*.
-2. **Un mot de passe.** *Réglages → Options → Verrouiller*. Il verrouille l'application, protège les clés de serveurs du coffre et est redemandé à chaque approbation : définissez-le avant d'ajouter un serveur. Pas encore défini ? La première action qui en a besoin (donner une clé à un projet, par exemple) vous demande de le choisir sur place.
+1. **L'accueil.** Athanor s'ouvre sur son hub. Posez à l'assistant n'importe quelle question sur Athanor, ou dites ce que vous voulez faire : il propose une carte, et rien ne démarre avant que vous appuyiez sur *Lancer*. *Chercher…* en haut du menu (ou Ctrl K) trouve une page, un réglage ou une action. Le **?** à côté de la cloche ouvre le Guide ; chaque module (Accueil, Studio, Coffre, Serveurs) montre une courte visite à votre première venue, à rejouer depuis *Guide › Tutoriels*.
+2. **Un mot de passe.** *Réglages → Sécurité → Verrouiller*. Il verrouille l'application, protège les clés de serveurs du coffre et est redemandé à chaque approbation : définissez-le avant d'ajouter un serveur. Pas encore défini ? La première action qui en a besoin (donner une clé à un projet, par exemple) vous demande de le choisir sur place.
 3. **Le coffre.** *Coffre → Coller* : un bloc `.env`, un jeton ou une configuration MCP. Athanor reconnaît chaque clé et la garde chiffrée ; *Tester* la vérifie auprès de son propre service. Les clés de vos projets existants y sont déjà (importées au premier démarrage, rien n'a changé pour leurs pilotes).
-4. **Un projet.** *Studio → Nouveau projet* : un nom et ce que vous voulez, avec vos mots ; le dossier vous est proposé (✨ *Améliorer avec Claude* transforme quelques mots en une demande complète), puis *Démarrer*. Son onglet *Accès* dit quelles clés du coffre le pilote reçoit.
+4. **Un projet.** *Studio → Nouveau projet* : un nom et ce que vous voulez, avec vos mots ; le dossier vous est proposé (✨ *Améliorer avec Claude* transforme quelques mots en une demande complète), puis *Démarrer*. Son *Suivi* montre le travail (*Avancement*, *Le code*, les jalons avec leurs preuves) ; son onglet *Accès*, sous *Plus*, dit quelles clés du coffre le pilote reçoit.
 5. **Facultatif : un serveur.** *Serveurs → Ajouter un serveur* : son adresse, puis son empreinte à confirmer, puis une clé. Sa fiche apparaît une minute plus tard. Essayez d'abord sur un serveur sans importance ([docs/SERVEUR_DE_TEST.md](docs/SERVEUR_DE_TEST.md)).
 6. **Facultatif : le mettre en ligne.** L'onglet *Déploiement* du projet : choisissez le serveur et l'adresse, dites avec vos mots ce qu'il faut installer, et enregistrez. Ou dites-le sur l'*Accueil*, en une phrase qui nomme le projet et le serveur avec `@` : vérifiez la carte et *Lancer*.
 
 ### 4. Mettre à jour
 
-**Depuis l'application** : quand une nouvelle version sort, un bouton *Mettre à jour (X.Y.Z)* apparaît en haut de la fenêtre (Athanor regarde à son ouverture ; *Réglages → Options → Version* regarde tout de suite, et peut ne plus regarder à l'ouverture). *Mettre à jour maintenant* télécharge le fichier de votre système, le vérifie avec les empreintes de la version, puis Athanor se ferme, met la nouvelle version en place et se rouvre. Les pilotes en cours continuent.
+**Depuis l'application** : quand une nouvelle version sort, un bouton *Mettre à jour (X.Y.Z)* apparaît en haut de la fenêtre (Athanor regarde à son ouverture ; *Réglages → Général → Version* → *Chercher une mise à jour* regarde tout de suite, et peut ne plus regarder à l'ouverture ; *Historique des versions* y montre ce qu'a apporté chaque version). *Mettre à jour maintenant* télécharge le fichier de votre système, le vérifie avec les empreintes de la version, puis Athanor se ferme, met la nouvelle version en place et se rouvre. Les pilotes en cours continuent.
 
 **À la main** : fermez Athanor, téléchargez le nouveau fichier et ouvrez-le : il met à jour le dossier d'Athanor de la même façon. Sur le Mac, Athanor.app se télécharge une seule fois : ses mises à jour viennent ensuite de l'application (un Athanor.app plus ancien ouvre l'Athanor plus récent gardé dans son dossier).
 
@@ -181,8 +191,8 @@ Pareil sous Windows (PowerShell), Linux et macOS : cela construit `Athanor.exe` 
 
 | Guide | Ce que vous y trouvez |
 |---|---|
-| [Le hub](docs/HUB.fr.md) | L'accueil et *Projets*, s'y retrouver, les missions, l'assistant d'accueil, l'accès à distance depuis un téléphone, les clients MCP et les Athanor distants, l'interface terminal |
-| [Studio](docs/STUDIO.fr.md) | Comment le pilote construit un projet jalon après jalon : modes parallèle, éco et fast, économiser le quota, plusieurs ordinateurs, l'équipe, les pages, GitHub, ce que Claude peut faire ou non |
+| [Le hub](docs/HUB.fr.md) | L'accueil et *Projets*, s'y retrouver, les missions, l'assistant d'accueil, l'accès à distance depuis un téléphone, les clients MCP, les Athanor distants et *Mes Athanor*, l'interface terminal |
+| [Studio](docs/STUDIO.fr.md) | Comment le pilote construit un projet jalon après jalon : modes parallèle, éco et fast, économiser le quota, plusieurs ordinateurs, l'équipe, les pages (*Le code*, les preuves des jalons, *Livraison*), GitHub, ce que Claude peut faire ou non |
 | [Coffre et accès](docs/VAULT.fr.md) | Le coffre chiffré et les clés que reçoit chaque projet |
 | [Serveurs et déploiement](docs/SERVERS.fr.md) | Ajouter un serveur, l'agent ops et ses plans, le déploiement d'un projet, les approbations, le journal d'audit et l'arrêt d'urgence |
 | [Modèle de sécurité](docs/SECURITY.fr.md) | Contre quoi Athanor protège et contre quoi non, les huit règles et comment chacune est prouvée, la barrière |

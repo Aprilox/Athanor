@@ -94,7 +94,7 @@ func lancerModule(args []string) int {
 // the secret of instance.json, a file of the user's own): in a module without a window only.
 func (s *Serveur) apiInstanceModule(w http.ResponseWriter, r *http.Request) {
 	if !modeModule {
-		s.erreur(w, http.StatusForbidden, "Only an Athanor module without a window pairs from its terminal: use Settings › MCP clients.")
+		s.erreur(w, http.StatusForbidden, "Only an Athanor module without a window pairs from its terminal: use Settings › Integrations › MCP clients.")
 		return
 	}
 	m := s.cli()
@@ -163,7 +163,7 @@ func appairerModule(in io.Reader, out io.Writer) int {
 		fmt.Fprintln(out, err)
 		return 1
 	}
-	fmt.Fprintf(out, "Pairing code: %s (valid until %s).\nOn your hub: Settings › Remote Athanors › Add, with this module's remote access address and this code.\n",
+	fmt.Fprintf(out, "Pairing code: %s (valid until %s).\nOn your hub: Settings › Integrations › Remote Athanors › Add, with this module's remote access address and this code.\n",
 		c.Code, time.Unix(c.Fin, 0).Format("15:04"))
 	lecteur := bufio.NewScanner(in)
 	for time.Now().Unix() < c.Fin {

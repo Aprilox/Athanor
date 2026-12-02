@@ -249,7 +249,7 @@ async function resultatLierCompte(r, corps) {
     introuvable: [t("Your GitHub account ({0}) cannot see {1}: check the name, or ask its owner to add you as a collaborator.", [l.login || "?", l.depot]), "erreur"],
     refuse: [t("Your GitHub account ({0}) can read {1} but not push to it: its owner must give you write access (Settings › Collaborators).", [l.login || "?", l.depot]), "erreur"],
     reseau: [t("GitHub cannot be reached (network): try again in a moment."), "erreur"],
-    deconnecte: [t("This computer is not connected to GitHub: Settings › Options › GitHub."), "erreur"],
+    deconnecte: [t("This computer is not connected to GitHub: Settings › Integrations › GitHub."), "erreur"],
   }[l.resultat] || [t("Not linked: {0}", [l.detail || l.resultat]), "erreur"];
   toast(textes[0], textes[1]);
   if (l.resultat === "lie" && l.detail === "ancienne-cle") toast(t("The repository's previous key stays listed in its Settings › Deploy keys, where you can remove it."), "ok");
@@ -1437,7 +1437,7 @@ function alertesVous(n) { return n === 1 ? t("1 alert needs you") : t("{0} alert
 function naviguer() {
   if (document.body.classList.contains("menu-ouvert")) menuMobile(false);
   let page = (location.hash || "#accueil").slice(1);
-  // "#page@block": the page, then that block of it shown (the Guide's buttons: Settings › Options › GitHub…)
+  // "#page@block": the page, then that block of it shown (the Guide's buttons: Settings › Integrations › GitHub…)
   let ancre = "";
   if (page.includes("@")) { [page, ancre] = page.split("@", 2); history.replaceState(null, "", "#" + page); }
   if (ancre === "bloc-pcs") { ouvertIci("pcs-repli"); etat.ouvertsIci.pcsOuvert = true; } // a folded block the link points at: shown open
@@ -2158,7 +2158,7 @@ function rendreDepense(d) {
 // each cycle. A cycle that ends with a new commit is a milestone done (one milestone per cycle); the curve
 // is anchored on the true count of the plan.
 const PAUSE_AV = 20 * 60000; // Progress: a gap between two cycles longer than this is a pause, not work
-function rendreAvancement(stats, plan, faits, actif, attentes) {
+function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   const total = plan.length;
   const lignes = stats.map((s) => ({ ...s, fin: new Date(s.horodatage).getTime() })).filter((s) => !isNaN(s.fin)).sort((a, b) => a.fin - b.fin);
   if (lignes.length < 2 || !total) return "";
@@ -2275,7 +2275,7 @@ function rendreAvancement(stats, plan, faits, actif, attentes) {
     : eta ? t("At this pace, the last milestone around {0}: about {1} h of work and ≈ {2} $ more at list price.", [quandLisible(eta / 1000), heuresReste.toLocaleString(lang, { maximumFractionDigits: heuresReste < 10 ? 1 : 0 }), Math.round(coutReste)])
       + (aPlanifier ? " " + t("Each stage still to plan counted as about {0} milestones, as the stages planned so far.", [Math.round(parEtape)]) : "")
     : t("The estimate appears after two milestones.");
-  return `<div class="bloc"><div class="ligne m0"><h2 class="m0">${t("Progress")}</h2><span class="espace"></span><span class="muet petit">${tn(Math.max(0, reste), "1 milestone left", "{0} milestones left", [Math.max(0, reste)])}</span></div>
+  return `<div class="bloc"><div class="ligne m0 duo-tete"><h2 class="m0">${t("Progress")}</h2><span class="espace"></span><span class="muet petit">${tn(Math.max(0, reste), "1 milestone left", "{0} milestones left", [Math.max(0, reste)])}</span>${boutons}</div>
     <p class="av-resume">${h(resume)}</p>
     <svg class="avancement" viewBox="0 0 ${L} ${H}" role="img" aria-label="${h(resume)}">
       ${grilles}<path class="av-aire" d="${aire}"/>${breaks}${barres}<path class="av-ligne" d="${chemin}"/>${projection}${pts}
@@ -3112,7 +3112,7 @@ pages.suivi = async () => {
   </div>
   ${rendreBlocPCs(pcsDuProjet(v.projet.nom))}
   ${(pcsDuProjet(v.projet.nom) || {}).actif ? blocDirect(v.projet.nom) : ""}
-  ${rendreAvancement(stats, plan, faits, v.actif, v.attentes_quota)}
+  ${duoSuivi(v.projet.nom, rendreAvancement(stats, plan, faits, v.actif, v.attentes_quota, boutonDuo("avancement")), plan.length)}
   <details class="bloc plus-options" id="conso"${ouvertIci("conso") ? " open" : ""}><summary>${t("Usage")}</summary>
     ${stats.length ? `<div class="chiffres">
       <div class="chiffre"><b>${stats.filter((s) => !String(s.cycle).includes("·")).length}</b><span>${t("cycles")}</span></div>
@@ -3133,6 +3133,52 @@ pages.suivi = async () => {
     ${stats.length > 5 ? `<button type="button" class="btn btn-petit mt-1" data-stats-tous>${etat.ouverts.has("stats:tous") ? t("Last 5 cycles only") : t("All {0} cycles", [stats.length])}</button>` : ""}` : `<div class="vide">${t("Numbers appear at the end of the first cycle.")}</div>`}
   </details>`;
 };
+
+// The code's sky (replay.js) next to Progress: side by side, or one put forward and the other folded on its side
+// (remembered on this browser); on a narrow screen, one under the finger and the other a swipe away.
+const MODES_DUO = ["cote", "ciel", "avancement"];
+function modeDuo() { try { const m = localStorage.getItem("duo-suivi"); return MODES_DUO.includes(m) ? m : "cote"; } catch (e) { return "cote"; } }
+function boutonDuo(cote) {
+  const enAvant = modeDuo() === cote;
+  return `<button type="button" class="btn btn-petit duo-bouton" data-duo="${enAvant ? "cote" : cote}">${enAvant ? t("Side by side") : t("Put forward")}</button>`;
+}
+function duoSuivi(nom, avancement, total) {
+  const m = avancement ? modeDuo() : "seul", i = avancement ? etat.duoIndex || 0 : 0;
+  const repli = (titre, fleche) => `<button type="button" class="duo-repli" data-duo="cote" aria-label="${h(t("Show {0}", [titre]))}" title="${h(t("Show {0}", [titre]))}"><span class="duo-fleche"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="${fleche === "droite" ? "M9.5 5.5 16 12l-6.5 6.5" : "M14.5 5.5 8 12l6.5 6.5"}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>${h(titre)}</b></button>`;
+  return `<div class="duo duo-${m}">
+    ${avancement ? `<div class="duo-onglets" role="tablist">${[t("The code"), t("Progress")].map((x, k) => `<button type="button" role="tab" data-duo-aller="${k}" aria-selected="${i === k}">${h(x)}</button>`).join("")}</div>` : ""}
+    <div class="duo-piste">
+      <div class="duo-c"><div class="bloc"><div class="ligne m0 duo-tete"><h2 class="m0">${t("The code")}</h2><span class="espace"></span><button type="button" class="btn btn-petit" data-ciel-plein>${ic("agrandir")} ${t("Full screen")}</button>${avancement ? boutonDuo("ciel") : ""}</div>
+        <div class="ciel-place" data-ciel="${h(nom)}" data-ciel-total="${total}"></div></div>${repli(t("The code"), "droite")}</div>
+      ${avancement ? `<div class="duo-av">${avancement}${repli(t("Progress"), "gauche")}</div>` : ""}
+    </div></div>`;
+}
+// placerCiel: after a render, the page's sky put back in its place (the same one goes on: a refresh does not restart it)
+function placerCiel() {
+  const place = $("#page").querySelector("[data-ciel]");
+  if (!place) return; // another page: the sky waits aside, its drawing stopped
+  const cle = place.dataset.ciel + "#" + (place.dataset.cielJusqua || "");
+  if (!etat.ciel || etat.ciel.cle !== cle) {
+    if (etat.ciel) etat.ciel.fermer();
+    etat.ciel = Object.assign(creerCiel({ nom: place.dataset.ciel, jusqua: Number(place.dataset.cielJusqua || 0), total: Number(place.dataset.cielTotal || 0) }), { cle });
+  }
+  place.append(etat.ciel.el);
+  etat.ciel.placer();
+}
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-duo]");
+  if (d) { try { localStorage.setItem("duo-suivi", d.dataset.duo); } catch (x) { /* storage unavailable */ } rendrePage(); return; }
+  if (e.target.closest("[data-ciel-plein]") && etat.ciel) { etat.ciel.pleinEcran(); return; }
+  const a = e.target.closest("[data-duo-aller]"), piste = a && a.closest(".duo").querySelector(".duo-piste");
+  if (piste) piste.scrollTo({ left: Number(a.dataset.duoAller) * piste.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+document.addEventListener("scroll", (e) => { // the swipe between the two: its tab lit as soon as the panel is under the finger
+  const piste = e.target.classList && e.target.classList.contains("duo-piste") ? e.target : null;
+  if (!piste || !piste.clientWidth) return;
+  etat.duoIndex = Math.round(piste.scrollLeft / piste.clientWidth);
+  piste.closest(".duo").querySelectorAll("[data-duo-aller]").forEach((b) => b.setAttribute("aria-selected", String(Number(b.dataset.duoAller) === etat.duoIndex)));
+}, true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) rendrePage(); }); // the refreshes held while the sky filled the screen
 
 // M136: the project's deployment after a milestone or the delivery (relais_jalon.go)
 // the project's work on its servers, drawn as its code milestones are (Suivi): prepared, first deployment, each version, the next one
@@ -3218,7 +3264,7 @@ function blocRaccourci(r, titre, plus, champ = "rc-dossier") {
 }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-raccourci]"); if (!b) return;
-  if (b.dataset.raccourci === "plus-tard") { etat.raccourciPlusTard = true; localStorage.setItem("athanor.raccourci.plus-tard", "1"); toast(t("The shortcut stays in Settings › Options.")); rendrePage(); return; }
+  if (b.dataset.raccourci === "plus-tard") { etat.raccourciPlusTard = true; localStorage.setItem("athanor.raccourci.plus-tard", "1"); toast(t("The shortcut stays in Settings › General › Shortcut.")); rendrePage(); return; }
   if (b.dataset.raccourci === "relire") { etat.raccourciErreur = ""; raccourciConnu(); if (etat.assistant >= 0) rendreAssistant(); else rendrePage(); return; }
   b.disabled = true;
   const r = await action(api("raccourci", "POST", { dossier: ($("#" + (b.dataset.champ || "rc-dossier")) || {}).value || "" }));
@@ -3280,7 +3326,7 @@ const GUIDE = [
       ["Projects", "*Projects* lists everything under way in every module: its state, its progress, what it is doing now (“Milestone 5/14: …”) and what waits for you, with the reason. The filters show everything, only what needs you or only what is in progress; a click on a line opens its page. *New project* and *Join a project* are at the top.", "#global", "Projects"],
       ["The tabs", "At the top of a module, one line of tabs holds its pages. *Studio*: the project picker, then *Overview*, *Team*, *Requests*, *Chat*, *For you*, *Access*, *Log* and *Manage*. *Settings*: *Settings*, *Skills & MCP*, *Setup & health* and *Remote*. On a phone, the line scrolls sideways.", "#suivi", "Overview"],
       ["The bell", "The bell, at the top of the window, gathers what needs you in every module, one line each with its reason (“Studio, my-shop: …”). *View* opens the right page. *Ignore* hides a line and deletes nothing: it waits under *Ignored alerts*, where *Reopen* brings it back, and it comes back by itself when its reason changes."],
-      ["The Guide and the tutorials", "*Guide*, beside the bell, opens this page. Home, Studio and the Vault each have a short tutorial, shown on your first visit (the Vault's also opens from a project's *Access* tab). *Tutorials*, at the top of the Guide, replays any of them; *Settings › Options* › *Show the first-launch guide and the tutorials again* shows them all once more."],
+      ["The Guide and the tutorials", "*Guide*, beside the bell, opens this page. Home, Studio and the Vault each have a short tutorial, shown on your first visit (the Vault's also opens from a project's *Access* tab). *Tutorials*, at the top of the Guide, replays any of them; *Settings › General › Startup* › *Show the first-launch guide and the tutorials again* shows them all once more."],
       ["Only Studio?", "If you only build projects, nothing changes for you: *Studio* works on its own, as Athanor did before, and the other modules ask for nothing until you open them.", "#suivi", "Overview"],
       ["In a terminal", "`./athanor tui` opens on the same home page, to read: one block per module and what needs you. *2* pairs your phone (its QR code and 6 digits); the rest is done from the phone or the window."],
     ],
@@ -3301,7 +3347,7 @@ const GUIDE = [
       ["Test", "*Test* checks a key with its own service before you rely on it: Cloudflare and GitHub say whether it works and what it may do (a Cloudflare key then shows its zones and its rights on its card), an SSH key gives its type and whether its server answers. The key goes nowhere else."],
       ["The note for Claude", "After a test, Athanor proposes a short note from the result (the account, the zones, the rights). Change it as you like: it tells Claude what the key is for without showing it the value."],
       ["Categories", "*Categories* creates, renames and deletes your own (*Hosting* and *E-mail* are suggested); deleting one leaves its keys in the vault, without category. One search, by name or by category, serves the vault, the *@* mentions, the *Deployment* tab and the home cards."],
-      ["Two scopes: code and infra", "*code*: what a project's code uses (an API key, a test token). *infra*: the keys of your servers and accounts (Cloudflare, SSH, GitHub, a certificate, AWS). Athanor proposes the scope from the type, and you can change it. *infra* keys never leave Athanor and need a password for Athanor: without one, the infra scope stays greyed out.", "#options@bloc-verrou", "Settings › Options › Lock"],
+      ["Two scopes: code and infra", "*code*: what a project's code uses (an API key, a test token). *infra*: the keys of your servers and accounts (Cloudflare, SSH, GitHub, a certificate, AWS). Athanor proposes the scope from the type, and you can change it. *infra* keys never leave Athanor and need a password for Athanor: without one, the infra scope stays greyed out.", "#options@bloc-verrou", "Settings › Security › Lock"],
       ["Locked, unlocked", "The *code* keys reopen by themselves when Athanor starts on this PC. The *infra* keys open when you unlock Athanor (in the window, or from a paired phone). Locking, with the padlock or by itself, only locks the window: Claude's sessions, deployments, tasks and SSH sessions keep running and keep the keys without asking for the password again; the emergency stop or stopping Athanor close them. Locked, the page says so and offers *Unlock*. A paired phone sees the list, never a value, and cannot change it."],
       ["Your old keys come along", "On start-up, Athanor copies into the vault the keys it already had: each project's `.athanor/secrets.env`, the keys of *Skills & MCP* and those of its own `.env`. It reads those files without changing them, and starting again imports nothing twice. A line at the top of *Vault* gives the count: *Undo the import* removes exactly those entries, *Import again* brings them back."],
     ],
@@ -3332,7 +3378,7 @@ const GUIDE = [
     note: "An agent never decides for you: every request waits for your answer in the bell, on *For you* or on your phone, and leaves a line in the audit log." },
   { id: "serveurs", titre: "Add a server", intro: "Add your VPS or your home server: Athanor checks its fingerprint, connects with its own key kept in the vault, and reads what runs on it, in about a minute. A server's password is never kept.",
     etapes: [
-      ["Before you start", "A server's key is an *infra* entry of the vault: it opens only with Athanor's password. Choose one, then unlock Athanor; otherwise the Servers page tells you. A server is added on the computer, not from a paired phone.", "#options@bloc-verrou", "Settings › Options › Lock"],
+      ["Before you start", "A server's key is an *infra* entry of the vault: it opens only with Athanor's password. Choose one, then unlock Athanor; otherwise the Servers page tells you. A server is added on the computer, not from a paired phone.", "#options@bloc-verrou", "Settings › Security › Lock"],
       ["The address", "*Servers*, in the menu, then *+ Add a server*: the address, the port (22 by default), the user (`root` or a user with `sudo`) and a name if you like. Then *Continue*.", "#serveurs", "Servers"],
       ["The fingerprint", "Athanor reads the fingerprint the server presents and shows it. Compare it with the one the server itself gives (`for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done`, typed on the server or in your host's console), then tick *It is my server's fingerprint*. From then on Athanor refuses any other: if it changes, the connection is refused with a clear message."],
       ["Four ways to connect", "*The server's password*: Athanor keeps it in the vault and connects with it; no key is made and password logins stay open on the server. *A new key made by Athanor*: give the server's password once and Athanor puts the key there, or copy its public part into the server's `~/.ssh/authorized_keys` (or run the command shown), then *Verify*. *An SSH key you already have*: paste it or choose its file, with its passphrase if it has one; Athanor keeps it in the vault. *A key of the vault*: an SSH key you already use for this server. In native Windows mode, giving an existing key of the vault asks for Athanor's password."],
@@ -3353,7 +3399,7 @@ const GUIDE = [
     etapes: [
       ["Ask", "On the server's sheet, the *Tasks* block: type what should be done (“Install nginx and serve my site over HTTPS”), then *Launch*. The Servers agent gets tools for this server only, never its key nor its password, and loses them when the task ends. Tasks are launched from the computer; a paired phone follows them, read only.", "#serveurs", "Servers"],
       ["In native Windows mode", "Native mode has no barrier: an agent would run with all your rights on this PC. The task is refused, with *Switch to WSL*, or *Force this task* with Athanor's password if you accept the risk."],
-      ["Native mode's warnings", "Tick *Don't remind me again* in that window, or the switch in Settings › Options, and the next tasks are forced without asking nor the password. Each forcing stays logged, the *Native mode: no barrier* label stays at the top, and infra keys, production and destructive steps keep their own decision."],
+      ["Native mode's warnings", "Tick *Don't remind me again* in that window, or the switch in Settings › This computer › Execution mode, and the next tasks are forced without asking nor the password. Each forcing stays logged, the *Native mode: no barrier* label stays at the top, and infra keys, production and destructive steps keep their own decision."],
       ["The plan", "The agent first reads the sheet, the RUNBOOK and the state of the server. To change anything it must propose a plan: a summary, then numbered steps, each with its tool, its arguments and why. A security critic, another session that can only read, reviews it first; its verdict (no risk found, or the risks one per line) is on the plan's card."],
       ["Three classes", "Athanor ranks every step itself, whatever the agent says: *read* runs without asking; *change* (installing, writing a file, a service, a firewall rule) and *destructive* (deleting, stopping SSH, resetting the firewall) wait for a plan. A command hidden behind `bash -c`, `sudo`, an interpreter, or one Athanor cannot analyse counts as destructive."],
       ["Your agreement", "The plan waits in the bell and on *For you* for 2 hours. *Accept* decides it in the window you unlocked with Athanor's password (the assistant's chat beside the terminal too), or from a paired phone; *Refuse*, and nothing runs. Each accepted step runs once, exactly as shown: any other step needs a new plan. *Never ask again for this server* accepts its next changes once for all; destructive steps, and anything on a server that carries the production site of an older project, always wait for you.", "#pourvous", "For you"],
@@ -3408,7 +3454,7 @@ const GUIDE = [
     note: "The password never appears on a page, in an answer of Athanor, in the audit log nor on a paired phone. Its settings (server, port, sender) are not secret: they show on its card in the vault." },
   { id: "brancher-claude", titre: "Connect Claude Desktop", intro: "Claude Desktop or Claude Code on this PC can follow your projects through Athanor's MCP: read their plan and requests, add a request, start or pause a pilot. Only the projects and tools you allow, never more.",
     etapes: [
-      ["Open a code", "*Settings* › *MCP clients* › *Connect a client* shows a 6-digit code. It works once, for 10 minutes; *Close* withdraws it.", "#options@bloc-clients-mcp", "MCP clients"],
+      ["Open a code", "*Settings* › *Integrations* › *MCP clients* › *Connect a client* shows a 6-digit code. It works once, for 10 minutes; *Close* withdraws it.", "#options@bloc-clients-mcp", "MCP clients"],
       ["Pair in a terminal", "In a terminal on this PC, run the command shown under the code (*mcp-client appairer claude-desktop --sorte desktop*) and type the code. The terminal then waits for your yes."],
       ["Accept with a scope", "“claude-desktop wants to use Athanor's MCP” comes into *MCP clients*: tick the projects it may see (or *All projects*) and the tools it may use (reading is ticked; *ajouter_demande*, *pilote* and *proposer_mission* are not), then *Accept*. The terminal receives the token once and keeps it in your user folder, readable by you only."],
       ["Add it to Claude Desktop", "*Ready-to-copy configuration* gives the entry for *claude_desktop_config.json* (in Claude Desktop: *Settings* › *Developer* › *Edit Config*); restart Claude Desktop. For Claude Code: pair under the name *claude-code* with *--sorte code*, then *claude mcp add athanor -- Athanor mcp-client claude-code*."],
@@ -3419,8 +3465,8 @@ const GUIDE = [
     note: "Everything stays on this PC: the relay talks to Athanor on 127.0.0.1 only, with no address open on the Internet. Step by step, with troubleshooting: docs/MCP.md in the repository." },
   { id: "athanor-distant", titre: "Add a remote Athanor", intro: "Link another Athanor to this one, on this PC, on your network or on a VPS: its projects and its Servers module come into your hub, and you drive its pilots from here. No link is made without the 6-digit code it shows and its owner's yes.",
     etapes: [
-      ["There: open a code", "On the Athanor to add, *Settings* › *MCP clients* › *Connect a client* shows a 6-digit code (on a VPS with no window: *athanor module appairer* in its terminal). Its remote access must be on: its address is the one of its tunnel."],
-      ["Here: add it", "*Settings* › *Remote Athanors* › *Add a remote Athanor*: its remote access address (https://…) and the code, then *Add*. The line says *Waiting for the other one's yes*.", "#options@bloc-instances-pc", "Remote Athanors"],
+      ["There: open a code", "On the Athanor to add, *Settings* › *Integrations* › *MCP clients* › *Connect a client* shows a 6-digit code (on a VPS with no window: *athanor module appairer* in its terminal). Its remote access must be on: its address is the one of its tunnel."],
+      ["Here: add it", "*Settings* › *Integrations* › *Remote Athanors* › *Add a remote Athanor*: its remote access address (https://…) and the code, then *Add*. The line says *Waiting for the other one's yes*.", "#options@bloc-instances-pc", "Remote Athanors"],
       ["There: accept", "Its owner accepts this Athanor on its screen (in its terminal for a module), choosing the projects and the tools it lends. The token comes once and is kept in this Athanor's vault: unlock the vault to reach the remote one."],
       ["On this PC or the network", "The Athanors running on this computer show under *On this PC*: type the code the other one shows, then *Pair*. *Discover the Athanors of the local network* (off by default) lists those that announce their remote access address: a proposal only, linked with the code alone."],
       ["Its projects in your hub", "A remote Athanor with Studio brings its projects into *Projects* and the home page as *name@instance*, greyed while it is offline (its last list stays). *Start*, *Stop after cycle* and *Stop now* drive its pilot from here if it lent the *pilote* tool.", "#global", "Projects"],
@@ -3430,14 +3476,14 @@ const GUIDE = [
     note: "Nothing listens outside 127.0.0.1: the remote Athanor is reached through its own Cloudflare tunnel, and a client token works on the MCP only. Step by step, with troubleshooting: docs/REMOTE.md in the repository." },
   { id: "github", titre: "GitHub", intro: "Link a project to a GitHub repository: its commits go there after each milestone. Each computer connects to GitHub once, in the settings.",
     etapes: [
-      ["Connect this computer to GitHub", "Once per computer: *Settings › Options › GitHub › Connect to GitHub*. A window opens: sign in to GitHub and authorize. Athanor puts a key “Athanor (this computer)” on your GitHub account and keeps it, out of Claude's reach; it then links any repository your account can push to, yours or one you are a collaborator of.", "#options@bloc-connexion-gh", "Connect to GitHub"],
+      ["Connect this computer to GitHub", "Once per computer: *Settings › Integrations › GitHub › Connect to GitHub*. A window opens: sign in to GitHub and authorize. Athanor puts a key “Athanor (this computer)” on your GitHub account and keeps it, out of Claude's reach; it then links any repository your account can push to, yours or one you are a collaborator of.", "#options@bloc-connexion-gh", "Connect to GitHub"],
       ["Link the project", "*Manage › GitHub*: *Use one of my repositories* (OWNER/NAME) links at once, with no window; *Create a private repository* opens one sign-in, only to create it. Athanor checks right away that your account can push there, and says why when it cannot (not found, read only, network).", "#projet@gh-bloc", "Manage › GitHub"],
       ["Share the workshop", "Tick *Share the workshop (.athanor/) on GitHub* when someone else goes on with the project in their own Athanor: the request, the plan, the log and the documents go into the commits (never secrets.env, the raw logs nor the pilot's state). Working with other computers switches it on."],
       ["The pushes", "After each milestone and at the delivery, or with *Push now*. Never forced: if GitHub has commits the project does not, Athanor stops and says so. Each push is checked for secrets first (keys, tokens, .env files)."],
       ["The author of the commits", "Your name and your GitHub address (the private *noreply* one is proposed). By default the commits are yours alone, with no “Co-Authored-By: Claude” line; untick it to show Claude as co-author. Set it on each computer: the history then shows who did what."],
       ["Working in turns", "Two people on one repository, one after the other: the owner adds the other as a collaborator on GitHub (the repository's *Settings › Collaborators*). Each one connects their computer, links the project and ticks *Share the workshop*. Before working: *Get GitHub's work* brings in what the other pushed; *Start* checks it too and offers to bring it in first. When you stop, the push after each milestone (or *Save and push the work in progress*) leaves your work on GitHub for the other.", "#projet@gh-bloc", "Manage › GitHub"],
     ],
-    note: "*Settings › Options › GitHub › Disconnect* removes the key from this computer. A project linked by an older version with a key of its own shows *Use my GitHub connection* in its GitHub block." },
+    note: "*Settings › Integrations › GitHub › Disconnect* removes the key from this computer. A project linked by an older version with a key of its own shows *Use my GitHub connection* in its GitHub block." },
   { id: "distance", titre: "From your phone", intro: "Follow and drive Athanor from a phone or another computer, from anywhere, through a Cloudflare tunnel. Nothing to install on the phone.",
     etapes: [
       ["Switch it on", "*Remote* › *Remote access*. The first time, Athanor downloads Cloudflare's tunnel program.", "#distance", "Remote"],
@@ -3452,7 +3498,7 @@ const GUIDE = [
   { id: "pcs", titre: "Several computers", intro: "Several computers build one project at the same time, from one GitHub repository: each one takes a milestone no other one is building, and they merge each other's work. No GitHub organization is needed.",
     etapes: [
       ["What it needs", "One GitHub repository, and for each person an account that can push to it: the owner's own, or a collaborator's. The owner adds each person in the repository's *Settings › Collaborators* on GitHub (write access). A GitHub organization is not needed."],
-      ["Connect each computer", "On every computer, once: *Settings › Options › GitHub › Connect to GitHub*, with the account that can push to the repository.", "#options@bloc-connexion-gh", "Connect to GitHub"],
+      ["Connect each computer", "On every computer, once: *Settings › Integrations › GitHub › Connect to GitHub*, with the account that can push to the repository.", "#options@bloc-connexion-gh", "Connect to GitHub"],
       ["On the first computer", "Link the project to the repository (*Manage › GitHub*), then *Overview › Other computers › Work with other computers*. Athanor then shares the workshop (.athanor/): the others get the request, the plan and the log with the next push.", "#suivi@bloc-pcs", "Overview"],
       ["On each other computer", "*New project › Join a project*: the repository (OWNER/NAME), the same branch and a new empty folder. With the computer connected, the project arrives at once, with its request and its plan, already working with the others.", "#rejoindre", "Join a project"],
       ["What each computer is good at", "*Remote* › *This computer, for the other computers*: a name, what it has (`RTX 4090`), a few words (`gpu`, `network`). Claude marks the milestones that need one (`Needs: gpu.`), and the pilot gives them to a computer that has the word. Without words, the milestones are simply shared out. A word may carry a level from 1 to 9 (`gpu:3`): a milestone `Needs: gpu:3.` goes first to a computer at that level or more, the others take the lighter ones at the same time.", "#distance", "What this computer is good at"],
@@ -3727,7 +3773,7 @@ function choixGitHub(pre, nomPropose, v) {
     ${caseAuto(`id="${pre}-gh-auto"`, !(v && v.sans_pousse))}
     ${caseAtelier(`id="${pre}-gh-atelier"`, !!(v && v.atelier))}
     ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too (the access is kept).", [h(etat.ghConnexion.login)]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(etat.ghConnexion.login)])}</p>`
-      : pre !== "gh" && !(pre === "nm" && !mode) ? `<p class="attention petit" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Options › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}`;
+      : pre !== "gh" && !(pre === "nm" && !mode) ? `<p class="attention petit" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}`;
 }
 // the workshop shared on GitHub: for someone who takes the project over with their Athanor (off by default)
 const caseAuto = (attribut, coche) => `<label class="interrupteur"><input type="checkbox" ${attribut} ${coche ? "checked" : ""}><span>${t("Push automatically after each milestone")}</span></label>`;
@@ -3811,7 +3857,7 @@ function rendreGitHub(r) {
     ${caseAtelier("data-gh-atelier", g.atelier)}
     ${rendreAuteur(g.identite)}
     <label class="champ mt-2"><span>${t("GitHub branch")}</span><div class="ligne"><input type="text" id="gh-branche" value="${h(g.branche)}"><button class="btn btn-petit" data-gh="branche">${t("Change")}</button></div></label>
-    <p class="muet petit">${g.connexion ? t("Athanor pushes with this computer's connection to GitHub ({0}), out of Claude's reach (Settings › Options › GitHub). It never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).", [h((g.connexion_pc || {}).login || g.compte || "")]) : g.cle_compte ? t("The key Athanor pushes with is on your GitHub account (you are a collaborator of this repository): it stays out of Claude's reach, and you can remove it in GitHub's Settings › SSH and GPG keys. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).") : t("The key Athanor pushes with works for this repository only and stays out of Claude's reach. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).")}</p>
+    <p class="muet petit">${g.connexion ? t("Athanor pushes with this computer's connection to GitHub ({0}), out of Claude's reach (Settings › Integrations › GitHub). It never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).", [h((g.connexion_pc || {}).login || g.compte || "")]) : g.cle_compte ? t("The key Athanor pushes with is on your GitHub account (you are a collaborator of this repository): it stays out of Claude's reach, and you can remove it in GitHub's Settings › SSH and GPG keys. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).") : t("The key Athanor pushes with works for this repository only and stays out of Claude's reach. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).")}</p>
     ${g.connexion ? "" : `<div class="gh-ancienne-cle"><p class="attention petit m0">${t("This project still pushes with a key of its own, from an older version of Athanor. Move it to this computer's connection to GitHub: one key for every project, nothing to link again.")}</p>
       <div class="ligne">${cx.connecte ? `<button class="btn btn-petit btn-primaire" data-gh="connexion">${t("Use my GitHub connection")}</button>` : `<button class="btn btn-petit btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button>`}</div></div>`}
     <div class="ligne"><button class="btn btn-petit" data-gh="actualiser">${t("Refresh")}</button><button class="btn btn-petit btn-danger" data-gh="delier">${t("Unlink")}</button></div>`;
@@ -5118,7 +5164,9 @@ pages.livraison = async () => {
       ${affichee ? `${pourquoi ? `<p class="petit m0"><b>${t("Why:")}</b> ${pourquoi}.</p>` : ""}${depuis ? `<p class="petit m0"><b>${h(t("Since delivery {0}:", [y.n - 1]))}</b> ${depuis}.</p>` : ""}${x.depuis && (x.depuis.nb_commits || (x.depuis.jalons || []).length) ? `<button type="button" class="btn btn-petit" data-livraison-changements>${t("See the changes")}</button>` : ""}`
         : `<p class="muet petit m0">${h(chiffresLivraison(y))}.</p>`}</li>`;
   }).join("");
-  return `<div class="grille grille-2 livraison-page">${gauche}<div class="bloc"><h2>${t("The deliveries of this project")}</h2><ol class="frise-livraisons">${enCours}${items}</ol></div></div>`;
+  const ciel = `<div class="bloc ciel-livraison"><div class="ligne m0"><h2 class="m0">${h(t("The code of delivery {0}", [x.n]))}</h2><span class="espace"></span><button type="button" class="btn btn-petit" data-ciel-plein>${ic("agrandir")} ${t("Full screen")}</button></div>
+    <div class="ciel-place" data-ciel="${h(projet)}" data-ciel-jusqua="${x.n}"></div></div>`;
+  return `${ciel}<div class="grille grille-2 livraison-page">${gauche}<div class="bloc"><h2>${t("The deliveries of this project")}</h2><ol class="frise-livraisons">${enCours}${items}</ol></div></div>`;
 };
 async function modaleLivraison(quoi) {
   const d = etat.livraisonDonnees, x = d && d.detail;
@@ -5173,8 +5221,8 @@ function detailJalonPreuves(x, vue) {
         <span>${h(t("Screen {0} / {1}", [n + 1, ecrans.length]))} · ${h(nomEcran(im.nom))}</span>
         <button type="button" class="btn btn-petit" data-ecran="1"${n >= ecrans.length - 1 ? " disabled" : ""} aria-label="${h(t("Next"))}">${ic("droite")}</button></span>
         <span class="espace"></span>${formes.length > 1 ? `<span class="jalon-formes"><button type="button" class="btn btn-petit${tel ? "" : " actif"}" data-forme="pc">${t("Computer")}</button><button type="button" class="btn btn-petit${tel ? " actif" : ""}" data-forme="tel">${t("Phone")}</button></span>` : ""}</div>
-      <div class="avant-apres${tel ? " telephone" : ""}"><figure><figcaption class="muet">${t("Before")}</figcaption>${im.avant ? `<img data-image-jalon="avant/${h(im.nom)}" alt="${h(t("Before"))}">` : `<div class="vide petit">${t("New screen: there was none before.")}</div>`}</figure>
-        <figure><figcaption class="muet">${t("After")}</figcaption><img data-image-jalon="apres/${h(im.nom)}" alt="${h(t("After"))}"></figure></div>`;
+      <div class="avant-apres${tel ? " telephone" : ""}"><figure><figcaption class="muet">${t("Before")}</figcaption>${im.avant ? `<button type="button" class="jalon-loupe" data-jalon-plein="avant" title="${h(t("See it full screen"))}"><img data-image-jalon="avant/${h(im.nom)}" alt="${h(t("Before"))}"></button>` : `<div class="vide petit">${t("New screen: there was none before.")}</div>`}</figure>
+        <figure><figcaption class="muet">${t("After")}</figcaption><button type="button" class="jalon-loupe" data-jalon-plein="apres" title="${h(t("See it full screen"))}"><img data-image-jalon="apres/${h(im.nom)}" alt="${h(t("After"))}"></button></figure></div>`;
   const c = x.commits || [], f = x.liste_fichiers || [];
   const changements = vue.commit ? `<div class="jalon-changements">${c.length ? `<h4 class="m0">${h(t("Commits"))} · ${c.length}</h4><ul class="liste-code">${c.map((y) => { const i = y.indexOf(" "); return `<li><code>${h(i > 0 ? y.slice(0, i) : y)}</code> ${h(i > 0 ? y.slice(i + 1) : "")}</li>`; }).join("")}</ul>` : ""}
     ${f.length ? `<h4 class="m0">${h(t("Files touched"))} · ${p.fichiers}</h4><ul class="liste-code">${f.map((y) => `<li><code>${h(y)}</code></li>`).join("")}</ul>` : ""}</div>` : "";
@@ -5210,9 +5258,10 @@ async function modaleJalons(id) {
     el.classList.add("jalons-modale");
     imagesJalonPreuves(el, projet, vue); auChoisi(el);
     el.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-jalon-voir], [data-ecran], [data-forme], [data-jalon-images], [data-jalon-ecran], [data-jalon-commit], [data-jalon-journal]");
+      const b = e.target.closest("[data-jalon-voir], [data-ecran], [data-forme], [data-jalon-images], [data-jalon-ecran], [data-jalon-commit], [data-jalon-journal], [data-jalon-plein]");
       if (!b) return;
       e.preventDefault();
+      if (b.dataset.jalonPlein) return pleinEcranJalon(projet, vue, b.dataset.jalonPlein, () => rendre(el));
       if (b.dataset.jalonVoir !== undefined) {
         try { vue.d = await lire(b.dataset.jalonVoir); } catch (x) { return toast(x.message, "erreur"); }
         Object.assign(vue, { ecran: 0, tel: null, tout: false, commit: false });
@@ -5225,6 +5274,56 @@ async function modaleJalons(id) {
       rendre(el);
     });
   } });
+}
+// 3.4.2: a proof's image full screen, on a click: Before and After of the same screen to flip between (Space), the
+// milestone's other screens with the arrows; Escape, the cross or a click beside the image closes it, back on the
+// screen last seen
+function pleinEcranJalon(projet, vue, cote, apres) {
+  const x = vue.d.detail, images = (x.preuve && x.preuve.images) || [];
+  const formes = [...new Set(images.map((i) => !!i.telephone))], tel = vue.tel === null ? formes.length === 1 && formes[0] : vue.tel; // as detailJalonPreuves
+  const ecrans = images.filter((i) => !!i.telephone === tel);
+  if (!ecrans.length) return;
+  const v = document.createElement("div"), avant = document.activeElement;
+  v.className = "jalon-plein" + (tel ? " telephone" : ""); v.tabIndex = -1; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true"); v.setAttribute("aria-label", t("See it full screen"));
+  const rendreVue = () => {
+    const n = vue.ecran, im = ecrans[n];
+    if (!im.avant) cote = "apres";
+    v.innerHTML = `<div class="jalon-plein-barre"><span class="jalon-plein-titre"><b>${md(titrePlan(x.titre))}</b><span class="muet">${h(t("Screen {0} / {1}", [n + 1, ecrans.length]))} · ${h(nomEcran(im.nom))}</span></span>
+        ${im.avant ? `<span class="jalon-plein-choix" role="group"><button type="button" class="btn btn-petit${cote === "avant" ? " actif" : ""}" data-plein-cote="avant" aria-pressed="${cote === "avant"}">${t("Before")}</button><button type="button" class="btn btn-petit${cote === "apres" ? " actif" : ""}" data-plein-cote="apres" aria-pressed="${cote === "apres"}">${t("After")}</button></span>` : `<span class="badge">${t("new screen")}</span>`}
+        <button type="button" class="btn btn-petit" data-plein-fermer aria-label="${h(t("Close"))}">${ic("croix")}</button></div>
+      <div class="jalon-plein-scene">${ecrans.length > 1 ? `<button type="button" class="jalon-plein-nav" data-plein-ecran="-1"${n <= 0 ? " disabled" : ""} aria-label="${h(t("Previous"))}">${ic("gauche")}</button>` : ""}
+        <img data-image-jalon="${cote}/${h(im.nom)}" alt="${h((cote === "avant" ? t("Before") : t("After")) + " · " + nomEcran(im.nom))}">
+        ${ecrans.length > 1 ? `<button type="button" class="jalon-plein-nav" data-plein-ecran="1"${n >= ecrans.length - 1 ? " disabled" : ""} aria-label="${h(t("Next"))}">${ic("droite")}</button>` : ""}</div>
+      <p class="jalon-plein-aide muet petit">${h(ecrans.length > 1 ? t("Space: before / after · ← →: the other screens · Escape: close") : t("Space: before / after · Escape: close"))}</p>`;
+    imagesJalonPreuves(v, projet, vue);
+    v.focus({ preventScroll: true });
+  };
+  const fermer = () => {
+    if (!v.isConnected) return;
+    window.removeEventListener("keydown", clavier, true); document.removeEventListener("fullscreenchange", sortie);
+    v.remove();
+    if (document.fullscreenElement === v) document.exitFullscreen().catch(() => {});
+    apres(); if (avant?.isConnected) avant.focus({ preventScroll: true });
+  };
+  const aller = (d) => { const n = Math.min(Math.max(vue.ecran + d, 0), ecrans.length - 1); if (n !== vue.ecran) { vue.ecran = n; rendreVue(); } };
+  const basculer = () => { if (ecrans[vue.ecran].avant) { cote = cote === "avant" ? "apres" : "avant"; rendreVue(); } };
+  // before the milestones' window: Escape closes this view only
+  const clavier = (e) => {
+    const k = { Escape: fermer, ArrowLeft: () => aller(-1), ArrowRight: () => aller(1), " ": basculer, ArrowUp: basculer, ArrowDown: basculer }[e.key];
+    if (!k) return;
+    e.preventDefault(); e.stopImmediatePropagation(); k();
+  };
+  const sortie = () => { if (document.fullscreenElement !== v) fermer(); }; // Escape in full screen leaves it: the view closes with it
+  v.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-plein-cote], [data-plein-ecran], [data-plein-fermer]");
+    if (!b) { if (!e.target.closest("img")) fermer(); return; }
+    if (b.dataset.pleinCote) { cote = b.dataset.pleinCote; rendreVue(); } else if (b.dataset.pleinEcran) aller(Number(b.dataset.pleinEcran)); else fermer();
+  });
+  window.addEventListener("keydown", clavier, true);
+  document.body.append(v);
+  rendreVue();
+  // the screen itself when the browser allows it; the window covered otherwise
+  v.requestFullscreen?.().then(() => document.addEventListener("fullscreenchange", sortie)).catch(() => {});
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-jalons]");
@@ -5982,7 +6081,7 @@ function rendreBlocPCs(vp) {
       <p class="intro petit">${t("Build this project with other computers at the same time, from the same GitHub repository: each one takes a milestone no other one is building, the ones it is best at first, and they merge each other's work.")} ${lienGuide("pcs")}</p>
       <ol class="pas-pcs petit">
         <li>${t("Each person can push to {0}: its owner adds them as collaborators on GitHub (the repository's Settings › Collaborators). No organization needed.", [h(vp.depot || "")])}</li>
-        <li>${t("Each computer is connected to GitHub with that account (Settings › Options › GitHub).")}
+        <li>${t("Each computer is connected to GitHub with that account (Settings › Integrations › GitHub).")}
           ${cx.connecte ? `<span class="ok">${ic("ok")} ${t("This computer: {0}", [h(cx.login || "")])}</span>` : `<button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button>`}</li>
         <li>${t("Here, switch on Work with other computers: the workshop (.athanor/) is shared, so the others get the request and the plan.")}</li>
         <li>${t("On each other computer: New project › Join a project, with {0}, the same branch and an empty folder.", [h(vp.depot || "")])}</li>
@@ -6642,7 +6741,7 @@ async function rendreOptions() {
       </div>`,
   };
 };
-// Settings › MCP clients (hub_clients.go, hub_mcp_client.go): Claude Desktop or Claude Code pair with the
+// Settings › Integrations › MCP clients (hub_clients.go, hub_mcp_client.go): Claude Desktop or Claude Code pair with the
 // 6 digits shown here, the owner accepts with a scope (projects, tools), revokes; ready-to-copy snippets
 const OUTILS_LECTURE = ["etat", "projets", "plan", "demandes", "missions", "approbations"];
 function rendreClientsMCP(c) {
@@ -6705,7 +6804,7 @@ $("#page").addEventListener("click", async (ev) => {
   const v = await action(api("clients", "POST", corps));
   if (v) majClientsMCP(v);
 });
-// Settings › Remote Athanors › On this PC (hub_annonce.go): the other Athanors of this computer, read from
+// Settings › Integrations › Remote Athanors › On this PC (hub_annonce.go): the other Athanors of this computer, read from
 // their announcement; Pair asks the 6 digits the other one shows, never a link without them
 function rendreInstancesPC(v) {
   if (!v) return "";
@@ -6720,10 +6819,10 @@ function rendreInstancesPC(v) {
     ${ds.message ? `<p class="petit attention">${h(t(ds.message))}</p>` : ""}
     ${lies || `<p class="muet petit">${t("No remote Athanor linked yet.")}</p>`}
     <h3>${t("Add a remote Athanor")}</h3>
-    <p class="muet petit">${t("Its remote access address and the 6-digit code it shows (Settings › MCP clients › Connect); its owner then accepts this Athanor on its screen. The token is kept in the vault.")}</p>
+    <p class="muet petit">${t("Its remote access address and the 6-digit code it shows (Settings › Integrations › MCP clients › Connect); its owner then accepts this Athanor on its screen. The token is kept in the vault.")}</p>
     <div class="ligne"><input type="url" id="distant-url" placeholder="https://…" aria-label="${t("Remote access address")}"> <input type="text" id="distant-code" inputmode="numeric" maxlength="6" placeholder="${t("6-digit code")}" aria-label="${t("6-digit code")}"> <button class="btn btn-petit" data-distant="ajouter">${t("Add")}</button></div>
     <h3>${t("On this PC")}</h3>
-    <p class="muet petit">${t("The other Athanors running on this computer. Pairing is never automatic: type the 6-digit code the other one shows (Settings › MCP clients › Connect), then accept in its window.")}</p>
+    <p class="muet petit">${t("The other Athanors running on this computer. Pairing is never automatic: type the 6-digit code the other one shows (Settings › Integrations › MCP clients › Connect), then accept in its window.")}</p>
     ${liste || `<p class="muet petit">${t("No other Athanor is running on this computer.")}</p>`}
     <h3>${t("On the local network")}</h3>
     <label class="ligne"><input type="checkbox" id="mdns-actif" ${v.mdns ? "checked" : ""}> ${t("Discover the Athanors of the local network (mDNS)")}</label>
@@ -6899,7 +6998,7 @@ pages.acces = async () => {
   return `<div class="acces">
     <div class="bloc"><h2>${t("Access")}</h2><p class="intro petit">${t("Tick a key of the vault, or drag it into the list: the project receives it under the variable name shown.")}</p>
       ${inj.etat === "verrouille" ? `<p class="petit attention">${t("The vault is locked: the pilot's file is not updated until you unlock it.")}</p>` : ""}
-      ${d.natif ? `<div class="acc-natif"><p class="petit attention">${t(d.forcer_infra_natif ? "Forced: the keys of your servers and accounts (the infra entries) can be linked to this project, and the build command of its deployments runs with nothing between it and this PC. This choice is logged." : "Athanor runs directly on Windows: nothing separates Claude from the files of this PC. The keys of your servers and accounts (the infra entries) are therefore refused for this project. To use them while keeping them out of Claude's reach, switch to WSL, the Linux built into Windows, in Settings › Options.")}</p>
+      ${d.natif ? `<div class="acc-natif"><p class="petit attention">${t(d.forcer_infra_natif ? "Forced: the keys of your servers and accounts (the infra entries) can be linked to this project, and the build command of its deployments runs with nothing between it and this PC. This choice is logged." : "Athanor runs directly on Windows: nothing separates Claude from the files of this PC. The keys of your servers and accounts (the infra entries) are therefore refused for this project. To use them while keeping them out of Claude's reach, switch to WSL, the Linux built into Windows, in Settings › This computer › Execution mode.")}</p>
         <label class="petit"><input type="checkbox" data-acc-forcer${d.forcer_infra_natif ? " checked" : ""}> ${t("Force, knowing the risk")}</label> <a class="petit" href="#options">${t("Options")}</a></div>` : ""}</div>
     <div class="acc-grille">
       <div class="bloc acc-coffre"><h2>${t("Vault")}</h2>
@@ -7216,7 +7315,7 @@ function formulaireCoffre() {
       <div class="champ-bloc"><div class="champ-titre"><span id="cof-portee-nom">${t("Scope")}</span><button type="button" class="btn-info" data-cof-portee-info aria-expanded="false" aria-controls="cof-portee-aide" aria-label="${h(t("What does the scope change?"))}" title="${h(t("What does the scope change?"))}">i</button></div>
         <select id="cof-portee" aria-labelledby="cof-portee-nom" aria-describedby="cof-portee-aide"><option value="code">${t("code — read by Claude and your app")}</option><option value="infra"${portee === "infra" ? " selected" : ""}${mdp ? "" : " disabled"}>${t("infra — used only by Athanor, never shown")}</option></select></div>
     </div>
-    <div class="cof-portee-aide petit" id="cof-portee-aide" hidden>${aidePortee()}</div>${mdp ? "" : `<p class="muet petit">${t("The infra scope needs a password for Athanor.")} <a href="#options@bloc-verrou">${t("Settings › Options › Lock")}</a></p>`}` : ""}
+    <div class="cof-portee-aide petit" id="cof-portee-aide" hidden>${aidePortee()}</div>${mdp ? "" : `<p class="muet petit">${t("The infra scope needs a password for Athanor.")} <a href="#options@bloc-verrou">${t("Settings › Security › Lock")}</a></p>`}` : ""}
     ${secret ? `<div id="cof-champs-zone">${champsCoffre(type, x)}</div>` : ""}
     <label class="champ"><span>${t("Note for Claude")}</span><textarea id="cof-note" rows="2" maxlength="2000" placeholder="${h(t("What it is for, e.g. DNS of example.org"))}">${h(x ? x.note : "")}</textarea></label>
     <label class="champ"><span>${t("Value")}</span><input type="${secret ? "password" : "text"}" id="cof-valeur" autocomplete="new-password" spellcheck="false" value="${h(x && !secret ? x.valeur : "")}" placeholder="${x && secret ? "•••• " + h(t("saved")) : ""}"></label>
@@ -7492,7 +7591,7 @@ function carteServeur(x, fiche, envs, santeSites) {
 function messagesCoffreServeurs(c) {
   const e = (c || {}).etat || {};
   if (!c) return "";
-  if (!e.mot_de_passe) return `<p class="bloc petit attention srv-msg">${t("No password for Athanor: the keys of your servers need one (they open only with it).")} <a href="#options@bloc-verrou">${t("Settings › Options › Lock")}</a></p>`;
+  if (!e.mot_de_passe) return `<p class="bloc petit attention srv-msg">${t("No password for Athanor: the keys of your servers need one (they open only with it).")} <a href="#options@bloc-verrou">${t("Settings › Security › Lock")}</a></p>`;
   if (!e.infra) return `<form class="bloc cof-verrou" id="srv-verrou"><span class="croit">${t("Vault locked: the keys of your servers open only with your password")}</span>
       <span class="ligne m0"><input type="password" id="srv-deverrou" autocomplete="current-password" placeholder="${h(t("Password"))}" aria-label="${h(t("Password"))}"><button type="submit" class="btn btn-primaire">${t("Unlock")}</button></span></form>`;
   return "";
@@ -8149,7 +8248,7 @@ function blocTaches(ta, distant, annulations, envs) {
       <label for="srv-tache-texte"><b>${t("What should be done on this server?")}</b></label>
       <textarea id="srv-tache-texte" rows="3" maxlength="4000" placeholder="${h(t("e.g. Install nginx and serve my site over HTTPS"))}">${h(srv.texte)}</textarea>
       <p class="muet petit m0">${t("The Servers agent reads the server, then proposes a plan. Nothing changes before you accept it on its card; a security critic reads it first, the paths a step names are archived before it runs, a file the agent rewrites keeps its previous copy, and an external check follows.")}</p>
-      ${(ta || {}).natif ? `<p class="petit pv-vous m0">${t((ta || {}).sans_rappels ? "Native Windows mode has no barrier: your tasks are forced without asking (warnings turned off in Settings › Options), and logged." : "Native Windows mode has no barrier: a task runs only if you force it, with Athanor's password.")}</p>` : ""}
+      ${(ta || {}).natif ? `<p class="petit pv-vous m0">${t((ta || {}).sans_rappels ? "Native Windows mode has no barrier: your tasks are forced without asking (warnings turned off in Settings › This computer › Execution mode), and logged." : "Native Windows mode has no barrier: a task runs only if you force it, with Athanor's password.")}</p>` : ""}
       ${envs.length ? `<label class="petit" for="srv-tache-env">${t("For the project")} <select id="srv-tache-env"><option value="">${t("None (this server only)")}</option>${envs.map((pe) => `<option value="${h(pe)}">${h(envs.filter((x) => projetDeSite(x) === projetDeSite(pe)).length > 1 ? pe : projetDeSite(pe))}</option>`).join("")}</select></label>
       <p class="muet petit m0">${t("With a project, the agent can also change the DNS, HTTPS and protection of its site's address, on that name only.")}</p>` : ""}
       <div class="ligne m0"><button type="submit" class="btn">${t("Launch")}</button></div></form>`}
@@ -9799,6 +9898,7 @@ $("#page").addEventListener("change", (ev) => {
 async function rendrePage() {
   // renders overlap (a live refresh of one page, a click to another): only the last one asked is shown
   if (!etat.page || etat.verrouille) return; // locked: no data asked before the password (rendered at unlock)
+  if (etat.ciel && document.fullscreenElement === etat.ciel.el) return; // a rebuild would take the sky off the screen: done when it leaves it
   const n = ++numeroRendu;
   const p = pages[etat.page] || pages.suivi;
   let html;
@@ -9811,6 +9911,7 @@ async function rendrePage() {
   const replis = etat.repliRendu === vueRepli ? [...$("#page").querySelectorAll("details.plus-options")].map((x) => x.open) : []; // opened by hand: kept open across a refresh
   garderFocus($("#page"), () => { $("#page").innerHTML = html; }, etat.hashRendu === location.hash); // by rank only when the same view is refreshed
   etat.hashRendu = location.hash;
+  placerCiel();
   $("#page").querySelectorAll("details.plus-options").forEach((x, i) => { if (replis[i]) x.open = true; });
   etat.pageRendue = etat.page; etat.repliRendu = vueRepli;
   if (etat.visite >= 0 && !$("#visite").hidden) { etat.visiteCible = null; placerVoile(); placerBulle(); } // the page rebuilt: the target found again, or the bubble aside
@@ -9952,7 +10053,7 @@ $("#page").addEventListener("click", async (ev) => {
       if (!depot) { toast(t("Write the repository as OWNER/NAME (e.g. octocat/my-site)."), "erreur"); return; }
       const nom = $("#np-nom").value.trim() || nomDepuisDepot(depot);
       const branche = $("#rj-branche").value.trim() || "main";
-      if (!(etat.ghConnexion || {}).connecte) { toast(t("To join a project, connect this computer to GitHub first, once (Settings › Options › GitHub)."), "erreur"); return; }
+      if (!(etat.ghConnexion || {}).connecte) { toast(t("To join a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub)."), "erreur"); return; }
       b.disabled = true;
       const r = await action(api("projets", "POST", { nom, dossier: $("#np-dossier").value, demande: "", rejoindre: true }));
       b.disabled = false;
@@ -9972,7 +10073,7 @@ $("#page").addEventListener("click", async (ev) => {
     if (b.id === "np-creer") {
       if (b.disabled) return;
       const gh = lireChoixGitHub("np", $("#np-nom").value); if (gh === false) return;
-      if (gh && !(etat.ghConnexion || {}).connecte) { toast(t("To link a project, connect this computer to GitHub first, once (Settings › Options › GitHub)."), "erreur"); return; }
+      if (gh && !(etat.ghConnexion || {}).connecte) { toast(t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub)."), "erreur"); return; }
       b.disabled = true; // one project per click, even on a double-click
       const r = await action(api("projets", "POST", { nom: $("#np-nom").value, dossier: $("#np-dossier").value, demande: $("#np-demande").value }));
       b.disabled = false;

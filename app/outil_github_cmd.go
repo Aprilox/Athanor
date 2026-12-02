@@ -1537,14 +1537,14 @@ func enregistrerGH(args []string, w io.Writer) int {
 }
 
 // modeleDeconnecteGH: a project that pushes with this computer's connection, while it is disconnected.
-const modeleDeconnecteGH = "This computer is no longer connected to GitHub: connect it again (Settings › Options › GitHub). The project stays linked to {0} and pushes again by itself."
+const modeleDeconnecteGH = "This computer is no longer connected to GitHub: connect it again (Settings › Integrations › GitHub). The project stays linked to {0} and pushes again by itself."
 
 // refusCleGH: why GitHub refused, as precisely as its answer says: the connection's key not accepted at all
 // (permission denied (publickey)), the repository out of the account's reach, or a key of the project's own.
 func refusCleGH(r reglagesGH, sortie string) (string, []string) {
 	switch {
 	case r.Connexion && contientGH(sortie, `publickey`):
-		return "GitHub does not accept this computer's key: Settings › Options › GitHub › Connect again (a new key goes on your account). The project stays linked to {0}.", []string{r.Depot}
+		return "GitHub does not accept this computer's key: Settings › Integrations › GitHub › Connect again (a new key goes on your account). The project stays linked to {0}.", []string{r.Depot}
 	case r.Connexion:
 		return "Your GitHub account ({1}) cannot push to {0}: the repository was deleted or renamed, or the account lost its access. Check it on GitHub, or link the project again.", []string{r.Depot, firstNonEmpty(lireConnexionGH().Login, r.Compte)}
 	}

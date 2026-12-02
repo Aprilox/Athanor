@@ -108,7 +108,7 @@ func TestDeuxInstances(t *testing.T) {
 	a := lancer("a", nil)
 	b := lancer("b", []Projet{{Nom: "jeu", Dossier: jeu}})
 
-	// B opens a code (Settings › MCP clients › Connect); the CI reads it through the test hook
+	// B opens a code (Settings › Integrations › MCP clients › Connect); the CI reads it through the test hook
 	// (ATHANOR_TEST_CODE_FICHIER); A adds B by its address and that code
 	var clients struct {
 		Code     string

@@ -25,7 +25,7 @@ const (
 	errAccesDeja     = erreurEntree("This entry is already given to this project")
 	errAccesInconnu  = erreurEntree("Unknown access")
 	// native Windows mode has no barrier: an infra entry linked there could be read by any agent
-	errAccesInfraNatif = erreurEntree("Native Windows mode has no barrier: any agent can read every file of this PC, so infra entries are refused here. Switch to WSL in Settings › Options, or tick Force, knowing the risk for this project.")
+	errAccesInfraNatif = erreurEntree("Native Windows mode has no barrier: any agent can read every file of this PC, so infra entries are refused here. Switch to WSL in Settings › This computer › Execution mode, or tick Force, knowing the risk for this project.")
 	errAccesConfirmer  = erreurEntree("Confirm forcing first")
 )
 

@@ -182,7 +182,7 @@ func (s *Serveur) apiInstances(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) appairerInstance(dossier, id, code string) error {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
-		return errors.New("Type the 6-digit code shown by the other Athanor (Settings › MCP clients › Connect).")
+		return errors.New("Type the 6-digit code shown by the other Athanor (Settings › Integrations › MCP clients › Connect).")
 	}
 	for _, a := range lireAnnonces(dossier) {
 		if a.ID != id || id == idInstance() {

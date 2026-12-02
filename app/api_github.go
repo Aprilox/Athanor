@@ -265,7 +265,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		}
 		if !v.ConnexionPC.Connecte {
 			// every project pushes with this computer's connection (no key for one repository any more)
-			s.erreur(w, http.StatusBadRequest, "This computer is not connected to GitHub: Settings › Options › GitHub.")
+			s.erreur(w, http.StatusBadRequest, "This computer is not connected to GitHub: Settings › Integrations › GitHub.")
 			return
 		}
 		if c.Mode == "creer" && v.ConnexionPC.AccesGarde {

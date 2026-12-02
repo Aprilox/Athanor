@@ -118,7 +118,7 @@ func (s *Serveur) ajouterDistant(brut, code string) error {
 	}
 	code = strings.TrimSpace(code)
 	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
-		return errors.New("Type the 6-digit code shown by the other Athanor (Settings › MCP clients › Connect).")
+		return errors.New("Type the 6-digit code shown by the other Athanor (Settings › Integrations › MCP clients › Connect).")
 	}
 	u, _ := url.Parse(base)
 	corps, _ := json.Marshal(map[string]string{"code": code, "nom": nomCeHub(), "sorte": "athanor"})

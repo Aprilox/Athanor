@@ -2,7 +2,7 @@ package main
 
 // athanor mcp-client (ARCHITECTURE.md §Ouverture, stage 11): the stdio relay an external MCP client
 // (Claude Desktop, Claude Code) starts. "mcp-client appairer NAME" pairs it in the terminal (the 6 digits
-// shown by Settings › MCP clients, then the owner's consent on screen) and keeps its token in
+// shown by Settings › Integrations › MCP clients, then the owner's consent on screen) and keeps its token in
 // UserConfigDir()/athanor-clients/NAME.jeton (0600); "mcp-client NAME" relays stdin/stdout to /api/mcp with
 // that token. Athanor closed or the token revoked: a clear tool error, never a wait without end.
 
@@ -88,7 +88,7 @@ func appairerClientTerminal(in io.Reader, out io.Writer, nom, sorte, fichierInst
 	}
 	port := portInstance(fichierInst)
 	if port <= 0 {
-		return errors.New("Athanor is not open on this computer: open it, then Settings › MCP clients › Connect")
+		return errors.New("Athanor is not open on this computer: open it, then Settings › Integrations › MCP clients › Connect")
 	}
 	base := "http://127.0.0.1:" + strconv.Itoa(port) + "/api/mcp/appairer"
 	client := &http.Client{Timeout: 15 * time.Second}
@@ -104,7 +104,7 @@ func appairerClientTerminal(in io.Reader, out io.Writer, nom, sorte, fichierInst
 		return r.StatusCode, v, nil
 	}
 	texte := func(v map[string]any) string { s, _ := v["erreur"].(string); return s }
-	fmt.Fprint(out, "In Athanor: Settings › MCP clients › Connect. Type the 6-digit code shown there: ")
+	fmt.Fprint(out, "In Athanor: Settings › Integrations › MCP clients › Connect. Type the 6-digit code shown there: ")
 	ligne, _ := bufio.NewReader(in).ReadString('\n')
 	code, v, err := poster(base, map[string]string{"code": strings.TrimSpace(ligne), "nom": nom, "sorte": sorte})
 	if err != nil {

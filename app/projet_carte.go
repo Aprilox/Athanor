@@ -95,7 +95,7 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 	case v.Lie:
 		return nil
 	case !v.ConnexionPC.Connecte:
-		return errors.New("This computer is not connected to GitHub: Settings › Options › GitHub.")
+		return errors.New("This computer is not connected to GitHub: Settings › Integrations › GitHub.")
 	}
 	if mode == "lier" {
 		out, _ := s.executerGitHub(p, 15*time.Minute, "lier-compte", depot, auto, "", atelier, "0", "0")
@@ -109,7 +109,7 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 		return nil
 	}
 	if !v.ConnexionPC.AccesGarde { // no sign-in window in a launch
-		return errors.New("Creating a repository from a card needs the access kept on this computer: Settings › Options › GitHub.")
+		return errors.New("Creating a repository from a card needs the access kept on this computer: Settings › Integrations › GitHub.")
 	}
 	out, err := s.executerGitHub(p, 15*time.Minute, "lier", "creer", depot, auto, "", atelier)
 	if gh, _ := s.etatGitHub(p); err != nil || !gh.Lie {

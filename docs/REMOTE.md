@@ -5,15 +5,17 @@
 Another Athanor, on this PC, on your network or on a VPS, can be linked to this one: its projects and its Servers module come into your hub, and you drive its pilots from here. No link is made without the 6-digit code it shows **and** its owner's yes. In the app, *Guide › Add a remote Athanor* walks through the same steps; Claude Desktop is in [MCP.md](MCP.md).
 
 <p align="center">
-  <img src="images/remote-athanors.png" alt="Settings, Remote Athanors block: two linked Athanors, Atelier and Portable, online with their Studio module, the add form with the remote access address and the 6-digit code" width="100%">
+  <img src="images/integrations.png" alt="Settings › Integrations: in the middle, the Remote Athanors card with no remote Athanor linked yet, the Add a remote Athanor form (its remote access address, the 6-digit code, Add), then On this PC and On the local network; GitHub above it, and on the right the MCP clients card, where the other Athanor opens its code with Connect a client" width="100%">
 </p>
+
+**Remote Athanor or My Athanors?** A remote Athanor lends you some of its projects and tools through its MCP, as its owner chooses: they come into your own *Projects*, and you start or stop their pilots from here. [My Athanors](HUB.md#my-athanors) (since 3.3.0) opens another Athanor's whole interface instead, apart from this one's pages: this Athanor becomes one of its trusted devices, paired through its remote access with the link and the code of *Settings › Remote › Pair a device*. The two are separate pairings, each with its own code and its owner's yes.
 
 ## Step by step
 
-1. **There: open a code.** On the Athanor to add, *Settings › MCP clients › Connect a client* shows a 6-digit code (on a VPS with no window: `athanor module appairer` in its terminal). Its **remote access** must be on: the address you give is the one of its tunnel (`https://…`).
-2. **Here: add it.** *Settings › Remote Athanors › Add a remote Athanor*: its remote access address and the code, then *Add*. The line says *Waiting for the other one's yes*.
+1. **There: open a code.** On the Athanor to add, *Settings › Integrations › MCP clients › Connect a client* shows a 6-digit code (on a VPS with no window: `athanor module appairer` in its terminal). Its **remote access** must be on: the address you give is the one of its tunnel (`https://…`).
+2. **Here: add it.** *Settings › Integrations › Remote Athanors › Add a remote Athanor*: its remote access address and the code, then *Add*. The line says *Waiting for the other one's yes*.
 3. **There: accept.** Its owner accepts this Athanor on its screen (in its terminal for a module, `Accept? [y/N]`), choosing the projects and the tools it lends. The token comes once and is kept in **this** Athanor's vault (entry `athanor-distant-<id>`, *infra*): unlock the vault to reach the remote one. Vault locked: the line says *Vault locked* and the token waits in memory only.
-4. **On this PC, or on the network.** The Athanors running on this computer show under *On this PC*: type the code the other one shows, then *Pair*. *Discover the Athanors of the local network* is **off by default**; on, it lists the Athanors that announce their remote access address. A discovered Athanor is a proposal only: it is linked with its code and its owner's yes, never by itself.
+4. **On this PC, or on the network.** The Athanors running on this computer show under *On this PC*: type the code the other one shows, then *Pair*. Under *On the local network*, *Discover the Athanors of the local network (mDNS)* is **off by default**; on, it lists the Athanors that announce their remote access address. A discovered Athanor is a proposal only: it is linked with its code and its owner's yes, never by itself.
 
 ## What you get
 
@@ -58,7 +60,7 @@ More in [MODULE.md](MODULE.md).
 
 ## Remove a link
 
-*Remove* on its line deletes the link and its token here, and revokes it on the other side when it answers. The other Athanor can revoke it too, in its *MCP clients*: the line then says *Pairing revoked*. Each pairing, call and removal goes to the audit log of both Athanors.
+*Remove* on its line deletes the link and its token here, and revokes it on the other side when it answers. The other Athanor can revoke it too, in its *Settings › Integrations › MCP clients*: the line then says *Pairing revoked*. Each pairing, call and removal goes to the audit log of both Athanors.
 
 ## Troubleshooting
 

@@ -5,12 +5,12 @@
 Athanor a un seul serveur MCP. Claude Desktop ou Claude Code, **sur ce PC**, peut s'en servir pour suivre vos projets : lire leur plan et leurs demandes, ajouter une demande, démarrer ou mettre en pause un pilote. Seulement les projets et les outils que vous autorisez, jamais plus. Dans l'application, *Guide › Brancher Claude Desktop* reprend les mêmes étapes ; un autre Athanor relié à celui-ci est dans [REMOTE.fr.md](REMOTE.fr.md).
 
 <p align="center">
-  <img src="images/mcp-clients.png" alt="Réglages, bloc Clients MCP : Claude Code appairé avec son périmètre, une demande de Claude Desktop en attente avec les projets et les outils à cocher, et la configuration prête à copier ouverte" width="100%">
+  <img src="images/integrations.png" alt="Réglages › Intégrations : à droite, la carte Clients MCP avec Brancher un client, Claude Code (code) appairé avec un projet et les outils etat, projets, plan, demandes et ajouter_demande, Claude Desktop (desktop) avec Tous les projets et les outils de lecture, chacun avec sa dernière utilisation et Révoquer, et la Configuration prête à copier repliée ; GitHub et Athanor distants à gauche" width="100%">
 </p>
 
 ## Pas à pas
 
-1. **Ouvrir un code.** *Réglages › Clients MCP › Brancher un client* affiche un code à 6 chiffres. Il ne sert qu'une fois, pendant 10 minutes (5 essais faux le ferment) ; *Fermer* le retire.
+1. **Ouvrir un code.** *Réglages › Intégrations › Clients MCP › Brancher un client* affiche un code à 6 chiffres. Il ne sert qu'une fois, pendant 10 minutes (5 essais faux le ferment) ; *Fermer* le retire.
 2. **Appairer dans un terminal.** Dans un terminal sur ce PC, lancez la commande affichée sous le code, puis tapez le code :
    ```sh
    Athanor mcp-client appairer claude-desktop --sorte desktop
@@ -56,7 +56,7 @@ Athanor revérifie le jeton, l'outil et le projet à chaque appel, dans son prop
 
 ## Révoquer
 
-*Révoquer* sur sa ligne dans *Clients MCP* : son jeton cesse de marcher aussitôt, et Claude reçoit le message « Athanor refused this client's token (revoked, or Athanor is in emergency stop) ». Il doit s'appairer de nouveau pour revenir. L'**arrêt d'urgence** suspend tous les clients et ferme l'appairage jusqu'à *Reprendre*.
+*Révoquer* sur sa ligne dans *Réglages › Intégrations › Clients MCP* : son jeton cesse de marcher aussitôt, et Claude reçoit le message « Athanor refused this client's token (revoked, or Athanor is in emergency stop) ». Il doit s'appairer de nouveau pour revenir. L'**arrêt d'urgence** suspend tous les clients et ferme l'appairage jusqu'à *Reprendre*.
 
 ## Dépannage
 

@@ -1,0 +1,512 @@
+/* Athanor — the code's sky (Suivi, Delivery): a project's git history drawn as a map of its files, folders as branches
+   and files as stars, kept live and silent while the pilot works; a replay started by a click, with a few soft
+   tones, goes back to the live view, or ends on the delivery (a project reopened: each delivery in turn). The data:
+   GET /api/projets/{nom}/replay (replay.go): commits, milestones, quota waits, deliveries. Nothing asks Claude. */
+"use strict";
+
+const creerCiel = (() => {
+  const KINDS = [["go", "Go", "#4fd1e8"], ["ts", "TypeScript", "#5b9dff"], ["js", "JavaScript", "#f2c14e"], ["test", "Tests", "#a98bff"], ["css", "CSS", "#ef6fa8"], ["html", "HTML", "#ff7a59"], ["md", "Markdown", "#9fb3cc"], ["img", "Images", "#a6d65e"], ["conf", "Config", "#f2923f"], ["autre", "Other", "#6b7788"]];
+  const COUL = Object.fromEntries(KINDS.map((k) => [k[0], k[2]]));
+  const nomKind = (k) => { const n = KINDS.find((x) => x[0] === k)[1]; return n === "Other" ? t("Other") : n; };
+  const kind = (p) => {
+    const e = (p.split(".").pop() || "").toLowerCase(), base = p.split("/").pop();
+    if (/(_test\.go|\.(test|spec)\.[tj]sx?|_test\.py)$/.test(p) || /(^|\/)tests?\//.test(p)) return "test";
+    if (e === "go") return "go";
+    if (e === "ts" || e === "tsx") return "ts";
+    if (["js", "mjs", "cjs", "jsx"].includes(e)) return "js";
+    if (["css", "scss", "sass", "less"].includes(e)) return "css";
+    if (["html", "htm", "vue", "svelte"].includes(e)) return "html";
+    if (["md", "txt", "rst"].includes(e)) return "md";
+    if (["png", "svg", "ico", "jpg", "jpeg", "gif", "webp", "avif"].includes(e)) return "img";
+    if (["json", "yml", "yaml", "toml", "mod", "sum", "rc", "cmd", "sh", "ps1", "syso", "lock", "ini", "cfg", "xml", "gradle"].includes(e) || base.startsWith(".") || base === "Dockerfile" || base === "Makefile") return "conf";
+    return "autre";
+  };
+  // the replay's speed follows the number of commits: x1 up to 20, x10 at 200, x20 at 500, x30 at 1500, smoothly in
+  // between; beyond 1500 in proportion, so a replay lasts about 35 s whatever the size
+  const REPERES = [[20, 1], [200, 10], [500, 20], [1500, 30]];
+  const vitesseAuto = (n) => {
+    if (n <= 20) return 1;
+    if (n >= 1500) return (30 * n) / 1500;
+    for (let i = 1; i < REPERES.length; i++) if (n <= REPERES[i][0]) { const [a, va] = REPERES[i - 1], [b, vb] = REPERES[i]; return va * Math.pow(vb / va, Math.log(n / a) / Math.log(b / a)); }
+  };
+  console.assert(vitesseAuto(20) === 1 && Math.round(vitesseAuto(200)) === 10 && Math.round(vitesseAuto(500)) === 20 && Math.round(vitesseAuto(1500)) === 30 && vitesseAuto(3000) === 60, "vitesseAuto");
+  const VITESSES = [1, 3, 10, 20, 30];
+  const R0 = 4.2, BASE = 700; // a file's spacing in its folder; ms per commit at x1
+  const T = { coche: 1900, fin: 3000 }; // the finale, in ms: the stars line up into one bar, the tick draws
+  const TEAL = "#3fc6a5", QUOTA = "#f2a93b", NUIT = "#070b16";
+  const reduit = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const etoiles = Array.from({ length: 170 }, (_, i) => { let s = (i + 1) * 7919; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return [r(), r(), r() * 0.9 + 0.2]; });
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const backOut = (x) => Math.max(0, 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2)); // 0 at x=0 can round to -6e-15
+  const langue = () => document.documentElement.lang || "en";
+  const premier = (s) => (langue() === "fr" ? s.replace(/\b1 (?=[a-zéû])/, "1er ") : s);
+  const heure = (x) => new Date(x * 1000).toLocaleTimeString(langue(), { hour: "2-digit", minute: "2-digit" });
+  const dureeTxt = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}` : t("{0} min", [Math.round(min)]));
+  const nombre = (n) => n.toLocaleString(langue());
+  const fmt = (n) => (n >= 10000 ? Math.round(n / 1000) + " k" : nombre(n));
+  const dateLongue = (x) => premier(new Date(x * 1000).toLocaleString(langue(), { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }));
+  const jour = (x) => premier(new Date(x * 1000).toLocaleDateString(langue(), { day: "numeric", month: "long" }));
+  const echap = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const memo = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } return null; };
+  const ICONE_SON = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const ICONE_MUET = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const ICONE_REJOUER = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICONE_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>';
+  const ICONE_LIRE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>';
+
+  // the sound: a few soft pure tones, only in a replay a click started; one context for the page
+  const SON = { ctx: null, on: memo("ciel-son") !== "0", master: null };
+  function contexte() { // created on the click that starts a replay: a browser lets sound start only then
+    if (!SON.on) return null;
+    try {
+      if (!SON.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        const c = new AC(), comp = c.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 3;
+        SON.master = c.createGain(); SON.master.gain.value = 0.8; SON.master.connect(comp); comp.connect(c.destination);
+        // a little room around the tones: a generated impulse response
+        const ir = c.createBuffer(2, c.sampleRate * 2, c.sampleRate), salle = c.createConvolver(), humide = c.createGain();
+        for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+        salle.buffer = ir; humide.gain.value = 0.3; SON.master.connect(salle); salle.connect(humide); humide.connect(c.destination);
+        SON.ctx = c;
+      }
+      if (SON.ctx.state === "suspended") SON.ctx.resume().catch(() => {});
+    } catch (e) { SON.ctx = null; }
+    return SON.ctx;
+  }
+  function ton(f, at, o = {}) {
+    const c = SON.ctx, { a = 0.004, h = 0, d = 0.3, v = 0.1, out = SON.master } = o, osc = c.createOscillator(), g = c.createGain();
+    osc.type = "sine"; osc.frequency.setValueAtTime(f, at);
+    g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(v, at + a);
+    if (h) g.gain.setValueAtTime(v, at + a + h);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + a + h + d);
+    osc.connect(g); g.connect(out); osc.start(at); osc.stop(at + a + h + d + 0.05);
+  }
+  function couper(g) { if (!g || !SON.ctx) return; try { g.gain.setTargetAtTime(0, SON.ctx.currentTime, 0.02); setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, 400); } catch (e) { /* gone */ } }
+
+  return function creer({ nom, titre = "", jusqua = 0, total = 0 }) {
+    const el = document.createElement("div");
+    el.className = "ciel";
+    el.innerHTML = `<canvas class="ciel-scene" role="img" aria-label="${echap(t("The project's files drawn as a sky that grows commit after commit"))}"></canvas>
+      <div class="ciel-charge">${echap(t("Loading the history…"))}</div>
+      <div class="ciel-haut"><div><div class="ciel-ligne-etat"><span class="ciel-etat" role="status"></span><span class="ciel-quand"></span></div>
+        <div class="ciel-attente" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><line class="ciel-aiguille h" x1="12" y1="12" x2="12" y2="7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><line class="ciel-aiguille" x1="12" y1="12" x2="12" y2="4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="ciel-a-texte"></span></div></div>
+        <div class="ciel-compteurs"><div><b class="ciel-n-commits">0</b><span>${echap(t("commits"))}</span></div><div><b class="ciel-n-fichiers">0</b><span>${echap(t("files"))}</span></div><div><b class="ciel-n-lignes">0</b><span>${echap(t("lines"))}</span></div><div><b class="ciel-n-jalons">0</b><span>${echap(t("milestones"))}</span></div></div></div>
+      <div class="ciel-chapitre" aria-live="polite"><span class="ciel-c-quoi"></span><b class="ciel-c-titre"></b><span class="ciel-c-sous"></span><i></i></div>
+      <div class="ciel-fin ciel-fin-haut" hidden><svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" pathLength="1"/><path d="M15 24.5l6.5 6.5L34 18" pathLength="1"/></svg><h3>${echap(t("Delivered"))}</h3><p class="ciel-f-ligne"></p></div>
+      <div class="ciel-fin ciel-fin-bas" hidden><div class="ciel-f-cles"></div><div class="ciel-f-chiffres"></div><p class="ciel-f-suite"></p><button type="button" class="ciel-plein ciel-g-rejouer">${ICONE_REJOUER} ${echap(t("Replay"))}</button></div>
+      <div class="ciel-bas"><div class="ciel-legende"></div><div class="ciel-commit"><span class="ciel-puce" hidden></span><span class="ciel-msg"></span></div>
+        <div class="ciel-barre"><button type="button" class="ciel-lecture"></button><canvas class="ciel-frise" aria-label="${echap(t("The commits in order: click to jump to a moment"))}"></canvas>
+          <select class="ciel-vitesse" aria-label="${echap(t("Replay speed"))}"></select><button type="button" class="ciel-son"></button><button type="button" class="ciel-direct" hidden>${echap(t("Back to live"))}</button></div></div>`;
+    const q = (c) => el.querySelector(".ciel-" + c);
+    const cv = q("scene"), ctx = cv.getContext("2d"), fr = q("frise"), fx = fr.getContext("2d");
+    // "direct": the project as it is now, kept up to date and silent; "replay": started by a click, with sound
+    let mode = "direct", C = [], vivant = 0, idx = 0, files = new Map(), root, ghosts = [], beams = [], jalons = 0, chapitreT = 0, totalJalons = 0;
+    let W = 0, H = 0, dpr = 1, playing = true, speed = 1, acc = 0, last = performance.now(), banniereA = -1e9, attente = null, attenteIdx = -1, fin = null, finPrevue = 0;
+    let boucleOn = false, ferme = false, charge = false, demande = null, demandeLe = 0, derniereRep = null, police = "sans-serif";
+    const son = { dernier: 0, cloche: 0, busAttente: null, busFin: null };
+    const comet = { x: 0, y: 0, tx: 0, ty: 0, trail: [] }, cam = { x: 0, y: 0, s: 1, tx: 0, ty: 0, ts: 1, my: 0 };
+    let rouvertSans = false;
+    const complet = () => !rouvertSans && vivant > 0 && !!C[vivant - 1].l; // delivered, and not reopened since
+
+    const ac = () => (SON.on && mode === "replay" && SON.ctx && SON.ctx.state !== "closed" ? SON.ctx : null);
+    const bus = () => { const c = ac(); if (!c) return null; const g = c.createGain(); g.connect(SON.master); return g; };
+    const doux = (f, at, v, d) => ton(f, at, { a: 0.02, d, v });
+    const sons = {
+      commit() { const x = ac(); if (!x) return; const at = x.currentTime; if (at - son.dernier < (speed >= 10 ? 0.14 : 0.08)) return; son.dernier = at; ton(392, at, { a: 0.003, d: 0.06, v: speed >= 10 ? 0.012 : 0.02 }); },
+      jalon() { const x = ac(); if (!x) return; const at = x.currentTime; if (at - son.cloche < 1.2) return; son.cloche = at; doux(220, at, 0.04, 1.8); doux(329.63, at + 0.12, 0.03, 2.2); },
+      quota(duree) { const x = ac(); if (!x) return; couper(son.busAttente); const b = (son.busAttente = bus()); ton(110, x.currentTime, { a: 0.5, h: Math.max(0.1, duree - 1), d: 0.5, v: 0.035, out: b }); },
+      livraison() { const x = ac(); if (!x) return; const at = x.currentTime; doux(146.83, at, 0.045, 2); doux(220, at + 0.12, 0.035, 2.4); },
+      aJour() { const x = ac(); if (!x) return; doux(220, x.currentTime, 0.035, 2); },
+      fin() { const x = ac(); if (!x || reduit) return; couper(son.busFin); const b = (son.busFin = bus()), at = x.currentTime + T.coche / 1000; [146.83, 220, 369.99, 587.33].forEach((f, k) => ton(f, at + k * 0.04, { a: 0.5, h: 0.4, d: 3, v: 0.03, out: b })); },
+    };
+    function majSon() { const b = q("son"), l = SON.on ? t("Mute the replay") : t("Sound on for the replay"); b.innerHTML = SON.on ? ICONE_SON : ICONE_MUET; b.setAttribute("aria-label", l); b.title = l; }
+    function basculerSon() { SON.on = !SON.on; memo("ciel-son", SON.on ? "1" : "0"); if (SON.on) contexte(); else if (SON.ctx) SON.ctx.suspend().catch(() => {}); majSon(); }
+
+    // ---------------------------------------------------------------- the map: folders as branches, files as stars
+    function reset() { root = { name: "", kids: new Map(), files: [], x: 0, y: 0, tx: 0, ty: 0, depth: 0, w: 0 }; files = new Map(); ghosts = []; beams = []; idx = 0; jalons = 0; attente = null; attenteIdx = -1; }
+    function dossier(path) {
+      let n = root;
+      if (!path) return n;
+      for (const part of path.split("/")) {
+        let k = n.kids.get(part);
+        if (!k) { k = { name: part, kids: new Map(), files: [], x: n.x, y: n.y, tx: n.x, ty: n.y, depth: n.depth + 1, w: 0 }; n.kids.set(part, k); }
+        n = k;
+      }
+      return n;
+    }
+    function appliquer(c, now, instant) {
+      const touches = [];
+      let structure = false;
+      for (const [p, a, d, st] of c.f) {
+        let f = files.get(p);
+        if (st === "D") {
+          if (f) { files.delete(p); f.dir.files.splice(f.dir.files.indexOf(f), 1); if (!instant) ghosts.push({ ...f, dead: now }); structure = true; }
+          continue;
+        }
+        if (!f) {
+          const i = p.lastIndexOf("/"), n = dossier(i < 0 ? "" : p.slice(0, i));
+          f = { p, k: kind(p), dir: n, lines: 0, x: n.x, y: n.y, tx: n.x, ty: n.y, born: instant ? -1e9 : now, hit: -1e9 };
+          n.files.push(f); files.set(p, f); structure = true;
+        }
+        f.lines = Math.max(1, f.lines + a - d);
+        if (!instant) f.hit = now;
+        touches.push(f);
+      }
+      if (c.j) jalons = Math.max(jalons + 1, c.j.rang || 0); // the plan's rank: milestones older than their proofs counted
+      return { touches, structure };
+    }
+    const rayon = (n) => R0 * Math.sqrt(n.files.length + 1) + 4;
+    function poids(n) { n.w = n.files.length; for (const k of n.kids.values()) n.w += poids(k); return n.w; }
+    function placer(n, x, y, ang, span) {
+      n.tx = x; n.ty = y;
+      n.files.forEach((f, i) => { const r = R0 * Math.sqrt(i + 0.6), a = i * 2.39996 + n.depth; f.tx = x + Math.cos(a) * r; f.ty = y + Math.sin(a) * r; });
+      const kids = [...n.kids.values()].filter((k) => k.w > 0);
+      if (!kids.length) return;
+      const ws = kids.map((k) => Math.pow(k.w, 0.6)), tot = ws.reduce((a, b) => a + b, 0);
+      let cumul = 0;
+      kids.forEach((k, i) => {
+        const a = ang - span / 2 + (span * (cumul + ws[i] / 2)) / tot, d = rayon(n) + rayon(k) + 26 + (k.kids.size ? 14 : 0);
+        cumul += ws[i];
+        placer(k, x + Math.cos(a) * d, y + Math.sin(a) * d, a, Math.min(Math.PI * 0.85, (span * ws[i]) / tot + 0.9));
+      });
+    }
+    function noeuds(n, out = []) { out.push(n); for (const k of n.kids.values()) if (k.w > 0) noeuds(k, out); return out; }
+    const dansCiel = (e) => e.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    function cadrer() {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const n of noeuds(root)) { const r = rayon(n); x0 = Math.min(x0, n.tx - r); y0 = Math.min(y0, n.ty - r); x1 = Math.max(x1, n.tx + r); y1 = Math.max(y1, n.ty + r); }
+      const haut = dansCiel(q("haut")) + q("haut").offsetHeight + 8, bas = H - dansCiel(q("bas")) + 8, ah = Math.max(80, H - haut - bas);
+      cam.ts = Math.min(files.size < 60 ? 3.2 : 2.4, (W - 40) / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0));
+      cam.tx = (x0 + x1) / 2; cam.ty = (y0 + y1) / 2; cam.my = haut + ah / 2;
+    }
+    function relayout() { poids(root); placer(root, 0, 0, -Math.PI / 2, Math.PI * 2); cadrer(); }
+    function figer() { for (const n of noeuds(root)) { n.x = n.tx; n.y = n.ty; } for (const f of files.values()) { f.x = f.tx; f.y = f.ty; } cam.x = cam.tx; cam.y = cam.ty; cam.s = cam.ts; }
+    const totalLignes = () => { let l = 0; for (const f of files.values()) l += f.lines; return l; };
+    function hud(c) {
+      q("n-commits").textContent = idx < vivant ? nombre(idx) + " / " + nombre(vivant) : nombre(vivant);
+      q("n-fichiers").textContent = fmt(files.size);
+      q("n-lignes").textContent = fmt(totalLignes());
+      q("n-jalons").textContent = jalons;
+      if (!c) return;
+      if (!attente) q("quand").textContent = dateLongue(c.t);
+      q("puce").hidden = !c.j; q("puce").textContent = c.j ? c.j.n : "";
+      q("msg").textContent = c.m;
+    }
+    function carte(cls, quoi, grand, sous) { // a chapter card on the left edge, while the map keeps going
+      const ch = q("chapitre");
+      q("c-quoi").textContent = quoi; q("c-titre").textContent = grand; q("c-sous").textContent = sous || "";
+      ch.className = "ciel-chapitre " + cls; void ch.offsetWidth; ch.classList.add("vue");
+      clearTimeout(chapitreT); chapitreT = setTimeout(() => ch.classList.remove("vue"), cls === "jalon" ? 1900 : 2800);
+    }
+    function pas(now) {
+      const c = C[idx], r = appliquer(c, now, false);
+      idx++;
+      if (r.structure) relayout();
+      if (r.touches.length) {
+        comet.tx = r.touches.reduce((a, f) => a + f.tx, 0) / r.touches.length;
+        comet.ty = r.touches.reduce((a, f) => a + f.ty, 0) / r.touches.length;
+        beams = r.touches.slice(0, 40).map((f) => ({ f, t: now }));
+      }
+      sons.commit();
+      hud(c);
+      if (c.r !== undefined) { // reopened after a delivery
+        const avant = C.slice(0, idx - 1).filter((x) => x.l).pop();
+        carte("rouvert", t("Reopened after delivery {0}", [avant ? avant.l : 1]), c.r || t("Reopened"), t("The pilot takes the project up again."));
+      } else if (c.l && idx < vivant) { // a delivery the project went on after
+        carte("livraison", t("Delivery {0}, {1}", [c.l, dateLongue(c.t)]), t("Delivered"), t("{0} milestones, {1} commits", [jalons, nombre(idx)])); sons.livraison();
+      } else if (c.j && now - banniereA > 2200) {
+        banniereA = now;
+        carte("jalon", t("{0}, milestone {1} of {2}", [c.j.n, jalons, Math.max(jalons, totalJalons)]), c.j.t || c.j.n);
+        sons.jalon();
+      }
+      frise();
+    }
+    function finAttente() { attente = null; q("attente").hidden = true; el.classList.remove("en-attente"); }
+    function aller(k) {
+      reset(); finir(); finAttente(); couper(son.busAttente); son.busAttente = null;
+      const now = performance.now();
+      for (let i = 0; i < k; i++) appliquer(C[i], now, true);
+      idx = k; relayout(); figer();
+      comet.x = comet.tx = cam.tx; comet.y = comet.ty = cam.ty; comet.trail = [];
+      q("chapitre").classList.remove("vue");
+      hud(C[Math.max(0, k - 1)]); frise();
+    }
+    function frise() { // only the commits that exist yet: a project in progress has no future
+      const w = fr.clientWidth, h = fr.clientHeight, n = vivant;
+      if (!w || !n) return;
+      if (fr.width !== Math.round(w * dpr)) { fr.width = Math.round(w * dpr); fr.height = Math.round(h * dpr); }
+      fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.clearRect(0, 0, w, h);
+      const bw = w / n;
+      for (let i = 0; i < n; i++) {
+        const c = C[i], v = c.f.reduce((a, e) => a + e[1] + e[2], 0), bh = Math.max(2, Math.min(1, Math.log10(1 + v) / 4) * (h - 10));
+        fx.fillStyle = i < idx ? TEAL : "rgba(150,170,200,.28)";
+        fx.fillRect(i * bw + (bw > 6 ? 1 : 0), h - bh, Math.max(1, bw - (bw > 6 ? 2 : 0.3)), bh);
+        if (c.j) { fx.fillStyle = i < idx ? "#ffffff" : "rgba(255,255,255,.35)"; fx.fillRect(i * bw, 0, Math.max(1.5, Math.min(bw, 4)), 4); }
+        if (c.q) { fx.fillStyle = QUOTA; fx.fillRect(Math.max(0, i * bw - 2), 0, 3, h); }
+        if (c.l) { fx.fillStyle = "#8ff0d3"; fx.fillRect(Math.min(w - 3, (i + 1) * bw - 1), 0, 3, h); }
+      }
+      fx.fillStyle = "#fff"; fx.fillRect(Math.min(w - 2, idx * bw), 0, 2, h);
+    }
+    const ecran = (x, y) => [W / 2 + (x - cam.x) * cam.s, cam.my + (y - cam.y) * cam.s];
+    const tailleEtoile = (f) => Math.max(0.8, (1.1 + Math.log2(1 + f.lines) * 0.26) * Math.max(0.55, Math.min(2.2, cam.s)));
+    function fond() {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+      ctx.fillStyle = NUIT; ctx.fillRect(0, 0, W, H);
+      for (const [sx, sy, a] of etoiles) { ctx.fillStyle = `rgba(190,205,230,${a * 0.35})`; ctx.fillRect(sx * W, sy * H, 1.2, 1.2); }
+    }
+    function dessiner(now, dt) {
+      const e = Math.min(1, (dt / 1000) * 5), ec = Math.min(1, (dt / 1000) * 2.2);
+      cam.x += (cam.tx - cam.x) * ec; cam.y += (cam.ty - cam.y) * ec; cam.s += (cam.ts - cam.s) * ec;
+      const ns = noeuds(root);
+      for (const n of ns) { n.x += (n.tx - n.x) * e; n.y += (n.ty - n.y) * e; }
+      for (const f of files.values()) { f.x += (f.tx - f.x) * e; f.y += (f.ty - f.y) * e; }
+      fond();
+      const terne = attente ? 0.45 : 1;
+      ctx.strokeStyle = `rgba(140,165,200,${0.22 * terne})`; ctx.lineWidth = 1; ctx.beginPath();
+      const lien = (n) => { for (const k of n.kids.values()) if (k.w > 0) { const [a, b] = ecran(n.x, n.y), [c, d] = ecran(k.x, k.y); ctx.moveTo(a, b); ctx.lineTo(c, d); lien(k); } };
+      lien(root); ctx.stroke();
+      ctx.globalCompositeOperation = "lighter";
+      for (const f of files.values()) {
+        const [x, y] = ecran(f.x, f.y), pop = backOut(Math.min(1, (now - f.born) / 450)), chaud = Math.max(0, 1 - (now - f.hit) / 1400);
+        const r = tailleEtoile(f) * pop;
+        ctx.fillStyle = COUL[f.k];
+        if (chaud > 0) { ctx.globalAlpha = chaud * 0.32 * terne; ctx.beginPath(); ctx.arc(x, y, r * (2 + chaud * 3), 0, 7); ctx.fill(); }
+        ctx.globalAlpha = (0.55 + chaud * 0.45) * terne; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        if (chaud > 0.5) { ctx.fillStyle = "#fff"; ctx.globalAlpha = chaud - 0.5; ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 7); ctx.fill(); }
+      }
+      ghosts = ghosts.filter((g) => now - g.dead < 700);
+      for (const g of ghosts) { const [x, y] = ecran(g.x, g.y), k = (now - g.dead) / 700; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#ff6b6b"; ctx.beginPath(); ctx.arc(x, y, 3 * (1 - k) + 0.5, 0, 7); ctx.fill(); }
+      if (vivant) {
+        comet.x += (comet.tx - comet.x) * Math.min(1, (dt / 1000) * 4); comet.y += (comet.ty - comet.y) * Math.min(1, (dt / 1000) * 4);
+        const [cx, cy] = ecran(comet.x, comet.y), cc = attente ? QUOTA : TEAL;
+        comet.trail.push([cx, cy]); if (comet.trail.length > 22) comet.trail.shift();
+        ctx.strokeStyle = cc; ctx.lineWidth = 1.2;
+        for (const b of beams) { const k = (now - b.t) / 900; if (k >= 1) continue; const [x, y] = ecran(b.f.x, b.f.y); ctx.globalAlpha = (1 - k) * 0.45; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke(); }
+        comet.trail.forEach(([x, y], i) => { ctx.globalAlpha = (i / comet.trail.length) * 0.35; ctx.fillStyle = cc; ctx.beginPath(); ctx.arc(x, y, 2 + i * 0.18, 0, 7); ctx.fill(); });
+        const pulse = attente || (mode === "direct" && idx >= vivant) ? 0.6 + 0.4 * Math.sin(now / 180) : 1; // live: Claude waits where it last worked
+        ctx.fillStyle = cc; ctx.globalAlpha = 0.25 * pulse; ctx.beginPath(); ctx.arc(cx, cy, 16, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1; ctx.fillStyle = attente ? "#ffe3b5" : "#eafff8"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, 7); ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+      if (attente) { // the quota wait: the edges warm up
+        const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+        g.addColorStop(0, "rgba(242,169,59,0)"); g.addColorStop(1, `rgba(242,169,59,${0.18 + 0.04 * Math.sin(now / 300)})`);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+      ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = NUIT; ctx.fillStyle = `rgba(214,225,240,${0.85 * terne})`;
+      for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * cam.s - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
+    }
+
+    // ---------------------------------------------------------------- the finale: every star lines up into one bar, the project's make-up
+    function mise(F) { // everything that depends on the panel's size
+      const hb = dansCiel(q("haut")) + q("haut").firstElementChild.offsetHeight, n = Math.max(1, F.pts.length);
+      F.bw = Math.min(560, W - 48); F.x0 = (W - F.bw) / 2; F.y = Math.min(H - Math.min(250, H * 0.5), Math.max(H * 0.46, hb + Math.min(200, H * 0.4))); F.pas = F.bw / n;
+      q("fin-haut").style.bottom = H - F.y + 24 + "px"; q("fin-bas").style.top = F.y + 22 + "px";
+    }
+    function remplirFin() {
+      const vus = C.slice(0, vivant), der = vus[vus.length - 1], n = der.l || 1;
+      const iAvant = vus.slice(0, -1).map((c) => !!c.l).lastIndexOf(true), avant = iAvant >= 0 ? vus[iAvant] : null;
+      const rouvert = avant ? vus.slice(iAvant + 1).find((c) => c.r !== undefined) : null, qs = vus.filter((c) => c.q), min = (der.t - vus[0].t) / 60;
+      q("f-ligne").textContent = `${titre || nom}, ${dateLongue(der.t)}`;
+      const compte = {}; for (const f of files.values()) compte[f.k] = (compte[f.k] || 0) + 1;
+      q("f-cles").innerHTML = Object.entries(compte).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `<span><i style="background:${COUL[k]}"></i>${echap(nomKind(k))} ${Math.max(1, Math.round((c * 100) / files.size))} %</span>`).join("");
+      const ch = [[nombre(jalons), t("milestones")], [nombre(vus.length), t("commits")], [nombre(files.size), t("files")], [nombre(totalLignes()), t("lines")], [min >= 2880 ? t("{0} days", [Math.round(min / 1440)]) : dureeTxt(min), ""]];
+      if (qs.length) ch.push([dureeTxt(qs.reduce((a, c) => a + c.q, 0)), t("of quota wait")]); // a git history alone doesn't know the quota waits
+      q("f-chiffres").replaceChildren(...ch.map(([v, l]) => { const d = document.createElement("span"), b = document.createElement("b"); b.textContent = v; d.append(b, l); return d; }));
+      q("f-suite").textContent = avant ? (rouvert && rouvert.r ? t("Delivery {0}. Reopened after the one of {1} for: {2}.", [n, jour(avant.t), rouvert.r.charAt(0).toLowerCase() + rouvert.r.slice(1)]) : t("Delivery {0}. Reopened after the one of {1}.", [n, jour(avant.t)])) : "";
+    }
+    function lancerFin(now, instant) {
+      const compte = {}; for (const f of files.values()) compte[f.k] = (compte[f.k] || 0) + 1;
+      const pts = [...files.values()].sort((p, o) => compte[o.k] - compte[p.k] || p.k.localeCompare(o.k) || o.lines - p.lines)
+        .map((f, i, tous) => { const [x, y] = ecran(f.x, f.y); return { x, y, r: tailleEtoile(f), c: COUL[f.k], depart: (i / tous.length) * 450 + Math.random() * 120 }; });
+      const liens = [], lien = (n) => { for (const k of n.kids.values()) if (k.w > 0) { liens.push([...ecran(n.x, n.y), ...ecran(k.x, k.y)]); lien(k); } };
+      lien(root);
+      fin = { t0: reduit || instant ? now - 20000 : now, pts, liens };
+      el.classList.add("en-fin"); q("chapitre").classList.remove("vue");
+      remplirFin();
+      for (const c of ["fin-haut", "fin-bas"]) { const e = q(c); e.classList.remove("vue"); e.classList.toggle("instant", !!instant || reduit); e.hidden = false; }
+      mise(fin);
+      if (!instant) sons.fin();
+    }
+    function finir() { fin = null; finPrevue = 0; el.classList.remove("en-fin"); for (const c of ["fin-haut", "fin-bas"]) { q(c).hidden = true; q(c).classList.remove("vue"); } couper(son.busFin); son.busFin = null; }
+    function dessinerFin(now) {
+      const F = fin, k0 = now - F.t0, VOL = 1200;
+      fond();
+      const lf = 1 - clamp(k0 / 700); // the sky's branches fade out
+      if (lf > 0) { ctx.strokeStyle = `rgba(140,165,200,${0.22 * lf})`; ctx.lineWidth = 1; ctx.beginPath(); for (const [x1, y1, x2, y2] of F.liens) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); } ctx.stroke(); }
+      F.pts.forEach((s, i) => {
+        const k = easeInOut(clamp((k0 - s.depart) / VOL)), tx = F.x0 + (i + 0.5) * F.pas;
+        ctx.fillStyle = s.c;
+        if (k >= 1) { ctx.globalAlpha = 1; ctx.fillRect(F.x0 + i * F.pas, F.y - 2, F.pas + 0.6, 4); return; } // landed: a slice of the bar
+        const r = s.r + (2 - s.r) * k;
+        ctx.globalAlpha = 0.85 + 0.15 * k; ctx.beginPath(); ctx.arc(s.x + (tx - s.x) * k, s.y + (F.y - s.y) * k, r, 0, 7); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      if (k0 >= T.coche && !F.vue) { F.vue = 1; q("fin-haut").classList.add("vue"); q("fin-bas").classList.add("vue"); }
+      if (k0 >= T.fin && !F.fini) { F.fini = 1; if (mode === "replay") { mode = "direct"; playing = true; majEtat(); } } // the replay has caught up with the live view
+    }
+
+    // ---------------------------------------------------------------- the two modes
+    function auBout(now) { // the playhead has reached the last commit there is
+      if (complet()) { finPrevue = now + 900; return; }
+      if (mode === "replay") { sons.aJour(); mode = "direct"; playing = true; carte("direct", t("You are up to date"), t("Live"), t("The pilot is still working on this project.")); majEtat(); }
+    }
+    function boucle(now) {
+      if (ferme || !el.isConnected) { boucleOn = false; return; } // off the page: started again by placer()
+      const dt = Math.min(64, now - last); last = now;
+      if (fin) { dessinerFin(now); requestAnimationFrame(boucle); return; }
+      if (attente) {
+        const p = clamp((now - attente.debut) / attente.duree);
+        q("quand").textContent = dateLongue(attente.t0 + (attente.t1 - attente.t0) * p);
+        if (p >= 1) { finAttente(); acc = BASE; }
+      } else if (playing && idx < vivant) {
+        const v = mode === "replay" ? speed : 1;
+        acc += dt * v;
+        while (acc >= BASE && idx < vivant) {
+          const c = C[idx];
+          if (c.q && attenteIdx !== idx) { // the pilot waited for the quota before this commit
+            attenteIdx = idx; acc = 0;
+            const t0 = idx ? C[idx - 1].t : c.t - c.q * 60;
+            attente = { debut: now, duree: 2800 / Math.sqrt(v), t0, t1: t0 + c.q * 60 };
+            q("a-texte").textContent = t("Quota reached: the pilot waits {0}, resumes at {1}.", [dureeTxt(c.q), heure(t0 + c.q * 60)]);
+            q("attente").hidden = false; el.classList.add("en-attente");
+            sons.quota(attente.duree / 1000);
+            break;
+          }
+          acc -= BASE; pas(now);
+        }
+        if (idx >= vivant && !attente) auBout(now);
+      }
+      if (finPrevue && now >= finPrevue) { finPrevue = 0; if (idx >= vivant && complet()) lancerFin(now, false); }
+      dessiner(now, dt);
+      requestAnimationFrame(boucle);
+    }
+    function majEtat() {
+      const e = q("etat"), l = complet() ? C[vivant - 1].l : 0;
+      e.className = "ciel-etat " + (mode === "replay" ? "replay" : l ? "livre" : "direct");
+      e.textContent = mode === "replay" ? t("Replaying") : l ? (l > 1 ? t("Delivered, delivery {0}", [l]) : t("Delivered")) : t("Live");
+      q("direct").hidden = mode !== "replay";
+      const b = q("lecture"), enLecture = mode === "replay" && idx < vivant;
+      b.innerHTML = enLecture ? (playing ? ICONE_PAUSE : ICONE_LIRE) : `${ICONE_REJOUER} ${echap(t("Replay"))}`;
+      b.classList.toggle("ciel-plein", !enLecture);
+      b.setAttribute("aria-label", enLecture ? (playing ? t("Pause") : t("Play")) : t("Replay the project from the start, with sound"));
+    }
+    function vitesses() {
+      const s = q("vitesse"), v = s.value || "auto";
+      s.innerHTML = `<option value="auto">${echap(t("Auto (×{0})", [Math.max(1, Math.round(vitesseAuto(vivant)))]))}</option>` + VITESSES.map((x) => `<option value="${x}">×${x}</option>`).join("");
+      s.value = v;
+    }
+    const choisie = () => (q("vitesse").value === "auto" ? vitesseAuto(vivant) : Number(q("vitesse").value));
+    function rejouer() { // started by a click: the only time the sound plays
+      if (!vivant) return;
+      mode = "replay"; contexte(); vitesses(); speed = choisie();
+      if (reduit) { aller(vivant); mode = "direct"; playing = true; if (complet()) lancerFin(performance.now(), true); majEtat(); return; }
+      aller(0); playing = true; acc = BASE; majEtat();
+    }
+    function direct() { mode = "direct"; aller(vivant); playing = true; if (complet()) lancerFin(performance.now(), true); majEtat(); }
+    function taille() {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return;
+      dpr = Math.min(2, window.devicePixelRatio || 1); W = w; H = h;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); fr.width = 0;
+      if (vivant) { cadrer(); frise(); }
+      if (fin) mise(fin);
+    }
+
+    // ---------------------------------------------------------------- the data: the project's history, then only what is new
+    // annoter: the milestones, quota waits, deliveries and reopenings put on the commits they belong to
+    function annoter(d) {
+      const pref = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+      const indice = (h) => C.findIndex((c) => pref(c.h, h));
+      for (const c of C) { delete c.j; delete c.q; delete c.l; delete c.r; }
+      for (const j of d.jalons || []) { // the plan's title without its id, already said above it ("M1, milestone 1 of 5")
+        const i = indice(j.commit);
+        if (i >= 0) C[i].j = { n: j.n, t: String(j.t || "").replace(new RegExp("^" + j.n + "\\s*[:.\\-–—]?\\s+"), ""), rang: j.rang };
+      }
+      totalJalons = Math.max(d.total || total, C.filter((c) => c.j).length);
+      rouvertSans = !jusqua && !!d.rouvert; // reopened: live, even before its first new commit
+      for (const a of d.attentes || []) {
+        const debut = Date.parse(a.debut) / 1000, finA = Date.parse(a.fin) / 1000, c = C.find((x) => x.t >= finA);
+        if (c && finA > debut) c.q = (c.q || 0) + (finA - debut) / 60;
+      }
+      const livs = (d.livraisons || []).map((l) => ({ ...l, i: indice(l.commit) })).filter((l) => l.i >= 0);
+      livs.forEach((l, k) => {
+        C[l.i].l = l.n;
+        const suivante = C[l.i + 1];
+        if (suivante && (k + 1 < livs.length || d.rouvert)) suivante.r = k + 1 < livs.length ? livs[k + 1].raison || "" : d.reouverture || ""; // what the work after this delivery was for
+      });
+      const der = C[C.length - 1];
+      if (der && !jusqua && d.livre && !d.rouvert && !der.l) { // delivered: the present is the delivery (a commit made after it, e.g. its report, included)
+        const lv = livs[livs.length - 1];
+        if (lv) delete C[lv.i].l;
+        der.l = lv ? lv.n : 1;
+      }
+      if (jusqua) { const l = livs.find((x) => x.n === jusqua); if (l) C.length = l.i + 1; if (C.length) C[C.length - 1].l = jusqua; }
+    }
+    async function maj(force) {
+      if (ferme || demande || (!force && Date.now() - demandeLe < 10000)) return;
+      demandeLe = Date.now();
+      const depuis = !jusqua && C.length ? C[C.length - 1].h : "";
+      demande = api("projets/" + encodeURIComponent(nom) + "/replay" + (depuis ? "?depuis=" + encodeURIComponent(depuis) : ""), "GET", undefined, nom)
+        .then((d) => recevoir(d, depuis))
+        .catch(() => { if (!charge) q("charge").textContent = t("Could not read the project's history."); })
+        .finally(() => { demande = null; });
+    }
+    function recevoir(d, depuis) {
+      if (ferme) return;
+      const nouveaux = d.commits || [];
+      const memes = depuis && d.suite && !nouveaux.length && JSON.stringify([d.jalons, d.attentes, d.livraisons, d.livre, d.rouvert]) === derniereRep;
+      derniereRep = JSON.stringify([d.jalons, d.attentes, d.livraisons, d.livre, d.rouvert]);
+      if (memes) return;
+      const etaitComplet = complet();
+      C = depuis && d.suite ? C.concat(nouveaux) : nouveaux;
+      annoter(d);
+      const avant = vivant;
+      vivant = C.length;
+      q("charge").hidden = !!vivant;
+      if (!vivant) { q("charge").textContent = t("No commit yet: the first one will appear here."); el.classList.add("vide"); majEtat(); return; }
+      el.classList.remove("vide");
+      const presents = new Set(C.flatMap((c) => c.f.map((e) => kind(e[0]))));
+      q("legende").innerHTML = KINDS.filter((k) => presents.has(k[0])).map((k) => `<span><i style="background:${k[2]}"></i>${echap(nomKind(k[0]))}</span>`).join("");
+      vitesses(); if (mode !== "replay") speed = choisie();
+      if (!charge || !(depuis && d.suite)) { // first look, or a history rewritten: the present at once
+        charge = true; taille(); aller(vivant); mode = "direct"; playing = true;
+        if (complet()) lancerFin(performance.now(), true); // a delivered project opens on its delivery
+      } else if (mode === "direct") {
+        if (fin && (vivant > avant || !complet())) aller(idx); // reopened after its delivery: back to its map
+        else if (!fin && complet() && !etaitComplet && idx >= vivant) finPrevue = performance.now() + 900;
+        playing = true; // the new commits come in one by one, at the live pace
+      }
+      hud(); frise(); majEtat();
+    }
+
+    // ---------------------------------------------------------------- the panel's life on the page
+    q("vitesse").onchange = () => { speed = choisie(); };
+    q("lecture").onclick = () => { if (mode !== "replay" || idx >= vivant) rejouer(); else { playing = !playing; majEtat(); } };
+    q("g-rejouer").onclick = rejouer;
+    q("direct").onclick = direct;
+    q("son").onclick = basculerSon;
+    const chercher = (ev) => { if (!vivant) return; const r = fr.getBoundingClientRect(); mode = "replay"; aller(Math.max(0, Math.min(vivant, Math.round(((ev.clientX - r.left) / r.width) * vivant)))); playing = false; majEtat(); };
+    fr.addEventListener("pointerdown", (ev) => { fr.setPointerCapture(ev.pointerId); chercher(ev); });
+    fr.addEventListener("pointermove", (ev) => { if (ev.buttons) chercher(ev); });
+    const ro = new ResizeObserver(() => taille());
+    ro.observe(el);
+    const minuterie = setInterval(() => { if (el.isConnected && !document.hidden && !jusqua) maj(); }, 12000); // live: the new commits, asked often for little
+    majSon(); reset(); majEtat();
+    return {
+      el, rejouer,
+      placer() { // put back in the page after a refresh rebuilt it: the sky goes on where it was
+        police = getComputedStyle(el).fontFamily || police;
+        taille();
+        if (!boucleOn && !ferme) { boucleOn = true; last = performance.now(); requestAnimationFrame(boucle); }
+        if (!jusqua || !charge) maj(!charge);
+      },
+      pleinEcran() { if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {}); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); },
+      fermer() { ferme = true; clearInterval(minuterie); ro.disconnect(); clearTimeout(chapitreT); couper(son.busAttente); couper(son.busFin); el.remove(); },
+    };
+  };
+})();

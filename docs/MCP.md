@@ -5,12 +5,12 @@
 Athanor has one MCP server. Claude Desktop or Claude Code, **on this PC**, can use it to follow your projects: read their plan and their requests, add a request, start or pause a pilot. Only the projects and the tools you allow, never more. In the app, *Guide › Connect Claude Desktop* walks through the same steps; another Athanor linked to this one is in [REMOTE.md](REMOTE.md).
 
 <p align="center">
-  <img src="images/mcp-clients.png" alt="Settings, MCP clients block: Claude Code paired with its scope, a request from Claude Desktop waiting with the projects and tools to tick, and the ready-to-copy configuration opened" width="100%">
+  <img src="images/integrations.png" alt="Settings › Integrations: on the right, the MCP clients card with Connect a client, Claude Code (code) paired with one project and the tools etat, projets, plan, demandes and ajouter_demande, Claude Desktop (desktop) with All projects and the reading tools, each with when it was last used and Revoke, and the folded Ready-to-copy configuration; GitHub and Remote Athanors on the left" width="100%">
 </p>
 
 ## Step by step
 
-1. **Open a code.** *Settings › MCP clients › Connect a client* shows a 6-digit code. It works once, for 10 minutes (5 wrong tries close it); *Close* withdraws it.
+1. **Open a code.** *Settings › Integrations › MCP clients › Connect a client* shows a 6-digit code. It works once, for 10 minutes (5 wrong tries close it); *Close* withdraws it.
 2. **Pair in a terminal.** In a terminal on this PC, run the command shown under the code, then type the code:
    ```sh
    Athanor mcp-client appairer claude-desktop --sorte desktop
@@ -56,7 +56,7 @@ Athanor checks the token, the tool and the project again at each call, in its ow
 
 ## Revoke
 
-*Revoke* on its line in *MCP clients*: its token stops working at once, and Claude gets the message “Athanor refused this client's token (revoked, or Athanor is in emergency stop)”. It must pair again to come back. The **emergency stop** suspends every client and closes pairing until *Resume*.
+*Revoke* on its line in *Settings › Integrations › MCP clients*: its token stops working at once, and Claude gets the message “Athanor refused this client's token (revoked, or Athanor is in emergency stop)”. It must pair again to come back. The **emergency stop** suspends every client and closes pairing until *Resume*.
 
 ## Troubleshooting
 
