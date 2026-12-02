@@ -452,6 +452,8 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projets/{nom}/preparer-deploiement", s.garde(false, s.apiPreparerDeploiement))
 	mux.HandleFunc("GET /api/projets/{nom}/reglages", s.garde(false, s.apiReglagesProjet))
 	mux.HandleFunc("GET /api/projets/{nom}/livraisons", s.garde(false, s.apiLivraisons))
+	mux.HandleFunc("GET /api/projets/{nom}/jalons", s.garde(false, s.apiJalons))
+	mux.HandleFunc("GET /api/projets/{nom}/jalons/image", s.garde(false, s.apiImageJalon))
 	mux.HandleFunc("POST /api/projets/{nom}/reglages", s.garde(false, s.apiReglageProjetModifier))
 	mux.HandleFunc("POST /api/projets/{nom}/revenir", s.garde(false, s.apiRevenir))
 	mux.HandleFunc("POST /api/projets/{nom}/incident", s.garde(false, s.apiIncident))

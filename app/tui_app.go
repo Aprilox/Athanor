@@ -57,6 +57,7 @@ func paletteDe(theme, accent string) paletteTUI {
 		"foret":   {"#101a15", "#16221c", "#2a3d33", "#e7f0eb", "#97ab9f"},
 		"prune":   {"#17121f", "#1f1929", "#3a3049", "#efeaf5", "#a99fb9"},
 		"braise":  {"#1b1411", "#241b17", "#44352d", "#f4ece7", "#b6a59a"},
+		"minuit":  {"#0b0d11", "#12151b", "#242933", "#eceff4", "#8f96a4"},
 		"oled":    {"#000000", "#070708", "#26262b", "#ededf0", "#9c9ca6"}, // app.css tints its edges with the accent
 	}
 	t, ok := themes[theme]

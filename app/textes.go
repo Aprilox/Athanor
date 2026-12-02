@@ -4,7 +4,7 @@ package main
 // The headings are landmarks for the pilot: every variant is recognised.
 
 // Palettes and accents of the interface (defined in static/app.css).
-var themesConnus = map[string]bool{"": true, "ardoise": true, "ocean": true, "clair": true, "sable": true, "foret": true, "prune": true, "braise": true, "oled": true}
+var themesConnus = map[string]bool{"": true, "ardoise": true, "ocean": true, "clair": true, "sable": true, "foret": true, "prune": true, "braise": true, "minuit": true, "oled": true}
 var accentsConnus = map[string]bool{"": true, "sarcelle": true, "bleu": true, "violet": true, "ambre": true, "rose": true,
 	"rouge": true, "orange": true, "citron": true, "cyan": true, "argent": true}
 

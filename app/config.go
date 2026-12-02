@@ -104,9 +104,6 @@ func lireConfig() Config {
 	for i, p := range c.Projets {
 		c.Projets[i].Dossier = cheminWindowsPropre(p.Dossier)
 	}
-	if c.Theme == "minuit" { // Midnight, removed in 3.3.1: OLED black took its place
-		c.Theme = "oled"
-	}
 	return c
 }
 

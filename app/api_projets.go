@@ -135,7 +135,8 @@ type EtatVue struct {
 	Plan        []Jalon         `json:"plan"`
 	Attente     int             `json:"attente"`
 	PourVous    int             `json:"pour_vous"`
-	Livraisons  int             `json:"livraisons"` // the deliveries kept (livraisons.go): the Delivery tab's count
+	Livraisons  int             `json:"livraisons"`                  // the deliveries kept (livraisons.go): the Delivery tab's count
+	LivAlertes  int             `json:"livraison_alertes,omitempty"` // the alerts of the last one (3.4.0): its badge turns orange
 	Stats       []LigneStat     `json:"stats"`
 	Bureau      EtatBureau      `json:"bureau"`
 	Maintenant  string          `json:"maintenant"`
@@ -295,7 +296,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Plan = p.LirePlan()
 		vue.Attente = len(p.LireFileAttente())
 		vue.PourVous = p.PourVous()
-		vue.Livraisons = nbLivraisons(p)
+		vue.Livraisons, vue.LivAlertes = etatLivraisons(p)
 		vue.Relais = s.etatRelais(p.Nom)
 		vue.JalonsDeploiement = s.jalonsDeploiement(p.Nom)
 		vue.Stats = p.LireStats()

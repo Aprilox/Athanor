@@ -2759,6 +2759,7 @@ func lancerPilote(args []string) int {
 		noterConnexionCycle(p.fichierLog, p.connexionActuelle().ID) // the quota this log reports is that connection's
 		avant := p.gitHead(p.projet)
 		cochesCycleDebut := p.cochesPlan()
+		faitsCycleDebut := faitsPlan(p.projet) // the milestones this cycle ticks get their proofs (jalons_preuves.go)
 
 		p.modeleCycle = p.model
 		fSecours := filepath.Join(p.prive, "secours_jusqua")
@@ -3247,6 +3248,8 @@ func lancerPilote(args []string) int {
 			} else {
 				sansProgres = 0
 				_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
+				// the milestones ticked keep their proofs, before the screenshots become the reference
+				garderPreuvesJalons(p.projet, faitsCycleDebut, avant, apres, p.cycle, texteResultat, time.Now())
 				if exe, err := os.Executable(); err == nil {
 					c := commande(exe, "screenshots", "--accept")
 					c.Env = append(os.Environ(), "PROJECT="+p.projet)

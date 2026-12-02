@@ -73,8 +73,9 @@ type PageModule struct {
 	Ordre   int      `json:"ordre"`
 	Icone   string   `json:"icone"`
 	Libelle string   `json:"libelle"`
-	Fils    []string `json:"fils,omitempty"` // pages opened from this one that keep its menu entry lit (#nouveau under #global)
-	Tour    string   `json:"tour,omitempty"` // id of the module whose tour explains this page, if not its own
+	Fils    []string `json:"fils,omitempty"`  // pages opened from this one that keep its menu entry lit (#nouveau under #global)
+	Tour    string   `json:"tour,omitempty"`  // id of the module whose tour explains this page, if not its own
+	Place   string   `json:"place,omitempty"` // "plus": in the tabs' More menu; "droite": alone at the right of the tabs (3.4.0)
 }
 
 // ElementHub: one thing a module has at work (a Dev project, later a server, a mission), as the hub

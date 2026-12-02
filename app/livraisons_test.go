@@ -160,12 +160,12 @@ func TestApiLivraisons(t *testing.T) {
 	}
 	fr := filepath.Join(p.Atelier(), "FINAL_REPORT.md")
 	ecrireEssai(t, fr, strings.Replace(rapportEssai1, "STATUS: DONE", "STATUS: REOPENED (the final verification of the fast mode is owed: .athanor/FAST_DEBT)", 1))
-	if v := lireApi(); v["detail"] != nil || nbLivraisons(p) != 0 {
+	if v := lireApi(); v["detail"] != nil || etatLivraisonsN(p) != 0 {
 		t.Fatalf("not delivered: %v", v)
 	}
 	ecrireEssai(t, filepath.Join(p.DemandesFaites(), ".last-delivery"), "20261128-184000\n")
 	ecrireEssai(t, fr, strings.Replace(rapportEssai1, "STATUS: DONE", "STATUS: REOPENED (since the delivery: REQUEST.md changed (a note or an edit))", 1))
-	if nbLivraisons(p) != 1 {
+	if etatLivraisonsN(p) != 1 {
 		t.Fatal("the count before the tab is opened")
 	}
 	v := lireApi()
@@ -178,5 +178,33 @@ func TestApiLivraisons(t *testing.T) {
 	}
 	if v := lireApi(); len(v["livraisons"].([]any)) != 1 {
 		t.Fatal("kept once")
+	}
+}
+
+func etatLivraisonsN(p Projet) int { n, _ := etatLivraisons(p); return n }
+
+// The report's alerts (3.4.0): a GitHub alert block, a line that starts with an alert word; never a code block's line,
+// a label of the decisions, a note or a plain quote. The tab's badge counts them.
+func TestAlertesRapport(t *testing.T) {
+	r := "# Final report\nSTATUS: DONE\n\n> [!WARNING]\n> The demo key is still in config.js.\n> Remove it before going online.\n\n## How to launch and test\n```\n# ALERT: not this one, a comment\n```\n\n" +
+		"## Known limits and remaining bugs\n- **ALERTE :** la sauvegarde échoue au-delà de 2 Go\n- Slow on big files\n- ⚠️ Attention : no backup yet\n\n" +
+		"## Important decisions\n- Security: HTTPS only\n- Important: Vite was chosen\n- **IMPORTANT**: the database is reset at each deployment\n- Note: nothing else\n\n> [!NOTE]\n> A note.\n\n> A plain quote, Warning: not an alert\n"
+	want := []AlerteRapport{
+		{"attention", "The demo key is still in config.js. Remove it before going online.", "> [!WARNING]", ""},
+		{"danger", "la sauvegarde échoue au-delà de 2 Go", "- **ALERTE :** la sauvegarde échoue au-delà de 2 Go", "Known limits and remaining bugs"},
+		{"attention", "no backup yet", "- ⚠️ Attention : no backup yet", "Known limits and remaining bugs"},
+		{"important", "the database is reset at each deployment", "- **IMPORTANT**: the database is reset at each deployment", "Important decisions"},
+		{"note", "A note.", "> [!NOTE]", "Important decisions"},
+	}
+	if l := alertesRapport(r); !slices.Equal(l, want) || alertesAVoir(l) != 4 {
+		t.Fatalf("alerts:\n%+v", l)
+	}
+	p := projetLivreEssai(t)
+	ecrireEssai(t, filepath.Join(p.Atelier(), "FINAL_REPORT.md"), r)
+	if n, a := etatLivraisons(p); n != 1 || a != 4 {
+		t.Fatalf("the badge: %d deliveries, %d alerts", n, a)
+	}
+	if n, a := etatLivraisons(projetLivreEssai(t)); n != 1 || a != 0 {
+		t.Fatalf("no alert: %d %d", n, a)
 	}
 }

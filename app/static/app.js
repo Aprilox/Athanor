@@ -53,7 +53,7 @@ function rendreJalon(j, etatJalon, compact) {
       ${j.acceptation ? `<div><span class="muet">${t("Acceptance")}</span> ${md(j.acceptation)}</div>` : ""}
       ${j.notes && j.notes.length ? `<ul class="jalon-notes">${j.notes.map((n) => `<li>${md(n)}</li>`).join("")}</ul>` : ""}
       ${j.id ? `<div class="ligne jalon-actions">
-        ${peutEditer ? `<button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="monter" title="${h(t("Move up"))}">${ic("haut")}</button><button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="descendre" title="${h(t("Move down"))}">${ic("descendre")}</button><button class="btn btn-petit btn-danger" data-jalon="${h(j.id)}" data-jalon-action="retirer">${t("Remove from the plan")}</button>` : `<span class="muet petit">${j.fait ? t("Done: it stays in the plan.") : t("Being built: stop after the cycle to change it.")}</span>`}
+        ${peutEditer ? `<button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="monter" title="${h(t("Move up"))}">${ic("haut")}</button><button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="descendre" title="${h(t("Move down"))}">${ic("descendre")}</button><button class="btn btn-petit btn-danger" data-jalon="${h(j.id)}" data-jalon-action="retirer">${t("Remove from the plan")}</button>` : `${j.fait ? `<button type="button" class="btn btn-petit" data-jalons="${h(j.id)}">${t("See its proofs")}</button>` : ""}<span class="muet petit">${j.fait ? t("Done: it stays in the plan.") : t("Being built: stop after the cycle to change it.")}</span>`}
       </div>` : ""}
     </div>` : "";
   return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${details}</div></li>`;
@@ -660,6 +660,9 @@ function phraseEtat(v) {
 const TITRES_ARRET = { pause: "Paused", arret: "Project stopped", jalon: "Stopped at the end of the milestone" };
 // why the pilot waits (3.3.4: the pilot's own words, raison) before what follows it
 const avecRaison = (e, ...suite) => [e.raison ? texteMessage(e.raison) : "", ...suite].filter(Boolean).join(" · ");
+// 3.4.0: the header's line also says the key in use and how far the plan is
+const cleEnService = (v) => ((v.quotas_connexions || []).find((c) => c.utilisee) || {}).nom || "";
+const avancementPlan = (v) => { const l = v.plan || [], f = l.filter((j) => j.fait).length; return l.length ? t("{0} / {1} milestones done", [f, l.length]) : ""; };
 function phraseEtatSeule(v) {
   const e = v.etat || {};
   const reprise = e.reprise_prevue ? t("Resumes {0}", [e.reprise_prevue]) : "";
@@ -686,7 +689,7 @@ function phraseEtatSeule(v) {
   switch (e.phase) {
     // the pilot has just stopped (its last heartbeat is still recent): same wording as a stopped pilot
     case "arrete": return arrete();
-    case "travail": return { classe: "travaille", titre: e.ouvriers ? t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")]) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
+    case "travail": return { classe: "travaille", titre: e.ouvriers ? t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")]) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
     // the seconds of preparation before its first cycle (its tools, the connection): it is starting, not stopped
     case "demarrage": return { classe: "travaille", titre: t("Starting"), sous: t("Athanor prepares the cycle: Claude's tools, the connection, the plan.") };
     case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: avecRaison(e, t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle])) };
@@ -699,6 +702,74 @@ function phraseEtatSeule(v) {
     default: return { classe: "", titre: e.etat ? t(e.etat) : t("Pilot started"), sous: t("cycle {0}", [e.cycle || 0]) };
   }
 }
+
+// ----------------------------------------------------------------------------- Ctrl K (3.4.0)
+// One box to find anything: a page, a setting (a category, a card, each of Settings › Claude's), an action of
+// the header (Start, Stop, Lock) or a word of the log (the Log opens filtered on it). Ctrl K or the menu's
+// Search opens it; arrows choose, Enter runs, Escape closes. Never inside a server's terminal (Ctrl K is the shell's).
+const palette = { entrees: [], res: [], choix: 0, focus: null };
+function entreesPalette() {
+  const l = [], ajouter = (nom, type, faire, mots = "") => l.push({ nom, type, faire, cle: sansAccents(nom + " " + mots) });
+  for (const m of etat.hubModules || []) for (const p of m.pages || []) if (m.id !== "dev" || etat.projet) ajouter(t(p.libelle), t("Pages"), () => { location.hash = p.hash; }, m.id === "hub" ? "" : t(m.nom));
+  for (const c of CATEGORIES_REGLAGES) {
+    ajouter(t(c.nom), t("Settings"), () => allerReglages(c.id));
+    for (const [k, n] of c.cartes) ajouter(t(n), t("Settings"), () => allerReglages(c.id, k), t(c.nom));
+  }
+  for (const [cle, [g, n]] of Object.entries(REGLAGES)) if (n) ajouter(t(n), t("Settings"), () => allerReglages("claude", g), cle);
+  if (etat.projet) for (const [id, n] of CARTES_GERER) ajouter(t(n), t("Manage"), () => { location.hash = "#projet@" + id; }, t("Manage"));
+  // the header's buttons, as they are now (Start or Stop), and Lock when a password is set
+  const bouton = (sel, nom) => { const b = document.querySelector(sel); if (b && !b.disabled && b.offsetParent !== null) ajouter(nom, t("Actions"), () => b.click()); };
+  bouton('#bandeau [data-act="demarrer"]', t("Start")); bouton('#bandeau [data-act="arreter"]', t("Stop")); bouton("#btn-verrou", t("Lock now"));
+  ajouter(t("New project"), t("Actions"), () => { location.hash = "#nouveau"; });
+  if (etat.projet) ajouter(t("New request"), t("Actions"), () => { location.hash = "#demandes"; });
+  return l;
+}
+// a category of Settings, then one of its cards brought into view once the page is drawn
+function allerReglages(cat, carte) {
+  if (etat.page === "reglages") return montrerReglages(cat, carte);
+  location.hash = "#" + cat;
+  let n = 40;
+  const voir = () => { if (document.querySelector(`[data-rg="${CSS.escape(carte)}"]`)) montrerReglages(cat, carte); else if (n-- > 0) setTimeout(voir, 150); };
+  if (carte) setTimeout(voir, 150);
+}
+function ouvrirPalette() {
+  if ($("#palette")) return;
+  palette.focus = document.activeElement; palette.entrees = entreesPalette();
+  const d = document.createElement("div");
+  d.id = "palette"; d.className = "palette-voile";
+  d.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="${h(t("Search"))}"><input type="search" id="palette-q" placeholder="${h(t("Search…"))}" autocomplete="off" spellcheck="false" aria-controls="palette-res"><div id="palette-res" role="listbox"></div></div>`;
+  document.body.append(d);
+  $("#palette-q").addEventListener("input", majPalette);
+  $("#palette-q").focus();
+  majPalette();
+}
+function fermerPalette() { const d = $("#palette"); if (!d) return; d.remove(); if (palette.focus && palette.focus.focus) palette.focus.focus(); }
+function majPalette() {
+  const q = $("#palette-q").value.trim(), mots = sansAccents(q).split(/\s+/).filter(Boolean);
+  const debut = (e) => (mots[0] && sansAccents(e.nom).startsWith(mots[0]) ? 1 : 0);
+  const r = mots.length ? palette.entrees.filter((e) => mots.every((m) => e.cle.includes(m))).sort((a, b) => debut(b) - debut(a)).slice(0, 10) : palette.entrees.filter((e) => e.type === t("Pages")).slice(0, 10);
+  if (q.length >= 2 && etat.projet) r.push({ nom: t("Search the log for “{0}”", [q]), type: t("Log"), faire: () => { etat.recherche = q; if (etat.page === "journal") rendrePage(); else location.hash = "#journal"; } });
+  palette.res = r; palette.choix = 0;
+  dessinerPalette();
+}
+function dessinerPalette() {
+  $("#palette-res").innerHTML = palette.res.length ? palette.res.map((e, i) => `<button type="button" role="option" data-palette="${i}" aria-selected="${i === palette.choix}"><span>${h(e.nom)}</span><span class="muet petit">${h(e.type)}</span></button>`).join("") : `<p class="muet petit">${t("Nothing found.")}</p>`;
+  const x = $("#palette-res [aria-selected=true]"); if (x) x.scrollIntoView({ block: "nearest" });
+}
+function lancerPalette(i) { const e = palette.res[i]; fermerPalette(); if (e) e.faire(); }
+document.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (ev.key || "").toLowerCase() === "k" && !(ev.target.closest && ev.target.closest(".xterm"))) { ev.preventDefault(); return $("#palette") ? fermerPalette() : ouvrirPalette(); }
+  if (!$("#palette")) return;
+  if (ev.key === "Escape") { ev.preventDefault(); fermerPalette(); }
+  else if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && palette.res.length) { ev.preventDefault(); const n = palette.res.length; palette.choix = (palette.choix + (ev.key === "ArrowDown" ? 1 : n - 1)) % n; dessinerPalette(); }
+  else if (ev.key === "Enter" && ev.target.id === "palette-q") { ev.preventDefault(); lancerPalette(palette.choix); }
+});
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-palette]");
+  if (b) return lancerPalette(Number(b.dataset.palette));
+  if (ev.target.id === "palette") return fermerPalette(); // a click beside the box
+  if (ev.target.closest("#btn-chercher")) { if (document.body.classList.contains("menu-ouvert")) menuMobile(false); ouvrirPalette(); }
+});
 
 // ----------------------------------------------------------------------------- the window's own title bar
 // In Athanor's Windows window only (Go says so with window.__athanorCadre, see cadre_windows.go): the page
@@ -894,7 +965,10 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && etat.distantsOuvert) fermerDistants(true); });
 // the Guide: a "?" beside the bell (it is no menu entry any more)
-const boutonGuide = (classe) => `<a href="#guide" class="${classe} btn-guide"${etat.page === "guide" ? ' aria-current="page"' : ""} >${t("Guide")}</a>`;
+// 3.4.0: the header's buttons as icons, their words in the bubble (and for a screen reader)
+const boutonGuide = (classe) => `<a href="#guide" class="${classe} btn-guide" title="${h(t("Guide"))}" aria-label="${h(t("Guide"))}"${etat.page === "guide" ? ' aria-current="page"' : ""}>?</a>`;
+// the windows Claude opened on its desktop: a screen, with how many are still open
+const boutonFenetres = (b) => b && b.disponible ? `<button type="button" class="btn cloche" ${b.ecran ? "data-ecran" : 'data-bureau="voir"'} title="${h(t("Go and see what Claude is showing (windows on the “Claude” desktop)"))}" aria-label="${h(t("See the windows Claude opened"))}">${ic("fenetre")}${b.restantes ? `<span class="cloche-n">${b.restantes}</span>` : ""}</button>` : "";
 // one alert on one line, "Dev, ma-boutique: why", and its actions as the server gives them: a page (View, through
 // allerProjet for a Dev project) or a POST (Ignore, Reopen, an approval's decision). From a paired device only the
 // actions marked distance stay active (the server refuses the others: 403).
@@ -1072,9 +1146,7 @@ function rendreBandeau(v) {
       const enDemarrage = (etat.demarrage[v.projet.nom] || 0) > Date.now();
       boutons.push(`<button class="btn btn-primaire" data-act="demarrer" ${enDemarrage ? "disabled" : ""}>${enDemarrage ? t("Starting…") : t("Start")}</button>`);
     }
-    if (v.bureau && v.bureau.disponible && !cadre.actif) boutons.push(v.bureau.ecran
-      ? `<button class="btn" data-ecran title="${h(t("Go and see what Claude is showing (windows on the “Claude” desktop)"))}">${t("See the windows Claude opened")}</button>`
-      : `<button class="btn" data-bureau="voir" title="${h(t("Go and see what Claude is showing (windows on the “Claude” desktop)"))}">${t("See the windows Claude opened")}</button>`);
+    if (!cadre.actif) boutons.push(boutonFenetres(v.bureau));
   }
   const maj = v.maj || {};
   if (maj.en_cours === "telechargement") boutons.unshift(`<button class="btn btn-maj" disabled>${t("Downloading the update… {0} %", [maj.avancement || 0])}</button>`);
@@ -1254,15 +1326,18 @@ const entreeModule = (m) => (m.pages.some((p) => p.hash === etat.pagesModules[m.
 function rendreMenu(modules) {
   etat.hubModules = modules;
   const lien = (cible, attrs, icone, libelle) => `<a data-href="${h(cible)}" tabindex="0" ${attrs}><span class="ico ico-${h(icone)}" aria-hidden="true"></span><span class="nav-lib">${h(t(libelle))}</span><span class="nb"></span></a>`;
-  let haut = "", bas = "", autres = "";
+  let haut = "", bas = "", autres = "", groupe = "";
+  // 3.4.0: the menu in groups: Work (Home, Projects, Missions), Build (Studio, Servers, Vault, a module of an
+  // extension), Network (My Athanors); a title each time the group changes
+  const titre = (g) => { if (g === groupe) return ""; groupe = g; return `<div class="nav-groupe">${{ travail: t("Work"), construire: t("Build"), reseau: t("Network") }[g]}</div>`; };
   for (const m of modules) {
     if (!(m.pages || []).length) continue;
     // the hub's pages of order 90 and up (the audit log) sit at the bottom, above Settings; My Athanors apart
-    if (m.id === "hub") for (const p of m.pages) { const l = lien(p.hash, `data-module="hub" data-page="${h(p.hash.slice(1))}"`, p.icone, p.libelle); if (p.hash === "#athanors") autres = l; else if (p.ordre >= 90) bas += l; else haut += l; }
+    if (m.id === "hub") for (const p of m.pages) { const l = lien(p.hash, `data-module="hub" data-page="${h(p.hash.slice(1))}"`, p.icone, p.libelle); if (p.hash === "#athanors") autres = l; else if (p.ordre >= 90) bas += l; else haut += titre("travail") + l; }
     else if (m.id === "reglages") bas += lien(entreeModule(m), `data-module="${h(m.id)}"`, m.id, m.nom);
-    else haut += lien(entreeModule(m), `data-module="${h(m.id)}"`, m.id, m.nom);
+    else haut += titre(m.id === "missions" ? "travail" : "construire") + lien(entreeModule(m), `data-module="${h(m.id)}"`, m.id, m.nom);
   }
-  if (autres) haut += `<div class="nav-separation" role="separator"></div>${autres}`; // the other Athanors, after this one's own parts
+  if (autres) haut += titre("reseau") + autres; // the other Athanors, after this one's own parts
   if (haut + bas !== etat.menuHtml) { etat.menuHtml = haut + bas; garderFocus($("#nav-tiroir"), () => { $("#nav-menu").innerHTML = haut; $("#nav-bas").innerHTML = bas; }); }
   marquerMenu();
   if (etat.vue) rendreBandeau(etat.vue); // the header knows the page's module now
@@ -1278,10 +1353,22 @@ function marquerMenu() {
   rendreOnglets(m);
   if (etat.vue) marquerNav(etat.vue);
 }
-// one line of tabs at the top of the module's area (Dev: with its project selector); none for one page
+// one line of tabs at the top of the module's area (Dev: with its project selector); none for one page.
+// 3.4.0: never on two lines: the pages placed "plus" are in a More menu (named after the one shown), the
+// "droite" one (Manage) alone at the right with its icon
 function rendreOnglets(m) {
   const dev = avecProjet(m), pages = m && m.id !== "hub" ? m.pages : [];
-  const html = pages.length > 1 || dev ? pages.map((p) => `<a data-href="${h(p.hash)}" tabindex="0" data-page="${h(p.hash.slice(1))}"${p.hash === "#" + etat.page ? ' class="actif" aria-current="page"' : ""}>${h(t(p.libelle))}<span class="nb"></span></a>`).join("") : "";
+  const lien = (p, cls = "", ico = "") => {
+    const actif = p.hash === "#" + etat.page, c = [cls, actif ? "actif" : ""].filter(Boolean).join(" ");
+    return `<a data-href="${h(p.hash)}" tabindex="0" data-page="${h(p.hash.slice(1))}"${c ? ` class="${c}"` : ""}${actif ? ' aria-current="page"' : ""}${ico ? ` title="${h(t(p.libelle))}"` : ""}>${ico}${ico ? `<span class="onglet-lib">${h(t(p.libelle))}</span>` : h(t(p.libelle))}<span class="nb"></span></a>`;
+  };
+  // on a phone (app.css) the first three tabs go at the bottom with More, which then also holds the other tabs and Manage
+  const visibles = pages.filter((p) => !p.place), plus = pages.filter((p) => p.place === "plus"), droite = pages.filter((p) => p.place === "droite");
+  const actif = (p) => p.hash === "#" + etat.page, ici = plus.find(actif), iciTel = [...visibles.slice(3), ...plus, ...droite].find(actif);
+  const html = pages.length > 1 || dev ? visibles.map((p, i) => lien(p, "", plus.length && i < 3 ? `<span class="ico ico-${h(p.icone)} onglet-ico" aria-hidden="true"></span>` : "")).join("")
+    + (plus.length ? `<div class="onglet-plus"><button type="button" class="onglet-plus-bouton${ici ? " actif" : ""}${iciTel ? " actif-tel" : ""}" aria-haspopup="true" aria-expanded="false"><span class="ico ico-plus-tel onglet-ico" aria-hidden="true"></span><span class="lib-pc">${h(t(ici ? ici.libelle : "More"))}</span><span class="lib-tel">${h(t(iciTel ? iciTel.libelle : "More"))}</span><span class="nb"></span>${ic("bas")}</button>
+      <div class="onglet-plus-menu" hidden>${visibles.slice(3).map((p) => lien(p, "seul-tel")).join("")}${plus.map((p) => lien(p)).join("")}${droite.map((p) => lien(p, "seul-tel")).join("")}</div></div>` : "")
+    + droite.map((p) => lien(p, "onglet-droite", `<span class="ico ico-reglages" aria-hidden="true"></span>`)).join("") : "";
   $("#selecteur").hidden = !dev;
   $("#barre-onglets").hidden = !html;
   const nav = $("#onglets-module");
@@ -1291,6 +1378,20 @@ function rendreOnglets(m) {
   // the active tab centred in the line (phones scroll it sideways), once laid out
   requestAnimationFrame(() => { const a = nav.querySelector(".actif"); if (!a) return; const x = a.getBoundingClientRect(), n = nav.getBoundingClientRect(); nav.scrollLeft += x.left - n.left - (n.width - x.width) / 2; });
 }
+// the tabs' More menu opened under its button (fixed: the line of tabs scrolls sideways on a phone), closed by any
+// other click, Escape or a scroll
+function menuOnglets(ouvrir) {
+  const b = document.querySelector(".onglet-plus-bouton"), m = document.querySelector(".onglet-plus-menu");
+  if (!b || !m || (!ouvrir && m.hidden)) return;
+  b.setAttribute("aria-expanded", String(ouvrir)); m.hidden = !ouvrir;
+  if (ouvrir) {
+    const r = b.getBoundingClientRect(), haut = r.bottom + 4 + m.offsetHeight > innerHeight; // the phone's bar at the bottom: upward
+    m.style.top = (haut ? r.top - 4 - m.offsetHeight : r.bottom + 4) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  }
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest(".onglet-plus-bouton"); menuOnglets(!!b && b.getAttribute("aria-expanded") !== "true"); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") menuOnglets(false); });
+document.addEventListener("scroll", () => menuOnglets(false), { capture: true, passive: true });
 // the counters on the menu and the tabs: Requests queued, For you, the projects that need the user, Remote
 function marquerNav(v) {
   const nb = (sel, n, alerte, titre) => {
@@ -1303,8 +1404,12 @@ function marquerNav(v) {
   const besoins = etat.hub ? alertesComptees().length : projetsVisibles(v).filter(besoinProjet).length; // every module, as the bell counts
   nb('#nav-menu a[data-page="global"]', besoins, true, alertesVous(besoins));
   nb('#onglets-module a[data-page="demandes"]', v.attente);
-  nb('#onglets-module a[data-page="livraison"]', v.livraisons); // a count, not an alert: neutral (app.css)
+  // a count, neutral (app.css); orange when the last delivery's report holds an alert (3.4.0)
+  nb('#onglets-module a[data-page="livraison"]', v.livraisons, !!v.livraison_alertes, v.livraison_alertes === 1 ? t("1 alert in the last delivery") : t("{0} alerts in the last delivery", [v.livraison_alertes]));
   nb('#onglets-module a[data-page="pourvous"]', v.pour_vous, true);
+  // More: what needs the user in the tabs it holds (For you, a delivery's alerts), so it is seen without opening it
+  const dansPlus = (p) => !!document.querySelector(`.onglet-plus-menu a[data-page="${p}"]`);
+  nb(".onglet-plus-bouton", (dansPlus("pourvous") ? v.pour_vous || 0 : 0) + (dansPlus("livraison") ? v.livraison_alertes || 0 : 0), true);
   marquerDistance(v);
 }
 // the menu keeps the HTML's entries if it fails (locked: loaded again once unlocked)
@@ -1315,6 +1420,8 @@ function traduireNav() {
   if (etat.hubModules) rendreMenu(etat.hubModules);
   else document.querySelectorAll("#nav-tiroir [data-libelle]").forEach((x) => { x.textContent = t(x.dataset.libelle); });
   $("#nav-bas").setAttribute("aria-label", t("Settings"));
+  $("#btn-chercher span").textContent = t("Search…");
+  $("#btn-chercher").title = t("Search a page, a setting, an action or the log (Ctrl K)");
   $("#btn-verrou").textContent = t("Lock");
   $("#btn-verrou").title = t("Lock now");
   $("#btn-urgence").textContent = t("Emergency stop");
@@ -1335,13 +1442,16 @@ function naviguer() {
   if (page.includes("@")) { [page, ancre] = page.split("@", 2); history.replaceState(null, "", "#" + page); }
   if (ancre === "bloc-pcs") { ouvertIci("pcs-repli"); etat.ouvertsIci.pcsOuvert = true; } // a folded block the link points at: shown open
   if (ancre) montrerAncre(ancre);
-  // the application's options are a tab of the settings now (older links, and the texts that say "Options")
-  if (page === "options") { etat.ongletReglages = "options"; history.replaceState(null, "", "#reglages"); page = "reglages"; }
-  if (page === "claude") { etat.ongletReglages = etat.ongletDemande = "claude"; history.replaceState(null, "", "#reglages"); page = "reglages"; }
+  // the application's options are in the settings (older links, the texts that say "Options", an anchor like
+  // #options@bloc-verrou: the category that holds it); #claude, #securite… open that category
+  let categorie = "";
+  if (page === "options" || page === "reglages" || page === "claude" || CATEGORIES_REGLAGES.some((c) => c.id === page)) {
+    categorie = categorieReglages(ancre) || categorieReglages(page); history.replaceState(null, "", "#reglages"); page = "reglages";
+  }
   // joining a project: the second tab of the new project page
   if (page === "rejoindre") { etat.npRejoindre = true; history.replaceState(null, "", "#nouveau"); page = "nouveau"; } else if (page === "nouveau" && etat.page !== "nouveau") etat.npRejoindre = false;
-  // the settings always open on Options (or on the tab asked for, the guided tour)
-  if (page === "reglages" && etat.page !== "reglages") { etat.ongletReglages = etat.ongletDemande || "options"; etat.ongletDemande = null; }
+  // the settings open on General, or on the category a link asks for
+  if (page === "reglages" && (categorie || etat.page !== "reglages")) etat.ongletReglages = categorie || "general";
   if (page.startsWith("missions/")) { etat.missionId = decodeURIComponent(page.slice(9)); page = "mission"; } // one mission, its id in the hash
   if (page.startsWith("serveur/")) { srv.id = decodeURIComponent(page.slice(8)); page = "serveur"; } // one server's sheet, its id in the hash
   const termAvant = etat.page === "terminal" ? term.id : null;
@@ -2984,7 +3094,7 @@ pages.suivi = async () => {
     ${blocJournee(v.journee)}
     ${blocJalonsDeploiement(v.jalons_deploiement)}
     ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
-    <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${plan.length ? boutonDefil("plan") : ""}</div>
+    <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${faits ? `<button type="button" class="btn btn-petit" data-jalons="">${t("Milestones and proofs")}</button>` : ""}${plan.length ? boutonDefil("plan") : ""}</div>
       ${plan.length ? `<div class="barre"><i style="width:${(faits / plan.length) * 100}%"></i></div><div class="muet petit">${texteEtape(v.projet)}${t("{0} / {1} milestones done", [faits, plan.length])}</div>
       <ul class="plan">${listePlan(plan, false)}</ul>`
         : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>`}
@@ -3431,16 +3541,25 @@ function connexionsDuProjetRp() {
 }
 // the smart quota's keys and lighter model only while it is on for this project
 const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).valeur === "1";
-const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => !r.cle.startsWith("quota_") && (r.cle !== "intelligent_cles" && r.cle !== "leger" || intelligentProjet(l))).map((r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
-  <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`).join("");
-async function rendreReglagesProjet() {
+const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
+  <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`;
+// 3.4.0: the connections and the smart quota in their card, the permission in its own
+const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle !== "permission" && !r.cle.startsWith("quota_") && (r.cle !== "intelligent_cles" && r.cle !== "leger" || intelligentProjet(l))).map(ligneReglageProjet).join("");
+const lignePermissionProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle === "permission").map(ligneReglageProjet).join("");
+// this project's settings, one card each (3.4.0): its working mode, its connections, its quota limits, its Settings ›
+// Claude and its permission
+async function cartesReglagesProjet() {
   const [r, mode, cx] = await Promise.all([api("projets/" + encodeURIComponent(etat.projet) + "/reglages"), rendreMode(), api("connexions").catch(() => ({}))]);
   etat.rp = { reglages: r.reglages || [], connexions: cx.liste || [], env: r.env || [], limites: r.limites || [], intelligent: cx.intelligent || {} };
-  return `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("This project's settings")}</h2>
-    <p class="muet petit">${t("Each setting follows Settings by default. A value chosen here applies to this project only, from its next cycle.")}</p>
-    ${mode}<div id="rp-liste">${lignesReglagesProjet()}</div>
-    <h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>
-    <div id="rp-limites">${cartesLimites(etat.rp.limites, etat.projet)}</div>${rendreEnvProjet(etat.rp.env)}</section>`;
+  const env = rendreEnvProjet(etat.rp.env);
+  return {
+    mode: mode.replace('<div class="bloc mode-ligne">', '<div class="bloc mode-ligne" id="gerer-mode">'),
+    connexions: `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("Connections to Claude")}</h2><div id="rp-liste">${lignesReglagesProjet()}</div></section>`,
+    limites: `<section class="bloc" id="gerer-limites"><h2>${t("Quota limits")}</h2><p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>
+      <div id="rp-limites">${cartesLimites(etat.rp.limites, etat.projet)}</div></section>`,
+    claude: env ? `<section class="bloc" id="gerer-claude"><h2>${t("Claude")}</h2>${env}</section>` : "",
+    permission: `<section class="bloc" id="gerer-permission"><h2>${t("Permissions")}</h2><div id="rp-perm-zone">${lignePermissionProjet()}</div></section>`,
+  };
 }
 // what the project replaces of Settings › Claude (reglages_projets.go, env:KEY): empty is Settings' value; a running
 // pilot restarts with a change at the end of its cycle
@@ -3470,9 +3589,13 @@ async function changerReglageProjet(sel) {
   const r = p && await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle, valeur, confirmer: valeur === "ignorer", ...p }));
   if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
   garderFocus(z, () => { z.innerHTML = lignesReglagesProjet(); }); // refused or cancelled: the value before comes back
+  const zp = $("#rp-perm-zone"); if (zp) garderFocus(zp, () => { zp.innerHTML = lignePermissionProjet(); });
   const zl = $("#rp-limites"); if (zl) zl.innerHTML = cartesLimites(etat.rp.limites, etat.projet); // the connections it may use: their cards
 }
 
+// Manage's cards, in its summary's order (and in Ctrl K)
+const CARTES_GERER = [["gerer-mode", "Working mode"], ["rp", "Connections to Claude"], ["gerer-limites", "Quota limits"], ["gerer-claude", "Claude"], ["gerer-permission", "Permissions"],
+  ["gh-bloc", "GitHub"], ["gerer-nom", "Name"], ["gerer-dossier", "Folder"], ["gerer-jalons", "Milestones"], ["gerer-archiver", "Archive"], ["gerer-supprimer", "Delete"]];
 pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
   if (!etat.projet) return `<div class="vide"><p>${t("No project.")}</p><a class="btn btn-primaire" href="#nouveau">${t("New project")}</a></div>`;
@@ -3480,39 +3603,45 @@ pages.projet = async () => {
   const p = g.projet, dis = p.actif ? "disabled" : "";
   const decoches = Object.entries(g.decoches || {});
   setTimeout(() => majGitHub(), 0); // the GitHub block asks WSL: the last state known first, then updated
-  return `<div class="gestion gestion-colonnes">
+  const c = await cartesReglagesProjet();
+  // 3.4.0: like Settings, a summary on the left (one click brings a card into view), the cards in two columns
+  const sommaire = CARTES_GERER.filter(([id]) => (id !== "gerer-mode" || c.mode) && (id !== "gerer-claude" || c.claude)).map(([id, nom]) => `<button type="button" data-aller="${id}">${h(t(nom))}</button>`).join("");
+  return `<div class="reglages-page"><nav class="reglages-sommaire" aria-label="${h(t("Manage"))}">${sommaire}</nav>
+  <div class="gestion gestion-colonnes">
+  <p class="muet petit m0 gestion-large">${t("Each setting follows Settings by default. A value chosen here applies to this project only, from its next cycle.")}</p>
   ${p.actif ? `<div class="bloc gestion-large"><p class="attention">${t("The pilot is running: stop it to rename, move, archive or delete the project.")}</p></div>` : ""}
   <div class="gestion-col">
-  ${await rendreReglagesProjet()}
-  <div class="bloc" id="gh-bloc">${blocGitHubInitial()}</div>
+  ${c.mode}${c.connexions}${c.limites}${c.claude}
   </div>
   <div class="gestion-col">
-  <div class="bloc"><h2>${t("Name")}</h2>
+  ${c.permission}
+  <div class="bloc" id="gh-bloc">${blocGitHubInitial()}</div>
+  <div class="bloc" id="gerer-nom"><h2>${t("Name")}</h2>
       <div class="ligne"><input type="text" id="gp-nom" value="${h(p.nom)}"><button class="btn" data-gestion="renommer" ${dis}>${t("Rename")}</button></div>
       <p class="muet petit">${t("Only the name shown in Athanor: the folder keeps its name.")}</p>
     </div>
-    <div class="bloc"><h2>${t("Folder")}</h2>
+    <div class="bloc" id="gerer-dossier"><h2>${t("Folder")}</h2>
     <p><code>${h(p.dossier)}</code>${g.vide ? ` <span class="muet petit">(${t("empty")})</span>` : ""}</p>
     <label class="champ"><span>${t("Move or rename the folder, with everything in it (same drive)")}</span>
       <div class="ligne"><input type="text" id="gp-deplacer" value="${h(p.dossier)}"><button class="btn" data-gestion="deplacer" ${dis}>${t("Move")}</button></div></label>
     <label class="champ mt-2"><span>${t("Use another folder (created if needed): the plan and the requests come along, the milestones are checked against what it contains")}</span>
       <div class="ligne"><input type="text" id="gp-dossier" placeholder="${h(t("e.g. D:\\Dev\\my-site"))}"><button class="btn" type="button" data-parcourir="gp-dossier">${t("Browse…")}</button><button class="btn" data-gestion="dossier" ${dis}>${t("Use this folder")}</button></div></label>
     </div>
-    <div class="bloc"><h2>${t("Milestones")}</h2>
+    <div class="bloc" id="gerer-jalons"><h2>${t("Milestones")}</h2>
       <p class="muet petit">${t("Athanor compares the ticked milestones with what the folder contains: in an empty folder nothing is done, and a milestone whose files are missing is unticked. When the files come back, it is ticked again by itself. Claude checks more thoroughly at the next start.")}</p>
       ${decoches.length ? `<ul class="petit">${decoches.map(([id, r]) => `<li><b>${h(id)}</b> <span class="muet">${h(t(r.startsWith("missing: ") ? "missing: {0}" : r, [r.slice(9)]))}</span></li>`).join("")}</ul>` : ""}
       ${g.reverifier ? `<p class="petit ok">${t("Claude checks the milestones at the next start.")}</p>` : ""}
       <div class="ligne"><button class="btn btn-petit" data-gestion="verifier" ${dis}>${t("Check now")}</button><button class="btn btn-petit" data-gestion="verifier-claude" ${dis}>${t("Have Claude check them at the next start")}</button></div>
     </div>
-    <div class="bloc"><h2>${t("Archive")}</h2>
+    <div class="bloc" id="gerer-archiver"><h2>${t("Archive")}</h2>
       <p class="muet petit">${t("An archived project leaves the project list and is never restarted. Bring it back at any time from “Archived projects”, at the bottom of the project list.")}</p>
       <button class="btn" data-gestion="archiver" ${dis}>${t("Archive the project")}</button>
     </div>
-    <div class="bloc"><h2>${t("Delete")}</h2>
+    <div class="bloc" id="gerer-supprimer"><h2>${t("Delete")}</h2>
       <p class="muet petit">${t("The project leaves Studio, with its deployment, its follow-up and its own settings.")}</p>
       <button class="btn btn-danger" data-gestion="supprimer" data-dossier="${h(p.dossier)}" ${dis}>${t("Delete the project")}</button>
     </div>
-  </div></div>`;
+  </div></div></div>`;
 };
 
 pages.archives = async () => {
@@ -4914,10 +5043,19 @@ function depuisLivraison(dp) {
 }
 const chiffresLivraison = (x) => [nbJalons(x.jalons || 0), x.tests ? t("{0} tests", [x.tests]) : "", x.commits ? nbCommits(x.commits) : ""].filter(Boolean).join(", ");
 // a report's text: its code blocks with a Copy button, the rest as notes; what is new since the previous delivery in green
-function rapportHtml(texte, nouveaux, n) {
+// the report's alerts (3.4.0, livraisons.go): their first line and their level; a level's name; the list above the figures
+const carteAlertes = (l) => new Map((l || []).map((a) => [a.ligne, a.niveau]));
+const libelleAlerte = (n) => n === "danger" ? t("Alert") : n === "attention" ? t("Caution") : n === "important" ? t("Important") : t("Note");
+function banniereAlertes(l) {
+  if (!l.length) return "";
+  const pire = l.some((a) => a.niveau === "danger") ? "danger" : "attention";
+  return `<div class="alertes-livraison alertes-${pire}"><b>${ic("alerte")} ${h(l.length === 1 ? t("1 alert in this report: read it before using this delivery.") : t("{0} alerts in this report: read them before using this delivery.", [l.length]))}</b>
+    <ul>${l.map((a) => `<li class="alerte-${a.niveau}"><b>${h(libelleAlerte(a.niveau))}</b> ${h(a.texte.replace(/\*\*|__/g, ""))}${a.section ? ` <span class="muet petit">· ${h(a.section)}</span>` : ""}</li>`).join("")}</ul></div>`;
+}
+function rapportHtml(texte, nouveaux, n, alertes) {
   const neufs = nouveaux && nouveaux.length ? { l: new Set(nouveaux.map((x) => x.trim())), n } : null;
   let html = "", bloc = null, hors = [];
-  const vider = () => { if (hors.length) html += notesHtml(hors.join("\n"), neufs); hors = []; };
+  const vider = () => { if (hors.length) html += notesHtml(hors.join("\n"), neufs, alertes); hors = []; };
   const code = (c) => `<div class="bloc-commande"><pre><code>${h(c)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div>`;
   for (const l of String(texte || "").split("\n")) {
     if (/^\s*```/.test(l)) { if (bloc === null) { vider(); bloc = []; } else { html += code(bloc.join("\n")); bloc = null; } continue; }
@@ -4942,19 +5080,22 @@ pages.livraison = async () => {
   const l = d.livraisons || [], x = d.detail;
   if (!x) return `<div class="bloc"><h2>${t("Delivery")}</h2><div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
   const s = x.sections || {}, distant = !!(etat.vue || {}).distant;
-  const section = (titre, texte, copier) => texte ? `<section class="livraison-section"><div class="ligne"><h3 class="m0">${h(titre)}</h3>${copier && !/```/.test(texte) ? `<span class="espace"></span><button type="button" class="btn btn-petit" data-copier-section="lancer">${t("Copy")}</button>` : ""}</div>${rapportHtml(texte, null)}</section>` : "";
-  const repliee = (titre, texte) => { if (!texte) return ""; const n = elementsListe(texte); return `<details class="livraison-repliee"><summary>${h(titre)}${n ? " · " + n : ""}</summary>${rapportHtml(texte, null)}</details>`; };
+  const alertes = (x.alertes || []).filter((a) => a.niveau !== "note"), carte = carteAlertes(x.alertes);
+  const avecAlerte = (texte) => String(texte || "").split("\n").some((l) => { const n = carte.get(l.trim()); return n && n !== "note"; });
+  const section = (titre, texte, copier) => texte ? `<section class="livraison-section"><div class="ligne"><h3 class="m0">${h(titre)}</h3>${copier && !/```/.test(texte) ? `<span class="espace"></span><button type="button" class="btn btn-petit" data-copier-section="lancer">${t("Copy")}</button>` : ""}</div>${rapportHtml(texte, null, 0, carte)}</section>` : "";
+  // a folded section that holds an alert is open, its title marked (3.4.0)
+  const repliee = (titre, texte) => { if (!texte) return ""; const n = elementsListe(texte), a = avecAlerte(texte); return `<details class="livraison-repliee${a ? " avec-alerte" : ""}"${a ? " open" : ""}><summary>${a ? ic("alerte") + " " : ""}${h(titre)}${n ? " · " + n : ""}</summary>${rapportHtml(texte, null, 0, carte)}</details>`; };
   const enLigne = d.en_ligne, url = enLigne && (/^https?:\/\//.test(enLigne.url) ? enLigne.url : "https://" + enLigne.url);
   const hote = url ? url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
   const tuiles = [[String(x.jalons || 0), x.jalons === 1 ? t("milestone") : t("milestones")], [x.tests || "—", t("tests")], [x.commits ? String(x.commits) : "—", t("commits")], [travailLivraison(x.travail), t("of work")]];
   const gauche = `<div class="bloc livraison">
     <div class="ligne livraison-tete"><h2 class="m0">${h(t("Delivery {0}", [x.n]))}</h2><span class="badge ok">${t("delivered")}</span>${x.n > 1 ? `<span class="badge badge-relivraison">${t("redelivery")}</span>` : ""}
       <span class="espace"></span><span class="muet petit">${h(dateLivraison(x.le, true))}${x.commit ? " · " + h(t("commit {0}", [x.commit.slice(0, 7)])) : ""}</span></div>
-    <div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
+    ${banniereAlertes(alertes)}<div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
     <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>
       ${url ? `<span class="muet petit">${h(enLigne.a_la_livraison ? t("{0}, deployed at this delivery", [hote]) : t("{0}, commit {1} online", [hote, String(enLigne.commit || "").slice(0, 7)]))}</span>` : ""}</div>
     ${section(t("In short"), s.bref)}${section(t("How to launch and test"), s.lancer, true)}
-    ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n)}</section>` : ""}
+    ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n, carte)}</section>` : ""}
     <div class="livraison-replies">${repliee(t("Deviations from the request"), s.ecarts)}${repliee(t("Known limits"), s.limites)}${repliee(t("Decisions"), s.decisions)}${repliee(t("Ideas for later"), s.idees)}${(x.autres || []).map((a) => repliee(a.titre, a.texte)).join("")}</div>
   </div>`;
   const ec = d.en_cours, pct = ec && ec.total ? Math.round((100 * ec.faits) / ec.total) : null, idJalon = ec && ((ec.jalon || "").match(/^([A-Za-z]+\d+(?:[.\-_]?[A-Za-z0-9]+)?)/) || [])[1];
@@ -4962,7 +5103,7 @@ pages.livraison = async () => {
       <p class="muet petit m0">${ec.raison ? `${h(t("Reopened {0}:", [dateLivraison(ec.raison.le)]))} ${raisonLivraison(ec.raison)}. ` : ""}${h(t("The result will be delivery {0}.", [ec.n]))}${ec.actif ? "" : " " + h(t("The pilot is stopped: start it to go on."))}</p></li>` : "";
   const items = l.map((y) => {
     const affichee = y.n === x.n, pourquoi = affichee && raisonLivraison(x.raison), depuis = affichee && depuisLivraison(x.depuis);
-    return `<li class="${affichee ? "affichee" : ""}"><div class="ligne"><a href="#" class="ok" data-livraison-n="${y.n}"><b>${h(t("Delivery {0}", [y.n]))}</b></a><span class="muet petit">${h(dateLivraison(y.le))}</span><span class="espace"></span>
+    return `<li class="${affichee ? "affichee" : ""}"><div class="ligne"><a href="#" class="ok" data-livraison-n="${y.n}"><b>${h(t("Delivery {0}", [y.n]))}</b></a><span class="muet petit">${h(dateLivraison(y.le))}</span>${y.alertes ? `<span class="badge badge-alerte">${ic("alerte")} ${h(y.alertes === 1 ? t("1 alert") : t("{0} alerts", [y.alertes]))}</span>` : ""}<span class="espace"></span>
       ${affichee ? `<span class="badge">${t("shown")}</span>` : `<button type="button" class="btn btn-petit" data-livraison-n="${y.n}">${t("See this report")}</button>`}</div>
       ${affichee ? `${pourquoi ? `<p class="petit m0"><b>${t("Why:")}</b> ${pourquoi}.</p>` : ""}${depuis ? `<p class="petit m0"><b>${h(t("Since delivery {0}:", [y.n - 1]))}</b> ${depuis}.</p>` : ""}${x.depuis && (x.depuis.nb_commits || (x.depuis.jalons || []).length) ? `<button type="button" class="btn btn-petit" data-livraison-changements>${t("See the changes")}</button>` : ""}`
         : `<p class="muet petit m0">${h(chiffresLivraison(y))}.</p>`}</li>`;
@@ -4972,7 +5113,7 @@ pages.livraison = async () => {
 async function modaleLivraison(quoi) {
   const d = etat.livraisonDonnees, x = d && d.detail;
   if (!x) return;
-  if (quoi === "rapport") return modaleSftp(t("Delivery {0}", [x.n]) + " · " + t("Full report"), `<div class="changelog notes-version">${rapportHtml(x.rapport, null)}</div>`, [{ id: "", texte: t("Close") }], { large: true, init: (el) => el.classList.add("changelog-modale") });
+  if (quoi === "rapport") return modaleSftp(t("Delivery {0}", [x.n]) + " · " + t("Full report"), `<div class="changelog notes-version">${rapportHtml(x.rapport, null, 0, carteAlertes(x.alertes))}</div>`, [{ id: "", texte: t("Close") }], { large: true, init: (el) => el.classList.add("changelog-modale") });
   const dp = x.depuis || {}, j = dp.jalons || [], c = dp.commits || [], f = dp.fichiers || [];
   const plus = (n, vus) => n > vus ? `<p class="muet petit m0">${h(t("and {0} more", [n - vus]))}</p>` : "";
   const corps = `<div class="changelog livraison-changements"><p class="muet m0">${h(t("What was done between delivery {0} and delivery {1}: the milestones, the commits and the files touched.", [x.n - 1, x.n]))}</p>
@@ -4991,6 +5132,95 @@ document.addEventListener("click", (ev) => {
   if (b.hasAttribute("data-livraison-changements")) return modaleLivraison("changements");
   const s = ((etat.livraisonDonnees || {}).detail || {}).sections || {};
   navigator.clipboard.writeText(s.lancer || "").then(() => toast(t("Copied."), "ok"));
+});
+
+// 3.4.0: the milestones with their proofs (jalons_preuves.go), opened from Suivi: the list on the left, the chosen one on
+// the right with its figures, what changed and its screens before and after (those its check took: no quota spent)
+const nbImages = (n) => n === 1 ? t("1 image") : t("{0} images", [n]);
+const nomEcran = (s) => String(s || "").replace(/\.png$/i, "").replace(/[-_]+/g, " ");
+function listeJalonsPreuves(d) {
+  const x = d.detail || {};
+  return `<div class="jalons-liste"><div class="ligne"><b>${t("Milestones")}</b><span class="espace"></span><span class="muet petit">${d.faits} / ${d.total}</span></div>
+    <div class="barre"><i style="width:${d.total ? (100 * d.faits) / d.total : 0}%"></i></div>
+    <ul>${(d.jalons || []).map((j) => `<li class="${j.fait ? "fait" : j.en_cours ? "en-cours" : "a-faire"}${j.id && j.id === x.id ? " choisi" : ""}">
+      <a href="#" data-jalon-voir="${h(j.id)}"><span class="point"></span><span class="jalon-nom">${md(titrePlan(j.titre))}</span>${j.images ? `<span class="badge ok">${h(nbImages(j.images))}</span>` : j.en_cours ? `<span class="badge badge-relivraison">${t("in progress")}</span>` : j.le ? `<span class="muet petit">${h(dateLivraison(j.le).split(",")[0])}</span>` : ""}</a></li>`).join("")}</ul></div>`;
+}
+function detailJalonPreuves(x, vue) {
+  const p = x.preuve;
+  const etiquette = x.fait ? (p ? t("done {0}", [dateLivraison(p.le)]) : t("Done")) : x.en_cours ? t("in progress") : t("to do");
+  const tete = `<div class="ligne jalon-preuve-tete"><h3 class="m0">${md(titrePlan(x.titre))}</h3><span class="badge${x.fait ? " ok" : x.en_cours ? " badge-relivraison" : ""}">${h(etiquette)}</span></div>`;
+  if (!p) return `${tete}${x.detail ? `<div>${md(x.detail)}</div>` : ""}${x.acceptation ? `<div class="petit"><span class="muet">${t("Acceptance")}</span> ${md(x.acceptation)}</div>` : ""}
+    <p class="muet petit">${h(x.fait ? t("No proof kept for this milestone: Athanor keeps them from 3.4.0 on, when the pilot ticks a milestone.") : t("Its proofs show here once the pilot has ticked it: the screens it changed, before and after, and its figures."))}</p>`;
+  const tuiles = [[String(p.fichiers || 0), p.fichiers === 1 ? t("file") : t("files")], [p.tests || "—", t("tests")], [travailLivraison(Math.round((p.minutes || 0) * 60)), p.cycles > 1 ? t("over {0} cycles", [p.cycles]) : t("of work")], [p.quota >= 0 ? Math.round(p.quota) + " %" : "—", t("of the week's quota")]];
+  const images = p.images || [], formes = [...new Set(images.map((i) => !!i.telephone))];
+  const tel = vue.tel === null ? formes.length === 1 && formes[0] : vue.tel;
+  const ecrans = images.filter((i) => !!i.telephone === tel), n = Math.min(Math.max(vue.ecran, 0), ecrans.length - 1), im = ecrans[n];
+  vue.ecran = n;
+  const avantApres = !images.length ? `<p class="muet petit">${h(p.retirees ? t("Its images were removed: Athanor keeps those of the last 30 milestones.") : t("No screen changed in this milestone, or its check takes no screenshot."))}</p>`
+    : vue.tout ? `<div class="jalon-galerie">${images.map((i) => `<button type="button" data-jalon-ecran="${h(i.nom)}"><img data-image-jalon="apres/${h(i.nom)}" alt="${h(nomEcran(i.nom))}"><span class="petit">${h(nomEcran(i.nom))}${i.avant ? "" : " · " + h(t("new screen"))}</span></button>`).join("")}</div>`
+    : `<div class="ligne jalon-ecrans"><span class="titre-section m0">${t("Before / after")}</span>
+        <span class="jalon-nav"><button type="button" class="btn btn-petit" data-ecran="-1"${n <= 0 ? " disabled" : ""} aria-label="${h(t("Previous"))}">${ic("gauche")}</button>
+        <span>${h(t("Screen {0} / {1}", [n + 1, ecrans.length]))} · ${h(nomEcran(im.nom))}</span>
+        <button type="button" class="btn btn-petit" data-ecran="1"${n >= ecrans.length - 1 ? " disabled" : ""} aria-label="${h(t("Next"))}">${ic("droite")}</button></span>
+        <span class="espace"></span>${formes.length > 1 ? `<span class="jalon-formes"><button type="button" class="btn btn-petit${tel ? "" : " actif"}" data-forme="pc">${t("Computer")}</button><button type="button" class="btn btn-petit${tel ? " actif" : ""}" data-forme="tel">${t("Phone")}</button></span>` : ""}</div>
+      <div class="avant-apres${tel ? " telephone" : ""}"><figure><figcaption class="muet">${t("Before")}</figcaption>${im.avant ? `<img data-image-jalon="avant/${h(im.nom)}" alt="${h(t("Before"))}">` : `<div class="vide petit">${t("New screen: there was none before.")}</div>`}</figure>
+        <figure><figcaption class="muet">${t("After")}</figcaption><img data-image-jalon="apres/${h(im.nom)}" alt="${h(t("After"))}"></figure></div>`;
+  const c = x.commits || [], f = x.liste_fichiers || [];
+  const changements = vue.commit ? `<div class="jalon-changements">${c.length ? `<h4 class="m0">${h(t("Commits"))} · ${c.length}</h4><ul class="liste-code">${c.map((y) => { const i = y.indexOf(" "); return `<li><code>${h(i > 0 ? y.slice(0, i) : y)}</code> ${h(i > 0 ? y.slice(i + 1) : "")}</li>`; }).join("")}</ul>` : ""}
+    ${f.length ? `<h4 class="m0">${h(t("Files touched"))} · ${p.fichiers}</h4><ul class="liste-code">${f.map((y) => `<li><code>${h(y)}</code></li>`).join("")}</ul>` : ""}</div>` : "";
+  return `${tete}<div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
+    ${(p.resume || []).length ? `<div><span class="titre-section">${t("What changed")}</span><ul class="jalon-resume-liste">${p.resume.map((l) => `<li>${md(l)}</li>`).join("")}</ul></div>` : ""}
+    ${avantApres}
+    <div class="ligne jalon-liens"><button type="button" class="btn btn-petit${vue.commit ? " actif" : ""}" data-jalon-commit>${h(t("Commit {0}", [String(p.commit || "").slice(0, 7)]))}</button>
+      <button type="button" class="btn btn-petit" data-jalon-journal>${t("See the log")}</button>
+      ${images.length > 1 ? `<button type="button" class="btn btn-petit${vue.tout ? " actif" : ""}" data-jalon-images>${h(vue.tout ? t("Before / after") : t("See the {0} images", [images.length]))}</button>` : ""}</div>
+    ${changements}`;
+}
+const corpsJalonsPreuves = (vue) => `<div class="jalons-grille">${listeJalonsPreuves(vue.d)}<div class="jalon-preuve">${vue.d.detail ? detailJalonPreuves(vue.d.detail, vue) : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>`}</div></div>`;
+// the images shown, read once each through the API (a data: address: the API needs its header, an <img> alone cannot send it)
+function imagesJalonPreuves(el, projet, vue) {
+  const x = vue.d.detail;
+  if (!x || !x.preuve) return;
+  for (const img of el.querySelectorAll("img[data-image-jalon]")) {
+    const f = img.dataset.imageJalon, cle = x.id + "/" + f;
+    vue.images[cle] = vue.images[cle] || api("projets/" + encodeURIComponent(projet) + "/jalons/image?id=" + encodeURIComponent(x.id) + "&f=" + encodeURIComponent(f)).then((r) => r.url).catch(() => "");
+    vue.images[cle].then((u) => { if (u) img.src = u; else img.replaceWith(Object.assign(document.createElement("div"), { className: "vide petit", textContent: t("This image could not be read.") })); });
+  }
+}
+async function modaleJalons(id) {
+  const projet = (etat.vue && etat.vue.projet && etat.vue.projet.nom) || etat.projet;
+  if (!projet) return;
+  const lire = (i) => api("projets/" + encodeURIComponent(projet) + "/jalons" + (i ? "?id=" + encodeURIComponent(i) : ""));
+  const vue = { d: null, ecran: 0, tel: null, tout: false, commit: false, images: {} };
+  try { vue.d = await lire(id); } catch (e) { return toast(e.message, "erreur"); }
+  // the chosen milestone in view in its list
+  const auChoisi = (el) => { const li = el.querySelector(".jalons-liste li.choisi"), ul = li && li.parentElement; if (ul) ul.scrollTop = li.offsetTop - ul.offsetTop - (ul.clientHeight - li.offsetHeight) / 2; };
+  const rendre = (el) => { el.querySelector(".jalons-preuves").innerHTML = corpsJalonsPreuves(vue); imagesJalonPreuves(el, projet, vue); auChoisi(el); };
+  return modaleSftp(t("Milestones · {0}", [projet]), `<div class="jalons-preuves">${corpsJalonsPreuves(vue)}</div>`, [{ id: "", texte: t("Close") }], { large: true, init: (el) => {
+    el.classList.add("jalons-modale");
+    imagesJalonPreuves(el, projet, vue); auChoisi(el);
+    el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-jalon-voir], [data-ecran], [data-forme], [data-jalon-images], [data-jalon-ecran], [data-jalon-commit], [data-jalon-journal]");
+      if (!b) return;
+      e.preventDefault();
+      if (b.dataset.jalonVoir !== undefined) {
+        try { vue.d = await lire(b.dataset.jalonVoir); } catch (x) { return toast(x.message, "erreur"); }
+        Object.assign(vue, { ecran: 0, tel: null, tout: false, commit: false });
+      } else if (b.dataset.ecran) vue.ecran += Number(b.dataset.ecran);
+      else if (b.dataset.forme) Object.assign(vue, { tel: b.dataset.forme === "tel", ecran: 0 });
+      else if (b.hasAttribute("data-jalon-images")) vue.tout = !vue.tout;
+      else if (b.dataset.jalonEcran) { const im = (vue.d.detail.preuve.images || []).find((i) => i.nom === b.dataset.jalonEcran) || {}; const l = vue.d.detail.preuve.images.filter((i) => !!i.telephone === !!im.telephone); Object.assign(vue, { tout: false, tel: !!im.telephone, ecran: l.indexOf(im) }); }
+      else if (b.hasAttribute("data-jalon-commit")) vue.commit = !vue.commit;
+      else { el.querySelector('[data-m=""]').click(); location.hash = "#journal"; return; }
+      rendre(el);
+    });
+  } });
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-jalons]");
+  if (!b) return;
+  ev.preventDefault();
+  modaleJalons(b.dataset.jalons);
 });
 
 pages.deploiement = async () => {
@@ -5015,7 +5245,7 @@ pages.deploiement = async () => {
     ${distant ? `<p class="muet petit">${t("The deployment is changed from the computer.")}</p>` : ""}
     ${champsDeploiement("dep", f, moments, distant)}
     ${e.notes_chef ? `<div class="reglage"><span class="nom-reglage">${t("The project lead's notes")}</span><div><p class="muet petit m0">${t("How the project is built and run, as the lead told the server manager.")}</p><div class="petit dep-notes">${mdChat(e.notes_chef)}</div></div></div>` : ""}
-    ${perm ? `<div class="reglage"><span class="nom-reglage">${t("Permissions")}</span><p class="m0">${badgePermission(perm.valeur)} <a class="petit" href="#projet@rp">${t("This project's settings")}</a></p><p class="muet petit m0">${t("The project's permission, chosen in Manage: its pilot and this deployment follow it.")}</p></div>` : ""}
+    ${perm ? `<div class="reglage"><span class="nom-reglage">${t("Permissions")}</span><p class="m0">${badgePermission(perm.valeur)} <a class="petit" href="#projet@gerer-permission">${t("This project's settings")}</a></p><p class="muet petit m0">${t("The project's permission, chosen in Manage: its pilot and this deployment follow it.")}</p></div>` : ""}
     ${distant ? "" : `<div class="ligne mt-3" id="dep-actions">${actionsDeploiement()}</div>`}
   </form></div>
   ${autres.length ? `<div class="bloc" id="dep-autres"><h2>${t("Other sites of this project")}</h2>
@@ -5273,7 +5503,6 @@ const REGLAGES = {
   LANGUAGE: ["avance", "Language of Claude's documents"], TZ: ["avance", "Time zone of the logs"],
   QUOTA_WAIT_MIN: ["avance", "Wait when the quota's end is unknown"], ERROR_WAIT_MIN: ["avance", "Wait after an error"],
 };
-const GROUPES_REGLAGES = [["connexion", "Connection"], ["modeles", "Models"], ["marche", "How the pilot works"]];
 // the "i" of a setting: what a lower or a higher value changes (the line under its name stays short)
 const DETAILS_REGLAGES = {
   MODEL: ["Stronger (opus): better plans, decisions and fixes; each turn uses more quota.", "Lighter (sonnet): more cycles for the same quota, enough for simpler or well-planned projects."],
@@ -5484,11 +5713,47 @@ function champReglage(l, modeles) {
   return `<input type="${l.secret && !etat.envSecrets ? "password" : "text"}" id="${id}" data-cle="${h(l.cle)}" value="${h(l.valeur)}" ${l.secret ? 'autocomplete="off"' : ""}>`;
 }
 
+// 3.4.0: the settings in 5 categories, a summary on the left (a category, then its cards); every card is rendered, the
+// other categories only hidden: switching never loses what is being typed, and Save still reads every field
+const CATEGORIES_REGLAGES = [
+  { id: "general", nom: "General", cartes: [["apparence", "Appearance"], ["demarrage", "Startup"], ["version", "Version"], ["raccourci", "Shortcut"]],
+    colonnes: [["apparence"], ["demarrage", "version", "raccourci"]], ids: ["bloc-version", "bloc-raccourci"] },
+  { id: "claude", nom: "Claude", intro: "The models chosen here are the default of every project: a project can have its own in Manage › This project's settings.",
+    cartes: [["connexion", "Connection"], ["modeles", "Models"], ["marche", "How the pilot works"], ["avance", "Advanced"]], colonnes: [["connexion", "modeles", "marche", "avance"]], ids: [] },
+  { id: "securite", nom: "Security", intro: "The permission mode chosen here is the default of every project: a project can have its own in Manage › This project's settings.",
+    cartes: [["verrou", "Lock"], ["permissions", "Permissions"]], colonnes: [["verrou"], ["permissions"]], ids: ["bloc-verrou", "bloc-permissions"] },
+  { id: "ordinateur", nom: "This computer", cartes: [["mode", "Execution mode"], ["bureau", "“Claude” desktop"], ["dossier", "Athanor's folder"]],
+    colonnes: [["mode", "dossier"], ["bureau"]], ids: ["bloc-mode"] },
+  { id: "integrations", nom: "Integrations", cartes: [["github", "GitHub"], ["instances", "Remote Athanors"], ["clients", "MCP clients"]],
+    colonnes: [["github", "instances"], ["clients"]], ids: ["bloc-connexion-gh", "bloc-instances-pc", "bloc-clients-mcp"] },
+];
+// the category of an anchor ("#options@bloc-verrou"), else of an old tab's name
+const categorieReglages = (x) => (CATEGORIES_REGLAGES.find((c) => c.id === x || c.ids.includes(x)) || {}).id || (x === "options" ? "general" : "");
 pages.reglages = async () => {
-  const onglet = etat.ongletReglages === "claude" ? "claude" : "options";
-  const tete = `<div class="onglets"><button class="${onglet === "options" ? "actif" : ""}" data-onglet-reglages="options">${t("Options")}</button><button class="${onglet === "claude" ? "actif" : ""}" data-onglet-reglages="claude">${t("Claude")}</button></div>
-  <p class="muet petit">${onglet === "options" ? t("The permission mode chosen here is the default of every project: a project can have its own in Manage › This project's settings.") : t("The models chosen here are the default of every project: a project can have its own in Manage › This project's settings.")}</p>`;
-  if (onglet === "options") return tete + await rendreOptions();
+  const cat = categorieReglages(etat.ongletReglages) || "general";
+  etat.ongletReglages = cat;
+  const [o, c] = await Promise.all([rendreOptions(), cartesClaude()]);
+  const cartes = { ...o, ...c };
+  const marquer = (k) => (cartes[k] || "").replace(/<div class="bloc/, `<div data-rg="${k}" class="bloc`);
+  const sommaire = `<nav class="reglages-sommaire" aria-label="${h(t("Settings"))}">${CATEGORIES_REGLAGES.map((x) => `<div class="rg-groupe${x.id === cat ? " ouvert" : ""}" data-groupe="${x.id}">
+    <button type="button" data-categorie-reglages="${x.id}"${x.id === cat ? ' aria-current="page"' : ""}>${h(t(x.nom))}</button>
+    <div class="rg-sous">${x.cartes.filter(([k]) => cartes[k]).map(([k, n]) => `<button type="button" data-carte-reglages="${k}">${h(t(n))}</button>`).join("")}</div></div>`).join("")}</nav>`;
+  const sections = CATEGORIES_REGLAGES.map((x) => `<section class="reglages-categorie" data-categorie="${x.id}"${x.id === cat ? "" : " hidden"}>
+    <h2 class="reglages-titre">${h(t(x.nom))}</h2>${x.intro ? `<p class="muet petit m0">${h(t(x.intro))}</p>` : ""}${x.id === "claude" ? cartes.tete : ""}
+    <div class="grille${x.colonnes.length > 1 ? " grille-2" : ""}">${x.colonnes.map((col) => `<div class="colonne">${col.map(marquer).join("")}</div>`).join("")}</div></section>`).join("");
+  return `<div class="reglages-page">${sommaire}<div class="reglages-contenu">${sections}</div></div>`;
+};
+// a category shown (the others hidden, nothing rendered again), or one of its cards brought into view
+function montrerReglages(cat, carte) {
+  etat.ongletReglages = cat;
+  document.querySelectorAll(".reglages-categorie").forEach((s) => { s.hidden = s.dataset.categorie !== cat; });
+  document.querySelectorAll(".rg-groupe").forEach((g) => { const o = g.dataset.groupe === cat, a = g.firstElementChild; g.classList.toggle("ouvert", o); if (o) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const el = carte && document.querySelector(`[data-rg="${CSS.escape(carte)}"]`);
+  if (el) voirCarte(el); else window.scrollTo({ top: 0 });
+}
+function voirCarte(el) { if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.remove("rg-vu"); void el.offsetWidth; el.classList.add("rg-vu"); }
+// Settings › Claude: the connection, the models, the pilot's pace and the advanced settings, with their Save bar
+async function cartesClaude() {
   const [env, mod, cx] = await Promise.all([api("env" + (etat.envSecrets ? "?secrets=1" : "")), api("modeles").catch(() => ({ modeles: [] })), api("connexions").catch(() => ({ liste: [] }))]);
   const modeles = mod.modeles || [], connexions = cx.liste || [];
   // the token, the key and their choice are the list's (Connections, below): .env gets its first one on
@@ -5504,19 +5769,18 @@ pages.reglages = async () => {
   const avertAPI = `<div class="avert-connexion petit" data-connexion="api" ${mode !== "api" ? "hidden" : ""}><b>${t("With an API key")}</b> ${t("the plugins and connectors of your claude.ai account (Gmail, Drive… added in the Claude app) do not work. The Skills, the MCP servers and every extension of Athanor work the same. Each run of Claude is billed to the API account: Overview shows the spend, and the pilot waits once the budget is spent.")}</div>`;
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
-  // M230: only the connection is needed to begin; the models and the pilot's pace have safe defaults, folded
-  const blocGroupe = ([g, titre]) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI + "</div>" : "</div>"}` : ""; };
-  const plus = GROUPES_REGLAGES.slice(1).map(blocGroupe).join("") + (avance.length ? `<div class="bloc"><h2>${t("Advanced")} <span class="muet petit">${t("{0} setting(s)", [avance.length])}</span></h2>${avance.map(ligne).join("")}</div>` : "");
-  return `${tete}
-  <div class="ligne reglages-tete">
-    <p class="muet m0 croit">${t("The pilot reads these settings when it starts (a new token or API key: at once). The token and the API key give access to your Claude account: never share them.")}</p>
-    <label class="interrupteur m0"><input type="checkbox" id="rg-secrets" ${etat.envSecrets ? "checked" : ""}> <span>${t("Show secrets")}</span></label>
-    <button class="btn btn-primaire" id="rg-enregistrer">${t("Save")}</button>
-    ${actif ? `<button class="btn" id="rg-redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}
-  </div>
-  ${GROUPES_REGLAGES.slice(0, 1).map(blocGroupe).join("")}
-  ${plus.trim() ? `<details class="bloc plus-options"><summary>${t("More options")}</summary>${plus}</details>` : ""}`;
-};
+  const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
+  return {
+    tete: `<div class="ligne reglages-tete">
+      <p class="muet petit m0 croit">${t("The pilot reads these settings when it starts (a new token or API key: at once). The token and the API key give access to your Claude account: never share them.")}</p>
+      <label class="interrupteur m0"><input type="checkbox" id="rg-secrets" ${etat.envSecrets ? "checked" : ""}> <span>${t("Show secrets")}</span></label>
+      <button class="btn btn-primaire" id="rg-enregistrer">${t("Save")}</button>
+      ${actif ? `<button class="btn" id="rg-redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}
+    </div>`,
+    connexion: bloc("connexion", "Connection"), modeles: bloc("modeles", "Models"), marche: bloc("marche", "How the pilot works"),
+    avance: avance.length ? `<div class="bloc"><h2>${t("Advanced")} <span class="muet petit">${t("{0} setting(s)", [avance.length])}</span></h2>${avance.map(ligne).join("")}</div>` : "",
+  };
+}
 
 function lireEnvFormulaire() {
   const v = {};
@@ -6294,12 +6558,9 @@ async function rendreOptions() {
   const [o, cl, inst] = await Promise.all([api("options"), api("clients").catch(() => null), api("instances").catch(() => null)]);
   etat.optionsVue = o; etat.clientsVue = cl;
   const b = o.bureau || {};
-  // M230: what everyone sets stays in view; what is set once (or never) is folded, opened when it holds something to read
-  const cv = cl || {}, iv = inst || {};
-  const utilise = !!(cv.code || (cv.demandes || []).length || (cv.clients || []).length || (iv.instances || []).length || ((iv.distants || {}).liste || []).length || !o.kit_valide || b.restantes);
-  return `<div class="grille grille-2">
-    <div class="colonne">
-      <div class="bloc"><h2>${t("Appearance")}</h2>
+  // 3.4.0: one card each, arranged in categories by pages.reglages
+  return {
+    apparence: `<div class="bloc"><h2>${t("Appearance")}</h2>
         <label class="champ"><span>${t("Language")}</span></label>${rendreLangues()}
         <p class="muet petit mt-1">${t("Also sets the language Claude uses for its plan, log and documents in new projects.")}</p>
         <label class="champ mt-3"><span>${t("Palette and accent")}</span></label>${rendreApparence()}
@@ -6310,14 +6571,14 @@ async function rendreOptions() {
           <p class="attention petit">${t("Visible to anyone who has Athanor's address, even without a paired device: put nothing sensitive in it.")}</p>
           <p class="muet petit">${t("Android takes the change when the app opens again (about once a day at most; it may ask you to confirm). On an iPhone, remove the app from the home screen and add it again.")}</p>
         </div>
-      </div>
-      <div class="bloc"><h2>${t("Startup")}</h2>
+      </div>`,
+    demarrage: `<div class="bloc"><h2>${t("Startup")}</h2>
         <label class="interrupteur"><input type="checkbox" id="op-lancer" data-option ${o.lancer_pilote_au_demarrage ? "checked" : ""}><span>${t("Restart the pilots that were running, when the app opens")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-animation" data-option ${o.animation ? "checked" : ""}><span>${t("Show the launch animation when Athanor Hub starts")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-windows" data-option ${o.demarrage_windows ? "checked" : ""}><span>${t(o.windows ? "Open Athanor when Windows starts" : (etat.vue || {}).systeme === "darwin" ? "Open Athanor when you log in to the Mac" : "Open Athanor when your desktop session starts")}</span></label>
         <div class="ligne mt-1"><button class="btn btn-petit" id="op-guide">${t("Show the first-launch guide and the tutorials again")}</button></div>
-      </div>
-      <div class="bloc local-seul" id="bloc-verrou"><h2>${t("Lock")}</h2>
+      </div>`,
+    verrou: `<div class="bloc local-seul" id="bloc-verrou"><h2>${t("Lock")}</h2>
         <p class="intro petit">${t("With a password, the padlock locks the app: Claude keeps working, but nothing can be seen, changed or read (keys included) without the password. The app starts locked.")}</p>
         ${o.mot_de_passe ? `<label class="champ"><span>${t("Lock automatically")}</span><select id="op-verrou-auto" data-avant="${o.verrou_auto || "1h"}">${[["15m", "After 15 minutes of inactivity"], ["1h", "After 1 hour of inactivity"], ["8h", "After 8 hours of inactivity"], ["fermeture", "When Athanor closes"], ["jamais", "Never automatically"]].map(([v, l]) => `<option value="${v}"${o.verrou_auto === v ? " selected" : ""}>${t(l)}</option>`).join("")}</select></label>
         <p class="muet petit">${t("Only the interface locks: the vault and its keys stay open, so Claude's sessions, pilots, tasks, tunnels and open SSH sessions keep running, and the page comes back as you left it. Only your own actions in this window restart the delay. Athanor always starts locked; a longer delay asks for the password.")}</p>` : ""}
@@ -6326,26 +6587,17 @@ async function rendreOptions() {
         <label class="champ"><span>${o.mot_de_passe ? t("New password (empty to remove it)") : o.coffre_ancien_mdp ? t("New password (12 characters at least)") : t("Password")}</span><input type="password" id="mdp-nouveau" autocomplete="new-password"></label>
         <div class="ligne"><button class="btn" id="mdp-enregistrer">${o.mot_de_passe ? t("Change") : o.coffre_ancien_mdp ? t("Take the vault back") : t("Enable the lock")}</button>
         ${o.coffre_ancien_mdp ? `<button class="btn btn-danger" id="mdp-vider">${t("Start from an empty vault")}</button>` : ""}</div>
-      </div>
-    </div>
-    <div class="colonne">
-      <div class="bloc" id="bloc-connexion-gh"><h2>GitHub</h2>${rendreConnexionGH(etat.ghConnexion)}</div>
-      <div class="bloc" id="bloc-version"><h2>${t("Version")}</h2>${rendreBlocMaj(o)}</div>
-      <div class="bloc" id="bloc-permissions"><h2>${t("Permissions")}</h2>
+      </div>`,
+    github: `<div class="bloc" id="bloc-connexion-gh"><h2>GitHub</h2>${rendreConnexionGH(etat.ghConnexion)}</div>`,
+    version: `<div class="bloc" id="bloc-version"><h2>${t("Version")}</h2>${rendreBlocMaj(o)}</div>`,
+    permissions: `<div class="bloc" id="bloc-permissions"><h2>${t("Permissions")}</h2>
         <p class="intro petit">${t("What Athanor's agents may do on your servers without asking you, for each use. A server or a project can still choose its own mode.")}</p>
         <button type="button" class="btn" id="op-permissions" aria-expanded="false" aria-controls="perm-menu">${t("Permissions")}</button>
-        <div class="perm-menu" id="perm-menu" hidden></div></div>
-    </div>
-  </div>
-  <details class="bloc plus-options" id="options-plus"${utilise ? " open" : ""}><summary>${t("More options")}</summary>
-  <div class="grille grille-2">
-    <div class="colonne">
-      ${rendreClientsMCP(cl)}
-      ${rendreInstancesPC(inst)}
-      <div class="bloc" id="bloc-raccourci">${blocRaccourci(raccourciConnu(), true) || `<h2>${t("Shortcut")}</h2>${attenteRaccourci()}`}</div>
-    </div>
-    <div class="colonne">
-      <div class="bloc"${o.windows ? "" : " hidden"}><h2>${t("Execution mode")}</h2>
+        <div class="perm-menu" id="perm-menu" hidden></div></div>`,
+    clients: rendreClientsMCP(cl),
+    instances: rendreInstancesPC(inst),
+    raccourci: `<div class="bloc" id="bloc-raccourci">${blocRaccourci(raccourciConnu(), true) || `<h2>${t("Shortcut")}</h2>${attenteRaccourci()}`}</div>`,
+    mode: o.windows ? `<div class="bloc" id="bloc-mode"><h2>${t("Execution mode")}</h2>
         <label class="radio"><input type="radio" name="op-mode" id="op-natif" data-option ${o.mode_natif ? "checked" : ""}> <b>${t("Native Windows")}</b> <span class="muet">${t("(recommended to begin: nothing else to install)")}</span></label>
         <p class="petit attention">${t("No sandbox in this mode: Claude can read and change any file of your PC and run any program, without asking. The file guard only covers its file tools. Use it for projects you trust.")}</p>
         <label class="radio"><input type="radio" name="op-mode" id="op-wsl" data-option ${o.mode_natif ? "" : "checked"}> <b>WSL</b> <span class="muet">${t("(Claude works in a sandbox: it only writes in the project; installs Linux once)")}</span></label>
@@ -6355,8 +6607,8 @@ async function rendreOptions() {
         <p class="muet petit">${t("Off: the programs a native pilot starts (bash, git, go, the checks) run in a hidden console, and no window opens. On: one minimised window in the taskbar shows the pilot live, without ever taking the focus. For the pilots started afterwards.")}</p>
         <label class="interrupteur mt-1"><input type="checkbox" id="op-sans-rappels"${o.sans_rappels_natif ? " checked" : ""}><span>${t("Don't show the native Windows mode warnings anymore")}</span></label>
         <p class="muet petit">${t("In native mode, Claude can read the files of this PC. This setting only removes the reminders and their password before forcing a Servers task, not the risk. Every forcing stays logged; infra keys, production and destructive steps keep their own decision. Turning the warnings off asks for Athanor's password.")}</p>
-      </div>
-      <div class="bloc"${b.message === "Virtual desktop: Windows only." ? " hidden" : ""}><h2>${t("“Claude” desktop")}</h2>
+      </div>` : "",
+    bureau: b.message === "Virtual desktop: Windows only." ? "" : `<div class="bloc"><h2>${t("“Claude” desktop")}</h2>
         <label class="interrupteur"><input type="checkbox" id="op-bureau" data-option ${o.bureau_virtuel ? "checked" : ""}><span>${t("Open the programs Claude starts (Unreal, Blender, a game under test) on a desktop of their own")}</span></label>
         <p class="petit ${b.disponible ? "ok" : "attention"}">${h(t(b.message || ""))}</p>
         ${b.ecran ? `<p class="muet petit">${t("The Linux windows Claude opens (a game under test, Godot, a browser) go to a private screen: never on yours, never taking the focus.")}</p>
@@ -6370,16 +6622,15 @@ async function rendreOptions() {
         ${(b.vues || []).length ? `<ul class="muet petit mt-1">${b.vues.slice(0, 10).map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}`}
         <label class="champ mt-2"${b.isole || b.ecran ? " hidden" : ""}><span>${t("Recognized: programs inside the projects and in tools\\, “Athanor” windows, and these executables (one per line)")}</span><textarea id="op-programmes" data-option class="code" rows="5">${h(o.programmes_supplementaires)}</textarea></label>
         <p class="muet petit"${b.isole || b.ecran ? " hidden" : ""}>${t("Windows shortcut to switch desktops: Ctrl + Win + ← / →.")}</p>
-      </div>
-      <div class="bloc local-seul"><h2>${t("Athanor's folder")}</h2>
+      </div>`,
+    dossier: `<div class="bloc local-seul"><h2>${t("Athanor's folder")}</h2>
         <p class="m0"><code class="chemin-kit">${h(o.kit)}</code></p><div class="muet petit mt-1">${o.kit_valide ? (ic("ok") + " ") + t("Athanor's own files: settings, token, logs, the tools Claude installs. Your projects are elsewhere.") : (ic("croix") + " ") + t("this folder is not the tool")}</div>
         <div class="ligne mt-1"><button class="btn btn-petit" data-ouvrir="kit">${t("Open the folder")}</button><button class="btn btn-petit" data-ouvrir="logs">${t("Logs folder")}</button></div>
         <details class="mt-1" ${o.kit_valide ? "" : "open"}><summary class="petit muet">${t("Use another tool folder (advanced)")}</summary>
           <p class="muet petit">${t("Only for a tool folder you moved or copied yourself: Athanor then uses that one, with its settings and token.")}</p>
           <input type="text" id="op-kit" data-option value="${h(o.kit)}" aria-label="${h(t("Use another tool folder (advanced)"))}"></details>
-      </div>
-    </div>
-  </div></details>`;
+      </div>`,
+  };
 };
 // Settings › MCP clients (hub_clients.go, hub_mcp_client.go): Claude Desktop or Claude Code pair with the
 // 6 digits shown here, the owner accepts with a scope (projects, tools), revokes; ready-to-copy snippets
@@ -6513,19 +6764,33 @@ function rendreBlocMaj(o) {
 // is English, then French after its "---")
 const cmpVersion = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 // a release's notes: its "- " lines as a list, the others as paragraphs; **bold**, *italic* and `code` kept
-// neufs (the Delivery tab): {l: the items new since the previous delivery, n: this delivery}, shown in green
-function notesHtml(texte, neufs) {
+// neufs (the Delivery tab): {l: the items new since the previous delivery, n: this delivery}, shown in green; alertes
+// (3.4.0): the report's alerts by their first line (carteAlertes), each in a coloured box where it is; a "> " quote too
+function notesHtml(texte, neufs, alertes) {
   const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>");
-  let html = "", liste = false;
+  let html = "", liste = false, encart = null; // encart: the alert block or the quote being read
+  const encartHtml = (niveau, titre, lignes) => { const c = lignes.map(enLigne).join("<br>"); return niveau ? `<div class="encart encart-${niveau}">${ic(niveau === "note" ? "info" : "alerte")} ${titre ? `<b>${h(titre)}</b> ` : ""}${c}</div>` : `<blockquote>${c}</blockquote>`; };
+  const fermerListe = () => { if (liste) { html += "</ul>"; liste = false; } };
   for (const l of String(texte).split("\n")) {
+    const tl = l.trim(), niveau = alertes && alertes.get(tl);
+    if (encart && !niveau && tl.startsWith(">")) { encart.lignes.push(tl.replace(/^>\s?/, "")); continue; }
+    if (encart) { html += encartHtml(encart.niveau, encart.titre, encart.lignes); encart = null; }
+    if (niveau || tl.startsWith(">")) {
+      fermerListe();
+      const bloc = /^>\s*\[!\w+\]\s*(.*)$/.exec(tl);
+      if (niveau && !bloc) { html += encartHtml(niveau, "", [tl.replace(/^>\s*/, "").replace(/^[-*]\s+/, "")]); continue; } // an alert's line, as written, in its box
+      encart = { niveau: niveau || "", titre: niveau ? libelleAlerte(niveau) : "", lignes: bloc ? (bloc[1] ? [bloc[1]] : []) : [tl.replace(/^>\s?/, "")] };
+      continue;
+    }
     const puce = /^\s*(?:[-*]|\d+[.)]) (.*)$/.exec(l);
     if (puce && !liste) { html += "<ul>"; liste = true; }
-    if (!puce && liste && l.trim()) { html += "</ul>"; liste = false; }
+    if (!puce && liste && l.trim()) fermerListe();
     if (puce && neufs && neufs.l.has(puce[1].trim())) html += `<li class="nouveau">+ ${enLigne(puce[1])} <span class="petit">${h(t("(new in delivery {0})", [neufs.n]))}</span></li>`;
     else if (puce) html += `<li>${enLigne(puce[1])}</li>`;
     else if (/^#{1,4} /.test(l)) html += `<h4>${enLigne(l.replace(/^#+ /, ""))}</h4>`;
     else if (l.trim()) html += `<p>${enLigne(l)}</p>`;
   }
+  if (encart) html += encartHtml(encart.niveau, encart.titre, encart.lignes);
   return html + (liste ? "</ul>" : "");
 }
 function carteVersion(v, statut, ouverte) {
@@ -6550,7 +6815,7 @@ async function ouvrirChangelog() {
 }
 async function actionMaj(quoi) {
   if (quoi === "changelog") return ouvrirChangelog();
-  if (quoi === "voir") { etat.ongletReglages = "options"; if (etat.page !== "reglages") { location.hash = "reglages"; } else await rendrePage(); setTimeout(() => { const b = $("#bloc-version"); if (b) b.scrollIntoView({ behavior: "smooth", block: "center" }); }, 150); return; }
+  if (quoi === "voir") { etat.ongletReglages = "general"; if (etat.page !== "reglages") { location.hash = "reglages"; } else await rendrePage(); setTimeout(() => { const b = $("#bloc-version"); if (b) b.scrollIntoView({ behavior: "smooth", block: "center" }); }, 150); return; }
   if (quoi === "verifier") {
     if (etat.vue && etat.vue.maj) etat.vue.maj.en_cours = "verification";
     if (etat.page === "reglages") await rendrePage();
@@ -7911,7 +8176,7 @@ function lancerSansBarriere(url, corps) { // M293: also the project's first depl
     if (!e.data || !e.data.proposer_wsl) throw e;
     const { choix: c, coche } = await choisir(t("Athanor runs directly on Windows, with no barrier: Claude, while working on your servers, would act with all your rights on this PC. Switch to WSL, the Linux built into Windows, which puts that barrier, or force this task if you accept the risk."),
       [{ id: "wsl", texte: t("Switch to WSL"), primaire: true }, { id: "forcer", texte: t("Force this task"), danger: true }, { id: "", texte: t("Cancel") }], { titre: t("Native Windows mode"), case: t("Don't remind me again") });
-    if (c === "wsl") { location.hash = "#options@bloc-direct"; return null; }
+    if (c === "wsl") { location.hash = "#options@bloc-mode"; return null; }
     if (c !== "forcer") return null;
     // M240r2: the same switch as Settings › Options, the password once; this task then goes through without asking
     if (coche) return (await rappelsNatif(true)) ? api(url, "POST", corps) : null;
@@ -9772,8 +10037,10 @@ $("#page").addEventListener("click", async (ev) => {
     if (b.dataset.chatNote !== undefined) { b.disabled = true; await action(api("chat/note", "POST", { index: Number(b.dataset.chatNote) })); return majChat(true); }
     if (b.dataset.chatServeurs !== undefined) { b.disabled = true; await action(api("chat/serveurs", "POST", { index: Number(b.dataset.chatServeurs) })); return majChat(true); }
   }
+  if (b.dataset.aller) return voirCarte(document.getElementById(b.dataset.aller)); // a summary's card (Manage)
   if (page === "reglages") {
-    if (b.dataset.ongletReglages) { etat.ongletReglages = b.dataset.ongletReglages; return rendrePage(); }
+    if (b.dataset.categorieReglages) return montrerReglages(b.dataset.categorieReglages);
+    if (b.dataset.carteReglages) return montrerReglages(b.closest(".rg-groupe").dataset.groupe, b.dataset.carteReglages);
     if (b.dataset.pour) { const i = $("#" + b.dataset.pour); i.value = b.dataset.val; b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("actif", x === b)); if (i.dataset.cle === "CLAUDE_AUTH") majModeConnexion(modeConnexion(i.value)); return; }
     if (b.id === "rg-enregistrer") return action(api("env", "POST", lireEnvFormulaire()));
     if (b.id === "rg-redemarrer") { const r = await action(api("env", "POST", lireEnvFormulaire())); if (r) await action(api("pilote/redemarrer-apres-cycle", "POST")); return; }
@@ -9839,7 +10106,7 @@ $("#page").addEventListener("change", (ev) => {
   if (i.type === "checkbox" && i.dataset.cle) i.nextElementSibling.textContent = i.checked ? t("enabled") : t("disabled");
   if (etat.page === "reglages" && i.hasAttribute("data-option")) enregistrerOptions();
   if (etat.page === "reglages" && /^perm-(assistant|missions)$/.test(i.id)) changerPermissionsUsage(i);
-  if (i.closest("#rp-liste")) changerReglageProjet(i);
+  if (i.closest("#rp-liste, #rp-perm-zone")) changerReglageProjet(i);
   if (i.id === "op-verrou-auto") verrouAuto(i);
   if (i.id === "op-sans-rappels") rappelsNatif(i.checked).then((ok) => { if (!ok) i.checked = !i.checked; });
   if (i.hasAttribute("data-gh-coauteur")) action(api("github", "POST", Object.assign({ action: "identite" }, lireAuteur()))).then((r) => { if (!r) i.checked = !i.checked; });

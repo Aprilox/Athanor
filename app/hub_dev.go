@@ -18,11 +18,13 @@ func (moduleDev) ProjetCourant() bool { return true }
 // Pages: the pages of the selected project (Projects, every project at once, is the hub's).
 func (moduleDev) Pages() []PageModule {
 	return []PageModule{
-		{Hash: "#suivi", Ordre: 20, Icone: "suivi", Libelle: "Overview"}, {Hash: "#equipe", Ordre: 21, Icone: "equipe", Libelle: "Team"},
-		{Hash: "#demandes", Ordre: 22, Icone: "demandes", Libelle: "Requests"}, {Hash: "#livraison", Ordre: 23, Icone: "livraison", Libelle: "Delivery"},
-		{Hash: "#chat", Ordre: 24, Icone: "chat", Libelle: "Chat"}, {Hash: "#pourvous", Ordre: 25, Icone: "pourvous", Libelle: "For you"},
-		{Hash: "#acces", Ordre: 26, Icone: "acces", Libelle: "Access", Tour: "coffre"}, {Hash: "#deploiement", Ordre: 27, Icone: "deploiement", Libelle: "Deployment"},
-		{Hash: "#journal", Ordre: 28, Icone: "journal", Libelle: "Log"}, {Hash: "#projet", Ordre: 29, Icone: "projet", Libelle: "Manage"},
+		// 3.4.0: five tabs on one line, the others in More, Manage alone at the right
+		{Hash: "#suivi", Ordre: 20, Icone: "suivi", Libelle: "Overview"}, {Hash: "#chat", Ordre: 21, Icone: "chat", Libelle: "Chat"},
+		{Hash: "#demandes", Ordre: 22, Icone: "demandes", Libelle: "Requests"}, {Hash: "#equipe", Ordre: 23, Icone: "equipe", Libelle: "Team"},
+		{Hash: "#deploiement", Ordre: 24, Icone: "deploiement", Libelle: "Deployment"},
+		{Hash: "#livraison", Ordre: 25, Icone: "livraison", Libelle: "Delivery", Place: "plus"}, {Hash: "#pourvous", Ordre: 26, Icone: "pourvous", Libelle: "For you", Place: "plus"},
+		{Hash: "#acces", Ordre: 27, Icone: "acces", Libelle: "Access", Tour: "coffre", Place: "plus"}, {Hash: "#journal", Ordre: 28, Icone: "journal", Libelle: "Log", Place: "plus"},
+		{Hash: "#projet", Ordre: 29, Icone: "projet", Libelle: "Manage", Place: "droite"},
 	}
 }
 
@@ -187,7 +189,7 @@ func (moduleDev) Tutoriel() []EtapeTutoriel {
 		{Titre: "The plan", Texte: "Claude splits the work into milestones. Each one is built, checked, then ticked here: you see what is done and what is left.", Cible: ".bloc-plan", Page: "#suivi"},
 		{Titre: "The pilot", Texte: "Start launches the pilot: Claude works cycle after cycle, one milestone each time. Stop halts it; Start carries on where it was.", Cible: `[data-act="demarrer"], [data-act="arreter"]`, Page: "#suivi"},
 		{Titre: "Requests", Texte: "Ask for a change or a new feature at any time: it waits in the queue and joins the plan at the next cycle.", Cible: `#onglets-module a[data-page="demandes"]`},
-		{Titre: "For you", Texte: "What only you can do (create an account, give a key, check something by hand) waits here, step by step. Claude goes on with the rest meanwhile.", Cible: `#onglets-module a[data-page="pourvous"]`},
+		{Titre: "For you", Texte: "What only you can do (create an account, give a key, check something by hand) waits here, step by step. Claude goes on with the rest meanwhile.", Cible: `#onglets-module > a[data-page="pourvous"], .onglet-plus-bouton`}, // in More: the tour shows More
 		{Titre: "Chat", Texte: "Talk with Claude about the project: ask a question, explain an idea. This tutorial stays at the top of the Guide.", Cible: `#onglets-module a[data-page="chat"]`},
 	}
 }

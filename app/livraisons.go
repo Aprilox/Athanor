@@ -6,6 +6,7 @@ package main
 // the project was reopened and what was done since the previous delivery. Nothing asks Claude: the report, the plan, git.
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -377,18 +378,104 @@ func archiverAncienne(p Projet, prive string) {
 	archiverLivraison(p.Dossier, travail, le, true)
 }
 
-// nbLivraisons: the tab's count (a project delivered before 3.3.7 counts its report before the tab keeps it).
-func nbLivraisons(p Projet) int {
+// etatLivraisons: the tab's count, and the alerts of the last delivery (3.4.0: the tab's badge turns orange); a project
+// delivered before 3.3.7 counts its report before the tab keeps it.
+func etatLivraisons(p Projet) (n, alertes int) {
 	es, _ := os.ReadDir(dossierLivraisons(p.Dossier))
-	n := 0
+	derniere := 0
 	for _, e := range es {
-		if strings.HasSuffix(e.Name(), ".json") && e.Name() != "reouverture.json" {
-			n++
+		if k, err := strconv.Atoi(strings.TrimSuffix(e.Name(), ".json")); err == nil && strings.HasSuffix(e.Name(), ".json") {
+			n, derniere = n+1, max(derniere, k)
 		}
 	}
+	rapport := filepath.Join(dossierLivraisons(p.Dossier), strconv.Itoa(derniere)+".md")
 	if n == 0 {
-		if b, err := os.ReadFile(filepath.Join(p.Atelier(), "FINAL_REPORT.md")); err == nil && (reStatusDonePilote.Match(b) || reRouvertApresLivraison.Match(b)) {
-			return 1
+		b, err := os.ReadFile(filepath.Join(p.Atelier(), "FINAL_REPORT.md"))
+		if err != nil || !reStatusDonePilote.Match(b) && !reRouvertApresLivraison.Match(b) {
+			return 0, 0
+		}
+		n, rapport = 1, filepath.Join(p.Atelier(), "FINAL_REPORT.md")
+	}
+	return n, alertesAVoir(alertesRapport(lireTexteLivraison(rapport)))
+}
+
+// AlerteRapport (3.4.0): a part of the report that must be seen, never folded away: a GitHub alert block
+// ("> [!WARNING]"…) or a line that starts with an alert word ("ALERTE :", "**Important** :", "⚠ Attention :").
+type AlerteRapport struct {
+	Niveau  string `json:"niveau"`  // danger | attention | important | note
+	Texte   string `json:"texte"`   // what it says
+	Ligne   string `json:"ligne"`   // its first line as written: the tab marks it where it is
+	Section string `json:"section"` // the title of the section it is in ("" before the first one)
+}
+
+// motsAlerte: an alert's word and its level; the strong ones count in any case, the others in capitals, in bold or
+// after ⚠ ("Security: HTTPS only" among the decisions is no alert, "**SECURITY**: the key is in the repository" is)
+var motsAlerte = map[string]struct {
+	niveau string
+	fort   bool
+}{
+	"alerte": {"danger", true}, "alert": {"danger", true}, "danger": {"danger", true}, "caution": {"danger", false}, "critical": {"danger", false},
+	"critique": {"danger", false}, "security": {"danger", false}, "sécurité": {"danger", false}, "urgent": {"danger", false}, "peligro": {"danger", true},
+	"gefahr": {"danger", true}, "pericolo": {"danger", true}, "perigo": {"danger", true},
+	"warning": {"attention", true}, "attention": {"attention", true}, "avertissement": {"attention", true}, "achtung": {"attention", true},
+	"warnung": {"attention", true}, "attenzione": {"attention", true}, "atenção": {"attention", true}, "advertencia": {"attention", true}, "aviso": {"attention", false},
+	"avviso": {"attention", false}, "important": {"important", false}, "importante": {"important", false}, "wichtig": {"important", false},
+	"note": {"note", false}, "tip": {"note", false}, "nota": {"note", false}, "remarque": {"note", false}, "astuce": {"note", false}, "hinweis": {"note", false},
+}
+
+var (
+	reBlocAlerte = regexp.MustCompile(`^\s*>\s*\[!(\pL+)\]\s*(.*)$`)
+	reMotAlerte  = regexp.MustCompile(`^\s*(?:>\s*)?(?:[-*]\s+)?(⚠\x{FE0F}?\s*)?(\*\*|__)?\s*(\pL+)\s*(?:\*\*|__)?\s*[:：!]\s*(?:\*\*|__)?\s*(.*)$`)
+)
+
+// alertesRapport: the report's alerts in their order, the lines of a code block left out.
+func alertesRapport(texte string) []AlerteRapport {
+	var l []AlerteRapport
+	section, code := "", false
+	lignes := strings.Split(strings.ReplaceAll(texte, "\r", ""), "\n")
+	for i := 0; i < len(lignes); i++ {
+		x := lignes[i]
+		if strings.HasPrefix(strings.TrimSpace(x), "```") {
+			code = !code
+		}
+		if code {
+			continue
+		}
+		if t := strings.TrimLeft(x, "#"); t != x && strings.HasPrefix(t, " ") { // a heading: the level-2 ones name the sections
+			if strings.HasPrefix(x, "## ") {
+				section = strings.TrimSpace(t)
+			}
+			continue
+		}
+		if m := reBlocAlerte.FindStringSubmatch(x); m != nil {
+			mot := motsAlerte[strings.ToLower(m[1])]
+			a := AlerteRapport{Niveau: cmp.Or(mot.niveau, "note"), Texte: m[2], Ligne: strings.TrimSpace(x), Section: section}
+			for ; i+1 < len(lignes) && strings.HasPrefix(strings.TrimSpace(lignes[i+1]), ">"); i++ {
+				a.Texte += " " + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lignes[i+1]), ">"))
+			}
+			a.Texte = couperTexte(strings.TrimSpace(a.Texte), 400)
+			l = append(l, a)
+			continue
+		}
+		m := reMotAlerte.FindStringSubmatch(x)
+		if m == nil || strings.TrimSpace(m[4]) == "" {
+			continue
+		}
+		mot, ok := motsAlerte[strings.ToLower(m[3])]
+		if !ok || mot.niveau == "note" || !mot.fort && m[1] == "" && m[2] == "" && m[3] != strings.ToUpper(m[3]) {
+			continue
+		}
+		l = append(l, AlerteRapport{Niveau: mot.niveau, Texte: couperTexte(strings.TrimSpace(strings.Trim(m[4], "*_ ")), 400), Ligne: strings.TrimSpace(x), Section: section})
+	}
+	return l
+}
+
+// alertesAVoir: the alerts the tab and the notification put forward (a note stays where it is).
+func alertesAVoir(l []AlerteRapport) int {
+	n := 0
+	for _, a := range l {
+		if a.Niveau != "note" {
+			n++
 		}
 	}
 	return n
@@ -408,7 +495,8 @@ func (s *Serveur) apiLivraisons(w http.ResponseWriter, r *http.Request) {
 	resume := []map[string]any{}
 	for i := len(l) - 1; i >= 0; i-- {
 		x := l[i]
-		resume = append(resume, map[string]any{"n": x.N, "le": x.Le, "commit": x.Commit, "commits": x.Commits, "jalons": len(x.Jalons), "tests": x.Tests, "travail": x.Travail})
+		alertes := alertesAVoir(alertesRapport(lireTexteLivraison(filepath.Join(dossierLivraisons(p.Dossier), strconv.Itoa(x.N)+".md"))))
+		resume = append(resume, map[string]any{"n": x.N, "le": x.Le, "commit": x.Commit, "commits": x.Commits, "jalons": len(x.Jalons), "tests": x.Tests, "travail": x.Travail, "alertes": alertes})
 	}
 	rep := map[string]any{"projet": p.Nom, "livraisons": resume, "livre": livre}
 	if len(l) == 0 {
@@ -427,7 +515,7 @@ func (s *Serveur) apiLivraisons(w http.ResponseWriter, r *http.Request) {
 	texte := lireTexteLivraison(filepath.Join(dossierLivraisons(p.Dossier), strconv.Itoa(x.N)+".md"))
 	sections, autres := sectionsRapportAutres(texte)
 	detail := map[string]any{"n": x.N, "le": x.Le, "commit": x.Commit, "commits": x.Commits, "jalons": len(x.Jalons), "tests": x.Tests, "travail": x.Travail,
-		"raison": x.Raison, "depuis": x.Depuis, "sections": sections, "autres": autres, "rapport": sansStatut(texte), "derniere": k == len(l)-1}
+		"raison": x.Raison, "depuis": x.Depuis, "sections": sections, "autres": autres, "rapport": sansStatut(texte), "derniere": k == len(l)-1, "alertes": alertesRapport(texte)}
 	if k > 0 {
 		avant := sectionsRapport(lireTexteLivraison(filepath.Join(dossierLivraisons(p.Dossier), strconv.Itoa(l[k-1].N)+".md")))
 		detail["nouveaux"] = pucesNouvelles(avant["construit"], sections["construit"])
