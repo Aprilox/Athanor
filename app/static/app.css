@@ -661,6 +661,11 @@ details[open] summary { margin-bottom: 10px; }
 .quota-pied { align-items: center; gap: 8px; flex-wrap: wrap; }
 .quota-arret { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .quota-arret select, .quota-arret input { padding: 2px 6px; font-size: 12px; height: 24px; }
+/* the smart quota (quota_intelligent.go): its order under a card's title, its forecast under a window, its keys */
+.quota-ordre { margin: -2px 0 6px; }
+.quota-ordre .badge.ok { color: var(--ok); border-color: var(--ok); }
+.quota-prevision { margin-top: 2px; }
+.qi-cles { display: grid; gap: 6px; }
 /* Settings › Claude › Connections: one line per connection, in their order of priority */
 .cx-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
 /* Quota limits: one card per subscription on (Settings › Claude, a project's settings), a line per window */

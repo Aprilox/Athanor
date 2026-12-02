@@ -2695,6 +2695,7 @@ func lancerPilote(args []string) int {
 			}
 		}
 
+		p.sonderQuotas()    // the smart quota's keys known before the choice (none when this project does not use it)
 		p.relireConnexion() // a token or a key changed in Settings: this cycle runs with it
 		if !p.connexionPresente() {
 			if p.connexionActuelle().api() {
@@ -2765,6 +2766,15 @@ func lancerPilote(args []string) int {
 					mNom = "default model"
 				}
 				p.log(fmt.Sprintf("Main model quota reopened: back to %s.", mNom))
+			}
+		}
+		if p.modeleCycle == p.model { // the smart quota nearly spent on every key it plays with: a lighter model
+			if m, pct := p.modeleLegerPilote(); m != "" {
+				p.modeleCycle = m
+				p.logUneFois("quota-leger", fmt.Sprintf("Smart quota: less than %d %% left on its keys, the cycles run with %s until there is more.", pct, m))
+			} else if p.logsUneFois["quota-leger"] {
+				p.oublierLogUneFois("quota-leger")
+				p.log("Smart quota: quota back, the cycles run with the main model again.")
 			}
 		}
 

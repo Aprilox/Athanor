@@ -488,6 +488,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connexions", s.garde(false, s.apiConnexions))
 	mux.HandleFunc("POST /api/connexions", s.garde(false, s.apiConnexionsModifier))
 	mux.HandleFunc("POST /api/connexions/quotas", s.garde(false, s.apiConnexionsQuotas))
+	mux.HandleFunc("POST /api/quota/intelligent", s.garde(false, s.apiQuotaIntelligent))
 	mux.HandleFunc("POST /api/depense", s.garde(false, s.apiDepense))
 	mux.HandleFunc("GET /api/chat", s.garde(false, s.apiChat))
 	mux.HandleFunc("POST /api/chat", s.garde(false, s.apiChatEnvoyer))

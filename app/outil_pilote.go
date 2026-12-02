@@ -136,6 +136,7 @@ type pilote struct {
 	// the quota rules switch connections and every one allowed is at its limit: the first back, about then
 	connexionsALimite bool
 	repriseConnexions int64
+	sondesQuota       map[string]time.Time // the smart quota's quick checks this pilot tried (quota_intelligent.go)
 
 	// why it waits, for the phase raisonPhase (pourquoi_pilote.go); the troubles it goes on despite; the last
 	// phase written in phases.tsv

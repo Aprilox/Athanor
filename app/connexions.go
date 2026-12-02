@@ -189,7 +189,8 @@ func connexionsPermises(l []ConnexionClaude, permises []string) []ConnexionClaud
 	return out
 }
 
-// choisirConnexion: the first connection of connexionsPermises (permises: the project's choice, nil: none); with bascule
+// choisirConnexion: the first connection of connexionsPermises (permises: the project's choice, nil: none), in the smart
+// quota's order when the project uses it (quota_intelligent.go); with bascule
 // (the rules switch, or a connection has its own limit), the first not at its limit (an API key: its own budget, or
 // .env's budget of every API key, spent). dossier: the project whose own limits apply ("": Settings').
 // actuel: the id the pilot runs on, kept when all of them are at their limit.
@@ -202,6 +203,9 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 	if len(l) == 0 { // every connection switched off: none, as asked
 		base.Jeton, base.Cle = "", ""
 		return ChoixConnexion{Connexion: base}
+	}
+	if cles := clesIntelligentes(kit, dossier, l); len(cles) > 0 { // quota_intelligent.go
+		l = ordreIntelligent(l, cles, quotasParConnexion(kit, projetsQuotas(dossier)), time.Now().Unix())
 	}
 	avec := func(c ConnexionClaude) connexionClaude {
 		x := base
@@ -376,6 +380,7 @@ type QuotaConnexion struct {
 	Quota    *EtatQuota `json:"quota,omitempty"`
 	// Settings' limits of this connection (the Overview's Auto stop of its block changes them)
 	Regles map[string]RegleQuota `json:"regles"`
+	Ordre  int                   `json:"ordre,omitempty"` // the smart quota on in Settings: its turn among the keys that play it (1: first)
 }
 
 func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
@@ -389,9 +394,19 @@ func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
 	if len(l) < 2 {
 		return nil // a single subscription: the Overview's quota is its own
 	}
-	q := quotasParConnexion(s.kitCourant().Racine, projets)
+	kit := s.kitCourant().Racine
+	q := quotasParConnexion(kit, projets)
+	permises := connexionsPermises(connexionsEffectives(kit, nil), nil)
+	ordre := map[string]int{}
+	if cles := clesIntelligentes(kit, "", permises); len(cles) > 0 {
+		for _, c := range ordreIntelligent(permises, cles, q, time.Now().Unix()) {
+			if cles[c.ID] {
+				ordre[c.ID] = len(ordre) + 1
+			}
+		}
+	}
 	for i := range l {
-		l[i].Quota = q[l[i].ID]
+		l[i].Quota, l[i].Ordre = q[l[i].ID], ordre[l[i].ID]
 	}
 	return l
 }
@@ -478,7 +493,7 @@ func (s *Serveur) vueConnexions() []ConnexionVue {
 
 // apiConnexions: GET /api/connexions, the list without its secrets, and each subscription's limits.
 func (s *Serveur) apiConnexions(w http.ResponseWriter, r *http.Request) {
-	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(), "limites": s.limitesConnexions("")})
+	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(), "limites": s.limitesConnexions(""), "intelligent": vueQuotaIntelligent(s.kitCourant().Racine)})
 }
 
 // LimitesConnexionVue: a card of Settings › Claude › Quota limits (or of a project's settings): a subscription on, and

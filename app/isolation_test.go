@@ -9,6 +9,11 @@ import (
 // vault and rewrote %LocalAppData%\Athanor\athanor-config.json (cheminConfig under tests).
 // shortcut: the temporary HOME is left behind, add a TestMain if it ever matters.
 func init() {
+	// a test project under ../logs (dossierEssaiPilote) that is no repository of its own never reaches Athanor's: a pilot
+	// left running by a killed run wrote the tests' identity into its .git/config (commits of 2026-12-01 by "essai")
+	if l, err := filepath.Abs(filepath.Join("..", "logs")); err == nil {
+		os.Setenv("GIT_CEILING_DIRECTORIES", l)
+	}
 	if os.Getenv("ATHANOR_FAUX_HOME") != "" { // the check already gives each test process its own HOME
 		return
 	}

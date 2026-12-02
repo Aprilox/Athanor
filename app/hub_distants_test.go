@@ -70,6 +70,13 @@ func TestDistantAppairage(t *testing.T) {
 		defer m.mu.Unlock()
 		return slices.Clone(m.liste)
 	}
+	// etat: a remote's state under the lock, since a pairing's status check writes it meanwhile
+	etat := func(id string) string {
+		m := a.dst()
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.etats[id]
+	}
 
 	// addresses: https, or loopback http only
 	for _, u := range []string{"http://exemple.com", "ftp://x.org", "https://u:p@x.com", "https://x.com/chemin", "x.com"} {
@@ -147,7 +154,7 @@ func TestDistantAppairage(t *testing.T) {
 	// online: its tools and modules; the bus relays a granted tool, refuses another
 	a.rafraichirDistant(dist.ID)
 	dist = distants()[0]
-	if e := a.dst().etats[dist.ID]; e != "en_ligne" || !slices.Equal(dist.Outils, []string{"etat", "projets"}) || !slices.Contains(dist.Modules, "dev") {
+	if e := etat(dist.ID); e != "en_ligne" || !slices.Equal(dist.Outils, []string{"etat", "projets"}) || !slices.Contains(dist.Modules, "dev") {
 		t.Fatalf("remote = %+v, state %q", dist, e)
 	}
 	vers := "distant-" + dist.ID
@@ -166,7 +173,7 @@ func TestDistantAppairage(t *testing.T) {
 	// vault locked: the remote says so, the bus refuses
 	a.coffre.Verrouiller()
 	a.rafraichirDistant(dist.ID)
-	if e := a.dst().etats[dist.ID]; e != "coffre" {
+	if e := etat(dist.ID); e != "coffre" {
 		t.Errorf("locked vault: state %q", e)
 	}
 	if rep = a.envoyerBus(MessageHub{De: "dev", Vers: vers, Action: "etat"}); rep.Etat != "refuse" {
@@ -189,7 +196,7 @@ func TestDistantAppairage(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.rafraichirDistant(deux.ID)
-	if deux = distants()[1]; deux.Coffre == "" || a.dst().etats[deux.ID] != "en_ligne" {
+	if deux = distants()[1]; deux.Coffre == "" || etat(deux.ID) != "en_ligne" {
 		t.Fatalf("token not moved to the vault once open: %+v", deux)
 	}
 
@@ -217,8 +224,8 @@ func TestDistantAppairage(t *testing.T) {
 	attendre("the instance's token", func() bool { return len(distants()) == 3 })
 	trois := distants()[2]
 	a.rafraichirDistant(trois.ID)
-	if trois.Instance != "bbbbbbbbbbbb" || trois.URL != "" || a.dst().etats[trois.ID] != "en_ligne" {
-		t.Fatalf("instance of this PC = %+v, state %q", trois, a.dst().etats[trois.ID])
+	if trois.Instance != "bbbbbbbbbbbb" || trois.URL != "" || etat(trois.ID) != "en_ligne" {
+		t.Fatalf("instance of this PC = %+v, state %q", trois, etat(trois.ID))
 	}
 	attendre("the instance's request closed", func() bool {
 		demandesInstances.Lock()

@@ -168,7 +168,7 @@ func TestReglagesProjetsExistants(t *testing.T) {
 	if err := os.WriteFile(k.Env(), []byte("MODEL=opus\nFALLBACK_MODEL=sonnet\nSUBAGENT_MODEL=auto\nCHEAP_MODEL=\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	attendu := map[string]string{"quota_five_hour": "0", "quota_seven_day": "90:pause", "quota_modele": "0", "connexions": "", "permission": "auto"}
+	attendu := map[string]string{"quota_five_hour": "0", "quota_seven_day": "90:pause", "quota_modele": "0", "connexions": "", "intelligent": "0", "intelligent_cles": "", "permission": "auto"}
 	if len(attendu) != len(clesReglagesProjet) {
 		t.Fatalf("%d settings expected, %d known", len(attendu), len(clesReglagesProjet))
 	}

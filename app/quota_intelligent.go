@@ -1,0 +1,307 @@
+package main
+
+// The smart quota (3.3.5, Settings › Claude, and each project's own in Manage): instead of the list's order, the
+// subscription whose week starts again the earliest is used first (what it has left would be lost at its reset), the
+// list's order between equals; the quota cards forecast when a window is full; a lighter model when every key it plays
+// with is nearly full; and a quick check of those keys' quota (a tiny session, as Refresh), only by the pilot of a
+// project that uses it: when no running project uses it, no check at all.
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+type QuotaIntelligent struct {
+	Actif bool `json:"actif"`
+	// a connection's own choice; none: a subscription plays, an API key (paid per use) does not
+	Cles      map[string]bool `json:"cles"`
+	Prevision bool            `json:"prevision"` // the forecast on the quota cards
+	Leger     int             `json:"leger"`     // a lighter model under this percent left (0: never)
+	SondeMin  int             `json:"sonde_min"` // the quick check, at most every N minutes for each key (0: never)
+}
+
+func fichierQuotaIntelligent(kit string) string {
+	return filepath.Join(kit, "logs", "quota-intelligent.json")
+}
+
+// lireQuotaIntelligent: Settings' smart quota (off until switched on; its options as the mockup chose them).
+func lireQuotaIntelligent(kit string) QuotaIntelligent {
+	q := QuotaIntelligent{Prevision: true, Leger: 15, SondeMin: 30}
+	lireJSONFichier(fichierQuotaIntelligent(kit), &q)
+	return q
+}
+
+// joue: the connection plays the smart quota in Settings.
+func (q QuotaIntelligent) joue(c ConnexionClaude) bool {
+	if v, ok := q.Cles[c.ID]; ok {
+		return v
+	}
+	return c.Type == modeConnexionAbonnement
+}
+
+// clesIntelligentes: the connections of l that play the smart quota for the project of dossier ("": Settings'), its own
+// switch and keys of Manage over Settings'; empty when it is off for it.
+func clesIntelligentes(kit, dossier string, l []ConnexionClaude) map[string]bool {
+	q := lireQuotaIntelligent(kit)
+	actif, propres := q.Actif, ""
+	if dossier != "" {
+		cf := lireConfig()
+		if nom := nomProjetDossier(cf, dossier); nom != "" {
+			switch reglagePropre(cf, nom, "intelligent") {
+			case "1":
+				actif = true
+			case "0":
+				actif = false
+			}
+			propres = reglagePropre(cf, nom, "intelligent_cles")
+		}
+	}
+	out := map[string]bool{}
+	for _, c := range l {
+		if actif && (propres == "" && q.joue(c) || propres != "" && slices.Contains(strings.Split(propres, ","), c.ID)) {
+			out[c.ID] = true
+		}
+	}
+	return out
+}
+
+// fenetreQuota: the window nom of a quota report (nil: not in it).
+func fenetreQuota(q *EtatQuota, nom string) *FenetreQuota {
+	if q != nil {
+		for i := range q.Fenetres {
+			if q.Fenetres[i].Nom == nom {
+				return &q.Fenetres[i]
+			}
+		}
+	}
+	return nil
+}
+
+// ordreIntelligent: l in the smart quota's order: the connections of cles first, the one whose week starts again the
+// earliest first; then theirs whose week is not known (or full: nothing left to lose), then the others; each group in
+// l's order.
+func ordreIntelligent(l []ConnexionClaude, cles map[string]bool, quotas map[string]*EtatQuota, maintenant int64) []ConnexionClaude {
+	rang := func(c ConnexionClaude) int64 {
+		if !cles[c.ID] {
+			return math.MaxInt64
+		}
+		if f := fenetreQuota(quotas[c.ID], "seven_day"); f != nil && f.Reinit > maintenant && (f.Utilisation == nil || *f.Utilisation < 1) {
+			return f.Reinit
+		}
+		return math.MaxInt64 - 1
+	}
+	out := slices.Clone(l)
+	slices.SortStableFunc(out, func(a, b ConnexionClaude) int { return cmp.Compare(rang(a), rang(b)) })
+	return out
+}
+
+// projetsQuotas: where the quota reports of choisirConnexion are read: a pilot (dossier), its own cycles (the other
+// projects' folders may be named another way on its side: WSL) with the quick checks; the app, every project's.
+func projetsQuotas(dossier string) []Projet {
+	if dossier != "" {
+		return []Projet{{Dossier: dossier}}
+	}
+	return lireConfig().Projets
+}
+
+// resteQuota: the share left in the fullest window still open of a report (-1: none known).
+func resteQuota(q *EtatQuota, maintenant int64) float64 {
+	reste := -1.0
+	if q != nil {
+		for _, f := range q.Fenetres {
+			if f.Utilisation != nil && f.Reinit > maintenant && (reste < 0 || 1-*f.Utilisation < reste) {
+				reste = max(0, 1-*f.Utilisation)
+			}
+		}
+	}
+	return reste
+}
+
+// modeleLeger: the model of a cycle when every key that plays the smart quota for this project has less than Leger %
+// left (main: the project's main model, secours: its fallback); "" when not: off, room left, a key not known yet, or
+// nothing lighter than the main model (already a Sonnet or a Haiku, without a fallback of its own).
+func modeleLeger(q QuotaIntelligent, cles map[string]bool, quotas map[string]*EtatQuota, maintenant int64, main, secours string) string {
+	if q.Leger <= 0 || len(cles) == 0 {
+		return ""
+	}
+	plus := 0.0
+	for id := range cles {
+		r := resteQuota(quotas[id], maintenant)
+		if r < 0 {
+			return ""
+		}
+		plus = max(plus, r)
+	}
+	if plus*100 >= float64(q.Leger) {
+		return ""
+	}
+	if secours != "" && secours != main {
+		return secours
+	}
+	if m := strings.ToLower(main); strings.Contains(m, "sonnet") || strings.Contains(m, "haiku") {
+		return ""
+	}
+	return "sonnet"
+}
+
+// ----------------------------------------------------------------------------- the pilot's side
+
+// aSonder: the keys of l a quick check asks now: the subscriptions that play (cles: none when the project does not use
+// the smart quota), whose latest report and last check (tentees) are both older than limite.
+func aSonder(l []ConnexionClaude, cles map[string]bool, quotas map[string]*EtatQuota, tentees map[string]time.Time, limite time.Time) []ConnexionClaude {
+	var out []ConnexionClaude
+	for _, c := range l {
+		if cles[c.ID] && c.Type == modeConnexionAbonnement && !tentees[c.ID].After(limite) && (quotas[c.ID] == nil || !time.Unix(quotas[c.ID].Lu, 0).After(limite)) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// modeleLegerPilote: modeleLeger for this pilot's project, from its own cycles and the quick checks.
+func (p *pilote) modeleLegerPilote() (string, int) {
+	q := lireQuotaIntelligent(p.kit)
+	if q.Leger <= 0 {
+		return "", 0
+	}
+	cles := clesIntelligentes(p.kit, p.projet, connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet)))
+	if len(cles) == 0 {
+		return "", 0
+	}
+	return modeleLeger(q, cles, quotasParConnexion(p.kit, projetsQuotas(p.projet)), time.Now().Unix(), p.model, p.fallbackModel), q.Leger
+}
+
+// sonderQuotas: the smart quota's quick check, before a cycle's connection is chosen: each subscription that plays it
+// for this project whose latest report is older than the setting's minutes, asked by a tiny session (athanor quota
+// sonde, as Refresh), all at once. Nothing when the project does not use it. Never blocks a cycle: a check that fails
+// is tried again at the next interval.
+// shortcut: two pilots starting a cycle in the same minute may both check a key; a shared lock if it is ever seen.
+func (p *pilote) sonderQuotas() {
+	q := lireQuotaIntelligent(p.kit)
+	if q.SondeMin <= 0 {
+		return
+	}
+	l := connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet))
+	cles := clesIntelligentes(p.kit, p.projet, l)
+	exe, err := os.Executable()
+	if len(cles) == 0 || err != nil {
+		return
+	}
+	if p.sondesQuota == nil {
+		p.sondesQuota = map[string]time.Time{}
+	}
+	quotas, limite := quotasParConnexion(p.kit, projetsQuotas(p.projet)), time.Now().Add(-time.Duration(q.SondeMin)*time.Minute)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var faits, echecs []string
+	for _, c := range aSonder(l, cles, quotas, p.sondesQuota, limite) {
+		p.sondesQuota[c.ID] = time.Now()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sortie, code := sortieDe(2*time.Minute, exe, "quota", "sonde", c.ID)
+			mu.Lock()
+			defer mu.Unlock()
+			if code == 0 {
+				faits = append(faits, cmp.Or(c.Nom, c.ID))
+			} else {
+				echecs = append(echecs, fmt.Sprintf("%s (%s)", cmp.Or(c.Nom, c.ID), couperCaracteres(strings.TrimSpace(sortie), 160)))
+			}
+		}()
+	}
+	wg.Wait()
+	if len(faits)+len(echecs) == 0 {
+		return
+	}
+	oublierQuotasConnexions()
+	if len(faits) > 0 {
+		p.log("Smart quota: quota checked on " + strings.Join(faits, ", ") + ".")
+	}
+	if len(echecs) > 0 {
+		p.log("Smart quota: could not check " + strings.Join(echecs, ", ") + "; the pilot goes on with what it knows.")
+	}
+}
+
+// ----------------------------------------------------------------------------- Settings › Claude
+
+var quotaIntelligentMu sync.Mutex
+
+// vueQuotaIntelligent: Settings' smart quota as the page shows it: every connection's choice, its default given.
+func vueQuotaIntelligent(kit string) QuotaIntelligent {
+	q := lireQuotaIntelligent(kit)
+	cles := map[string]bool{}
+	for _, c := range connexionsEffectives(kit, nil) {
+		cles[c.ID] = q.joue(c)
+	}
+	q.Cles = cles
+	return q
+}
+
+// previsionQuota: the quota cards forecast when a window is full: its option on, and the smart quota on in Settings or
+// in a project.
+func previsionQuota(kit string) bool {
+	q := lireQuotaIntelligent(kit)
+	if !q.Prevision || q.Actif {
+		return q.Prevision
+	}
+	for _, r := range lireReglagesProjets() {
+		if r["intelligent"] == "1" {
+			return true
+		}
+	}
+	return false
+}
+
+// apiQuotaIntelligent: POST /api/quota/intelligent {actif?, cle + joue?, prevision?, leger?, sonde_min?}: Settings' smart
+// quota, the pilots read it at their next cycle.
+func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
+	var c struct {
+		Actif     *bool  `json:"actif"`
+		Cle       string `json:"cle"`
+		Joue      *bool  `json:"joue"`
+		Prevision *bool  `json:"prevision"`
+		Leger     *int   `json:"leger"`
+		SondeMin  *int   `json:"sonde_min"`
+	}
+	if lireCorps(r, &c) != nil || c.Joue != nil && !reIDConnexion.MatchString(c.Cle) || c.Leger != nil && (*c.Leger < 0 || *c.Leger > 50) ||
+		c.SondeMin != nil && (*c.SondeMin < 0 || *c.SondeMin > 1440) {
+		s.erreur(w, http.StatusBadRequest, "Invalid setting")
+		return
+	}
+	kit := s.kitCourant().Racine
+	quotaIntelligentMu.Lock()
+	defer quotaIntelligentMu.Unlock()
+	q := lireQuotaIntelligent(kit)
+	if c.Actif != nil {
+		q.Actif = *c.Actif
+	}
+	if c.Joue != nil {
+		if q.Cles == nil {
+			q.Cles = map[string]bool{}
+		}
+		q.Cles[c.Cle] = *c.Joue
+	}
+	if c.Prevision != nil {
+		q.Prevision = *c.Prevision
+	}
+	if c.Leger != nil {
+		q.Leger = *c.Leger
+	}
+	if c.SondeMin != nil {
+		q.SondeMin = *c.SondeMin
+	}
+	if err := ecrireJSONFichier(fichierQuotaIntelligent(kit), q, 0o644); err != nil {
+		s.erreur(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "quota intelligent", Resultat: fmt.Sprintf("actif=%v leger=%d sonde=%d", q.Actif, q.Leger, q.SondeMin)})
+	s.ecrireJSON(w, map[string]any{"message_key": "Smart quota saved: the pilots take it at their next cycle.", "args": []string{}, "intelligent": vueQuotaIntelligent(kit)})
+}
