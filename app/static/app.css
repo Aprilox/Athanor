@@ -2079,3 +2079,32 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .notes-version li { margin: 6px 0; }
 .notes-version p, .dialogue-carte .notes-version p { margin: 4px 0; font-size: 14px; white-space: normal; }
 .notes-version h4 { margin: 8px 0 4px; font-size: 14px; }
+/* the Delivery tab (3.3.7): the report kept at each delivery, the timeline of the deliveries; one column on a phone */
+.onglets-module a[data-page="livraison"] .pastille { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.livraison { display: flex; flex-direction: column; gap: 14px; }
+.livraison-tete { gap: 8px; }
+.livraison-tete .badge.ok { color: var(--ok); border-color: var(--ok); }
+.livraison .chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.livraison .chiffre { min-width: 0; }
+@media (max-width: 700px) { .livraison .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.badge-relivraison { color: var(--accent); border-color: var(--accent); }
+.livraison-actions { gap: 8px; flex-wrap: wrap; }
+.livraison-section h3 { font-size: 15px; margin-bottom: 4px; }
+.livraison-section p, .livraison-repliee p { margin: 4px 0; }
+.livraison-section ul, .livraison-repliee ul, .livraison-changements ul { margin: 4px 0; padding-left: 20px; }
+.livraison-section li, .livraison-repliee li { margin: 3px 0; }
+li.nouveau { color: var(--ok); }
+.bloc-commande { display: flex; gap: 8px; align-items: flex-start; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
+.bloc-commande pre { flex: 1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.livraison-replies { display: flex; flex-wrap: wrap; gap: 8px; }
+.livraison-repliee { border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; background: var(--panel-2); }
+.livraison-repliee summary { color: inherit; }
+.livraison-repliee[open] { flex: 1 1 100%; }
+.frise-livraisons { list-style: none; margin: 0 0 0 6px; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 16px; }
+.frise-livraisons li { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.frise-livraisons li::before { content: ""; position: absolute; left: -26px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--ok); }
+.frise-livraisons li.frise-en-cours::before { background: var(--panel); border: 2px solid var(--accent); box-sizing: border-box; } /* under way: a ring */
+.frise-livraisons .ligne { gap: 8px; }
+.frise-livraisons li > .btn { align-self: flex-start; }
+.liste-code { list-style: none; padding-left: 0 !important; }
+.liste-code li { margin: 3px 0; overflow-wrap: anywhere; }

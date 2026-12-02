@@ -445,7 +445,7 @@ func (s *Serveur) surveillerJalonsPush() {
 			r, _ := os.ReadFile(filepath.Join(p.Atelier(), "FINAL_REPORT.md"))
 			livre := reStatusDonePilote.Match(r)
 			if v, vu := livres[p.Dossier]; vu && livre && !v && avecPush {
-				s.notifierAppareils(MessagePush{Titre: s.textePush("livre") + " · " + p.Nom, Texte: s.textePush("livre_t"), URL: urlProjet(p.Nom, "suivi"), Tag: "livre-" + p.Nom})
+				s.notifierAppareils(MessagePush{Titre: s.textePush("livre") + " · " + p.Nom, Texte: s.textePush("livre_t"), URL: urlProjet(p.Nom, "livraison"), Tag: "livre-" + p.Nom})
 			}
 			livres[p.Dossier] = livre
 		}

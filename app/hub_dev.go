@@ -19,10 +19,10 @@ func (moduleDev) ProjetCourant() bool { return true }
 func (moduleDev) Pages() []PageModule {
 	return []PageModule{
 		{Hash: "#suivi", Ordre: 20, Icone: "suivi", Libelle: "Overview"}, {Hash: "#equipe", Ordre: 21, Icone: "equipe", Libelle: "Team"},
-		{Hash: "#demandes", Ordre: 22, Icone: "demandes", Libelle: "Requests"}, {Hash: "#chat", Ordre: 23, Icone: "chat", Libelle: "Chat"},
-		{Hash: "#pourvous", Ordre: 24, Icone: "pourvous", Libelle: "For you"}, {Hash: "#acces", Ordre: 25, Icone: "acces", Libelle: "Access", Tour: "coffre"},
-		{Hash: "#deploiement", Ordre: 26, Icone: "deploiement", Libelle: "Deployment"}, {Hash: "#journal", Ordre: 27, Icone: "journal", Libelle: "Log"},
-		{Hash: "#projet", Ordre: 28, Icone: "projet", Libelle: "Manage"},
+		{Hash: "#demandes", Ordre: 22, Icone: "demandes", Libelle: "Requests"}, {Hash: "#livraison", Ordre: 23, Icone: "livraison", Libelle: "Delivery"},
+		{Hash: "#chat", Ordre: 24, Icone: "chat", Libelle: "Chat"}, {Hash: "#pourvous", Ordre: 25, Icone: "pourvous", Libelle: "For you"},
+		{Hash: "#acces", Ordre: 26, Icone: "acces", Libelle: "Access", Tour: "coffre"}, {Hash: "#deploiement", Ordre: 27, Icone: "deploiement", Libelle: "Deployment"},
+		{Hash: "#journal", Ordre: 28, Icone: "journal", Libelle: "Log"}, {Hash: "#projet", Ordre: 29, Icone: "projet", Libelle: "Manage"},
 	}
 }
 

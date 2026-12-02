@@ -1303,6 +1303,7 @@ function marquerNav(v) {
   const besoins = etat.hub ? alertesComptees().length : projetsVisibles(v).filter(besoinProjet).length; // every module, as the bell counts
   nb('#nav-menu a[data-page="global"]', besoins, true, alertesVous(besoins));
   nb('#onglets-module a[data-page="demandes"]', v.attente);
+  nb('#onglets-module a[data-page="livraison"]', v.livraisons); // a count, not an alert: neutral (app.css)
   nb('#onglets-module a[data-page="pourvous"]', v.pour_vous, true);
   marquerDistance(v);
 }
@@ -4883,6 +4884,115 @@ function champsDeploiement(pre, f, moments, distant) {
     <div class="reglage" role="radiogroup" aria-labelledby="${pre}-moment-titre"><span class="nom-reglage" id="${pre}-moment-titre">${t("When to deploy")}</span>
       <div>${moments.map(([v, l]) => `<label class="radio"><input type="radio" name="${pre}-moment" value="${v}"${f.moment === v ? " checked" : ""}${dis}> ${t(l)}</label>`).join("")}</div></div>`;
 }
+// The Delivery tab (3.3.7): each final report kept at its delivery, read and arranged; why the project was reopened and
+// what was done since the previous delivery. Nothing asks Claude: the report, the plan and git (livraisons.go).
+const dateLivraison = (iso, longue) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(document.documentElement.lang || "en", longue ? { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const travailLivraison = (s) => { const m = Math.round((s || 0) / 60); return !s ? "—" : m >= 60 ? t("{0} h {1}", [Math.floor(m / 60), String(m % 60).padStart(2, "0")]) : t("{0} min", [m]); }; // a tile: "6 h 20"
+const nbJalons = (n) => n === 1 ? t("1 milestone") : t("{0} milestones", [n]);
+const nbCommits = (n) => n === 1 ? t("1 commit") : t("{0} commits", [n]);
+const nbFichiers = (n) => n === 1 ? t("1 file") : t("{0} files", [n]);
+const citations = (l) => l && l.length ? ` (${l.slice(0, 3).map((x) => `<q>${h(x.length > 80 ? x.slice(0, 80) + "…" : x)}</q>`).join(", ")}${l.length > 3 ? ", …" : ""})` : "";
+const jalonCourt = (j) => { const s = String(j || "").replace(/\*\*/g, "").trim(); return s.length > 48 ? s.slice(0, 47) + "…" : s; };
+// why it was reopened: the requests taken, the lines added to the request, the milestones, the answers of For you
+function raisonLivraison(r) {
+  if (!r) return "";
+  const p = [], d = r.demandes || [], a = r.ajouts || [];
+  if (d.length) p.push(h(d.length === 1 ? t("1 new request") : t("{0} new requests", [d.length])) + citations(d));
+  if (a.length) p.push(h(a.length === 1 ? t("1 line added to the request") : t("{0} lines added to the request", [a.length])) + citations(a));
+  if (r.modifiee) p.push(h(t("the request edited")));
+  if (r.plan) p.push(h(r.plan === 1 ? t("1 milestone added to the plan") : t("{0} milestones added to the plan", [r.plan])));
+  if (r.reponses) p.push(h(r.reponses === 1 ? t("1 answer in For you") : t("{0} answers in For you", [r.reponses])));
+  return p.join(", ");
+}
+function depuisLivraison(dp) {
+  if (!dp) return "";
+  const p = [], j = dp.jalons || [];
+  if (j.length) p.push(h(nbJalons(j.length)) + ` (${j.slice(0, 4).map((x) => h(jalonCourt(x))).join(", ")}${j.length > 4 ? ", …" : ""})`);
+  if (dp.nb_commits) p.push(h(nbCommits(dp.nb_commits)));
+  if (dp.nb_fichiers) p.push(h(nbFichiers(dp.nb_fichiers)));
+  return p.join(", ");
+}
+const chiffresLivraison = (x) => [nbJalons(x.jalons || 0), x.tests ? t("{0} tests", [x.tests]) : "", x.commits ? nbCommits(x.commits) : ""].filter(Boolean).join(", ");
+// a report's text: its code blocks with a Copy button, the rest as notes; what is new since the previous delivery in green
+function rapportHtml(texte, nouveaux, n) {
+  const neufs = nouveaux && nouveaux.length ? { l: new Set(nouveaux.map((x) => x.trim())), n } : null;
+  let html = "", bloc = null, hors = [];
+  const vider = () => { if (hors.length) html += notesHtml(hors.join("\n"), neufs); hors = []; };
+  const code = (c) => `<div class="bloc-commande"><pre><code>${h(c)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div>`;
+  for (const l of String(texte || "").split("\n")) {
+    if (/^\s*```/.test(l)) { if (bloc === null) { vider(); bloc = []; } else { html += code(bloc.join("\n")); bloc = null; } continue; }
+    (bloc === null ? hors : bloc).push(l);
+  }
+  if (bloc !== null) html += code(bloc.join("\n"));
+  vider();
+  return html;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-copier-code]"), c = b && b.parentElement.querySelector("pre");
+  if (c) navigator.clipboard.writeText(c.textContent).then(() => toast(t("Copied."), "ok"));
+});
+const elementsListe = (s) => String(s || "").split("\n").filter((l) => /^\s*(?:[-*]|\d+[.)]) /.test(l)).length;
+pages.livraison = async () => {
+  const projet = (etat.vue && etat.vue.projet && etat.vue.projet.nom) || etat.projet;
+  if (!projet) return `<div class="vide">${t("Choose a project")}</div>`;
+  const vue = etat.livraisonVue && etat.livraisonVue.projet === projet ? etat.livraisonVue.n : 0;
+  const chemin = "projets/" + encodeURIComponent(projet) + "/livraisons" + (vue ? "?n=" + vue : "");
+  const d = suivreDonnees(chemin, await api(chemin));
+  etat.livraisonDonnees = d;
+  const l = d.livraisons || [], x = d.detail;
+  if (!x) return `<div class="bloc"><h2>${t("Delivery")}</h2><div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
+  const s = x.sections || {}, distant = !!(etat.vue || {}).distant;
+  const section = (titre, texte, copier) => texte ? `<section class="livraison-section"><div class="ligne"><h3 class="m0">${h(titre)}</h3>${copier && !/```/.test(texte) ? `<span class="espace"></span><button type="button" class="btn btn-petit" data-copier-section="lancer">${t("Copy")}</button>` : ""}</div>${rapportHtml(texte, null)}</section>` : "";
+  const repliee = (titre, texte) => { if (!texte) return ""; const n = elementsListe(texte); return `<details class="livraison-repliee"><summary>${h(titre)}${n ? " · " + n : ""}</summary>${rapportHtml(texte, null)}</details>`; };
+  const enLigne = d.en_ligne, url = enLigne && (/^https?:\/\//.test(enLigne.url) ? enLigne.url : "https://" + enLigne.url);
+  const hote = url ? url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
+  const tuiles = [[String(x.jalons || 0), x.jalons === 1 ? t("milestone") : t("milestones")], [x.tests || "—", t("tests")], [x.commits ? String(x.commits) : "—", t("commits")], [travailLivraison(x.travail), t("of work")]];
+  const gauche = `<div class="bloc livraison">
+    <div class="ligne livraison-tete"><h2 class="m0">${h(t("Delivery {0}", [x.n]))}</h2><span class="badge ok">${t("delivered")}</span>${x.n > 1 ? `<span class="badge badge-relivraison">${t("redelivery")}</span>` : ""}
+      <span class="espace"></span><span class="muet petit">${h(dateLivraison(x.le, true))}${x.commit ? " · " + h(t("commit {0}", [x.commit.slice(0, 7)])) : ""}</span></div>
+    <div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
+    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>
+      ${url ? `<span class="muet petit">${h(enLigne.a_la_livraison ? t("{0}, deployed at this delivery", [hote]) : t("{0}, commit {1} online", [hote, String(enLigne.commit || "").slice(0, 7)]))}</span>` : ""}</div>
+    ${section(t("In short"), s.bref)}${section(t("How to launch and test"), s.lancer, true)}
+    ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n)}</section>` : ""}
+    <div class="livraison-replies">${repliee(t("Deviations from the request"), s.ecarts)}${repliee(t("Known limits"), s.limites)}${repliee(t("Decisions"), s.decisions)}${repliee(t("Ideas for later"), s.idees)}${(x.autres || []).map((a) => repliee(a.titre, a.texte)).join("")}</div>
+  </div>`;
+  const ec = d.en_cours, pct = ec && ec.total ? Math.round((100 * ec.faits) / ec.total) : null, idJalon = ec && ((ec.jalon || "").match(/^([A-Za-z]+\d+(?:[.\-_]?[A-Za-z0-9]+)?)/) || [])[1];
+  const enCours = ec ? `<li class="frise-en-cours"><div class="ligne"><b>${t("Redelivery in progress")}</b><span class="espace"></span>${pct !== null ? `<span class="badge badge-relivraison">${h((idJalon ? idJalon + " · " : "") + pct + " %")}</span>` : ""}</div>
+      <p class="muet petit m0">${ec.raison ? `${h(t("Reopened {0}:", [dateLivraison(ec.raison.le)]))} ${raisonLivraison(ec.raison)}. ` : ""}${h(t("The result will be delivery {0}.", [ec.n]))}${ec.actif ? "" : " " + h(t("The pilot is stopped: start it to go on."))}</p></li>` : "";
+  const items = l.map((y) => {
+    const affichee = y.n === x.n, pourquoi = affichee && raisonLivraison(x.raison), depuis = affichee && depuisLivraison(x.depuis);
+    return `<li class="${affichee ? "affichee" : ""}"><div class="ligne"><a href="#" class="ok" data-livraison-n="${y.n}"><b>${h(t("Delivery {0}", [y.n]))}</b></a><span class="muet petit">${h(dateLivraison(y.le))}</span><span class="espace"></span>
+      ${affichee ? `<span class="badge">${t("shown")}</span>` : `<button type="button" class="btn btn-petit" data-livraison-n="${y.n}">${t("See this report")}</button>`}</div>
+      ${affichee ? `${pourquoi ? `<p class="petit m0"><b>${t("Why:")}</b> ${pourquoi}.</p>` : ""}${depuis ? `<p class="petit m0"><b>${h(t("Since delivery {0}:", [y.n - 1]))}</b> ${depuis}.</p>` : ""}${x.depuis && (x.depuis.nb_commits || (x.depuis.jalons || []).length) ? `<button type="button" class="btn btn-petit" data-livraison-changements>${t("See the changes")}</button>` : ""}`
+        : `<p class="muet petit m0">${h(chiffresLivraison(y))}.</p>`}</li>`;
+  }).join("");
+  return `<div class="grille grille-2 livraison-page">${gauche}<div class="bloc"><h2>${t("The deliveries of this project")}</h2><ol class="frise-livraisons">${enCours}${items}</ol></div></div>`;
+};
+async function modaleLivraison(quoi) {
+  const d = etat.livraisonDonnees, x = d && d.detail;
+  if (!x) return;
+  if (quoi === "rapport") return modaleSftp(t("Delivery {0}", [x.n]) + " · " + t("Full report"), `<div class="changelog notes-version">${rapportHtml(x.rapport, null)}</div>`, [{ id: "", texte: t("Close") }], { large: true, init: (el) => el.classList.add("changelog-modale") });
+  const dp = x.depuis || {}, j = dp.jalons || [], c = dp.commits || [], f = dp.fichiers || [];
+  const plus = (n, vus) => n > vus ? `<p class="muet petit m0">${h(t("and {0} more", [n - vus]))}</p>` : "";
+  const corps = `<div class="changelog livraison-changements"><p class="muet m0">${h(t("What was done between delivery {0} and delivery {1}: the milestones, the commits and the files touched.", [x.n - 1, x.n]))}</p>
+    ${j.length ? `<h4 class="m0">${h(t("Milestones"))} · ${j.length}</h4><ul>${j.map((y) => `<li>${h(y)}</li>`).join("")}</ul>` : ""}
+    ${dp.nb_commits ? `<h4 class="m0">${h(t("Commits"))} · ${dp.nb_commits}</h4><ul class="liste-code">${c.map((y) => { const i = y.indexOf(" "); return `<li><code>${h(i > 0 ? y.slice(0, i) : y)}</code> ${h(i > 0 ? y.slice(i + 1) : "")}</li>`; }).join("")}</ul>${plus(dp.nb_commits, c.length)}` : ""}
+    ${dp.nb_fichiers ? `<h4 class="m0">${h(t("Files touched"))} · ${dp.nb_fichiers}</h4><ul class="liste-code">${f.map((y) => `<li><code>${h(y)}</code></li>`).join("")}</ul>${plus(dp.nb_fichiers, f.length)}` : ""}</div>`;
+  return modaleSftp(t("Changes since delivery {0}", [x.n - 1]), corps, [{ id: "", texte: t("Close") }], { large: true, init: (el) => el.classList.add("changelog-modale") });
+}
+document.addEventListener("click", (ev) => {
+  if (etat.page !== "livraison") return;
+  const b = ev.target.closest("[data-livraison-n], [data-livraison-rapport], [data-livraison-changements], [data-copier-section]");
+  if (!b) return;
+  ev.preventDefault();
+  if (b.dataset.livraisonN) { etat.livraisonVue = { projet: (etat.vue && etat.vue.projet && etat.vue.projet.nom) || etat.projet, n: Number(b.dataset.livraisonN) }; return rendrePage(); }
+  if (b.hasAttribute("data-livraison-rapport")) return modaleLivraison("rapport");
+  if (b.hasAttribute("data-livraison-changements")) return modaleLivraison("changements");
+  const s = ((etat.livraisonDonnees || {}).detail || {}).sections || {};
+  navigator.clipboard.writeText(s.lancer || "").then(() => toast(t("Copied."), "ok"));
+});
+
 pages.deploiement = async () => {
   const projet = (etat.vue && etat.vue.projet && etat.vue.projet.nom) || etat.projet;
   if (!projet) return `<div class="vide">${t("Choose a project")}</div>`;
@@ -6403,14 +6513,16 @@ function rendreBlocMaj(o) {
 // is English, then French after its "---")
 const cmpVersion = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 // a release's notes: its "- " lines as a list, the others as paragraphs; **bold**, *italic* and `code` kept
-function notesHtml(texte) {
+// neufs (the Delivery tab): {l: the items new since the previous delivery, n: this delivery}, shown in green
+function notesHtml(texte, neufs) {
   const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>");
   let html = "", liste = false;
   for (const l of String(texte).split("\n")) {
-    const puce = /^\s*[-*] (.*)$/.exec(l);
+    const puce = /^\s*(?:[-*]|\d+[.)]) (.*)$/.exec(l);
     if (puce && !liste) { html += "<ul>"; liste = true; }
     if (!puce && liste && l.trim()) { html += "</ul>"; liste = false; }
-    if (puce) html += `<li>${enLigne(puce[1])}</li>`;
+    if (puce && neufs && neufs.l.has(puce[1].trim())) html += `<li class="nouveau">+ ${enLigne(puce[1])} <span class="petit">${h(t("(new in delivery {0})", [neufs.n]))}</span></li>`;
+    else if (puce) html += `<li>${enLigne(puce[1])}</li>`;
     else if (/^#{1,4} /.test(l)) html += `<h4>${enLigne(l.replace(/^#+ /, ""))}</h4>`;
     else if (l.trim()) html += `<p>${enLigne(l)}</p>`;
   }

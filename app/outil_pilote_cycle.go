@@ -2687,11 +2687,17 @@ func lancerPilote(args []string) int {
 					_ = os.WriteFile(fRep, nb, 0o644)
 				}
 				p.log("Delivery reopened: a secret must leave the commits before the GitHub push (.athanor/SECRETS_FOUND.md).")
-			} else if !p.prochaineDemande() && !p.rouvrirApresLivraison() {
-				noterLivraison(p.projet) // what this delivery was made against: the next start compares with it
-				_ = os.Remove(filepath.Join(p.etat, "auto"))
-				p.etatPhase = "termine" // M275b: ended on its own after a cycle (not "entre_cycles"): the hub and the missions read it
-				p.terminer("DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.")
+			} else {
+				// 3.3.7: kept before anything reopens it (the Delivery tab; the same report is kept once)
+				if archiverLivraison(p.projet, int64(p.travail/time.Second), time.Now(), false) {
+					p.log("Delivery kept: the Delivery tab shows it.")
+				}
+				if !p.prochaineDemande() && !p.rouvrirApresLivraison() {
+					noterLivraison(p.projet) // what this delivery was made against: the next start compares with it
+					_ = os.Remove(filepath.Join(p.etat, "auto"))
+					p.etatPhase = "termine" // M275b: ended on its own after a cycle (not "entre_cycles"): the hub and the missions read it
+					p.terminer("DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.")
+				}
 			}
 		}
 

@@ -464,7 +464,8 @@ func (p *pilote) prochaineDemande() bool {
 		}
 	}
 	p.synchroniserDemande()
-	noterLivraison(p.projet) // taken in now: the delivery of this request must not be reopened by the request itself
+	noterReouverture(p.projet, Reouverture{Demandes: []string{nom}}) // the Delivery tab's why
+	noterLivraison(p.projet)                                         // taken in now: the delivery of this request must not be reopened by the request itself
 	restants := p.compterFileAttente()
 	p.log(fmt.Sprintf("Request done: moving on to %q (queue: %d remaining).", nom, restants))
 	return true

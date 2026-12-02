@@ -209,6 +209,7 @@ func (p *pilote) rouvrirApresLivraison() bool {
 		p.log("Delivered project: reopened " + itoa64(maxReouvertures) + " times by this run already; " + raisons + " waits for the next start.")
 		return false
 	}
+	noterReouverture(p.projet, Reouverture{Ajouts: n.Ajouts, Modifiee: n.Demande, Plan: n.Plan, Reponses: n.Reponses}) // the Delivery tab's why
 	fr := filepath.Join(p.etat, "FINAL_REPORT.md")
 	if b, err := os.ReadFile(fr); err == nil {
 		_ = os.WriteFile(fr, reStatusDonePilote.ReplaceAll(b, []byte("STATUS: REOPENED (since the delivery: "+raisons+")")), 0o644)
