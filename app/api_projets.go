@@ -194,6 +194,8 @@ type EtatVue struct {
 	Depense *EtatDepense `json:"depense,omitempty"`
 	// the project's pilot today, phase after phase (the Overview's Today, pourquoi.go)
 	Journee []PhaseJour `json:"journee,omitempty"`
+	// the pilot's waits for the quota reset (the Progress chart, pourquoi.go)
+	AttentesQuota []AttenteQuota `json:"attentes_quota,omitempty"`
 }
 
 func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
@@ -301,6 +303,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.JalonsDeploiement = s.jalonsDeploiement(p.Nom)
 		vue.Stats = p.LireStats()
 		vue.Journee = journeeProjet(p, time.Now())
+		vue.AttentesQuota = attentesQuota(p)
 		vue.Gains = calculerGains(vue.Stats, ponytailDansEnv(kit.Env()))
 		vue.Eco = p.EcoActif()
 		vue.Rapide = p.modeActif("FAST")

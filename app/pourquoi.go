@@ -66,6 +66,35 @@ func journeeProjet(p Projet, maintenant time.Time) []PhaseJour {
 	return out
 }
 
+// AttenteQuota: a time the pilot waited for its quota to start again (RFC 3339).
+type AttenteQuota struct {
+	Debut string `json:"debut"`
+	Fin   string `json:"fin"`
+}
+
+// attentesQuota (3.4.1): the pilot's waits for the quota reset in phases.tsv (weeks of changes), oldest first, for
+// the Progress chart, which draws them in orange; one still going is left out (the chart stops at the last cycle).
+func attentesQuota(p Projet) []AttenteQuota {
+	var out []AttenteQuota
+	debut := ""
+	for _, l := range QueueFichier(fichierPhases(p.Atelier()), 3000) {
+		ch := strings.SplitN(strings.TrimRight(l, "\r"), "\t", 3)
+		if len(ch) < 2 || ch[1] == "" {
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339, ch[0]); err != nil {
+			continue
+		}
+		if ch[1] == "quota" && debut == "" {
+			debut = ch[0]
+		} else if ch[1] != "quota" && debut != "" { // a new line in "quota" (its reason changed) is the same wait
+			out = append(out, AttenteQuota{Debut: debut, Fin: ch[0]})
+			debut = ""
+		}
+	}
+	return out
+}
+
 // phaseFinale: the pilot wrote it before it ended (stopped, or the project finished).
 func phaseFinale(phase string) bool { return phase == "arrete" || phase == "termine" }
 

@@ -97,6 +97,12 @@ func TestJourneeProjet(t *testing.T) {
 	if j := journeeProjet(Projet{Nom: "vide", Dossier: t.TempDir()}, maintenant); j != nil {
 		t.Fatalf("no file: %v", j)
 	}
+	// the quota waits (3.4.1): each from its first "quota" line to the next other phase, one still going left out
+	ecrireFichier(t, f, h(1, 20)+"\ttravail\t\n"+h(1, 23)+"\tquota\t\n"+h(2, 1)+"\tquota\t{\"cle\":\"x\"}\n"+h(2, 8)+"\tdemarrage\t\n"+
+		h(2, 10)+"\tquota\t\n", 0o644)
+	if a := attentesQuota(projet); len(a) != 1 || a[0].Debut != h(1, 23) || a[0].Fin != h(2, 8) {
+		t.Fatalf("quota waits: %+v", a)
+	}
 }
 
 // TestArretImprevu: a pilot gone in a working phase, not stopped by the owner, is an unexpected stop; a stop of its

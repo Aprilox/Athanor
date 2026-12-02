@@ -2158,7 +2158,7 @@ function rendreDepense(d) {
 // each cycle. A cycle that ends with a new commit is a milestone done (one milestone per cycle); the curve
 // is anchored on the true count of the plan.
 const PAUSE_AV = 20 * 60000; // Progress: a gap between two cycles longer than this is a pause, not work
-function rendreAvancement(stats, plan, faits, actif) {
+function rendreAvancement(stats, plan, faits, actif, attentes) {
   const total = plan.length;
   const lignes = stats.map((s) => ({ ...s, fin: new Date(s.horodatage).getTime() })).filter((s) => !isNaN(s.fin)).sort((a, b) => a.fin - b.fin);
   if (lignes.length < 2 || !total) return "";
@@ -2173,14 +2173,20 @@ function rendreAvancement(stats, plan, faits, actif) {
   const debutCycle = (s) => s.fin - (Number(s.minutes) || 0) * 60000;
   const actif0 = lignes.reduce((a, s, i) => a + (s.fin - (i ? Math.max(lignes[i - 1].fin, debutCycle(s)) : debutCycle(s))), 0);
   const blanc = Math.max(60000, Math.min(PAUSE_AV, actif0 * 0.03)); // the break's width on the axis
-  const coupures = [];
+  // 3.4.1: the pilot's waits for the quota reset (pourquoi.go) in orange: a pause spent mostly waiting for it, or a
+  // shorter wait between two cycles at its real width (bandes: [tc start, tc end, real start, real end])
+  const attQ = (attentes || []).map((a) => [new Date(a.debut).getTime(), new Date(a.fin).getTime()]).filter(([a, b]) => b > a);
+  const enQuota = (a, b) => attQ.reduce((n, [qa, qb]) => n + Math.max(0, Math.min(b, qb) - Math.max(a, qa)), 0);
+  const coupures = [], bandes = [];
   let decale = 0;
   lignes.forEach((s, i) => {
     const trou = i ? debutCycle(s) - lignes[i - 1].fin : 0;
     if (trou > PAUSE_AV) {
       const tcAvant = lignes[i - 1].tc;
       decale += trou - blanc;
-      coupures.push({ tcAvant, tcApres: tcAvant + blanc, avant: lignes[i - 1].fin, apres: debutCycle(s), decale });
+      coupures.push({ tcAvant, tcApres: tcAvant + blanc, avant: lignes[i - 1].fin, apres: debutCycle(s), decale, quota: enQuota(lignes[i - 1].fin, debutCycle(s)) * 2 >= trou });
+    } else if (trou > 0) {
+      attQ.forEach(([qa, qb]) => { const a = Math.max(qa, lignes[i - 1].fin), b = Math.min(qb, debutCycle(s)); if (b > a) bandes.push([a - decale, b - decale, a, b]); });
     }
     s.tc = s.fin - decale;
   });
@@ -2227,7 +2233,12 @@ function rendreAvancement(stats, plan, faits, actif) {
   let dernierX = -1e9;
   const gardes = reperes.filter(([tc], i) => { const px = x(tc); if (i === reperes.length - 1) return true; if (px - dernierX < 95 || x(fin) - px < 95) return false; dernierX = px; return true; });
   const ticks = gardes.map(([tc, tm, ancre]) => `<text class="av-txt" x="${x(tc).toFixed(1)}" y="${basB + 14}" text-anchor="${ancre}">${h(etiquette(tm))}</text>`).join("");
-  const breaks = coupures.map((c) => { const cx = x((c.tcAvant + c.tcApres) / 2).toFixed(1); return `<g class="av-coupure"><line x1="${cx}" x2="${cx}" y1="8" y2="${hautB + 6}"/><line class="av-coupure-zone" x1="${cx}" x2="${cx}" y1="8" y2="${hautB + 6}"/><title>${h(t("Pause: {0} → {1}", [etiquette(c.avant), etiquette(c.apres)]))}</title></g>`; }).join("");
+  const duree = (m) => m >= 90 ? t("{0} h {1} min", [Math.floor(m / 60), Math.round(m % 60)]) : t("{0} min", [Math.round(m)]);
+  const titreQuota = (a, b) => `<title>${h(t("Waiting for the quota reset: {0} → {1} ({2})", [etiquette(a), etiquette(b), duree((b - a) / 60000)]))}</title>`;
+  const zoneQuota = (x1, x2, a, b) => { const l = Math.max(6, x2 - x1); return `<g class="av-quota"><rect x="${((x1 + x2 - l) / 2).toFixed(1)}" y="8" width="${l.toFixed(1)}" height="${hautB - 8}" rx="2"/>${titreQuota(a, b)}</g>`; };
+  const quotas = coupures.filter((c) => c.quota).map((c) => zoneQuota(x(c.tcAvant), x(c.tcApres), c.avant, c.apres)).join("")
+    + bandes.map(([ta, tb, a, b]) => zoneQuota(x(ta), x(tb), a, b)).join("");
+  const breaks = quotas + coupures.filter((c) => !c.quota).map((c) => { const cx = x((c.tcAvant + c.tcApres) / 2).toFixed(1); return `<g class="av-coupure"><line x1="${cx}" x2="${cx}" y1="8" y2="${hautB + 6}"/><line class="av-coupure-zone" x1="${cx}" x2="${cx}" y1="8" y2="${hautB + 6}"/><title>${h(t("Pause: {0} → {1}", [etiquette(c.avant), etiquette(c.apres)]))}</title></g>`; }).join("");
   const projection = eta ? `<line class="av-projection" x1="${x(dernier.tc).toFixed(1)}" y1="${y(faits).toFixed(1)}" x2="${x(finTc).toFixed(1)}" y2="${y(total).toFixed(1)}"/><circle class="av-but" cx="${x(finTc).toFixed(1)}" cy="${y(total).toFixed(1)}" r="4"><title>${h(t("Estimated end: {0}", [quandLisible(eta / 1000)]))}</title></circle>` : "";
   // each milestone point: what it delivered, and the cycles it took since the previous one (hover: a
   // bubble; click: the details under the chart, kept across the live refreshes by its commit)
@@ -2248,7 +2259,6 @@ function rendreAvancement(stats, plan, faits, actif) {
   const rang = infos.indexOf(choisi);
   // the chosen point drawn last: never hidden under its neighbours
   const pts = infos.map((p, i) => [p, i]).sort((a, b) => (a[0] === choisi) - (b[0] === choisi)).map(([p, i]) => `<circle class="av-point${p === choisi ? " actif" : ""}" data-av="${i}" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p === choisi ? 5 : 3.5}"/>`).join("");
-  const duree = (m) => m >= 90 ? t("{0} h {1} min", [Math.floor(m / 60), Math.round(m % 60)]) : t("{0} min", [Math.round(m)]);
   const detail = choisi ? `<div class="av-detail"><div class="ligne m0"><b class="croit">${md(choisi.titre)}</b>
       <span class="muet petit">${rang + 1} / ${infos.length}</span>
       <button class="btn btn-petit" data-av-pas="-1" ${rang <= 0 ? "disabled" : ""} title="${h(t("Previous milestone (←)"))}">‹</button><button class="btn btn-petit" data-av-pas="1" ${rang >= infos.length - 1 ? "disabled" : ""} title="${h(t("Next milestone (→)"))}">›</button>
@@ -2271,7 +2281,7 @@ function rendreAvancement(stats, plan, faits, actif) {
       ${grilles}<path class="av-aire" d="${aire}"/>${breaks}${barres}<path class="av-ligne" d="${chemin}"/>${projection}${pts}
       <line class="av-axe" x1="${g}" x2="${L - d}" y1="${hautB}" y2="${hautB}"/>${ticks}
     </svg>
-    <div class="av-legende muet petit"><span><i class="av-l-ligne"></i>${t("milestones done")}</span>${eta ? `<span><i class="av-l-proj"></i>${t("projection")}</span>` : ""}<span><i class="av-l-cout"></i>${t("cost of each cycle (max {0} $)", [maxCout.toFixed(2)])}</span></div>
+    <div class="av-legende muet petit"><span><i class="av-l-ligne"></i>${t("milestones done")}</span>${eta ? `<span><i class="av-l-proj"></i>${t("projection")}</span>` : ""}${quotas ? `<span><i class="av-l-quota"></i>${t("quota wait")}</span>` : ""}<span><i class="av-l-cout"></i>${t("cost of each cycle (max {0} $)", [maxCout.toFixed(2)])}</span></div>
     ${detail}
   </div>`;
 }
@@ -3102,7 +3112,7 @@ pages.suivi = async () => {
   </div>
   ${rendreBlocPCs(pcsDuProjet(v.projet.nom))}
   ${(pcsDuProjet(v.projet.nom) || {}).actif ? blocDirect(v.projet.nom) : ""}
-  ${rendreAvancement(stats, plan, faits, v.actif)}
+  ${rendreAvancement(stats, plan, faits, v.actif, v.attentes_quota)}
   <details class="bloc plus-options" id="conso"${ouvertIci("conso") ? " open" : ""}><summary>${t("Usage")}</summary>
     ${stats.length ? `<div class="chiffres">
       <div class="chiffre"><b>${stats.filter((s) => !String(s.cycle).includes("·")).length}</b><span>${t("cycles")}</span></div>
