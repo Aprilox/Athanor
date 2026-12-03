@@ -105,9 +105,12 @@ const creerCiel = (() => {
     // "direct": the project as it is now, kept up to date and silent; "replay": started by a click, with sound
     let mode = "direct", C = [], vivant = 0, idx = 0, files = new Map(), root, ghosts = [], beams = [], jalons = 0, chapitreT = 0, totalJalons = 0;
     let W = 0, H = 0, dpr = 1, playing = true, speed = 1, acc = 0, last = performance.now(), banniereA = -1e9, attente = null, attenteIdx = -1, fin = null, finPrevue = 0;
-    let boucleOn = false, ferme = false, charge = false, demande = null, demandeLe = 0, derniereRep = null, police = "sans-serif";
+    let boucleOn = false, ferme = false, charge = false, demande = null, demandeLe = 0, derniereRep = null, police = "sans-serif", teteVue = "";
     const son = { dernier: 0, cloche: 0, busAttente: null, busFin: null };
     const comet = { x: 0, y: 0, tx: 0, ty: 0, trail: [] }, cam = { x: 0, y: 0, s: 1, tx: 0, ty: 0, ts: 1, my: 0 };
+    // the sky moved and zoomed by hand (offset in px, zoom ×1 to ×4), back to normal a moment after it is let go
+    const tire = { x: 0, y: 0, z: 1, x0: 0, y0: 0, d0: 0, z0: 1, m: [0, 0], lache: -1e9, doigts: new Map() }, RETOUR = 1200;
+    const echelle = () => cam.s * tire.z;
     let rouvertSans = false;
     const complet = () => !rouvertSans && vivant > 0 && !!C[vivant - 1].l; // delivered, and not reopened since
 
@@ -250,8 +253,8 @@ const creerCiel = (() => {
       }
       fx.fillStyle = "#fff"; fx.fillRect(Math.min(w - 2, idx * bw), 0, 2, h);
     }
-    const ecran = (x, y) => [W / 2 + (x - cam.x) * cam.s, cam.my + (y - cam.y) * cam.s];
-    const tailleEtoile = (f) => Math.max(0.8, (1.1 + Math.log2(1 + f.lines) * 0.26) * Math.max(0.55, Math.min(2.2, cam.s)));
+    const ecran = (x, y) => [W / 2 + (x - cam.x) * echelle() + tire.x, cam.my + (y - cam.y) * echelle() + tire.y];
+    const tailleEtoile = (f) => Math.max(0.8, (1.1 + Math.log2(1 + f.lines) * 0.26) * Math.max(0.55, Math.min(2.2, cam.s)) * Math.sqrt(tire.z)); // zoomed: further apart more than bigger
     function fond() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
@@ -261,6 +264,7 @@ const creerCiel = (() => {
     function dessiner(now, dt) {
       const e = Math.min(1, (dt / 1000) * 5), ec = Math.min(1, (dt / 1000) * 2.2);
       cam.x += (cam.tx - cam.x) * ec; cam.y += (cam.ty - cam.y) * ec; cam.s += (cam.ts - cam.s) * ec;
+      if (!tire.doigts.size && now - tire.lache > RETOUR) { const k = reduit ? 1 : Math.min(1, (dt / 1000) * 5); tire.x -= tire.x * k; tire.y -= tire.y * k; tire.z += (1 - tire.z) * k; }
       const ns = noeuds(root);
       for (const n of ns) { n.x += (n.tx - n.x) * e; n.y += (n.ty - n.y) * e; }
       for (const f of files.values()) { f.x += (f.tx - f.x) * e; f.y += (f.ty - f.y) * e; }
@@ -298,7 +302,7 @@ const creerCiel = (() => {
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
       ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = NUIT; ctx.fillStyle = `rgba(214,225,240,${0.85 * terne})`;
-      for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * cam.s - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
+      for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * echelle() - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
     }
 
     // ---------------------------------------------------------------- the finale: every star lines up into one bar, the project's make-up
@@ -450,7 +454,7 @@ const creerCiel = (() => {
     async function maj(force) {
       if (ferme || demande || (!force && Date.now() - demandeLe < 10000)) return;
       demandeLe = Date.now();
-      const depuis = !jusqua && C.length ? C[C.length - 1].h : "";
+      const depuis = !jusqua && C.length ? teteVue : ""; // the HEAD seen: what a merge brings (a worker, another computer) comes too, whatever its date
       demande = api("projets/" + encodeURIComponent(nom) + "/replay" + (depuis ? "?depuis=" + encodeURIComponent(depuis) : ""), "GET", undefined, nom)
         .then((d) => recevoir(d, depuis))
         .catch(() => { if (!charge) q("charge").textContent = t("Could not read the project's history."); })
@@ -458,6 +462,7 @@ const creerCiel = (() => {
     }
     function recevoir(d, depuis) {
       if (ferme) return;
+      teteVue = d.tete || "";
       const nouveaux = d.commits || [];
       const memes = depuis && d.suite && !nouveaux.length && JSON.stringify([d.jalons, d.attentes, d.livraisons, d.livre, d.rouvert]) === derniereRep;
       derniereRep = JSON.stringify([d.jalons, d.attentes, d.livraisons, d.livre, d.rouvert]);
@@ -493,6 +498,52 @@ const creerCiel = (() => {
     const chercher = (ev) => { if (!vivant) return; const r = fr.getBoundingClientRect(); mode = "replay"; aller(Math.max(0, Math.min(vivant, Math.round(((ev.clientX - r.left) / r.width) * vivant)))); playing = false; majEtat(); };
     fr.addEventListener("pointerdown", (ev) => { fr.setPointerCapture(ev.pointerId); chercher(ev); });
     fr.addEventListener("pointermove", (ev) => { if (ev.buttons) chercher(ev); });
+    // by hand: the mouse moves the sky a little, with more and more resistance, the wheel zooms where it points; two
+    // fingers move it and zoom between them. RETOUR ms after it is let go, it goes back to normal. One finger still
+    // scrolls the page and swipes to Progress (touch-action: pan-x pan-y), as a map in a page; full screen, it moves too.
+    const borne = () => Math.max(1, Math.min(W, H) * 0.3 * tire.z), elastique = (d, L) => (L * d) / (Math.abs(d) + L);
+    const dansBorne = (o, L) => Math.max(-0.95 * L, Math.min(0.95 * L, o));
+    const inverse = (o, L) => { o = dansBorne(o, L); return (L * o) / (L - Math.abs(o)); }; // bounded: the panel may have shrunk
+    const local = (ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+    function zoomer(z, qx, qy) { // the point under the pointer (or between the fingers) stays where it is
+      z = Math.max(1, Math.min(4, z));
+      const k = z / tire.z, L = Math.max(1, Math.min(W, H) * 0.3 * z);
+      tire.x = dansBorne((qx - W / 2) * (1 - k) + tire.x * k, L); tire.y = dansBorne((qy - cam.my) * (1 - k) + tire.y * k, L); tire.z = z;
+    }
+    function ancrer() { // the move starts again from where the sky is, with the finger left (or the mouse)
+      const p = [...tire.doigts.values()];
+      if (p.length === 1) { const L = borne(); tire.x0 = p[0][0] - inverse(tire.x, L); tire.y0 = p[0][1] - inverse(tire.y, L); }
+      if (p.length === 2) { tire.d0 = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1; tire.z0 = tire.z; tire.m = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2]; }
+    }
+    cv.addEventListener("pointerdown", (ev) => {
+      if (ev.button || !vivant || fin || tire.doigts.size >= 2) return;
+      tire.doigts.set(ev.pointerId, local(ev)); ancrer();
+      cv.setPointerCapture(ev.pointerId); el.classList.add("tire");
+    });
+    cv.addEventListener("pointermove", (ev) => {
+      if (!tire.doigts.has(ev.pointerId)) return;
+      tire.doigts.set(ev.pointerId, local(ev));
+      const p = [...tire.doigts.values()];
+      if (p.length === 2) { // the point between the fingers follows them, then the zoom keeps it there
+        const mx = (p[0][0] + p[1][0]) / 2, my = (p[0][1] + p[1][1]) / 2, L = borne();
+        tire.x = dansBorne(tire.x + mx - tire.m[0], L); tire.y = dansBorne(tire.y + my - tire.m[1], L); tire.m = [mx, my];
+        zoomer(tire.z0 * Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) / tire.d0, mx, my);
+      } else if (ev.pointerType !== "touch" || document.fullscreenElement === el) { const L = borne(); tire.x = elastique(p[0][0] - tire.x0, L); tire.y = elastique(p[0][1] - tire.y0, L); }
+    });
+    const lacher = (ev) => {
+      if (!tire.doigts.delete(ev.pointerId)) return;
+      tire.lache = performance.now(); ancrer();
+      if (!tire.doigts.size) el.classList.remove("tire");
+    };
+    cv.addEventListener("pointerup", lacher); cv.addEventListener("pointercancel", lacher);
+    cv.addEventListener("touchmove", (ev) => { if (tire.doigts.size > 1 && ev.cancelable) ev.preventDefault(); }, { passive: false }); // two fingers are the sky's: the page neither scrolls nor zooms
+    cv.addEventListener("wheel", (ev) => {
+      if (!vivant || fin) return;
+      ev.preventDefault();
+      zoomer(tire.z * Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.002)), ...local(ev));
+      tire.lache = performance.now();
+    }, { passive: false });
+    console.assert(Math.abs(inverse(elastique(37, 90), 90) - 37) < 1e-9 && Math.abs(elastique(1e6, 90)) < 90, "elastique");
     const ro = new ResizeObserver(() => taille());
     ro.observe(el);
     const minuterie = setInterval(() => { if (el.isConnected && !document.hidden && !jusqua) maj(); }, 12000); // live: the new commits, asked often for little

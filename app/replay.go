@@ -42,10 +42,16 @@ func commitsReplay(dossier string) (string, []CommitReplay) {
 	if v, ok := cacheReplay.Load(dossier); ok && v.(cacheReplayProjet).tete == tete {
 		return tete, v.(cacheReplayProjet).commits
 	}
-	l := lireLogReplay(sortieGitBrute(dossier, "-c", "core.quotepath=false", "log", "--reverse", "--no-merges", "--no-renames",
-		"-n", strconv.Itoa(maxCommitsReplay), "--raw", "--numstat", "--format=@@%h%x09%ct%x09%s"))
+	l := logReplay(dossier, tete)
 	cacheReplay.Store(dossier, cacheReplayProjet{tete, l})
 	return tete, l
+}
+
+// logReplay: the commits of a revision or a range, the oldest first. Given the HEAD read once, not "HEAD": a commit
+// made meanwhile is not in the listing and comes with the next request, never twice.
+func logReplay(dossier, plage string) []CommitReplay {
+	return lireLogReplay(sortieGitBrute(dossier, "-c", "core.quotepath=false", "log", "--reverse", "--no-merges", "--no-renames",
+		"-n", strconv.Itoa(maxCommitsReplay), "--raw", "--numstat", "--format=@@%h%x09%ct%x09%s", plage, "--"))
 }
 
 // lireLogReplay: git log --raw --numstat with "@@hash<TAB>time<TAB>subject" before each commit.
@@ -112,24 +118,31 @@ func raisonReouverture(r *Reouverture) string {
 	return ""
 }
 
-// apiReplay: GET /api/projets/{nom}/replay?depuis=<hash>. Without depuis, or when that commit is no longer in the
-// history (rewritten), every commit ("suite": false); with it, only the commits after it ("suite": true), so the live
-// view asks often for little. The milestones, quota waits and deliveries come each time, the sky places them.
+// apiReplay: GET /api/projets/{nom}/replay?depuis=<HEAD already seen>. Without depuis, or when that HEAD is no longer
+// in the history (rewritten), every commit ("suite": false); with it, the commits HEAD has that it had not ("suite":
+// true), so the live view asks often for little. Not "the commits after it in the listing": a parallel worker's
+// branch or another computer's work, merged, brings commits dated before it. The milestones, quota waits and
+// deliveries come each time, the sky places them.
 func (s *Serveur) apiReplay(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.projetNomme(r.PathValue("nom"))
 	if !ok {
 		s.erreur(w, http.StatusNotFound, "Unknown project")
 		return
 	}
-	tete, commits := commitsReplay(p.Dossier)
+	var tete string
+	var commits []CommitReplay
 	suite := false
-	if d := r.URL.Query().Get("depuis"); d != "" {
-		for i := len(commits) - 1; i >= 0; i-- {
-			if commits[i].H == d {
-				commits, suite = commits[i+1:], true
-				break
-			}
-		}
+	d := r.URL.Query().Get("depuis")
+	if reShaGH.MatchString(d) { // a full hash only: it goes into git's arguments
+		tete = sortieGit(p.Dossier, "rev-parse", "HEAD")
+	}
+	switch {
+	case tete != "" && d == tete:
+		commits, suite = []CommitReplay{}, true
+	case tete != "" && gitP(p.Dossier, nil, "merge-base", "--is-ancestor", d, tete).Run() == nil:
+		commits, suite = logReplay(p.Dossier, d+".."+tete), true
+	default:
+		tete, commits = commitsReplay(p.Dossier)
 	}
 	// a milestone's rank in the plan: its proofs exist only since 3.4.0, the count goes on from the plan
 	rang, total := map[string]int{}, 0

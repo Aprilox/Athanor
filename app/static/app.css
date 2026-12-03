@@ -2293,7 +2293,9 @@ li.nouveau { color: var(--ok); }
 .ciel-place { position: relative; height: 470px; margin-top: 12px; }
 .ciel { --ink: #e6ebf3; --mu: #97a3b6; --ligne: rgba(160,180,210,.18); --teal: #3fc6a5; position: absolute; inset: 0; overflow: hidden; border-radius: var(--rayon); background: #070b16; color: var(--ink); font-size: 14px; line-height: 1.45; container-type: inline-size; }
 .ciel:fullscreen { border-radius: 0; }
-.ciel-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ciel-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-x pan-y; }
+.ciel.tire .ciel-scene { cursor: grabbing; }
+.ciel:fullscreen .ciel-scene { touch-action: none; }
 .ciel-charge { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 24px; text-align: center; color: var(--mu); }
 .ciel-haut, .ciel-bas { position: absolute; left: 0; right: 0; padding: 0 16px; pointer-events: none; transition: opacity .5s; }
 .ciel-haut { top: 12px; display: flex; justify-content: space-between; gap: 8px 20px; align-items: flex-start; flex-wrap: wrap; }
@@ -2363,7 +2365,12 @@ li.nouveau { color: var(--ok); }
   .ciel-barre { flex-wrap: wrap; }
   .ciel-frise { flex: 1 1 100%; order: -1; }
   .ciel-lecture { flex: 1; }
-  .ciel-chapitre { padding-right: 20px; }
+  /* a narrow sky has no room on its side: the card goes over the counters, the sky stays in sight */
+  .ciel-chapitre { top: 0; transform: none; width: 100%; padding: 12px 16px 26px; background: linear-gradient(180deg, rgba(7,11,22,.95), rgba(7,11,22,.85) 72%, rgba(7,11,22,0)); }
+  .ciel:has(.ciel-chapitre.vue) .ciel-haut { opacity: 0; }
+  .ciel-c-titre { font-size: 22px; }
+  .ciel-c-sous { -webkit-line-clamp: 1; }
+  .ciel-chapitre i { margin-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .ciel-haut, .ciel-bas, .ciel-compteurs, .ciel-chapitre, .ciel-chapitre i, .ciel-quand { transition: none !important; } .ciel-aiguille, .ciel-etat::before { animation: none !important; } }
 

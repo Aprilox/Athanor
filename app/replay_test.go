@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,6 +54,7 @@ func TestApiReplay(t *testing.T) {
 	if !archiverLivraison(p.Dossier, 60, time.Now(), false) {
 		t.Fatal("delivery not kept")
 	}
+	tete1 := lire("")["tete"].(string)
 	noterReouverture(p.Dossier, Reouverture{Ajouts: []string{"- Work offline"}})
 	ecrireEssai(t, filepath.Join(p.Dossier, "src", "b.ts"), "x\ny\n")
 	gitEssai(t, p.Dossier, "add", "-A")
@@ -66,18 +69,73 @@ func TestApiReplay(t *testing.T) {
 	if premier["m"] != "M1: core" || l["n"] != 1.0 || len(l["commit"].(string)) < len(premier["h"].(string)) || l["commit"].(string)[:len(premier["h"].(string))] != premier["h"] {
 		t.Fatalf("first commit %v, delivery %v", premier, l)
 	}
-	v = lire(premier["h"].(string))
+	v = lire(tete1)
 	c, _ = v["commits"].([]any)
 	if v["suite"] != true || len(c) != 1 || c[0].(map[string]any)["m"] != "M2: offline" {
 		t.Fatalf("after the first: %v", v)
 	}
-	if v = lire(c[0].(map[string]any)["h"].(string)); v["suite"] != true || len(v["commits"].([]any)) != 0 {
+	if v = lire(v["tete"].(string)); v["suite"] != true || len(v["commits"].([]any)) != 0 {
 		t.Fatalf("nothing new: %v", v)
 	}
-	if v = lire("0000000"); v["suite"] != false || len(v["commits"].([]any)) != 2 {
-		t.Fatalf("unknown commit: everything again: %v", v)
+	for _, d := range []string{"0000000", strings.Repeat("0", 40), premier["h"].(string), "--output=x"} { // unknown, short, or not a hash
+		if v = lire(d); v["suite"] != false || len(v["commits"].([]any)) != 2 {
+			t.Fatalf("%q: everything again: %v", d, v)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(p.Dossier, ".athanor", "replay")); err == nil {
 		t.Fatal("nothing is written for the replay")
+	}
+}
+
+// A parallel worker's branch (or another computer's work) merged after the live view read the project: its commits
+// are dated before the last one seen, and come all the same, once each.
+func TestApiReplayTravailFusionne(t *testing.T) {
+	p := depotLivraisonEssai(t) // M1: core
+	s := nouveauServeur(Config{Kit: t.TempDir()})
+	s.mu.Lock()
+	s.config.Projets = []Projet{p}
+	s.mu.Unlock()
+	lire := func(depuis string) (string, []string, bool) {
+		r := httptest.NewRequest("GET", "/api/projets/"+p.Nom+"/replay?depuis="+depuis, nil)
+		r.SetPathValue("nom", p.Nom)
+		w := httptest.NewRecorder()
+		s.apiReplay(w, r)
+		var v struct {
+			Tete    string         `json:"tete"`
+			Suite   bool           `json:"suite"`
+			Commits []CommitReplay `json:"commits"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatalf("%v %s", err, w.Body.String())
+		}
+		var m []string
+		for _, c := range v.Commits {
+			m = append(m, c.M)
+		}
+		return v.Tete, m, v.Suite
+	}
+	commit := func(quand int, msg string) {
+		t.Setenv("GIT_AUTHOR_DATE", fmt.Sprintf("@%d +0000", quand))
+		t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("@%d +0000", quand))
+		gitEssai(t, p.Dossier, "commit", "-q", "--allow-empty", "-m", msg)
+	}
+	maintenant := int(time.Now().Unix())
+	gitEssai(t, p.Dossier, "branch", "auto/M2")
+	gitEssai(t, p.Dossier, "checkout", "-q", "auto/M2")
+	commit(maintenant+100, "M2: worker")
+	gitEssai(t, p.Dossier, "checkout", "-q", "main")
+	commit(maintenant+200, "M3: lead")
+	tete, m, _ := lire("")
+	if strings.Join(m, ",") != "M1: core,M3: lead" {
+		t.Fatalf("before the merge: %v", m)
+	}
+	t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("@%d +0000", maintenant+300))
+	gitEssai(t, p.Dossier, "merge", "-q", "--no-ff", "--no-edit", "auto/M2")
+	tete2, m, suite := lire(tete)
+	if !suite || strings.Join(m, ",") != "M2: worker" {
+		t.Fatalf("after the merge, from %s: suite %v, %v", tete, suite, m)
+	}
+	if _, m, suite = lire(tete2); !suite || len(m) != 0 {
+		t.Fatalf("nothing new: suite %v, %v", suite, m)
 	}
 }
