@@ -40,7 +40,7 @@ type demandeAppairage struct {
 	nom     string // the name it proposes
 	athanor bool   // another Athanor (athanors.go), not a browser
 	lieu    string
-	reponse string // "", "accepte", "refuse"
+	reponse string // "", "en_cours" (the owner allowed it, its device being made), "accepte", "refuse"
 	cle     string // once allowed: the device's key, given once to the device that waits
 }
 
@@ -218,8 +218,8 @@ func (s *Serveur) statutAppairage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attente, reponse, cle := dem.attente, dem.reponse, dem.cle
-	if reponse != "" {
-		delete(d.demandes, c.Value) // answered: told once
+	if reponse == "accepte" || reponse == "refuse" {
+		delete(d.demandes, c.Value) // answered: told once (en_cours: still waiting, below)
 	}
 	d.mu.Unlock()
 	switch {
@@ -309,7 +309,12 @@ func (s *Serveur) apiDistanceDemande(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusNotFound, "This request is over: the device must scan the code again.")
 		return
 	}
-	dem.reponse = "refuse" // held until the device is made: a second answer finds it answered
+	// held while the device is made: a second answer finds it answered, the device asking meanwhile still waits (a
+	// "refuse" here was read by an Athanor that asked at that instant: it gave up, and the request was gone)
+	dem.reponse = "en_cours"
+	if !c.Accepter {
+		dem.reponse = "refuse"
+	}
 	d.mu.Unlock()
 	if c.Accepter {
 		nom := nomAppareilValide(c.Nom)

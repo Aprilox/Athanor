@@ -572,3 +572,30 @@ func TestDistanceLimiteSansCle(t *testing.T) {
 		t.Fatalf("after the pause: %d", w.Code)
 	}
 }
+
+// TestAppairageReponseEnCours: an Athanor asking while the owner's Allow is still making its device waits on (it
+// used to read "refuse" at that instant, give up, and find the request gone: a pairing lost now and then).
+func TestAppairageReponseEnCours(t *testing.T) {
+	s, h, _ := serveurDistance(t)
+	dem := ouvrirDemandeTest(t, s, h)
+	w := appelDistance(h, "POST", routeAppairer, dem, "chiffres="+url.QueryEscape(chiffresLisiblesTest(s.vueDistance().Chiffres)), "Origin", "https://abc-def.trycloudflare.com")
+	if w.Code != http.StatusOK {
+		t.Fatalf("digits: %d", w.Code)
+	}
+	_, id, _ := strings.Cut(dem, "=")
+	d := s.dist()
+	etat := func(rep string) {
+		d.mu.Lock()
+		d.demandes[id].reponse = rep
+		d.mu.Unlock()
+	}
+	etat("en_cours") // the owner's Allow, its device being made
+	if w := appelDistance(h, "GET", routeAppairer, dem, "", "Accept", "application/json"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"etat":"attente"`) {
+		t.Fatalf("asked meanwhile: %d %s", w.Code, w.Body.String())
+	}
+	etat("")
+	repondreDemandeTest(t, s, `{"accepter":true}`)
+	if w := appelDistance(h, "GET", routeAppairer, dem, "", "Accept", "application/json"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"etat":"accepte"`) {
+		t.Fatalf("then its key: %d %s", w.Code, w.Body.String())
+	}
+}
