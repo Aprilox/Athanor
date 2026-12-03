@@ -119,19 +119,19 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			s.msg(w, "A window opens: sign in to GitHub there, once. The projects of this computer are then linked without signing in.")
+			s.msg(w, "A window opens: sign in to GitHub there, once. This computer then pushes, creates your repositories and reads their checks without signing in.")
 			return
 		case "deconnecter":
 			if _, err := executerKitArgs(k, 2*time.Minute, "github", "deconnecter"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-		case "garder-acces": // creating repositories without a window: one sign-in, kept
+		case "garder-acces": // the connection completed (made before 3.5.2): one sign-in, kept
 			if err := fenetreKit(k, "GitHub", "github", "garder-acces"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			s.msg(w, "A window opens: sign in to GitHub there, once. This computer then creates your repositories without a window.")
+			s.msg(w, "A window opens: sign in to GitHub there, once, to complete this computer's connection.")
 			return
 		case "oublier-acces":
 			if _, err := executerKitArgs(k, time.Minute, "github", "oublier-acces"); err != nil {

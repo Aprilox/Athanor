@@ -33,7 +33,7 @@ const creerCiel = (() => {
   const VITESSES = [1, 3, 10, 20, 30];
   const R0 = 4.2, BASE = 700; // a file's spacing in its folder; ms per commit at x1
   const T = { coche: 1900, fin: 3000 }; // the finale, in ms: the stars line up into one bar, the tick draws
-  const TEAL = "#3fc6a5", QUOTA = "#f2a93b", NUIT = "#070b16";
+  const QUOTA = "#f2a93b";
   const reduit = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const etoiles = Array.from({ length: 170 }, (_, i) => { let s = (i + 1) * 7919; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return [r(), r(), r() * 0.9 + 0.2]; });
   const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -101,6 +101,13 @@ const creerCiel = (() => {
         <div class="ciel-barre"><button type="button" class="ciel-lecture"></button><canvas class="ciel-frise" aria-label="${echap(t("The commits in order: click to jump to a moment"))}"></canvas>
           <select class="ciel-vitesse" aria-label="${echap(t("Replay speed"))}"></select><button type="button" class="ciel-son"></button><button type="button" class="ciel-direct" hidden>${echap(t("Back to live"))}</button></div></div>`;
     const q = (c) => el.querySelector(".ciel-" + c);
+    // the theme's colours, read as the sky draws: it follows a theme changed while it runs (defaults: detached)
+    const style = getComputedStyle(el), coul = (v, d) => style.getPropertyValue(v).trim() || d;
+    const teintes = () => ({ fond: coul("--panel", "#12151b"), encre: coul("--ink", "#e6ebf3"), mu: coul("--muted", "#97a3b6"), accent: coul("--accent", "#3fc6a5"), ok: coul("--ok", "#3fc6a5") });
+    // a light theme: the stars painted, not added as light (white would wash them out)
+    const clair = (c) => /^#[0-9a-f]{6}$/i.test(c) && [1, 3, 5].reduce((a, i) => a + parseInt(c.slice(i, i + 2), 16), 0) > 382;
+    console.assert(clair("#ffffff") && clair("#fffdf8") && !clair("#12151b") && !clair("color-mix(x)"), "clair");
+    let te = teintes();
     const cv = q("scene"), ctx = cv.getContext("2d"), fr = q("frise"), fx = fr.getContext("2d");
     // "direct": the project as it is now, kept up to date and silent; "replay": started by a click, with sound
     let mode = "direct", C = [], vivant = 0, idx = 0, files = new Map(), root, ghosts = [], beams = [], jalons = 0, chapitreT = 0, totalJalons = 0;
@@ -242,24 +249,26 @@ const creerCiel = (() => {
       if (!w || !n) return;
       if (fr.width !== Math.round(w * dpr)) { fr.width = Math.round(w * dpr); fr.height = Math.round(h * dpr); }
       fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.clearRect(0, 0, w, h);
-      const bw = w / n;
+      const bw = w / n, tf = teintes();
       for (let i = 0; i < n; i++) {
         const c = C[i], v = c.f.reduce((a, e) => a + e[1] + e[2], 0), bh = Math.max(2, Math.min(1, Math.log10(1 + v) / 4) * (h - 10));
-        fx.fillStyle = i < idx ? TEAL : "rgba(150,170,200,.28)";
+        fx.fillStyle = i < idx ? tf.accent : "rgba(150,170,200,.28)";
         fx.fillRect(i * bw + (bw > 6 ? 1 : 0), h - bh, Math.max(1, bw - (bw > 6 ? 2 : 0.3)), bh);
-        if (c.j) { fx.fillStyle = i < idx ? "#ffffff" : "rgba(255,255,255,.35)"; fx.fillRect(i * bw, 0, Math.max(1.5, Math.min(bw, 4)), 4); }
+        if (c.j) { fx.fillStyle = tf.encre; fx.globalAlpha = i < idx ? 1 : 0.35; fx.fillRect(i * bw, 0, Math.max(1.5, Math.min(bw, 4)), 4); fx.globalAlpha = 1; }
         if (c.q) { fx.fillStyle = QUOTA; fx.fillRect(Math.max(0, i * bw - 2), 0, 3, h); }
-        if (c.l) { fx.fillStyle = "#8ff0d3"; fx.fillRect(Math.min(w - 3, (i + 1) * bw - 1), 0, 3, h); }
+        if (c.l) { fx.fillStyle = tf.ok; fx.fillRect(Math.min(w - 3, (i + 1) * bw - 1), 0, 3, h); }
       }
-      fx.fillStyle = "#fff"; fx.fillRect(Math.min(w - 2, idx * bw), 0, 2, h);
+      fx.fillStyle = tf.encre; fx.fillRect(Math.min(w - 2, idx * bw), 0, 2, h);
     }
     const ecran = (x, y) => [W / 2 + (x - cam.x) * echelle() + tire.x, cam.my + (y - cam.y) * echelle() + tire.y];
     const tailleEtoile = (f) => Math.max(0.8, (1.1 + Math.log2(1 + f.lines) * 0.26) * Math.max(0.55, Math.min(2.2, cam.s)) * Math.sqrt(tire.z)); // zoomed: further apart more than bigger
     function fond() {
+      ctx.globalCompositeOperation = "source-over"; ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height); // whole pixels: W × dpr can end on half of one (125 %), never cleared
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
-      ctx.fillStyle = NUIT; ctx.fillRect(0, 0, W, H);
-      for (const [sx, sy, a] of etoiles) { ctx.fillStyle = `rgba(190,205,230,${a * 0.35})`; ctx.fillRect(sx * W, sy * H, 1.2, 1.2); }
+      te = teintes(); ctx.fillStyle = te.encre;
+      for (const [sx, sy, a] of etoiles) { ctx.globalAlpha = a * 0.3; ctx.fillRect(sx * W, sy * H, 1.2, 1.2); }
+      ctx.globalAlpha = 1;
     }
     function dessiner(now, dt) {
       const e = Math.min(1, (dt / 1000) * 5), ec = Math.min(1, (dt / 1000) * 2.2);
@@ -270,23 +279,24 @@ const creerCiel = (() => {
       for (const f of files.values()) { f.x += (f.tx - f.x) * e; f.y += (f.ty - f.y) * e; }
       fond();
       const terne = attente ? 0.45 : 1;
-      ctx.strokeStyle = `rgba(140,165,200,${0.22 * terne})`; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.strokeStyle = te.mu; ctx.globalAlpha = 0.3 * terne; ctx.lineWidth = 1; ctx.beginPath();
       const lien = (n) => { for (const k of n.kids.values()) if (k.w > 0) { const [a, b] = ecran(n.x, n.y), [c, d] = ecran(k.x, k.y); ctx.moveTo(a, b); ctx.lineTo(c, d); lien(k); } };
-      lien(root); ctx.stroke();
-      ctx.globalCompositeOperation = "lighter";
+      lien(root); ctx.stroke(); ctx.globalAlpha = 1;
+      const peint = clair(te.fond);
+      ctx.globalCompositeOperation = peint ? "source-over" : "lighter";
       for (const f of files.values()) {
         const [x, y] = ecran(f.x, f.y), pop = backOut(Math.min(1, (now - f.born) / 450)), chaud = Math.max(0, 1 - (now - f.hit) / 1400);
         const r = tailleEtoile(f) * pop;
         ctx.fillStyle = COUL[f.k];
         if (chaud > 0) { ctx.globalAlpha = chaud * 0.32 * terne; ctx.beginPath(); ctx.arc(x, y, r * (2 + chaud * 3), 0, 7); ctx.fill(); }
-        ctx.globalAlpha = (0.55 + chaud * 0.45) * terne; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+        ctx.globalAlpha = (peint ? 0.9 : 0.55 + chaud * 0.45) * terne; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
         if (chaud > 0.5) { ctx.fillStyle = "#fff"; ctx.globalAlpha = chaud - 0.5; ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 7); ctx.fill(); }
       }
       ghosts = ghosts.filter((g) => now - g.dead < 700);
       for (const g of ghosts) { const [x, y] = ecran(g.x, g.y), k = (now - g.dead) / 700; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#ff6b6b"; ctx.beginPath(); ctx.arc(x, y, 3 * (1 - k) + 0.5, 0, 7); ctx.fill(); }
       if (vivant) {
         comet.x += (comet.tx - comet.x) * Math.min(1, (dt / 1000) * 4); comet.y += (comet.ty - comet.y) * Math.min(1, (dt / 1000) * 4);
-        const [cx, cy] = ecran(comet.x, comet.y), cc = attente ? QUOTA : TEAL;
+        const [cx, cy] = ecran(comet.x, comet.y), cc = attente ? QUOTA : te.accent;
         comet.trail.push([cx, cy]); if (comet.trail.length > 22) comet.trail.shift();
         ctx.strokeStyle = cc; ctx.lineWidth = 1.2;
         for (const b of beams) { const k = (now - b.t) / 900; if (k >= 1) continue; const [x, y] = ecran(b.f.x, b.f.y); ctx.globalAlpha = (1 - k) * 0.45; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke(); }
@@ -301,8 +311,9 @@ const creerCiel = (() => {
         g.addColorStop(0, "rgba(242,169,59,0)"); g.addColorStop(1, `rgba(242,169,59,${0.18 + 0.04 * Math.sin(now / 300)})`);
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
-      ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = NUIT; ctx.fillStyle = `rgba(214,225,240,${0.85 * terne})`;
+      ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = te.fond; ctx.fillStyle = te.encre; ctx.globalAlpha = 0.85 * terne;
       for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * echelle() - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
+      ctx.globalAlpha = 1;
     }
 
     // ---------------------------------------------------------------- the finale: every star lines up into one bar, the project's make-up
@@ -341,7 +352,7 @@ const creerCiel = (() => {
       const F = fin, k0 = now - F.t0, VOL = 1200;
       fond();
       const lf = 1 - clamp(k0 / 700); // the sky's branches fade out
-      if (lf > 0) { ctx.strokeStyle = `rgba(140,165,200,${0.22 * lf})`; ctx.lineWidth = 1; ctx.beginPath(); for (const [x1, y1, x2, y2] of F.liens) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); } ctx.stroke(); }
+      if (lf > 0) { ctx.strokeStyle = te.mu; ctx.globalAlpha = 0.3 * lf; ctx.lineWidth = 1; ctx.beginPath(); for (const [x1, y1, x2, y2] of F.liens) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); } ctx.stroke(); ctx.globalAlpha = 1; }
       F.pts.forEach((s, i) => {
         const k = easeInOut(clamp((k0 - s.depart) / VOL)), tx = F.x0 + (i + 0.5) * F.pas;
         ctx.fillStyle = s.c;

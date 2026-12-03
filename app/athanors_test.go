@@ -447,3 +447,52 @@ func TestInterfaceCheminsRelatifs(t *testing.T) {
 		t.Error("index.html links an absolute path")
 	}
 }
+
+// A linked Athanor locked by its password: its card says so and opens all the same; through the relay its own
+// screen asks for the password, which unlocks it for this Athanor only.
+func TestMesAthanorVerrouille(t *testing.T) {
+	isolerDonnees(t)
+	a, _ := athanorTest(t, "PC fixe")
+	b, srvB := athanorTest(t, "Serveur B")
+	clientsTest(t, srvB)
+	lb := lierTest(t, a, b, `{"accepter":true,"nom":"Le PC fixe"}`)
+	b.mu.Lock()
+	b.config.Sel, b.config.MotDePasseHash = "sel", hacherMotDePasse("secret")
+	b.mu.Unlock()
+	// its card asked again until it says what is expected (a refresh may be under way in the background)
+	carte := func(attendu func(CarteAthanor) bool) CarteAthanor {
+		m := a.mesA()
+		var c CarteAthanor
+		for fin := time.Now().Add(5 * time.Second); time.Now().Before(fin); time.Sleep(20 * time.Millisecond) {
+			a.rafraichirCarte(lb)
+			m.mu.Lock()
+			if x := m.cartes[lb.ID]; x != nil {
+				c = *x
+			}
+			m.mu.Unlock()
+			if attendu(c) {
+				break
+			}
+		}
+		return c
+	}
+	if c := carte(func(c CarteAthanor) bool { return c.Erreur != "" }); !c.EnLigne || c.Erreur != "Locked: open it and type its password." || !c.Relayable {
+		t.Fatalf("locked: %+v", c)
+	}
+	const api = "/athanors/"
+	if w := fenetreTest(a, "GET", api+lb.ID+"/api/journal", "", "X-Athanor", b.csrf); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "Locked") {
+		t.Fatalf("B through A before its password: %d %s", w.Code, w.Body.String())
+	}
+	if w := fenetreTest(a, "POST", api+lb.ID+"/api/deverrouiller", `{"mot_de_passe":"secret"}`, "X-Athanor", b.csrf); w.Code != http.StatusOK {
+		t.Fatalf("its password through A: %d %s", w.Code, w.Body.String())
+	}
+	if w := fenetreTest(a, "GET", api+lb.ID+"/api/journal", "", "X-Athanor", b.csrf); w.Code != http.StatusOK {
+		t.Fatalf("B through A after its password: %d %s", w.Code, w.Body.String())
+	}
+	if c := carte(func(c CarteAthanor) bool { return c.Version != "" }); c.Erreur != "" || !c.Relayable || c.Version != versionAthanor {
+		t.Fatalf("unlocked: %+v", c)
+	}
+	if !b.verrouillePour(httptest.NewRequest("GET", "/api/journal", nil)) {
+		t.Fatal("B's own window unlocked by A")
+	}
+}

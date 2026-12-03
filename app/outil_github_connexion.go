@@ -5,13 +5,14 @@ package main
 // (donneesGitHub/connexion, out of Claude's reach in a sandbox); every project of this computer can then
 // be linked to a repository the account can push to — its own, one it is a collaborator of, a team's —
 // without a window: athanor github lier-compte checks the access at once and says why when it fails.
-// Creating a repository still signs in (GitHub's API), never kept.
+// The sign-in is kept too (3.5.2, outil_github_acces.go): GitHub's API, out of the key's reach, then creates
+// repositories and reads their checks without a window.
 //
-//   athanor github connecter            the sign-in window: the key on the account
+//   athanor github connecter            the sign-in window: the key on the account, the sign-in kept
 //   athanor github connexion            {connecte, login, nom, lie_le} (JSON)
-//   athanor github deconnecter          the key out of this computer (GitHub keeps an unusable entry)
+//   athanor github deconnecter          the key and the sign-in out of this computer (the key off the account too)
 //   athanor github lier-compte PROJECT OWNER/REPO [AUTO] [BRANCH] [SHARED] [TEAM] [WORKFLOWS-OK]
-//   athanor github garder-acces / oublier-acces   creating a repository without a window, or not (outil_github_acces.go)
+//   athanor github garder-acces / oublier-acces   the connection completed (made before 3.5.2), or its sign-in forgotten (outil_github_acces.go)
 
 import (
 	"encoding/json"
@@ -163,9 +164,10 @@ func connecterGH(args []string, w io.Writer) int {
 	ses, code := ouvrirSessionGH(w, errw, "user:email,admin:public_key", "=== Connect this computer to GitHub ===\n\n"+
 		"1. Below, GitHub shows a one-time code. Press Enter: your browser opens on GitHub.\n"+
 		"2. Paste the code there and authorize.\n\n"+
-		"Athanor puts a key \"Athanor (this computer)\" on your GitHub account and keeps it: every project of\n"+
-		"this computer is then linked to a repository of yours, or one you are a collaborator of, without\n"+
-		"signing in again. The sign-in itself is closed and deleted right after. Claude never sees the key.\n\n")
+		"Athanor puts a key \"Athanor (this computer)\" on your GitHub account and keeps it with this sign-in,\n"+
+		"out of Claude's reach: the projects of this computer then push to your repositories (or one you are a\n"+
+		"collaborator of), create new ones and read their checks (GitHub Actions) without signing in again.\n"+
+		"Disconnect removes both from this computer; you can revoke the sign-in on GitHub (Settings > Applications).\n\n")
 	if ses == nil {
 		return code
 	}
@@ -175,7 +177,12 @@ func connecterGH(args []string, w io.Writer) int {
 		return 1
 	}
 	reprendreProjetsGH(w)
-	fmt.Fprintf(w, "\nConnected as %s. You can close this window: the projects of this computer are now linked without signing in.\n", ses.login)
+	// 3.5.2: one connection for everything, its sign-in kept too (outil_github_acces.go)
+	if err := garderJetonSessionGH(ses); err != nil {
+		fmt.Fprintf(w, "\nConnected as %s. The projects of this computer push without signing in, but its sign-in could not be kept (%v): Settings > Integrations > GitHub > Complete the connection. You can close this window.\n", ses.login, err)
+		return 0
+	}
+	fmt.Fprintf(w, "\nConnected as %s. You can close this window: the projects of this computer now push, create repositories and read their checks without signing in.\n", ses.login)
 	return 0
 }
 
@@ -217,6 +224,13 @@ func reprendreProjetsGH(w io.Writer) {
 // no longer linked); GitHub keeps an entry that opens nothing any more, removable from its settings.
 func deconnecterGH(args []string, w io.Writer) int {
 	c := lireConnexionGH()
+	// the sign-in kept: the key goes off the account too (a sign-in kept before 3.5.2 may not be allowed to)
+	if ses := sessionGardeeGH(); ses != nil && c.CleID != "" {
+		if _, _, err := ses.gh.api("-X", "DELETE", "user/keys/"+c.CleID); err == nil {
+			fmt.Fprintln(w, "This computer's key was removed from your GitHub account.")
+		}
+		ses.fermer()
+	}
 	_ = os.RemoveAll(dossierConnexionGH())
 	if c.Login != "" {
 		fmt.Fprintf(w, "Disconnected from %s.\n", c.Login)

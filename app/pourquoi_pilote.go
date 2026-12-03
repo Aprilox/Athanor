@@ -183,5 +183,31 @@ func (p *pilote) souciGitHub(code int) {
 		p.oublierSouci("github")
 	case 1, 5:
 		p.noterSouci("github", &MessageMoteur{Cle: "The GitHub push failed: the commits stay on this computer, pushed again after the next milestone."})
+		p.souciGHLe = time.Now()
 	}
+}
+
+// githubRepare: a push recorded after the failed one went through (the GitHub page's Push now): the trouble is over
+// at once, not at the next milestone. True when it cleared it.
+func (p *pilote) githubRepare() bool {
+	if p.soucis["github"] == nil {
+		return false
+	}
+	projet, ok := cheminProjetGH(p.projet)
+	if !ok {
+		return false
+	}
+	f := dossierGH(projet) + "/dernier.json"
+	st, err := os.Stat(f)
+	if err != nil || !st.ModTime().After(p.souciGHLe) {
+		return false
+	}
+	var d struct {
+		Resultat string `json:"resultat"`
+	}
+	if b, err := os.ReadFile(f); err != nil || json.Unmarshal(b, &d) != nil || d.Resultat != "ok" {
+		return false
+	}
+	p.oublierSouci("github")
+	return true
 }

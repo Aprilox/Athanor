@@ -178,3 +178,38 @@ func TestPublierFichierLuEnMemeTemps(t *testing.T) {
 		t.Fatalf("%q", b)
 	}
 }
+
+// TestGitHubRepare: a failed automatic push stays a trouble until a push recorded after it went through (the GitHub
+// page's Push now); a failure recorded after it, or an older success, keeps it.
+func TestGitHubRepare(t *testing.T) {
+	t.Setenv("ATHANOR_GITHUB_DIR", filepath.Join(t.TempDir(), "github"))
+	projet := t.TempDir()
+	p := &pilote{projet: projet}
+	d := dossierGH(projet)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dernier := func(resultat string, quand time.Time) {
+		f := filepath.Join(d, "dernier.json")
+		ecrireFichier(t, f, `{"resultat":"`+resultat+`"}`, 0o644)
+		if err := os.Chtimes(f, quand, quand); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dernier("ok", time.Now().Add(-time.Hour)) // an older success
+	p.souciGitHub(1)
+	if p.githubRepare() || len(p.soucisEcrits()) != 1 {
+		t.Fatal("a success older than the failure cleared it")
+	}
+	dernier("erreur", time.Now().Add(time.Minute))
+	if p.githubRepare() || len(p.soucisEcrits()) != 1 {
+		t.Fatal("a later failure cleared it")
+	}
+	dernier("ok", time.Now().Add(2*time.Minute))
+	if !p.githubRepare() || len(p.soucisEcrits()) != 0 {
+		t.Fatal("the push done by hand did not clear it")
+	}
+	if p.githubRepare() {
+		t.Fatal("nothing left to clear")
+	}
+}

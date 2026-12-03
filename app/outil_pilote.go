@@ -144,6 +144,8 @@ type pilote struct {
 	raisonPhase string
 	soucis      map[string]*MessageMoteur
 	phaseNotee  string
+	souciGHLe   time.Time // when the automatic push failed (githubRepare)
+	dernierEtat string    // the last state written, written again when a trouble is over
 }
 
 // logUneFois: a message said once while its cause lasts (oublierLogUneFois: it may be said again).
@@ -355,6 +357,8 @@ func couperCaracteres(s string, max int) string {
 
 func (p *pilote) statut(etat string) {
 	now := time.Now()
+	p.dernierEtat = etat
+	p.githubRepare()
 	txt := fmt.Sprintf("Updated : %s\nCycle   : %d\nState   : %s\n", now.Format("2006-01-02 15:04:05"), p.cycle, etat)
 	_ = publierFichier(filepath.Join(p.etat, "STATUS.txt"), []byte(txt))
 	phase := p.etatPhase

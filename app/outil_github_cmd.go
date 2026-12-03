@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -432,10 +433,14 @@ func coupeOctets(s string, n int) string {
 
 // analyserGH: the "place<TAB>kind" lines of the commits to push (what was already pushed is not scanned
 // again); false when the scan could not run to the end.
+// plageGH: the commits of this push: not what was pushed from here, nor what GitHub already has (the other
+// computers' commits, fetched): public already, a secret there is not this push's to stop.
+func plageGH(sha string) []string {
+	return []string{sha, "--not", "--glob=refs/athanor/pousse/*", "--glob=" + refsDistantPC + "*"}
+}
+
 func analyserGH(miroir, sha string, partage bool) ([]string, bool) {
-	// what was pushed from here, and what GitHub already has (the other computers' commits, fetched): public
-	// already, a secret there is not this push's to stop
-	plage := []string{sha, "--not", "--glob=refs/athanor/pousse/*", "--glob=" + refsDistantPC + "*"}
+	plage := plageGH(sha)
 	passer := func(mode string, args ...string) (string, bool) {
 		c := gmGH(miroir, nil, args...)
 		out, err := c.StdoutPipe()
@@ -499,6 +504,84 @@ func consigneSecretsGH(p, base string, secrets []string) error {
 	fmt.Fprintf(&b, "3. Check that `git log -p %sHEAD` no longer shows any secret, note it in `.athanor/LOG.md`, then delete this file. The pilot pushes at the end of the cycle.\n\n", plage)
 	b.WriteString("If it is not a real secret (a test value, a documented example), leave the code as it is, say so in `.athanor/BLOCKERS.md` and delete this file: the user can push anyway from the application.\n")
 	return fichierAtelier(p, "SECRETS_FOUND.md", false, strings.NewReader(b.String()))
+}
+
+// reWorkflowSensible: what a workflow line can do with the repository's secrets: read them or the token (a
+// reusable workflow's secrets: inherit too), run someone else's code with them (pull_request_target, workflow_run),
+// widen the token's rights; reUsesGH: an action it calls, checked apart (GitHub's own and the repository's are fine).
+var (
+	reWorkflowSensible = regexp.MustCompile(`(?i)\bsecrets\s*[.\[:]|\(\s*secrets\s*\)|github\.token|GITHUB_TOKEN|\bpull_request_target\b|\bworkflow_run\b|\bpermissions\s*:|\bwrite-all\b|\bid-token\b|[\w-]+\s*:\s*write\b`)
+	reUsesGH           = regexp.MustCompile(`^\s*-?\s*uses\s*:\s*["']?([^\s"'#]+)`)
+)
+
+func ligneWorkflowSensible(l string) bool {
+	if reWorkflowSensible.MatchString(l) {
+		return true
+	}
+	m := reUsesGH.FindStringSubmatch(l)
+	return m != nil && !strings.HasPrefix(m[1], "./") && !strings.HasPrefix(m[1], "actions/") && !strings.HasPrefix(m[1], "github/")
+}
+
+// workflowsSensiblesGH: the scanner's workflow findings narrowed to the lines added that matter (3.5.2): a workflow
+// change goes on its own unless one of its lines touches the secrets, the token's rights or an outside action, then
+// held at "file:line". The scanner itself is untouched (its Python twin must give the same output); anything
+// unexpected keeps the whole files held.
+func workflowsSensiblesGH(miroir, sha string, trouves []string) []string {
+	const genre = "\tGitHub Actions workflow"
+	var autres, fichiers []string
+	for _, l := range trouves {
+		if f, ok := strings.CutSuffix(l, genre); ok {
+			fichiers = append(fichiers, f)
+		} else {
+			autres = append(autres, l)
+		}
+	}
+	if len(fichiers) == 0 {
+		return trouves
+	}
+	args := append([]string{"log", "-p", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
+		"--diff-merges=first-parent", "--format=%x01%H", "-U0"}, plageGH(sha)...)
+	out, err := sortieGH(gmGH(miroir, nil, append(append(args, "--"), fichiers...)...))
+	if err != nil {
+		return trouves
+	}
+	vus := map[string]bool{}
+	fichier, ligne, resteA, resteB := "", 0, 0, 0
+	for _, l := range strings.Split(out, "\n") {
+		if resteA > 0 || resteB > 0 { // inside a hunk: its header gave the number of lines (-U0: no context)
+			switch {
+			case strings.HasPrefix(l, "+"):
+				resteB--
+				if cle := fmt.Sprintf("%s:%d%s", fichier, ligne, genre); ligneWorkflowSensible(l[1:]) && !vus[cle] {
+					vus[cle] = true
+					autres = append(autres, cle)
+				}
+				ligne++
+			case strings.HasPrefix(l, "-"):
+				resteA--
+			case strings.HasPrefix(l, "\\"):
+			default:
+				return trouves
+			}
+			continue
+		}
+		if strings.HasPrefix(l, "+++ ") {
+			fichier = cheminDiff(l[4:])
+		} else if m := reEnteteHunk.FindStringSubmatch(l); m != nil {
+			resteA, resteB = 1, 1
+			if m[1] != "" {
+				resteA, _ = strconv.Atoi(m[1])
+			}
+			if m[3] != "" {
+				resteB, _ = strconv.Atoi(m[3])
+			}
+			ligne, _ = strconv.Atoi(m[2])
+		}
+	}
+	if resteA > 0 || resteB > 0 {
+		return trouves
+	}
+	return autres
 }
 
 // ---------------------------------------------------------------------------- push
@@ -658,6 +741,7 @@ func pousserGH(args []string, w io.Writer) int {
 	}
 	if malgre == "" {
 		trouves, ok := analyserGH(miroir, sha, r.Atelier)
+		trouves = workflowsSensiblesGH(miroir, sha, trouves)
 		if !ok {
 			noterGH(d, "erreur", "The secret check could not run to the end: nothing was pushed.", resume, noteGitHub{})
 			fmt.Fprintln(w, "GitHub: not pushed, the secret check failed.")
@@ -684,7 +768,7 @@ func pousserGH(args []string, w io.Writer) int {
 				}
 			} else {
 				// GitHub runs workflows with the repository's secrets: a change there waits for the user
-				noterGH(d, "bloque", "Not pushed: these commits change GitHub Actions workflows (code GitHub runs on each push, with the repository's secrets). Check them, then push anyway.", resume, n)
+				noterGH(d, "bloque", "Not pushed: these workflow lines use the repository's secrets or its token, change its permissions or call an action from outside GitHub (GitHub runs them on each push). Check them, then push anyway.", resume, n)
 			}
 			_ = os.WriteFile(d+"/bloque", []byte(sha+"\n"), 0o644)
 			var places strings.Builder
@@ -722,6 +806,8 @@ func pousserGH(args []string, w io.Writer) int {
 	n := noteGitHub{}
 	if code == 0 {
 		_ = gmGH(miroir, nil, "update-ref", "refs/athanor/pousse/"+branche, sha).Run()
+		wf, errWF := sortieGH(gmGH(miroir, nil, "ls-tree", "--name-only", sha, ".github/workflows"))
+		noterPousseCIGH(d, r.Depot, sha, errWF != nil || strings.TrimSpace(wf) != "") // its CI followed from the next cycle (outil_github_ci.go)
 		_ = fichierAtelier(projet, "SECRETS_FOUND.md", true, nil)
 		os.Remove(d + "/signale")
 		os.Remove(d + "/bloque")
@@ -1216,6 +1302,9 @@ func etatGH(args []string, w io.Writer) int {
 		v["equipe"] = r.Equipe
 		v["cle_compte"] = r.CleCompte
 		v["connexion"] = r.Connexion
+		if c, ok := lireCIGH(d); ok && c.Depot == r.Depot {
+			v["ci"] = c // GitHub's CI on the last push, as the pilot last read it (outil_github_ci.go)
+		}
 	} else {
 		v["lie"] = false
 	}

@@ -197,17 +197,16 @@ function choisir(message, boutons, options = {}) {
   });
 }
 
-// this computer's connection to GitHub (outil_github_connexion.go): one sign-in, kept, for every project
+// this computer's connection to GitHub (outil_github_connexion.go): one sign-in, kept, for every project: its key
+// pushes, its sign-in creates repositories and reads their checks (3.5.2); one made before is completed once
 function rendreConnexionGH(c) {
   if (!c) return `<p class="muet petit">${t("Updating…")}</p>`;
   if (c.connecte) return `<p class="ok m0">${ic("ok")} ${t("Connected as {0}", [h(c.login)])}${c.lie_le ? ` <span class="muet petit">· ${h(t("since {0}", [dateLisible(c.lie_le)]))}</span>` : ""}</p>
-    <p class="muet petit">${t("Every project of this computer is linked to a repository your account can push to (yours, or one you are a collaborator of) without signing in again: Manage › GitHub › Use one of my repositories. Only creating a new repository opens a sign-in.")}</p>
-    <p class="muet petit">${t("Athanor keeps a key “Athanor (this computer)” on your GitHub account (Settings › SSH and GPG keys), out of Claude's reach. It opens every repository your account can push to.")}</p>
-    <div class="ligne"><button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>
-    <div class="mt-1"><p class="m0">${c.acces_garde ? `<span class="ok">${ic("ok")}</span> ${t("Create repositories without a window: on")}` : `<span class="muet">${ic("cercle")}</span> ${t("Create repositories without a window: off")}`}</p>
-      <p class="muet petit m0">${t("Creating a repository goes through GitHub's API, which the key cannot reach: by default it opens a sign-in each time, and nothing of it is kept. On: one sign-in is kept on this computer, out of Claude's reach, and used only to create your repositories. It opens your account's repositories: keeping it is keeping that power on the disk (revocable on GitHub, Settings › Applications).")}</p>
-      <div class="ligne mt-1">${c.acces_garde ? `<button class="btn btn-petit" data-connexion-gh="oublier-acces">${t("Forget this access")}</button>` : `<button class="btn btn-petit" data-connexion-gh="garder-acces">${t("Keep the access (one sign-in)")}</button>`}</div></div>`;
-  return `<p class="muet petit m0">${t("Connect this computer to your GitHub account once: then every project is linked to one of your repositories, or one you are a collaborator of, without signing in again.")}</p>
+    <p class="muet petit">${t("One connection for everything: the projects of this computer push to your repositories (yours, or one you are a collaborator of), create new ones and read their checks (GitHub Actions) without signing in again: Manage › GitHub.")}</p>
+    <p class="muet petit">${t("Athanor keeps a key “Athanor (this computer)” on your GitHub account and the sign-in, out of Claude's reach. Both open your account's repositories: Disconnect removes them from this computer and the key from your account; the sign-in can also be revoked on GitHub (Settings › Applications).")}</p>
+    ${c.acces_garde ? "" : `<p class="attention petit">${t("This connection was made before Athanor 3.5.2: it pushes, but creating a repository opens a window and the checks (GitHub Actions) cannot be read. Complete it once, with one sign-in.")}</p>`}
+    <div class="ligne">${c.acces_garde ? "" : `<button class="btn btn-petit btn-primaire" data-connexion-gh="garder-acces">${t("Complete the connection")}</button>`}<button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>`;
+  return `<p class="muet petit m0">${t("Connect this computer to your GitHub account once: its projects then push to your repositories (or one you are a collaborator of), create new ones and read their checks without signing in again.")}</p>
     <div class="ligne mt-1"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>`;
 }
 // connexionConnueGH: what is known of the connection; read once in the background (the page follows)
@@ -226,7 +225,7 @@ async function majConnexionGH() {
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-connexion-gh]"); if (!b) return;
   const act = b.dataset.connexionGh;
-  if (act === "deconnecter" && !(await confirmer(t("Disconnect this computer from GitHub? The projects that use this connection stay linked: they push again as soon as this computer is connected again. The key stays listed in GitHub's Settings › SSH and GPG keys, where you can remove it."), { ok: t("Disconnect"), danger: true }))) return;
+  if (act === "deconnecter" && !(await confirmer(t("Disconnect this computer from GitHub? Its key and its sign-in are removed from this computer, and the key from your GitHub account when the sign-in allows it (otherwise in GitHub's Settings › SSH and GPG keys). The projects that use this connection stay linked: they push again as soon as this computer is connected again."), { ok: t("Disconnect"), danger: true }))) return;
   b.disabled = true;
   await action(api("github/connexion", "POST", { action: act }));
   b.disabled = false;
@@ -699,6 +698,8 @@ function phraseEtatSeule(v) {
     case "erreur": return { classe: "erreur", titre: t("Error, retry scheduled"), sous: e.raison ? avecRaison(e, reprise) : e.etat };
     case "connexion": return { classe: "connexion", titre: t("Connection problem"), sous: e.raison ? avecRaison(e, reprise) : t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once.") };
     case "termine": return termine;
+    // delivered, its CI still running (outil_github_ci.go, ciLivreeEnCours); any other wait: as below
+    case "attente": if (e.etat === "Project delivered: GitHub's CI is checking the delivered commit") return { classe: "", titre: t(e.etat), sous: t("If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.") }; // falls through
     default: return { classe: "", titre: e.etat ? t(e.etat) : t("Pilot started"), sous: t("cycle {0}", [e.cycle || 0]) };
   }
 }
@@ -3772,7 +3773,7 @@ function choixGitHub(pre, nomPropose, v) {
     <input type="text" class="gh-champ" id="${pre}-gh-depot" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" value="${h(mode === "lier" ? v.depot || "" : "")}" aria-label="${h(t("Use one of my repositories"))}">
     ${caseAuto(`id="${pre}-gh-auto"`, !(v && v.sans_pousse))}
     ${caseAtelier(`id="${pre}-gh-atelier"`, !!(v && v.atelier))}
-    ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too (the access is kept).", [h(etat.ghConnexion.login)]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(etat.ghConnexion.login)])}</p>`
+    ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too.", [h(etat.ghConnexion.login)]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(etat.ghConnexion.login)])}</p>`
       : pre !== "gh" && !(pre === "nm" && !mode) ? `<p class="attention petit" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}`;
 }
 // the workshop shared on GitHub: for someone who takes the project over with their Athanor (off by default)
@@ -3823,6 +3824,17 @@ function rendreAuteur(id) {
       <datalist id="gh-noms">${(id.noms || []).map((n) => `<option value="${h(n)}">`).join("")}</datalist>
       <div class="ligne"><button class="btn btn-petit" data-gh="identite">${t("Save the author")}</button>${id.defini ? "" : `<span class="muet petit">${t("Not chosen yet for this project: the commits use your last choice, else your git settings, else “Athanor”.")}</span>`}</div></div>`;
 }
+// GitHub's CI on the last push (3.5.2, outil_github_ci.go): the pilot reads it at each cycle's start, a failure is
+// Claude's first task
+function ligneCIGH(c) {
+  if (!c || c.etat === "aucune") return "";
+  const court = String(c.sha || "").slice(0, 7);
+  if (c.etat === "ok") return `<p class="petit ok gh-ci">${ic("ok")} ${h(t("GitHub's CI passed on {0}.", [court]))}</p>`;
+  if (c.etat === "en_cours") return `<p class="petit muet gh-ci">${ic("cercle")} ${h(t("GitHub's CI is running on {0}: the pilot reads its result at its next cycle, without waiting for it.", [court]))}</p>`;
+  if (c.etat === "acces") return `<p class="petit attention gh-ci">${h(t("GitHub's CI cannot be read from here: complete this computer's connection to GitHub (Settings › Integrations › GitHub)."))}</p>`;
+  const jobs = (c.echecs || []).map((e) => e.job || e.workflow).filter(Boolean).join(", ");
+  return `<p class="petit bloque gh-ci">${ic("croix")} ${h(t("GitHub's CI failed on {0}: {1}. Claude fixes it first, at its next cycle.", [court, jobs]))}${c.url ? ` <a href="${h(c.url)}" target="_blank" rel="noopener">${t("See on GitHub")}</a>` : ""}</p>`;
+}
 const LIBELLES_GH = { ok: "Last push", bloque: "Push blocked", rejete: "Push refused", erreur: "Push failed", attente: "Waiting for a first commit" };
 function rendreGitHub(r) {
   if (r.erreur) return `<h2>GitHub</h2><p class="bloque petit">${h(t(r.erreur))}</p><button class="btn btn-petit" data-gh="actualiser">${t("Refresh")}</button>`;
@@ -3853,6 +3865,7 @@ function rendreGitHub(r) {
       <div class="petit">${h(t(d.modele || d.message || "", d.args || []))}</div>
       ${(d.fichiers || []).length ? `<ul class="petit">${d.fichiers.map((x) => `<li><code>${h(x.f)}</code> — ${h(t(x.genre))}</li>`).join("")}</ul>` : ""}</div>`
       : `<p class="muet petit">${t("Nothing pushed yet.")}</p>`}
+    ${ligneCIGH(g.ci)}
     ${caseAuto("data-gh-auto", g.auto)}
     ${caseAtelier("data-gh-atelier", g.atelier)}
     ${rendreAuteur(g.identite)}
@@ -5087,6 +5100,7 @@ function raisonLivraison(r) {
   if (r.modifiee) p.push(h(t("the request edited")));
   if (r.plan) p.push(h(r.plan === 1 ? t("1 milestone added to the plan") : t("{0} milestones added to the plan", [r.plan])));
   if (r.reponses) p.push(h(r.reponses === 1 ? t("1 answer in For you") : t("{0} answers in For you", [r.reponses])));
+  if (r.ci) p.push(h(t("GitHub's CI failed on the delivered commit")));
   return p.join(", ");
 }
 function depuisLivraison(dp) {
@@ -10455,7 +10469,7 @@ async function suivrePage() {
   }
   if (etat.ghAccesSuivi && Date.now() < etat.ghAccesSuivi) {
     const c = await majConnexionGH();
-    if (c && c.acces_garde) { etat.ghAccesSuivi = 0; toast(t("This computer now creates your repositories without a window."), "ok"); }
+    if (c && c.acces_garde) { etat.ghAccesSuivi = 0; toast(t("This computer's connection to GitHub is complete: it creates your repositories and reads their checks."), "ok"); }
   }
   if ((etat.page === "serveurs" || etat.page === "serveur") && ++etat.srvEtatTic % 3 === 0) await majEtatServeurs();
   if (etat.page === "serveur" && srv.tachesSig && !document.activeElement.matches("input, textarea, select") && ++etat.srvTic % 2 === 0) { // a task's states, live

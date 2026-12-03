@@ -26,6 +26,7 @@ type Reouverture struct {
 	Modifiee bool     `json:"modifiee,omitempty"` // REQUEST.md edited without a new line
 	Plan     int      `json:"plan,omitempty"`     // unticked milestones added to the plan
 	Reponses int      `json:"reponses,omitempty"` // answered tasks of For you
+	CI       bool     `json:"ci,omitempty"`       // GitHub's CI failed on the delivered commit (3.5.2)
 }
 
 // DepuisLivraison: what was done between the previous delivery and this one (a list, not a diff).
@@ -119,6 +120,7 @@ func noterReouverture(dossier string, r Reouverture) {
 	a.Modifiee = a.Modifiee || r.Modifiee && len(r.Ajouts) == 0
 	a.Plan += r.Plan
 	a.Reponses += r.Reponses
+	a.CI = a.CI || r.CI
 	if os.MkdirAll(dossierLivraisons(dossier), 0o755) != nil {
 		return
 	}

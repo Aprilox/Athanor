@@ -161,10 +161,10 @@ func lierGH(args []string, w io.Writer) int {
 		return 1
 	}
 	defer liaison.Close()
-	// the access kept on this computer (Settings > GitHub): no window; otherwise one sign-in, never kept
+	// the sign-in this computer's connection keeps: no window; otherwise (connected before 3.5.2) one sign-in, never kept
 	ses := sessionGardeeGH()
 	if ses != nil {
-		fmt.Fprintln(w, "Creating the repository with the access kept on this computer (Settings > Options > GitHub).")
+		fmt.Fprintln(w, "Creating the repository with the sign-in kept by this computer's connection to GitHub.")
 	} else {
 		var code int
 		ses, code = ouvrirSessionGH(w, errw, "user:email", "=== Create a GitHub repository for this project ===\n\n"+
@@ -172,7 +172,7 @@ func lierGH(args []string, w io.Writer) int {
 			"2. Paste the code there and authorize.\n\n"+
 			"Athanor creates the private repository, then signs out: nothing of this sign-in is kept. The project\n"+
 			"pushes with this computer's connection to GitHub, out of Claude's reach. (To create repositories\n"+
-			"without this window: Settings > Options > GitHub > Create repositories without a window.)\n\n")
+			"without this window: Settings > Integrations > GitHub > Complete the connection.)\n\n")
 		if ses == nil {
 			return code
 		}

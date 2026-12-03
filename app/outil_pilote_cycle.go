@@ -498,7 +498,7 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 	}()
 
 	debut := time.Now().Unix()
-	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou int64
+	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou, dernierGH int64
 	motif := ""
 	intervalle := time.Duration(max(1, p.watchInterval)) * time.Second
 
@@ -517,6 +517,12 @@ boucleSurveillance:
 		default:
 		}
 		maintenant := time.Now().Unix()
+		if maintenant-dernierGH >= 60 { // the push failed and was done by hand meanwhile: the yellow line goes
+			dernierGH = maintenant
+			if p.githubRepare() {
+				p.statut(p.dernierEtat)
+			}
+		}
 		derniere := debut
 		if st, err := os.Stat(journal); err == nil {
 			derniere = st.ModTime().Unix()
@@ -2660,6 +2666,7 @@ func lancerPilote(args []string) int {
 			p.terminer("Stop requested (STOP file). Delete it, then restart with start.")
 		}
 		p.compterTravail()
+		p.suivreCI() // GitHub's CI on the last push: a failure is Claude's first task (never waited for here)
 		if maxH, atteinte := p.dureeMaxAtteinte(); atteinte {
 			p.terminer(fmt.Sprintf("Maximum duration reached (%d h of work). The work in progress is in the project folder.", maxH))
 		}
@@ -2692,7 +2699,18 @@ func lancerPilote(args []string) int {
 				if archiverLivraison(p.projet, int64(p.travail/time.Second), time.Now(), false) {
 					p.log("Delivery kept: the Delivery tab shows it.")
 				}
-				if !p.prochaineDemande() && !p.rouvrirApresLivraison() {
+				reprise := p.prochaineDemande() || p.rouvrirApresLivraison()
+				// delivered (the Delivery tab, the phone); nothing else to do: its CI followed until it ends, a request
+				// that comes meanwhile taken at once, a failure reopens it for Claude to fix and deliver again
+				if !reprise && (codeGH == 0 || codeGH == 3) {
+					if p.attendreCI() == "echec" && fichierRegulierPilote(filepath.Join(p.etat, "CI_FAILED.md")) {
+						p.rouvrirSurCI()
+						reprise = true
+					} else {
+						reprise = p.prochaineDemande() || p.rouvrirApresLivraison()
+					}
+				}
+				if !reprise {
 					noterLivraison(p.projet) // what this delivery was made against: the next start compares with it
 					_ = os.Remove(filepath.Join(p.etat, "auto"))
 					p.etatPhase = "termine" // M275b: ended on its own after a cycle (not "entre_cycles"): the hub and the missions read it
@@ -2913,6 +2931,7 @@ func lancerPilote(args []string) int {
 				!fichierRegulierPilote(filepath.Join(p.etat, "REVERIFY")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "SECRETS_FOUND.md")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "SECRETS_PUBLISHED.md")) &&
+				!fichierRegulierPilote(filepath.Join(p.etat, "CI_FAILED.md")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "TIDY")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "FOR_YOU_ANSWERED")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "SAVE_CHECK")) &&

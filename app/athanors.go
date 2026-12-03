@@ -533,6 +533,7 @@ func (s *Serveur) rafraichirCarte(l AthanorLie) {
 	m.enCours[l.ID] = true
 	m.mu.Unlock()
 	c := CarteAthanor{ID: l.ID, Nom: l.Nom, Enfants: []EnfantAthanor{}}
+	verrouille := false
 	r, err := s.appelLien(l, "GET", "/api/athanors?cartes=0")
 	if err == nil {
 		var v VueMesAthanor
@@ -548,7 +549,8 @@ func (s *Serveur) rafraichirCarte(l AthanorLie) {
 		case r.StatusCode == http.StatusNotFound: // an Athanor before 3.3.0: it answers, nothing more
 			c.EnLigne, c.Lu = true, time.Now().Unix()
 		case r.StatusCode == http.StatusUnauthorized && strings.Contains(lireCourt(r.Body), "Locked"):
-			c.EnLigne, c.Lu, c.Erreur = true, time.Now().Unix(), "Locked: open it and type its password."
+			// opened all the same: its own screen asks for its password (paired, so 3.3.0 or later: relayable)
+			c.EnLigne, c.Lu, c.Erreur, verrouille = true, time.Now().Unix(), "Locked: open it and type its password.", true
 		case r.StatusCode == http.StatusUnauthorized:
 			c.Erreur = errLienRetire.Error()
 		default:
@@ -560,7 +562,7 @@ func (s *Serveur) rafraichirCarte(l AthanorLie) {
 	} else {
 		c.Erreur = err.Error()
 	}
-	c.Relayable = c.Version != "" && !versionPlusRecente(versionRelais, c.Version)
+	c.Relayable = verrouille || c.Version != "" && !versionPlusRecente(versionRelais, c.Version)
 	m.mu.Lock()
 	if avant := m.cartes[l.ID]; avant != nil && !c.EnLigne && c.Erreur == errLienInjoignable.Error() {
 		c.Version, c.Projets, c.Actifs, c.Detail, c.Enfants, c.Relayable, c.Lu = avant.Version, avant.Projets, avant.Actifs, avant.Detail, avant.Enfants, avant.Relayable, avant.Lu

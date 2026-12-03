@@ -2289,10 +2289,10 @@ li.nouveau { color: var(--ok); }
   .rg-sous, .rg-groupe.ouvert .rg-sous { display: none; }
 }
 
-/* The code's sky (replay.js): always a night panel, whatever the theme; its controls drawn for it */
+/* The code's sky (replay.js): on its card's own surface, in the theme's colours (replay.js reads them too) */
 .ciel-place { position: relative; height: 470px; margin-top: 12px; }
-.ciel { --ink: #e6ebf3; --mu: #97a3b6; --ligne: rgba(160,180,210,.18); --teal: #3fc6a5; position: absolute; inset: 0; overflow: hidden; border-radius: var(--rayon); background: #070b16; color: var(--ink); font-size: 14px; line-height: 1.45; container-type: inline-size; }
-.ciel:fullscreen { border-radius: 0; }
+.ciel { --mu: var(--muted); --ligne: var(--line); --teal: var(--accent); position: absolute; inset: 0; overflow: hidden; border-radius: var(--rayon); color: var(--ink); font-size: 14px; line-height: 1.45; container-type: inline-size; }
+.ciel:fullscreen { border-radius: 0; background: var(--bg); }
 .ciel-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-x pan-y; }
 .ciel.tire .ciel-scene { cursor: grabbing; }
 .ciel:fullscreen .ciel-scene { touch-action: none; }
@@ -2302,14 +2302,14 @@ li.nouveau { color: var(--ok); }
 .ciel-ligne-etat { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ciel-etat { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--ligne); white-space: nowrap; }
 .ciel-etat:empty { display: none; }
-.ciel-etat.direct, .ciel-etat.livre { border-color: rgba(63,198,165,.5); color: #8ff0d3; }
-.ciel-etat.direct::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); animation: ciel-pouls 1.6s ease-in-out infinite; }
+.ciel-etat.direct, .ciel-etat.livre { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); }
+.ciel-etat.direct::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: ciel-pouls 1.6s ease-in-out infinite; }
 .ciel-etat.livre::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--ic-ok) center / contain no-repeat; mask: var(--ic-ok) center / contain no-repeat; }
 @keyframes ciel-pouls { 50% { opacity: .25; } }
 .ciel-quand { font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; transition: color .3s; }
-.ciel.en-attente .ciel-quand { color: #f2a93b; }
-.ciel-attente { display: flex; gap: 8px; align-items: center; margin-top: 6px; color: #ffd9a0; max-width: 420px; }
-.ciel-attente svg { flex: none; color: #f2a93b; }
+.ciel.en-attente .ciel-quand { color: var(--attention); }
+.ciel-attente { display: flex; gap: 8px; align-items: center; margin-top: 6px; color: var(--attention); max-width: 420px; }
+.ciel-attente svg { flex: none; }
 .ciel-aiguille { transform-origin: 12px 12px; animation: ciel-tour .6s linear infinite; }
 .ciel-aiguille.h { animation-duration: 7s; }
 @keyframes ciel-tour { to { transform: rotate(360deg); } }
@@ -2320,23 +2320,23 @@ li.nouveau { color: var(--ok); }
 .ciel-legende { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; font-size: 12px; color: var(--mu); }
 .ciel-legende i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; }
 .ciel-commit { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; min-height: 22px; }
-.ciel-puce { flex: none; background: var(--teal); color: #03110c; font: 600 12px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
-.ciel-msg { color: #d3dce8; font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ciel-barre { display: flex; gap: 6px; align-items: center; pointer-events: auto; background: rgba(10,15,27,.82); border: 1px solid var(--ligne); border-radius: 10px; padding: 6px; }
-.ciel button, .ciel select { font: inherit; font-weight: 600; font-size: 13px; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--ligne); border-radius: 7px; height: 36px; min-width: 36px; padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.ciel select option { background: #101624; color: var(--ink); }
-.ciel button:hover, .ciel select:hover { background: rgba(255,255,255,.13); }
+.ciel-puce { flex: none; background: var(--teal); color: var(--sur-fort); font: 600 12px ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.ciel-msg { color: var(--ink); font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ciel-barre { display: flex; gap: 6px; align-items: center; pointer-events: auto; background: color-mix(in srgb, var(--panel) 85%, transparent); border: 1px solid var(--ligne); border-radius: 10px; padding: 6px; }
+.ciel button, .ciel select { font: inherit; font-weight: 600; font-size: 13px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--ligne); border-radius: 7px; height: 36px; min-width: 36px; padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.ciel select option { background: var(--panel); color: var(--ink); }
+.ciel button:hover, .ciel select:hover { background: var(--panel-3); }
 .ciel button:focus-visible, .ciel select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.ciel button.ciel-plein { background: var(--teal); color: #03110c; border-color: var(--teal); }
-.ciel button.ciel-plein:hover { background: #5fd6b8; }
+.ciel button.ciel-plein { background: var(--teal); color: var(--sur-fort); border-color: var(--teal); }
+.ciel button.ciel-plein:hover { background: var(--accent-2); }
 .ciel-frise { flex: 1; height: 36px; cursor: pointer; display: block; touch-action: none; min-width: 60px; }
-.ciel-chapitre { position: absolute; left: 0; top: 46%; transform: translateY(-50%); padding: 18px 48px 18px 16px; width: min(100%, 640px); background: linear-gradient(90deg, rgba(7,11,22,.92), rgba(7,11,22,.78) 55%, rgba(7,11,22,0)); pointer-events: none; opacity: 0; transition: opacity .25s; --accent-c: var(--teal); }
+.ciel-chapitre { position: absolute; left: 0; top: 46%; transform: translateY(-50%); padding: 18px 48px 18px 16px; width: min(100%, 640px); background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 92%, transparent), color-mix(in srgb, var(--panel) 78%, transparent) 55%, transparent); pointer-events: none; opacity: 0; transition: opacity .25s; --accent-c: var(--teal); }
 .ciel-chapitre.vue { opacity: 1; }
-.ciel-chapitre.livraison { --accent-c: #8ff0d3; }
-.ciel-chapitre.rouvert { --accent-c: #ffd9a0; }
+.ciel-chapitre.livraison { --accent-c: var(--ok); }
+.ciel-chapitre.rouvert { --accent-c: var(--attention); }
 .ciel-c-quoi { display: block; color: var(--accent-c); font-weight: 600; }
-.ciel-c-titre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(24px, 6cqw, 50px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; color: #fff; }
-.ciel-c-sous { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; color: #c4cfdd; max-width: 52ch; }
+.ciel-c-titre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(24px, 6cqw, 50px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; color: var(--ink); }
+.ciel-c-sous { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; color: var(--muted); max-width: 52ch; }
 .ciel-c-sous:empty { display: none; }
 .ciel-chapitre i { display: block; height: 3px; background: var(--accent-c); margin-top: 12px; width: 0; }
 .ciel-chapitre.vue i { width: 120px; transition: width 1.7s linear; }
@@ -2347,8 +2347,8 @@ li.nouveau { color: var(--ok); }
 .ciel-fin-haut circle, .ciel-fin-haut path { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .ciel-fin-haut.vue circle { stroke-dashoffset: 0; transition: stroke-dashoffset .7s ease; }
 .ciel-fin-haut.vue path { stroke-dashoffset: 0; transition: stroke-dashoffset .35s ease .6s; }
-.ciel-fin-haut h3 { font-size: clamp(34px, 8cqw, 60px); line-height: 1; font-weight: 800; letter-spacing: -.02em; margin: 0; color: #fff; }
-.ciel-fin-haut p { margin: 8px 0 0; color: #c4cfdd; }
+.ciel-fin-haut h3 { font-size: clamp(34px, 8cqw, 60px); line-height: 1; font-weight: 800; letter-spacing: -.02em; margin: 0; color: var(--ink); }
+.ciel-fin-haut p { margin: 8px 0 0; color: var(--muted); }
 .ciel-f-cles { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; font-size: 12.5px; color: var(--mu); }
 .ciel-f-cles i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .ciel-f-chiffres { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; margin-top: 18px; color: var(--mu); }
@@ -2366,7 +2366,7 @@ li.nouveau { color: var(--ok); }
   .ciel-frise { flex: 1 1 100%; order: -1; }
   .ciel-lecture { flex: 1; }
   /* a narrow sky has no room on its side: the card goes over the counters, the sky stays in sight */
-  .ciel-chapitre { top: 0; transform: none; width: 100%; padding: 12px 16px 26px; background: linear-gradient(180deg, rgba(7,11,22,.95), rgba(7,11,22,.85) 72%, rgba(7,11,22,0)); }
+  .ciel-chapitre { top: 0; transform: none; width: 100%; padding: 12px 16px 26px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 95%, transparent), color-mix(in srgb, var(--panel) 85%, transparent) 72%, transparent); }
   .ciel:has(.ciel-chapitre.vue) .ciel-haut { opacity: 0; }
   .ciel-c-titre { font-size: 22px; }
   .ciel-c-sous { -webkit-line-clamp: 1; }

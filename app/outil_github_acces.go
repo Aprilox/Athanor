@@ -1,17 +1,19 @@
 package main
 
-// The access kept to create repositories without a window (an option of this computer's connection to
-// GitHub, off by default). Creating a repository goes through GitHub's API, which the connection's key
-// cannot reach: by default each creation signs in, and nothing of that sign-in is kept. With this option,
-// one sign-in is kept: GitHub's token, in Athanor's data next to the connection's key (out of Claude's
-// reach in a sandbox), used only to create a repository; Disconnect and Forget remove it from this
-// computer. The token opens the account's repositories: keeping it is keeping that power on the disk.
+// The sign-in this computer's connection to GitHub keeps (3.5.2: one connection for everything). The
+// connection's key pushes, but GitHub's API is out of its reach: creating a repository and reading its
+// checks (GitHub Actions, outil_github_ci.go) need a sign-in. Connecting keeps it: GitHub's token, in
+// Athanor's data next to the key (out of Claude's reach in a sandbox), which also lets Disconnect take the
+// key off the account. A computer connected before 3.5.2 completes its connection once (garder-acces).
+// The token opens the account's repositories: keeping it is keeping that power on the disk (revocable
+// on GitHub, Settings > Applications).
 //
-//   athanor github garder-acces     the sign-in window, its token kept
-//   athanor github oublier-acces    the token removed from this computer
+//   athanor github garder-acces     complete the connection: the sign-in window, its token kept
+//   athanor github oublier-acces    the token removed from this computer (the key alone pushes on)
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -40,10 +42,10 @@ func lireAccesGH() (accesGardeGH, bool) {
 	return a, true
 }
 
-// accesGardePresentGH: this computer creates repositories without a window.
+// accesGardePresentGH: this computer's connection keeps its sign-in (repositories created, checks read).
 func accesGardePresentGH() bool { return lireConnexionGH().AccesGarde }
 
-// garderAccesGH: athanor github garder-acces: one sign-in, its token kept (the connection's account only).
+// garderAccesGH: athanor github garder-acces: the connection completed, one sign-in kept (its account only).
 func garderAccesGH(args []string, w io.Writer) int {
 	errw := w
 	if w == os.Stdout {
@@ -51,7 +53,7 @@ func garderAccesGH(args []string, w io.Writer) int {
 	}
 	c := lireConnexionGH()
 	if !c.Connecte {
-		fmt.Fprintln(w, "This computer is not connected to GitHub: connect it first (Settings > Options > GitHub).")
+		fmt.Fprintln(w, "This computer is not connected to GitHub: connect it first (Settings > Integrations > GitHub).")
 		return 1
 	}
 	verrou := verrouFichierGH(donneesGitHub()+"/connexion.verrou", 0)
@@ -60,37 +62,41 @@ func garderAccesGH(args []string, w io.Writer) int {
 		return 1
 	}
 	defer verrou.Close()
-	ses, code := ouvrirSessionGH(w, errw, "user:email", "=== Create repositories without a window ===\n\n"+
+	// admin:public_key: Disconnect takes the key off the account with it
+	ses, code := ouvrirSessionGH(w, errw, "user:email,admin:public_key", "=== Complete this computer's connection to GitHub ===\n\n"+
 		"1. Below, GitHub shows a one-time code. Press Enter: your browser opens on GitHub.\n"+
 		"2. Paste the code there and authorize.\n\n"+
-		"Athanor keeps this sign-in on this computer, out of Claude's reach, to create your repositories without\n"+
-		"this window. It opens your account's repositories: Settings > GitHub > Forget removes it, and you can\n"+
-		"revoke it at any time on GitHub (Settings > Applications).\n\n")
+		"Athanor keeps this sign-in on this computer, out of Claude's reach: your repositories are then created\n"+
+		"and their checks (GitHub Actions) read without this window. It opens your account's repositories:\n"+
+		"Disconnect removes it from this computer, and you can revoke it at any time on GitHub (Settings > Applications).\n\n")
 	if ses == nil {
 		return code
 	}
-	// the token survives the session's sign-out (a sign-out only forgets it locally)
+	defer ses.fermer()
+	if !strings.EqualFold(ses.login, c.Login) {
+		fmt.Fprintf(w, "\nSigned in as %s, but this computer is connected to GitHub as %s: nothing was kept. Sign in with %s.\n", ses.login, c.Login, c.Login)
+		return 1
+	}
+	if err := garderJetonSessionGH(ses); err != nil {
+		fmt.Fprintln(w, "\nNothing was kept: "+err.Error())
+		return 1
+	}
+	fmt.Fprintf(w, "\nCompleted: this computer creates repositories and reads their checks as %s without a window. You can close this window.\n", ses.login)
+	return 0
+}
+
+// garderJetonSessionGH: the token of a sign-in still open kept (0600) for its account; it survives the
+// session's sign-out (a sign-out only forgets it locally).
+func garderJetonSessionGH(ses *sessionGH) error {
 	t := commande("gh", "auth", "token", "--hostname", "github.com")
 	t.Env = ses.env
 	out, err := t.Output()
 	jeton := strings.TrimSpace(string(out))
-	login := ses.login
-	ses.fermer()
 	if err != nil || !reJetonGH.MatchString(jeton) {
-		fmt.Fprintln(w, "\nGitHub gave no token: nothing was kept.")
-		return 1
+		return errors.New("GitHub gave no token")
 	}
-	if !strings.EqualFold(login, c.Login) {
-		fmt.Fprintf(w, "\nSigned in as %s, but this computer is connected to GitHub as %s: nothing was kept. Sign in with %s.\n", login, c.Login, c.Login)
-		return 1
-	}
-	b, _ := json.Marshal(accesGardeGH{Jeton: jeton, Login: login, Le: time.Now().Format("2006-01-02T15:04:05")})
-	if err := ecrireAtomique(fichierAccesGH(), b, 0o600); err != nil {
-		fmt.Fprintln(w, "\nCannot keep the access: "+err.Error())
-		return 1
-	}
-	fmt.Fprintf(w, "\nKept: this computer creates repositories as %s without a window. You can close this window.\n", login)
-	return 0
+	b, _ := json.Marshal(accesGardeGH{Jeton: jeton, Login: ses.login, Le: time.Now().Format("2006-01-02T15:04:05")})
+	return ecrireAtomique(fichierAccesGH(), b, 0o600)
 }
 
 // oublierAccesGH: athanor github oublier-acces.
@@ -99,7 +105,7 @@ func oublierAccesGH(args []string, w io.Writer) int {
 		fmt.Fprintln(w, "Cannot remove it: "+err.Error())
 		return 1
 	}
-	fmt.Fprintln(w, "Forgotten: creating a repository signs in again. GitHub still lists the authorization in Settings > Applications, where you can revoke it.")
+	fmt.Fprintln(w, "Forgotten: the key still pushes; creating a repository signs in again and the checks are no longer read. GitHub still lists the authorization in Settings > Applications, where you can revoke it.")
 	return 0
 }
 
