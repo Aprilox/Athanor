@@ -24,7 +24,7 @@ Chaque règle a un test automatique dans la CI et, là où on peut le montrer po
 | **I8** | Aucun secret dans le dépôt, les tests ni la CI. | Les tests fabriquent de fausses valeurs ; aucun vrai compte n'est utilisé dans la CI, et chaque envoi est passé au crible à la recherche de secrets. |
 
 <p align="center">
-  <img src="/docs/images/security-model.svg" alt="Le modèle de sécurité : la demande d'un agent passe par le hub, qui vérifie le lien, puis attend votre accord en production, et seul le code d'Athanor agit avec la clé infra ; en dessous, les huit règles I1 à I8" width="100%">
+  <img src="/docs/images/security-model.fr.svg" alt="Le modèle de sécurité : la demande d'un agent passe par le hub, qui vérifie le lien, puis attend votre accord en production, et seul le code d'Athanor agit avec la clé infra ; en dessous, les huit règles I1 à I8" width="100%">
 </p>
 
 **Mode Windows natif.** Il n'a pas de barrière, donc un agent pourrait ouvrir la clé *code* par DPAPI, comme vous. Lier une entrée *infra* à un projet, les tâches Serveurs et donner des clés d'infrastructure par *Pour vous* y sont refusés par défaut, avec la proposition de passer à WSL (*Réglages › Cet ordinateur › Mode d'exécution*) ; *Forcer en connaissance de cause* l'autorise projet par projet, après une confirmation, et chaque usage forcé est journalisé.

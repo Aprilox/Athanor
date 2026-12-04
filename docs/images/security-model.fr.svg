@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#8fa3b8"/></marker>
+    <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#3fc6a5"/></marker>
+  </defs>
+  <style>
+    .t { fill: #e8eef5; font-size: 17px; font-weight: 600; }
+    .s { fill: #9fb0c2; font-size: 13.5px; }
+    .k { fill: #3fc6a5; font-size: 12.5px; font-weight: 600; letter-spacing: 1.2px; }
+    .r { fill: #f2a35e; font-size: 12.5px; font-weight: 600; letter-spacing: 1.2px; }
+    .box { fill: #1c2633; stroke: #2e3c4d; stroke-width: 1.5; }
+    .acc { fill: #17352f; stroke: #3fc6a5; stroke-width: 1.5; }
+    .vault { fill: #2b2417; stroke: #f2a35e; stroke-width: 1.5; }
+    .ln { stroke: #8fa3b8; stroke-width: 1.8; fill: none; marker-end: url(#fl); }
+    .la { stroke: #3fc6a5; stroke-width: 2; fill: none; marker-end: url(#fa); }
+    .both { marker-start: url(#fl); }
+    .bota { marker-start: url(#fa); }
+    .no { stroke: #e0636b; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+    .not { fill: #e0636b; font-size: 13px; font-weight: 600; }
+  </style>
+  <rect width="1200" height="590" rx="24" fill="#111821"/>
+  <rect class="box" x="40" y="40" width="208" height="140" rx="14"/>
+  <text class="k" x="60" y="70">AGENT</text>
+  <text class="t" x="60" y="97">Studio ou Serveurs</text>
+  <text class="s" x="60" y="121">demande un outil :</text>
+  <text class="s" x="60" y="141">déployer, ajouter un DNS</text>
+  <rect class="acc" x="268" y="40" width="208" height="140" rx="14"/>
+  <text class="k" x="288" y="70">HUB · I5</text>
+  <text class="t" x="288" y="97">Le lien existe ?</text>
+  <text class="s" x="288" y="121">ce projet, ce serveur,</text>
+  <text class="s" x="288" y="141">ce déploiement ; journalisé</text>
+  <path class="la" d="M250 110 H264"/>
+  <rect class="acc" x="496" y="40" width="208" height="140" rx="14"/>
+  <text class="k" x="516" y="70">ACCORD · I6</text>
+  <text class="t" x="516" y="97">Prod ? Destructif ?</text>
+  <text class="s" x="516" y="121">attend votre oui et le</text>
+  <text class="s" x="516" y="141">mot de passe d&#x27;Athanor</text>
+  <path class="la" d="M478 110 H492"/>
+  <rect class="vault" x="724" y="40" width="208" height="140" rx="14"/>
+  <text class="r" x="744" y="70">ATHANOR · I2</text>
+  <text class="t" x="744" y="97">Le code Go agit</text>
+  <text class="s" x="744" y="121">avec la clé infra, que</text>
+  <text class="s" x="744" y="141">l&#x27;agent ne voit jamais</text>
+  <path class="la" d="M706 110 H720"/>
+  <rect class="box" x="952" y="40" width="208" height="140" rx="14"/>
+  <text class="k" x="972" y="70">SERVEUR</text>
+  <text class="t" x="972" y="97">Votre VPS, Cloudflare</text>
+  <text class="s" x="972" y="121">plan relu, sauvegarde,</text>
+  <text class="s" x="972" y="141">pare-feu risqué annulé</text>
+  <path class="la" d="M934 110 H948"/>
+  <text class="k" x="40" y="222">LES HUIT RÈGLES · CHACUNE A SON TEST AUTOMATIQUE</text>
+  <rect class="box" x="40" y="240" width="265" height="132" rx="14"/>
+  <text class="k" x="60" y="270">I1</text>
+  <text class="t" x="60" y="297">Clés code</text>
+  <text class="s" x="60" y="321">seulement celles accordées au</text>
+  <text class="s" x="60" y="341">projet, rien d&#x27;autre</text>
+  <rect class="box" x="325" y="240" width="265" height="132" rx="14"/>
+  <text class="k" x="345" y="270">I2</text>
+  <text class="t" x="345" y="297">Clés infra</text>
+  <text class="s" x="345" y="321">ne quittent jamais Athanor :</text>
+  <text class="s" x="345" y="341">ni fichier, journal, page ni API</text>
+  <rect class="box" x="610" y="240" width="265" height="132" rx="14"/>
+  <text class="k" x="630" y="270">I3</text>
+  <text class="t" x="630" y="297">Coffre chiffré</text>
+  <text class="s" x="630" y="321">AES-256-GCM ; coffre verrouillé =</text>
+  <text class="s" x="630" y="341">aucune action d&#x27;infrastructure</text>
+  <rect class="box" x="895" y="240" width="265" height="132" rx="14"/>
+  <text class="k" x="915" y="270">I4</text>
+  <text class="t" x="915" y="297">Modules séparés</text>
+  <text class="s" x="915" y="321">aucun n&#x27;écrit chez un autre ;</text>
+  <text class="s" x="915" y="341">la barrière le refuse</text>
+  <rect class="box" x="40" y="390" width="265" height="132" rx="14"/>
+  <text class="k" x="60" y="420">I5</text>
+  <text class="t" x="60" y="447">Par le hub</text>
+  <text class="s" x="60" y="471">chaque lien vérifié, écrit dans</text>
+  <text class="s" x="60" y="491">un journal d&#x27;audit chaîné SHA-256</text>
+  <rect class="box" x="325" y="390" width="265" height="132" rx="14"/>
+  <text class="k" x="345" y="420">I6</text>
+  <text class="t" x="345" y="447">Votre accord</text>
+  <text class="s" x="345" y="471">la prod et le destructif</text>
+  <text class="s" x="345" y="491">attendent, décidé par le code</text>
+  <rect class="box" x="610" y="390" width="265" height="132" rx="14"/>
+  <text class="k" x="630" y="420">I7</text>
+  <text class="t" x="630" y="447">127.0.0.1 seulement</text>
+  <text class="s" x="630" y="471">l&#x27;accès à distance passe par</text>
+  <text class="s" x="630" y="491">le tunnel et l&#x27;appairage</text>
+  <rect class="box" x="895" y="390" width="265" height="132" rx="14"/>
+  <text class="k" x="915" y="420">I8</text>
+  <text class="t" x="915" y="447">Aucun secret dans git</text>
+  <text class="s" x="915" y="471">de fausses valeurs en test,</text>
+  <text class="s" x="915" y="491">chaque envoi passé au crible</text>
+  <text class="s" x="40" y="558">Protège d&#x27;un agent trompé ou qui se trompe, du réseau et d&#x27;un disque copié ; pas d&#x27;un logiciel malveillant qui tourne avec vos droits.</text>
+</svg>
