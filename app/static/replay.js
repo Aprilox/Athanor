@@ -1,7 +1,9 @@
 /* Athanor — the code's sky (Suivi, Delivery): a project's git history drawn as a map of its files, folders as branches
-   and files as stars, kept live and silent while the pilot works; a replay started by a click, with a few soft
-   tones, goes back to the live view, or ends on the delivery (a project reopened: each delivery in turn). The data:
-   GET /api/projets/{nom}/replay (replay.go): commits, milestones, quota waits, deliveries. Nothing asks Claude. */
+   and files as stars, kept live and silent while the pilot works, its point going to the files Claude reads and
+   writes between two commits; a replay started by a click (a few soft tones once its sound is turned on) goes back
+   to the live view, or ends on the delivery (a project reopened: each delivery in turn). The data: GET
+   /api/projets/{nom}/replay (replay.go): commits, milestones, quota waits, deliveries; /activite: Claude's tool
+   calls at the end of the cycle's logs. Nothing asks Claude. */
 "use strict";
 
 const creerCiel = (() => {
@@ -55,8 +57,8 @@ const creerCiel = (() => {
   const ICONE_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>';
   const ICONE_LIRE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>';
 
-  // the sound: a few soft pure tones, only in a replay a click started; one context for the page
-  const SON = { ctx: null, on: memo("ciel-son") !== "0", master: null };
+  // the sound: a few soft pure tones, only in a replay a click started, off until its button turns it on; one context for the page
+  const SON = { ctx: null, on: memo("ciel-son") === "1", master: null };
   function contexte() { // created on the click that starts a replay: a browser lets sound start only then
     if (!SON.on) return null;
     try {
@@ -109,7 +111,7 @@ const creerCiel = (() => {
     console.assert(clair("#ffffff") && clair("#fffdf8") && !clair("#12151b") && !clair("color-mix(x)"), "clair");
     let te = teintes();
     const cv = q("scene"), ctx = cv.getContext("2d"), fr = q("frise"), fx = fr.getContext("2d");
-    // "direct": the project as it is now, kept up to date and silent; "replay": started by a click, with sound
+    // "direct": the project as it is now, kept up to date and silent; "replay": started by a click, with sound once turned on
     let mode = "direct", C = [], vivant = 0, idx = 0, files = new Map(), root, ghosts = [], beams = [], jalons = 0, chapitreT = 0, totalJalons = 0;
     let W = 0, H = 0, dpr = 1, playing = true, speed = 1, acc = 0, last = performance.now(), banniereA = -1e9, attente = null, attenteIdx = -1, fin = null, finPrevue = 0;
     let boucleOn = false, ferme = false, charge = false, demande = null, demandeLe = 0, derniereRep = null, police = "sans-serif", teteVue = "";
@@ -120,12 +122,17 @@ const creerCiel = (() => {
     const echelle = () => cam.s * tire.z;
     let rouvertSans = false;
     const complet = () => !rouvertSans && vivant > 0 && !!C[vivant - 1].l; // delivered, and not reopened since
+    // live, between two commits: what Claude does now. The lead is the comet; pts: the other points (a parallel
+    // worker "M4", a sub-agent "M4>ab12cd34" tied to who started it, another computer "pc:<name>"); file: each point's
+    // actions still to show; vus: the last line seen of each log; fantomes: files written, not committed yet; ondes: commands
+    const vif = { file: new Map(), vus: null, actif: false, le: 0, demande: null, pts: new Map(), fantomes: new Map(), ondes: [] };
+    const hache = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 6283, 7) / 1000; // an angle of its own
 
     const ac = () => (SON.on && mode === "replay" && SON.ctx && SON.ctx.state !== "closed" ? SON.ctx : null);
     const bus = () => { const c = ac(); if (!c) return null; const g = c.createGain(); g.connect(SON.master); return g; };
     const doux = (f, at, v, d) => ton(f, at, { a: 0.02, d, v });
     const sons = {
-      commit() { const x = ac(); if (!x) return; const at = x.currentTime; if (at - son.dernier < (speed >= 10 ? 0.14 : 0.08)) return; son.dernier = at; ton(392, at, { a: 0.003, d: 0.06, v: speed >= 10 ? 0.012 : 0.02 }); },
+      commit() { const x = ac(); if (!x) return; const at = x.currentTime; if (at - son.dernier < (speed >= 10 ? 0.14 : 0.08)) return; son.dernier = at; const v = speed >= 10 ? 0.04 : 0.055; ton(392, at, { a: 0.003, d: 0.09, v }); ton(784, at, { a: 0.002, d: 0.05, v: v * 0.35 }); }, // a short tick sounds softer than a held tone of the same gain: louder, with its octave, so it sits level with the bells
       jalon() { const x = ac(); if (!x) return; const at = x.currentTime; if (at - son.cloche < 1.2) return; son.cloche = at; doux(220, at, 0.04, 1.8); doux(329.63, at + 0.12, 0.03, 2.2); },
       quota(duree) { const x = ac(); if (!x) return; couper(son.busAttente); const b = (son.busAttente = bus()); ton(110, x.currentTime, { a: 0.5, h: Math.max(0.1, duree - 1), d: 0.5, v: 0.035, out: b }); },
       livraison() { const x = ac(); if (!x) return; const at = x.currentTime; doux(146.83, at, 0.045, 2); doux(220, at + 0.12, 0.035, 2.4); },
@@ -188,7 +195,8 @@ const creerCiel = (() => {
     function cadrer() {
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (const n of noeuds(root)) { const r = rayon(n); x0 = Math.min(x0, n.tx - r); y0 = Math.min(y0, n.ty - r); x1 = Math.max(x1, n.tx + r); y1 = Math.max(y1, n.ty + r); }
-      const haut = dansCiel(q("haut")) + q("haut").offsetHeight + 8, bas = H - dansCiel(q("bas")) + 8, ah = Math.max(80, H - haut - bas);
+      // 28 under the figures: room for the top folder's name, drawn above its stars
+      const haut = dansCiel(q("haut")) + q("haut").offsetHeight + 28, bas = H - dansCiel(q("bas")) + 8, ah = Math.max(80, H - haut - bas);
       cam.ts = Math.min(files.size < 60 ? 3.2 : 2.4, (W - 40) / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0));
       cam.tx = (x0 + x1) / 2; cam.ty = (y0 + y1) / 2; cam.my = haut + ah / 2;
     }
@@ -285,12 +293,20 @@ const creerCiel = (() => {
       const peint = clair(te.fond);
       ctx.globalCompositeOperation = peint ? "source-over" : "lighter";
       for (const f of files.values()) {
-        const [x, y] = ecran(f.x, f.y), pop = backOut(Math.min(1, (now - f.born) / 450)), chaud = Math.max(0, 1 - (now - f.hit) / 1400);
+        const [x, y] = ecran(f.x, f.y), pop = backOut(Math.min(1, (now - f.born) / 450)), chaud = Math.max(0, 1 - (now - f.hit) / 1400), lu = f.lu ? Math.max(0, 1 - (now - f.lu) / 1600) : 0;
         const r = tailleEtoile(f) * pop;
         ctx.fillStyle = COUL[f.k];
         if (chaud > 0) { ctx.globalAlpha = chaud * 0.32 * terne; ctx.beginPath(); ctx.arc(x, y, r * (2 + chaud * 3), 0, 7); ctx.fill(); }
         ctx.globalAlpha = (peint ? 0.9 : 0.55 + chaud * 0.45) * terne; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
         if (chaud > 0.5) { ctx.fillStyle = "#fff"; ctx.globalAlpha = chaud - 0.5; ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 7); ctx.fill(); }
+        if (lu > 0) { ctx.strokeStyle = COUL[f.k]; ctx.lineWidth = 1.2; ctx.globalAlpha = lu * 0.7 * terne; ctx.beginPath(); ctx.arc(x, y, r * 2.2 + (1 - lu) * 4, 0, 7); ctx.stroke(); } // read: a light ring
+      }
+      for (const [p, g] of mode === "direct" && idx >= vivant ? vif.fantomes : []) { // written, not committed yet: a dashed star in its folder
+        if (files.has(p) || now - g.t > 9e5) { vif.fantomes.delete(p); continue; } // committed, or forgotten a quarter of an hour
+        const [x, y] = ecran(...place(g)), r = Math.max(2.2, 2.4 * Math.sqrt(cam.s * tire.z)), k = Math.max(0, 1 - (now - g.t) / 1400);
+        ctx.strokeStyle = ctx.fillStyle = COUL[g.k]; ctx.lineWidth = 1.2; ctx.setLineDash([2, 2]); ctx.globalAlpha = 0.8 * terne;
+        ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = (0.35 + 0.5 * k) * terne; ctx.beginPath(); ctx.arc(x, y, r * (0.7 + k), 0, 7); ctx.fill();
       }
       ghosts = ghosts.filter((g) => now - g.dead < 700);
       for (const g of ghosts) { const [x, y] = ecran(g.x, g.y), k = (now - g.dead) / 700; ctx.globalAlpha = 1 - k; ctx.fillStyle = "#ff6b6b"; ctx.beginPath(); ctx.arc(x, y, 3 * (1 - k) + 0.5, 0, 7); ctx.fill(); }
@@ -301,6 +317,11 @@ const creerCiel = (() => {
         ctx.strokeStyle = cc; ctx.lineWidth = 1.2;
         for (const b of beams) { const k = (now - b.t) / 900; if (k >= 1) continue; const [x, y] = ecran(b.f.x, b.f.y); ctx.globalAlpha = (1 - k) * 0.45; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke(); }
         comet.trail.forEach(([x, y], i) => { ctx.globalAlpha = (i / comet.trail.length) * 0.35; ctx.fillStyle = cc; ctx.beginPath(); ctx.arc(x, y, 2 + i * 0.18, 0, 7); ctx.fill(); });
+        comet.sx = cx; comet.sy = cy;
+        if (mode === "direct" && idx >= vivant) points(now, dt, cc);
+        vif.ondes = vif.ondes.filter((o) => now - o.t < 1100); // a command: rings around the point that runs it
+        ctx.strokeStyle = cc; ctx.lineWidth = 1.2;
+        for (const o of vif.ondes) { const k = (now - o.t) / 1100; ctx.globalAlpha = (1 - k) * 0.5; ctx.beginPath(); ctx.arc(o.pt.sx, o.pt.sy, 7 + k * 26, 0, 7); ctx.stroke(); }
         const pulse = attente || (mode === "direct" && idx >= vivant) ? 0.6 + 0.4 * Math.sin(now / 180) : 1; // live: Claude waits where it last worked
         ctx.fillStyle = cc; ctx.globalAlpha = 0.25 * pulse; ctx.beginPath(); ctx.arc(cx, cy, 16, 0, 7); ctx.fill();
         ctx.globalAlpha = 1; ctx.fillStyle = attente ? "#ffe3b5" : "#eafff8"; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, 7); ctx.fill();
@@ -313,6 +334,10 @@ const creerCiel = (() => {
       }
       ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = te.fond; ctx.fillStyle = te.encre; ctx.globalAlpha = 0.85 * terne;
       for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * echelle() - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
+      if (vif.pts.size && mode === "direct" && idx >= vivant) { // who each point is: its milestone, its kind, its computer
+        ctx.font = `600 11px ${police}`; ctx.textAlign = "left"; ctx.lineWidth = 3;
+        for (const p of vif.pts.values()) if (p.nom && p.sx !== undefined) { ctx.globalAlpha = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : 0.9; ctx.fillStyle = p.sous ? te.mu : te.encre; ctx.strokeText(p.nom, p.sx + 9, p.sy - 7); ctx.fillText(p.nom, p.sx + 9, p.sy - 7); }
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -397,6 +422,15 @@ const creerCiel = (() => {
         if (idx >= vivant && !attente) auBout(now);
       }
       if (finPrevue && now >= finPrevue) { finPrevue = 0; if (idx >= vivant && complet()) lancerFin(now, false); }
+      if (mode !== "direct") vif.file.clear();
+      else if (!attente) {
+        for (const [q, l] of vif.file) { const pt = q ? vif.pts.get(q) : comet; if (pt && now < (pt.prochain || 0)) continue; agir(l.shift(), now); if (!l.length) vif.file.delete(q); } // each point its own pace
+        for (const p of vif.pts.values()) if (p.pc && now >= (p.prochain || 0)) { // another computer: from one file of its milestone to the next
+          p.prochain = now + 4000;
+          const f = p.fichiers.length ? p.fichiers[(p.i = ((p.i ?? -1) + 1) % p.fichiers.length)] : "", st = f && files.get(f);
+          if (st) { p.tx = st.tx; p.ty = st.ty; st.lu = now; } else if (f) [, , p.tx, p.ty] = place({ p: f, a: hache(f) });
+        }
+      }
       dessiner(now, dt);
       requestAnimationFrame(boucle);
     }
@@ -408,7 +442,7 @@ const creerCiel = (() => {
       const b = q("lecture"), enLecture = mode === "replay" && idx < vivant;
       b.innerHTML = enLecture ? (playing ? ICONE_PAUSE : ICONE_LIRE) : `${ICONE_REJOUER} ${echap(t("Replay"))}`;
       b.classList.toggle("ciel-plein", !enLecture);
-      b.setAttribute("aria-label", enLecture ? (playing ? t("Pause") : t("Play")) : t("Replay the project from the start, with sound"));
+      b.setAttribute("aria-label", enLecture ? (playing ? t("Pause") : t("Play")) : t("Replay the project from the start"));
     }
     function vitesses() {
       const s = q("vitesse"), v = s.value || "auto";
@@ -500,6 +534,94 @@ const creerCiel = (() => {
       hud(); frise(); majEtat();
     }
 
+    // ---------------------------------------------------------------- live: what Claude does between two commits
+    async function activite() {
+      if (ferme || vif.demande || jusqua || !charge || !vivant || mode !== "direct" || fin) return;
+      if (!vif.actif && Date.now() - vif.le < 12000) return; // the pilot stopped: asked again now and then
+      vif.le = Date.now();
+      vif.demande = api("projets/" + encodeURIComponent(nom) + "/activite", "GET", undefined, nom).then((d) => {
+        const now = performance.now(), pcs = new Set();
+        vif.actif = !!d.actif;
+        for (const x of d.pcs || []) { // the team's other computers at work: a ring on their milestone's files
+          const q = "pc:" + x.nom;
+          if (!vif.pts.has(q)) vif.pts.set(q, { x: root.tx, y: root.ty, tx: root.tx, ty: root.ty, pc: true, ne: now, t: now });
+          Object.assign(vif.pts.get(q), { nom: x.nom + " · " + x.jalon, fichiers: x.fichiers || [] }); pcs.add(q);
+        }
+        for (const [q, p] of vif.pts) if (p.pc ? !pcs.has(q) : !vif.actif) vif.pts.delete(q);
+        if (!vif.actif) { vif.file.clear(); vif.fantomes.clear(); vif.vus = null; return; }
+        const premiere = !vif.vus, vus = vif.vus || {};
+        for (const a of d.a || []) {
+          const i = a.id.lastIndexOf(":"), j = a.id.slice(0, i), n = Number(a.id.slice(i + 1));
+          if (n <= vus[j]) continue;
+          vus[j] = n;
+          const q = a.q || "", l = vif.file.get(q) || [];
+          l.push(a); if (l.length > (premiere ? 1 : 4)) l.shift(); // a burst: its last few, the point does not lag behind
+          vif.file.set(q, l);
+        }
+        vif.vus = vus;
+      }).catch(() => {}).finally(() => { vif.demande = null; });
+    }
+    // a file not in the sky yet goes in the deepest of its folders the sky has, at a place of its own
+    function place(g) { // where it is, then where it goes
+      let n = root;
+      for (const part of g.p.split("/").slice(0, -1)) { const k = n.kids.get(part); if (!k || !k.w) break; n = k; }
+      const d = rayon(n) + 7, cx = Math.cos(g.a) * d, cy = Math.sin(g.a) * d;
+      return [n.x + cx, n.y + cy, n.tx + cx, n.ty + cy];
+    }
+    const parent = (p) => (p.parent ? vif.pts.get(p.parent) || comet : comet);
+    function point(q, n, now) { // the lead's comet, or the point of a worker or a sub-agent, made where who started it is
+      if (!q) return comet;
+      let p = vif.pts.get(q);
+      if (!p || p.fin) {
+        const i = q.lastIndexOf(">"), sous = i >= 0, pa = sous ? point(q.slice(0, i), "", now) : comet, d = sous ? 18 / echelle() : 0, a = hache(q);
+        p = { x: pa.x, y: pa.y, tx: pa.x + Math.cos(a) * d, ty: pa.y + Math.sin(a) * d, trail: [], sous, parent: sous ? q.slice(0, i) : "", nom: sous ? "" : q, ne: now };
+        vif.pts.set(q, p);
+      }
+      if (n && p.sous) p.nom = n;
+      p.t = now;
+      return p;
+    }
+    function agir(a, now) {
+      const pt = point(a.q, a.n, now);
+      pt.prochain = now + 650;
+      if (a.k === "cmd") { vif.ondes.push({ t: now, pt }); return; }
+      if (a.k === "agent") { point(a.s, a.n, now); return; } // a sub-agent leaves its parent
+      if (a.k === "fin") { const s = vif.pts.get(a.s); if (s && !s.fin) s.fin = now; return; } // it has answered: back into its parent
+      const f = files.get(a.p);
+      if (f) { pt.tx = f.tx; pt.ty = f.ty; if (a.k === "ecrit") f.hit = now; else f.lu = now; vif.fantomes.delete(a.p); return; }
+      if (a.k !== "ecrit") return; // read outside what git keeps: nothing to point at
+      const g = vif.fantomes.get(a.p) || { p: a.p, k: kind(a.p), a: hache(a.p) };
+      g.t = now; vif.fantomes.set(a.p, g);
+      [, , pt.tx, pt.ty] = place(g);
+    }
+    // the other points, live: a worker (a smaller comet, its milestone), a sub-agent (a dot tied to who started it, its
+    // kind), another computer of the team (a ring); quiet for long, or answered, they go
+    function points(now, dt, cc) {
+      const k = Math.min(1, (dt / 1000) * 4);
+      for (const [q, p] of vif.pts) {
+        if (!p.pc && !p.fin && now - p.t > (p.sous ? 120000 : 300000)) p.fin = now;
+        if (p.fin && now - p.fin > 900) { vif.pts.delete(q); continue; }
+        if (p.fin) { const pa = parent(p); p.tx = pa.x; p.ty = pa.y; }
+        p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
+        [p.sx, p.sy] = ecran(p.x, p.y);
+      }
+      for (const p of vif.pts.values()) {
+        const a = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : Math.min(1, (now - p.ne) / 400), x = p.sx, y = p.sy;
+        if (p.pc) { ctx.strokeStyle = ctx.fillStyle = te.encre; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.85 * a; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); continue; }
+        ctx.strokeStyle = ctx.fillStyle = cc;
+        if (p.sous) {
+          const pa = parent(p);
+          ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.45 * a; ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
+          continue;
+        }
+        p.trail.push([x, y]); if (p.trail.length > 14) p.trail.shift();
+        p.trail.forEach(([tx, ty], i) => { ctx.globalAlpha = (i / p.trail.length) * 0.3 * a; ctx.beginPath(); ctx.arc(tx, ty, 1.6 + i * 0.15, 0, 7); ctx.fill(); });
+        ctx.globalAlpha = 0.22 * a; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
+        ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 7); ctx.fill();
+      }
+    }
+
     // ---------------------------------------------------------------- the panel's life on the page
     q("vitesse").onchange = () => { speed = choisie(); };
     q("lecture").onclick = () => { if (mode !== "replay" || idx >= vivant) rejouer(); else { playing = !playing; majEtat(); } };
@@ -557,7 +679,7 @@ const creerCiel = (() => {
     console.assert(Math.abs(inverse(elastique(37, 90), 90) - 37) < 1e-9 && Math.abs(elastique(1e6, 90)) < 90, "elastique");
     const ro = new ResizeObserver(() => taille());
     ro.observe(el);
-    const minuterie = setInterval(() => { if (el.isConnected && !document.hidden && !jusqua) maj(); }, 12000); // live: the new commits, asked often for little
+    const minuterie = setInterval(() => { if (el.isConnected && !document.hidden && !jusqua) { maj(); activite(); } }, 3000); // live: what Claude does; the new commits every 12 s or so (maj waits 10 s between two)
     majSon(); reset(); majEtat();
     return {
       el, rejouer,

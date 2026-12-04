@@ -453,6 +453,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/projets/{nom}/reglages", s.garde(false, s.apiReglagesProjet))
 	mux.HandleFunc("GET /api/projets/{nom}/livraisons", s.garde(false, s.apiLivraisons))
 	mux.HandleFunc("GET /api/projets/{nom}/replay", s.garde(false, s.apiReplay))
+	mux.HandleFunc("GET /api/projets/{nom}/activite", s.garde(false, s.apiActiviteCiel))
 	mux.HandleFunc("GET /api/projets/{nom}/jalons", s.garde(false, s.apiJalons))
 	mux.HandleFunc("GET /api/projets/{nom}/jalons/image", s.garde(false, s.apiImageJalon))
 	mux.HandleFunc("POST /api/projets/{nom}/reglages", s.garde(false, s.apiReglageProjetModifier))
@@ -703,19 +704,7 @@ func (s *Serveur) apiDeverrouiller(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusUnauthorized, "Wrong password")
 			return
 		}
-		d := s.dist()
-		d.mu.Lock()
-		d.essaisMdp[id]++
-		reste := essaisMdpDistance - d.essaisMdp[id]
-		d.mu.Unlock()
-		if reste > 0 {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(map[string]any{"erreur_key": "Wrong password: {0} attempt(s) left, then this device is removed", "args": []string{strconv.Itoa(reste)}})
-			return
-		}
-		s.retirerAppareilDistance(id, "mdp")
-		s.erreur(w, http.StatusUnauthorized, "Not paired")
+		s.echecMdpAppareil(w, id)
 		return
 	}
 	s.deverrouillerCoffre(c.MotDePasse)
@@ -735,6 +724,77 @@ func (s *Serveur) apiDeverrouiller(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 	s.ecrireJSON(w, map[string]bool{"ok": true, "changer_mdp": court})
+}
+
+// echecMdpAppareil: a wrong password typed on a paired device (or a linked Athanor): after essaisMdpDistance of
+// them, unlocking or changing Security alike, the device is removed.
+func (s *Serveur) echecMdpAppareil(w http.ResponseWriter, id string) {
+	d := s.dist()
+	d.mu.Lock()
+	d.essaisMdp[id]++
+	reste := essaisMdpDistance - d.essaisMdp[id]
+	d.mu.Unlock()
+	if reste > 0 {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{"erreur_key": "Wrong password: {0} attempt(s) left, then this device is removed", "args": []string{strconv.Itoa(reste)}})
+		return
+	}
+	s.retirerAppareilDistance(id, "mdp")
+	s.erreur(w, http.StatusUnauthorized, "Not paired")
+}
+
+// mdpAppareil: from a paired device, a change to Security retypes Athanor's password, if there is one (false: the
+// answer is written). Athanor's window: true, its own checks follow.
+func (s *Serveur) mdpAppareil(w http.ResponseWriter, r *http.Request, mdp string) bool {
+	id := appareilDe(r)
+	s.mu.Lock()
+	sel, hash := s.config.Sel, s.config.MotDePasseHash
+	s.mu.Unlock()
+	if id == "" || hash == "" {
+		return true
+	}
+	ok, _, plein := s.verifierMdpLent(sel, mdp, hash, false)
+	switch {
+	case plein:
+		s.erreur(w, http.StatusTooManyRequests, errTropEssaisMdp.Error())
+		return false
+	case !ok:
+		s.echecMdpAppareil(w, id)
+		return false
+	}
+	d := s.dist()
+	d.mu.Lock()
+	delete(d.essaisMdp, id)
+	d.mu.Unlock()
+	return true
+}
+
+// mdpChangeDistance: Athanor's password set, changed or removed from a device. That device stays open; the
+// computer and the other devices are told, so that a device taken from you cannot lock you out unseen.
+func (s *Serveur) mdpChangeDistance(id string, premier, retrait bool) {
+	d := s.dist()
+	d.mu.Lock()
+	d.deverrouilles[id] = true
+	delete(d.essaisMdp, id)
+	d.mu.Unlock()
+	nom := id
+	s.mu.Lock()
+	for _, a := range s.config.Distance.Appareils {
+		if a.ID == id {
+			nom = a.Nom
+		}
+	}
+	s.mu.Unlock()
+	cle := "mdp_change_t"
+	if retrait {
+		cle = "mdp_retire_t"
+	} else if premier {
+		cle = "mdp_cree_t"
+	}
+	titre, texte := s.textePush("mdp_titre"), fmt.Sprintf(s.textePush(cle), nom)
+	go notifier(titre, texte)
+	s.notifierAppareilsSi(MessagePush{Titre: titre, Texte: texte, URL: "/#distance", Tag: "mdp"}, func(a Appareil) bool { return a.ID != id })
 }
 
 // remplacerHashMdp rewrites a hash of the old format (or weaker parameters) once the right password
@@ -780,6 +840,11 @@ func (s *Serveur) apiMotDePasse(w http.ResponseWriter, r *http.Request) {
 		Vider   bool   `json:"vider_coffre"` // note 01h54: the old password is lost, the user confirmed the empty vault
 	}
 	_ = lireCorps(r, &c)
+	id := appareilDe(r) // a paired device: the current password counts with its unlock attempts, its change is told
+	if id != "" && c.Vider {
+		s.erreur(w, http.StatusForbidden, "Starting from an empty vault is done in Athanor's window")
+		return
+	}
 	// C14: the PBKDF2 runs (check, vault rewrap, new hash) happen outside s.mu, which every route takes;
 	// mdpMu keeps two changes from crossing
 	s.mdpMu.Lock()
@@ -794,7 +859,11 @@ func (s *Serveur) apiMotDePasse(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if ok, _ := verifierMotDePasse(actuelSel, c.Ancien, actuel); !premier && !ok {
+	if !premier && id != "" {
+		if !s.mdpAppareil(w, r, c.Ancien) {
+			return
+		}
+	} else if ok, _ := verifierMotDePasse(actuelSel, c.Ancien, actuel); !premier && !ok {
 		s.erreur(w, http.StatusUnauthorized, "Wrong current password")
 		return
 	}
@@ -832,7 +901,6 @@ func (s *Serveur) apiMotDePasse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	// read again: a login may have rewritten the old hash in the new format meanwhile (remplacerHashMdp)
 	hash, sel, session := s.config.MotDePasseHash, s.config.Sel, s.session
 	if retrait {
@@ -840,7 +908,9 @@ func (s *Serveur) apiMotDePasse(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.config.Sel = "" // only the old format used it
 		s.config.MotDePasseHash = nouveauHash
-		s.ouvrirSession(w)
+		if id == "" { // from a device, the window keeps its session (a first password: the window locks)
+			s.ouvrirSession(w)
+		}
 	}
 	if err := ecrireConfig(s.config); err != nil {
 		// the vault must keep opening with the password the config still holds
@@ -848,12 +918,18 @@ func (s *Serveur) apiMotDePasse(w http.ResponseWriter, r *http.Request) {
 		if _, e := s.changerMdpCoffre(nouveau, c.Ancien); e != nil {
 			fmt.Fprintln(os.Stderr, "vault: password change not undone:", e)
 		}
+		s.mu.Unlock()
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	s.mdpCourt = false // 12 characters at least, or no password any more
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "mot de passe", Resultat: map[bool]string{true: "créé", false: "changé"}[premier] + map[bool]string{true: " (retiré)", false: ""}[retrait]})
-	s.ecrireJSON(w, map[string]bool{"ok": true, "defini": s.config.MotDePasseHash != ""})
+	defini := s.config.MotDePasseHash != ""
+	s.mu.Unlock()
+	if id != "" {
+		s.mdpChangeDistance(id, premier, retrait)
+	}
+	s.ecrireJSON(w, map[string]bool{"ok": true, "defini": defini})
 }
 
 // kitCourant returns the tool folder; it can be changed on the fly from Options.

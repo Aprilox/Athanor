@@ -135,8 +135,8 @@ func TestDistanceToutesRoutes(t *testing.T) {
 		{"POST", "/api/serveurs/x/taches/t/arreter", true},
 		{"POST", "/api/serveurs/x/taches/t/main", true}, // Take over (M231f)
 		{"GET", "/api/serveurs/x/y/taches", true},
-		{"GET", "/api/hubx", true}, // plain prefix
-		{"POST", "/api/mot-de-passe", true},
+		{"GET", "/api/hubx", true},           // plain prefix
+		{"POST", "/api/mot-de-passe", false}, // 3.5.3: from a device, with the current password retyped (mdpAppareil)
 		{"POST", "/api/ouvrir", true},
 		{"POST", "/api/mcp", true},                  // the hub's MCP: only with a remote Athanor's token (TestDistantAppairage)
 		{"POST", "/api/mcp/appairer", false},        // another Athanor's pairing passes (sorte athanor only, M187)

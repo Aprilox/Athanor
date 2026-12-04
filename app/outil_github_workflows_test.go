@@ -16,10 +16,13 @@ func TestLigneWorkflowSensible(t *testing.T) {
 		"      GH: $GITHUB_TOKEN":                           true,
 		"  pull_request_target:":                            true,
 		"  workflow_run:":                                   true,
-		"permissions:":                                      true,
+		"permissions:":                                      false, // 3.5.3: only a write grant widens the token
+		"permissions: read-all":                             false,
+		"permissions: { contents: write }":                  true,
 		"  contents: write":                                 true,
 		"permissions: write-all":                            true,
-		"  id-token: read":                                  true,
+		"  id-token: write":                                 true,
+		"  id-token: none":                                  false,
 		"      - uses: someone/deploy-action@v2":            true,
 		"        uses: 'docker://alpine:3'":                 true,
 		"      - uses: actions/checkout@v4":                 false,
@@ -69,11 +72,40 @@ func TestWorkflowsSensiblesGH(t *testing.T) {
 		t.Fatalf("held: %q, want %q", got, want)
 	}
 
+	// 3.5.3: the token narrowed to reading goes on its own; removing that narrowing is held (default rights again)
+	ecrireEssai(t, ci, "on: push\npermissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n")
+	gitEssai(t, d, "commit", "-qam", "read only")
+	gitEssai(t, d, "update-ref", "refs/athanor/pousse/main", "HEAD")
+	if got := workflowsSensiblesGH(miroir, gitEssai(t, d, "rev-parse", "HEAD"), trouves); !slices.Equal(got, []string{"a.txt:3\tAWS key"}) {
+		t.Fatalf("a read-only token is held: %q", got)
+	}
+	ecrireEssai(t, ci, "on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n")
+	gitEssai(t, d, "commit", "-qam", "default rights")
+	if got := workflowsSensiblesGH(miroir, gitEssai(t, d, "rev-parse", "HEAD"), trouves); !slices.Equal(got, []string{"a.txt:3\tAWS key", ".github/workflows/ci.yml:1" + genre}) {
+		t.Fatalf("removing the permissions: %q", got)
+	}
+
 	// no workflow finding: nothing read; a git error: everything kept as the scanner said
 	if got := workflowsSensiblesGH(miroir, "HEAD", []string{"a\tx"}); !slices.Equal(got, []string{"a\tx"}) {
 		t.Fatal(got)
 	}
 	if got := workflowsSensiblesGH(filepath.Join(d, "absent"), "HEAD", trouves); !slices.Equal(got, trouves) {
 		t.Fatalf("a git error lets the workflows through: %q", got)
+	}
+}
+
+// TestBlocageWorkflowsSeul: the held pushes Athanor checks again at start: held for workflow lines only.
+func TestBlocageWorkflowsSeul(t *testing.T) {
+	for j, seul := range map[string]bool{
+		`{"resultat":"bloque","fichiers":[{"f":".github/workflows/ci.yml","genre":"GitHub Actions workflow"}]}`:                 true, // before 3.5.2: the file
+		`{"resultat":"bloque","fichiers":[{"f":".github/workflows/ci.yml:4","genre":"GitHub Actions workflow"}]}`:               true,
+		`{"resultat":"bloque","fichiers":[{"f":"a.txt:3","genre":"AWS key"},{"f":"ci.yml","genre":"GitHub Actions workflow"}]}`: false,
+		`{"resultat":"ok","fichiers":[]}`:     false,
+		`{"resultat":"bloque","fichiers":[]}`: false,
+		``:                                    false,
+	} {
+		if blocageWorkflowsSeul([]byte(j)) != seul {
+			t.Errorf("%s: %v expected", j, seul)
+		}
 	}
 }

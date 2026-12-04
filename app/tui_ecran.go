@@ -5,6 +5,7 @@ package main
 // app's palette (truecolor when the terminal says it has it, else the nearest of the 256 colours).
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -37,6 +38,10 @@ type ecranT struct {
 	curX     int // the text cursor (a field being typed in), -1: hidden
 	curY     int
 	fondBase styleT
+	// sansSouris: the mouse left to the terminal (its own selection, to copy a link); aCopier: put in the terminal's
+	// clipboard (OSC 52, where it allows it) when it appears
+	sansSouris bool
+	aCopier    string
 }
 
 func nouvelEcran(l, h int) *ecranT {
@@ -371,6 +376,12 @@ func carre(v int) int { return v * v }
 func (e *ecranT) rendu(prec *ecranT, vraies bool) []byte {
 	var b strings.Builder
 	b.WriteString("\x1b[?2026h\x1b[?25l") // synchronized update (ignored where unknown), cursor hidden
+	if avant := prec != nil && prec.sansSouris; e.sansSouris != avant {
+		b.WriteString(map[bool]string{true: "\x1b[?1006l\x1b[?1000l", false: "\x1b[?1000h\x1b[?1006h"}[e.sansSouris])
+	}
+	if e.aCopier != "" && (prec == nil || prec.aCopier != e.aCopier) {
+		b.WriteString("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(e.aCopier)) + "\x07")
+	}
 	toutes := prec == nil || prec.l != e.l || prec.h != e.h
 	dernier := ""
 	for y := 0; y < e.h; y++ {

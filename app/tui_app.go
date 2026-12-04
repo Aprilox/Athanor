@@ -164,6 +164,7 @@ type appTUI struct {
 	hub            *reponseHubTUI // the home's tiles (tui_accueil.go)
 	selApp         int
 	chiffresJusque time.Time // the 6 digits shown until then
+	lienSeul       string    // "cloudflare" or "appairage": that link alone on the screen, to copy it (dessinerLienSeul)
 	demandeVue     string    // the pairing request already put to the owner (tui_distance.go)
 }
 

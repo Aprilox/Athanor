@@ -72,7 +72,7 @@ func consignesOuvrierParallele(ident, ligne string, executor, reprise bool) stri
 		"- Keep `.athanor/HANDOFF.md` up to date, 10 lines at most, each time you finish a step: done, in progress, next, traps. If your context gets full, the pilot hands your branch to a fresh worker, who starts from that file.\n" +
 		"- Do not modify `.athanor/PLAN.md` or `.athanor/LOG.md`: the project lead handles them after the merge.\n" +
 		"- " + aides + "\n" +
-		"- Check with `bash .athanor/check.sh quick <pattern>` (or your milestone's tests if there is no script), then `git add -A && git commit -m \"" + ident + ": ...\"` on your branch. Commit even partial work, and say so.\n" +
+		"- Check with `bash .athanor/check.sh quick <pattern>` (or your milestone's tests if there is no script), then `git add -A && git commit -m \"" + prefixeCommitJalon(ident) + "...\"` on your branch. Commit even partial work, and say so.\n" +
 		"- Something only the user can do (an account, a payment, a code, a key)? Do not ask anyone and do not create a task: do what you can without it and say exactly what is missing in your report; the lead hands it to the user.\n" +
 		"- End with a report of at most 10 lines: done / not done / files touched / what the lead needs to know to merge.\n"
 }
@@ -414,7 +414,7 @@ func (p *pilote) terminerOuvrier(o *ouvrier, prefixe, modeleOuvrier string) stri
 		return "echoue"
 	}
 	// automatic merge: clean = merged now (the lead verifies at the end of the cycle); conflict = for the lead
-	if gitP(p.projet, nil, "merge", "--no-ff", "--no-edit", "-q", "-m", fmt.Sprintf("Merge auto/%s (worker %s)", ident, ident), "auto/"+ident).Run() == nil {
+	if gitP(p.projet, nil, "merge", "--no-ff", "--no-edit", "-q", "-m", messageFusionOuvrier(ident), "auto/"+ident).Run() == nil {
 		c := p.exeAthanor(nil, "plan", "cocher", filepath.Join(p.etat, "PLAN.md"), ident)
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		_ = c.Run()

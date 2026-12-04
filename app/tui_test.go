@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -613,7 +614,46 @@ func TestTUIDistance(t *testing.T) {
 	if !strings.Contains(e.texteEcran(), "https://dash.cloudflare.com/argotunnel") || !strings.Contains(e.texteEcran(), "c Cancel") {
 		t.Fatalf("signing in:\n%s", e.texteEcran())
 	}
+	// signing in, the tunnel open: Cloudflare's link is the QR code (the phone signs in, the terminal has no browser),
+	// pairing waits for the fixed address; l shows that link alone, from the first column, the mouse left to the
+	// terminal and the link put in its clipboard once (OSC 52); any key goes back, the mouse with it
+	cf := dv
+	cf.Etat, cf.Lien = "pret", "https://a-b.trycloudflare.com/appairer?c=0123456789abcdef0123456789abcdef"
+	a.dist = &cf
+	e = nouvelEcran(150, 45)
+	a.dessiner(e)
+	q := matriceQR(cf.DomaineLien)
+	if s := e.texteEcran(); q == nil || !strings.Contains(s, "Scan the code with your phone") || strings.Contains(s, "Pair a device") ||
+		!strings.Contains(s, strings.Repeat("▀", len(q))) || !strings.Contains(s, "l · The link alone, to copy it") {
+		t.Fatalf("signing in, Cloudflare's QR code:\n%s", e.texteEcran())
+	}
+	taper(a, "l")
+	l1 := nouvelEcran(60, 20)
+	a.dessiner(l1)
+	var lien string
+	for y := 2; y < l1.h && strings.TrimSpace(l1.ligneTexte(y)) != ""; y++ {
+		lien += strings.TrimRight(l1.ligneTexte(y), " ")
+	}
+	if a.lienSeul != "cloudflare" || !l1.sansSouris || l1.aCopier != cf.DomaineLien || lien != cf.DomaineLien || strings.ContainsAny(l1.ligneTexte(2), "│▀") {
+		t.Fatalf("l: %q %v %q\n%s", a.lienSeul, l1.sansSouris, lien, l1.texteEcran())
+	}
+	if r := string(l1.rendu(e, true)); !strings.Contains(r, "\x1b[?1000l") || !strings.Contains(r, "\x1b]52;c;"+base64.StdEncoding.EncodeToString([]byte(cf.DomaineLien))) {
+		t.Fatalf("l: mouse and clipboard: %q", r)
+	}
+	l2 := nouvelEcran(60, 20)
+	a.dessiner(l2)
+	if r := string(l2.rendu(l1, true)); strings.Contains(r, "]52;") || strings.Contains(r, "?1000") {
+		t.Fatalf("the next frame sent them again: %q", r)
+	}
+	taper(a, "x")
+	l3 := nouvelEcran(60, 20)
+	a.dessiner(l3)
+	if a.lienSeul != "" || l3.sansSouris || !strings.Contains(string(l3.rendu(l2, true)), "\x1b[?1000h") {
+		t.Fatalf("back: %q %v", a.lienSeul, l3.sansSouris)
+	}
+	a.dist = &dv
 	dv.DomaineEtape, dv.DomaineLien, dv.Domaine = "", "", "athanor.example.com"
+	e = nouvelEcran(120, 40)
 	a.dessiner(e)
 	if !strings.Contains(e.texteEcran(), "https://athanor.example.com") {
 		t.Fatalf("the domain:\n%s", e.texteEcran())

@@ -199,15 +199,25 @@ function choisir(message, boutons, options = {}) {
 
 // this computer's connection to GitHub (outil_github_connexion.go): one sign-in, kept, for every project: its key
 // pushes, its sign-in creates repositories and reads their checks (3.5.2); one made before is completed once
+// the milestone in commit messages (COMMIT_MILESTONE in .env, off by default): saved as soon as it is switched
+const optionJalonsGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-jalons-commits" ${c.jalons_commits ? "checked" : ""}> <span>${t("The milestone in commit messages")}</span></label>
+    <p class="muet petit m0">${t("Off: the commits, and the GitHub Actions runs named after them, say what changed, without the milestone's number (M3:). On: each commit starts with its milestone. A running pilot takes it at the end of its cycle.")}</p>`;
+document.addEventListener("change", async (ev) => {
+  const i = ev.target; if (i.id !== "gh-jalons-commits") return;
+  if (!(await action(api("env", "POST", { COMMIT_MILESTONE: i.checked ? "1" : "0" })))) i.checked = !i.checked;
+  else if (etat.ghConnexion) etat.ghConnexion.jalons_commits = i.checked;
+});
 function rendreConnexionGH(c) {
   if (!c) return `<p class="muet petit">${t("Updating…")}</p>`;
   if (c.connecte) return `<p class="ok m0">${ic("ok")} ${t("Connected as {0}", [h(c.login)])}${c.lie_le ? ` <span class="muet petit">· ${h(t("since {0}", [dateLisible(c.lie_le)]))}</span>` : ""}</p>
     <p class="muet petit">${t("One connection for everything: the projects of this computer push to your repositories (yours, or one you are a collaborator of), create new ones and read their checks (GitHub Actions) without signing in again: Manage › GitHub.")}</p>
     <p class="muet petit">${t("Athanor keeps a key “Athanor (this computer)” on your GitHub account and the sign-in, out of Claude's reach. Both open your account's repositories: Disconnect removes them from this computer and the key from your account; the sign-in can also be revoked on GitHub (Settings › Applications).")}</p>
     ${c.acces_garde ? "" : `<p class="attention petit">${t("This connection was made before Athanor 3.5.2: it pushes, but creating a repository opens a window and the checks (GitHub Actions) cannot be read. Complete it once, with one sign-in.")}</p>`}
-    <div class="ligne">${c.acces_garde ? "" : `<button class="btn btn-petit btn-primaire" data-connexion-gh="garder-acces">${t("Complete the connection")}</button>`}<button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>`;
+    <div class="ligne">${c.acces_garde ? "" : `<button class="btn btn-petit btn-primaire" data-connexion-gh="garder-acces">${t("Complete the connection")}</button>`}<button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>
+    ${optionJalonsGH(c)}`;
   return `<p class="muet petit m0">${t("Connect this computer to your GitHub account once: its projects then push to your repositories (or one you are a collaborator of), create new ones and read their checks without signing in again.")}</p>
-    <div class="ligne mt-1"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>`;
+    <div class="ligne mt-1"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>
+    ${optionJalonsGH(c)}`;
 }
 // connexionConnueGH: what is known of the connection; read once in the background (the page follows)
 function connexionConnueGH() {
@@ -688,7 +698,7 @@ function phraseEtatSeule(v) {
   switch (e.phase) {
     // the pilot has just stopped (its last heartbeat is still recent): same wording as a stopped pilot
     case "arrete": return arrete();
-    case "travail": return { classe: "travaille", titre: e.ouvriers ? t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")]) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
+    case "travail": return { classe: "travaille", titre: e.ouvriers ? (e.ouvriers.trim().split(/\s+/).length === 1 ? t("One worker in parallel: {0}", [e.ouvriers.trim()]) : t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")])) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
     // the seconds of preparation before its first cycle (its tools, the connection): it is starting, not stopped
     case "demarrage": return { classe: "travaille", titre: t("Starting"), sous: t("Athanor prepares the cycle: Claude's tools, the connection, the plan.") };
     case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: avecRaison(e, t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle])) };
@@ -5880,7 +5890,7 @@ async function cartesClaude() {
   const [env, mod, cx] = await Promise.all([api("env" + (etat.envSecrets ? "?secrets=1" : "")), api("modeles").catch(() => ({ modeles: [] })), api("connexions").catch(() => ({ liste: [] }))]);
   const modeles = mod.modeles || [], connexions = cx.liste || [];
   // the token, the key and their choice are the list's (Connections, below): .env gets its first one on
-  const lignes = env.filter((l) => !["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"].includes(l.cle));
+  const lignes = env.filter((l) => !["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "COMMIT_MILESTONE"].includes(l.cle)); // COMMIT_MILESTONE: Integrations › GitHub
   const mode = connexions.some((c) => c.type === "api" && c.actif) ? "api" : "subscription"; // the API budget, shown with an API key on
   const ligne = (l) => {
     const nom = (REGLAGES[l.cle] || [])[1];
@@ -6668,7 +6678,7 @@ async function ouvrirPermissions(b) {
 }
 async function changerPermissionsUsage(sel) {
   const usage = sel.id.slice(5), mode = sel.value, avant = etat.permReglages[usage] || "manuel";
-  const p = mode !== "ignorer" ? {} : await confirmerIgnorer(t(usage === "missions"
+  const p = mode !== "ignorer" ? await mdpDistant() : await confirmerIgnorer(t(usage === "missions"
     ? "Every project without a mode of its own will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild."
     : "The assistant will run every command without asking you on every server without a mode of its own, deleting, formatting, stopping or firewall changes included. Choose it only for servers you can rebuild."));
   if (!p || !(await action(api("reglages/permissions", "POST", { usage, mode, confirmer: mode === "ignorer", ...p }), ""))) { sel.value = avant; return sel.focus(); }
@@ -6701,7 +6711,7 @@ async function rendreOptions() {
         <label class="interrupteur"><input type="checkbox" id="op-windows" data-option ${o.demarrage_windows ? "checked" : ""}><span>${t(o.windows ? "Open Athanor when Windows starts" : (etat.vue || {}).systeme === "darwin" ? "Open Athanor when you log in to the Mac" : "Open Athanor when your desktop session starts")}</span></label>
         <div class="ligne mt-1"><button class="btn btn-petit" id="op-guide">${t("Show the first-launch guide and the tutorials again")}</button></div>
       </div>`,
-    verrou: `<div class="bloc local-seul" id="bloc-verrou"><h2>${t("Lock")}</h2>
+    verrou: `<div class="bloc" id="bloc-verrou"><h2>${t("Lock")}</h2>
         <p class="intro petit">${t("With a password, the padlock locks the app: Claude keeps working, but nothing can be seen, changed or read (keys included) without the password. The app starts locked.")}</p>
         ${o.mot_de_passe ? `<label class="champ"><span>${t("Lock automatically")}</span><select id="op-verrou-auto" data-avant="${o.verrou_auto || "1h"}">${[["15m", "After 15 minutes of inactivity"], ["1h", "After 1 hour of inactivity"], ["8h", "After 8 hours of inactivity"], ["fermeture", "When Athanor closes"], ["jamais", "Never automatically"]].map(([v, l]) => `<option value="${v}"${o.verrou_auto === v ? " selected" : ""}>${t(l)}</option>`).join("")}</select></label>
         <p class="muet petit">${t("Only the interface locks: the vault and its keys stay open, so Claude's sessions, pilots, tasks, tunnels and open SSH sessions keep running, and the page comes back as you left it. Only your own actions in this window restart the delay. Athanor always starts locked; a longer delay asks for the password.")}</p>` : ""}
@@ -6709,7 +6719,7 @@ async function rendreOptions() {
         ${o.mot_de_passe || o.coffre_ancien_mdp ? `<label class="champ"><span>${t(o.mot_de_passe ? "Current password" : "Old password of the vault")}</span><input type="password" id="mdp-ancien" autocomplete="current-password"></label>` : ""}
         <label class="champ"><span>${o.mot_de_passe ? t("New password (empty to remove it)") : o.coffre_ancien_mdp ? t("New password (12 characters at least)") : t("Password")}</span><input type="password" id="mdp-nouveau" autocomplete="new-password"></label>
         <div class="ligne"><button class="btn" id="mdp-enregistrer">${o.mot_de_passe ? t("Change") : o.coffre_ancien_mdp ? t("Take the vault back") : t("Enable the lock")}</button>
-        ${o.coffre_ancien_mdp ? `<button class="btn btn-danger" id="mdp-vider">${t("Start from an empty vault")}</button>` : ""}</div>
+        ${o.coffre_ancien_mdp && !(etat.vue || {}).distant ? `<button class="btn btn-danger" id="mdp-vider">${t("Start from an empty vault")}</button>` : ""}</div>
       </div>`,
     github: `<div class="bloc" id="bloc-connexion-gh"><h2>GitHub</h2>${rendreConnexionGH(etat.ghConnexion)}</div>`,
     version: `<div class="bloc" id="bloc-version"><h2>${t("Version")}</h2>${rendreBlocMaj(o)}</div>`,
@@ -7160,6 +7170,14 @@ $("#page").addEventListener("click", async (ev) => {
 });
 // C25 C35 C37: what an agent of this PC must not decide is retyped with Athanor's password in this window (a paired
 // phone, unlocked with it, passes): {} or {mot_de_passe} for the request, false when cancelled; sinon: asked anyway without the field
+// mdpDistant: on a paired device, a change to Security retypes Athanor's password (wrong ones count with the unlock's
+// attempts); none set: nothing to retype. In Athanor's window: sinon() (its own proof), else nothing.
+async function mdpDistant(sinon) {
+  if (!(etat.vue || {}).distant) return sinon ? sinon() : {};
+  if ((await api("hub/approbations").catch(() => ({}))).appareil_requis) return {};
+  const m = await confirmer(t("From this device, a change to Security needs Athanor's password."), { ok: t("Change"), mdp: true });
+  return m === false ? false : { mot_de_passe: m };
+}
 async function preuveMdp(texte, options, sinon) {
   const ap = await api("hub/approbations").catch(() => ({}));
   if (ap.appareil_requis && !(etat.vue || {}).distant) return premierMdp(options);
@@ -8316,7 +8334,7 @@ async function rappelsNatif(off) {
 // auto-lock (note 12h28 §3): a longer delay asks for the password; the select goes back on a refusal
 async function verrouAuto(i) {
   const ordre = ["15m", "1h", "8h", "fermeture", "jamais"], avant = i.dataset.avant || "1h";
-  const p = ordre.indexOf(i.value) > ordre.indexOf(avant) ? await preuveMdp(t("A longer automatic lock delay: retype Athanor's password."), { ok: t("Change") }, t("Lock automatically less often?")) : {};
+  const p = await mdpDistant(() => (ordre.indexOf(i.value) > ordre.indexOf(avant) ? preuveMdp(t("A longer automatic lock delay: retype Athanor's password."), { ok: t("Change") }, t("Lock automatically less often?")) : {}));
   const r = p ? await action(api("options/verrou-auto", "POST", { valeur: i.value, ...p })) : null;
   if (r) { i.dataset.avant = r.verrou_auto; rafraichir(); } else i.value = avant;
 }

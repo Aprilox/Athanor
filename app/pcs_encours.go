@@ -479,7 +479,7 @@ func (e *equipePC) fusionnerEnCoursPC(j Jalon, x EnCoursPC, arbre string, ident 
 	if err != nil {
 		return "", "", false
 	}
-	cc := gTravailGH(e.projet, "commit-tree", strings.TrimSpace(string(t)), "-p", x.Base, "-m", "Work in progress of "+j.ID+" by "+x.Nom)
+	cc := gTravailGH(e.projet, "commit-tree", strings.TrimSpace(string(t)), "-p", x.Base, "-m", "Work in progress "+avecJalon("of "+j.ID+" ")+"by "+x.Nom)
 	cc.Env = append(cc.Env, "GIT_AUTHOR_NAME="+firstNonEmpty(x.Nom, "Athanor"), "GIT_AUTHOR_EMAIL=athanor@users.noreply.github.com",
 		"GIT_COMMITTER_NAME=Athanor", "GIT_COMMITTER_EMAIL=athanor@users.noreply.github.com")
 	out, err := cc.Output()
@@ -489,7 +489,7 @@ func (e *equipePC) fusionnerEnCoursPC(j Jalon, x EnCoursPC, arbre string, ident 
 	}
 	_ = gTravailGH(e.projet, "update-ref", "refs/athanor/repris/"+refJalonPC(j.ID)+"-"+x.PC, commit).Run() // kept, whatever happens
 	avant, _ := gProjetGH(e.projet+"/.git", "rev-parse", "HEAD")
-	args := append(append([]string{}, ident...), "merge", "--no-edit", "-m", "Go on with "+j.ID+" from the work in progress of "+x.Nom, commit)
+	args := append(append([]string{}, ident...), "merge", "--no-edit", "-m", "Go on "+avecJalon("with "+j.ID+" ")+"from the work in progress of "+x.Nom, commit)
 	if err := gTravailGH(e.projet, args...).Run(); err != nil {
 		_ = gTravailGH(e.projet, "merge", "--abort").Run()
 		if apres, _ := gProjetGH(e.projet+"/.git", "rev-parse", "HEAD"); apres != avant || !propreTravailPC(e.projet) {

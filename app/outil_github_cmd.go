@@ -508,10 +508,13 @@ func consigneSecretsGH(p, base string, secrets []string) error {
 
 // reWorkflowSensible: what a workflow line can do with the repository's secrets: read them or the token (a
 // reusable workflow's secrets: inherit too), run someone else's code with them (pull_request_target, workflow_run),
-// widen the token's rights; reUsesGH: an action it calls, checked apart (GitHub's own and the repository's are fine).
+// widen the token's rights (3.5.3: only a write grant, "contents: read" narrows them); reUsesGH: an action it calls,
+// checked apart (GitHub's own and the repository's are fine); rePermissionsGH: a permissions key, held when removed
+// (the token then gets the repository's default rights back, maybe write ones).
 var (
-	reWorkflowSensible = regexp.MustCompile(`(?i)\bsecrets\s*[.\[:]|\(\s*secrets\s*\)|github\.token|GITHUB_TOKEN|\bpull_request_target\b|\bworkflow_run\b|\bpermissions\s*:|\bwrite-all\b|\bid-token\b|[\w-]+\s*:\s*write\b`)
+	reWorkflowSensible = regexp.MustCompile(`(?i)\bsecrets\s*[.\[:]|\(\s*secrets\s*\)|github\.token|GITHUB_TOKEN|\bpull_request_target\b|\bworkflow_run\b|\bwrite-all\b|[\w-]+\s*:\s*write\b`)
 	reUsesGH           = regexp.MustCompile(`^\s*-?\s*uses\s*:\s*["']?([^\s"'#]+)`)
+	rePermissionsGH    = regexp.MustCompile(`(?i)^\s*permissions\s*:`)
 )
 
 func ligneWorkflowSensible(l string) bool {
@@ -559,6 +562,10 @@ func workflowsSensiblesGH(miroir, sha string, trouves []string) []string {
 				ligne++
 			case strings.HasPrefix(l, "-"):
 				resteA--
+				if cle := fmt.Sprintf("%s:%d%s", fichier, ligne, genre); rePermissionsGH.MatchString(l[1:]) && !vus[cle] {
+					vus[cle] = true
+					autres = append(autres, cle)
+				}
 			case strings.HasPrefix(l, "\\"):
 			default:
 				return trouves
@@ -1527,6 +1534,9 @@ func messageEnCours(projet string) string {
 		if strings.HasPrefix(l, "- [ ] ") {
 			t := decouperJalon(strings.TrimSpace(strings.TrimRight(l[6:], "\r"))).Titre
 			t = strings.Replace(t, " : ", ": ", 1)
+			if f := strings.Fields(t); len(f) > 1 && reIDJalonCommit.MatchString(f[0]) && !jalonsDansCommits(".") {
+				t = strings.TrimSpace(strings.TrimPrefix(t, f[0]))
+			}
 			if utf8.RuneCountInString(t) > 72 {
 				t = string([]rune(t)[:72]) + "…"
 			}
@@ -1538,7 +1548,7 @@ func messageEnCours(projet string) string {
 	return "Work in progress (saved from Athanor)"
 }
 
-// enregistrerGH: the work as it stands committed ("M3: title (in progress)"), by the app, without Claude:
+// enregistrerGH: the work as it stands committed ("title (in progress)", "M3 title (in progress)" with the milestones in commits), by the app, without Claude:
 // to push it for someone else to take over, when the quota is out for instance.
 // envIdentiteGH: the author of a commit Athanor makes itself: the project's GitHub identity, else git's
 // own, else "Athanor" when git has none.
@@ -1656,4 +1666,42 @@ func detailSortieGH(s string) string {
 		l = l[len(l)-3:]
 	}
 	return coupeOctets(strings.Join(l, " · "), 300)
+}
+
+// jalonsDansCommits: Settings › Integrations › GitHub › The milestone in commit messages (COMMIT_MILESTONE=1). Off by
+// default: the commits, and the GitHub Actions runs named after them, say what changed, never a milestone's number.
+// kit: where to read .env when this process did not load it ("" for the pilot, which did).
+func jalonsDansCommits(kit string) bool {
+	if v, ok := os.LookupEnv("COMMIT_MILESTONE"); ok || kit == "" {
+		return v == "1"
+	}
+	for _, l := range LireEnv(filepath.Join(kit, ".env")) {
+		if l.Cle == "COMMIT_MILESTONE" {
+			return l.Valeur == "1"
+		}
+	}
+	return false
+}
+
+// reIDJalonCommit: a milestone's number at the head of a title ("M3", "M12b1", "M4.1:").
+var reIDJalonCommit = regexp.MustCompile(`^M\d[\w.-]*:?$`)
+
+// consigneCommitsJalon: added to Claude's instructions when the user wants the milestones in the history.
+const consigneCommitsJalon = "\n## Commit messages\n\nThe user wants the milestones in the history: start each commit's subject with its milestone (`M3: Add the contact form with validation`). This replaces the rule above that keeps them out of commit messages.\n"
+
+func prefixeCommitJalon(ident string) string { return avecJalon(ident + ": ") }
+
+// avecJalon: s with the milestones in commits, "" without.
+func avecJalon(s string) string {
+	if jalonsDansCommits("") {
+		return s
+	}
+	return ""
+}
+
+func messageFusionOuvrier(ident string) string {
+	if jalonsDansCommits("") {
+		return fmt.Sprintf("Merge auto/%s (worker %s)", ident, ident)
+	}
+	return "Merge a parallel worker's work"
 }

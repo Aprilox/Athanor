@@ -332,7 +332,7 @@ func interditDistance(r *http.Request) bool {
 		strings.HasPrefix(p, "/api/distance/demandes/"): // a pairing answered by a device with My Athanors (apiDistanceDemande)
 		return false
 	case strings.HasPrefix(p, "/api/distance"), strings.HasPrefix(p, "/api/instance"),
-		p == "/api/mot-de-passe", p == "/api/ouvrir", p == "/api/quitter", strings.HasPrefix(p, "/api/mcp"), // the hub's MCP and its pairing: local only
+		p == "/api/ouvrir", p == "/api/quitter", strings.HasPrefix(p, "/api/mcp"), // the hub's MCP and its pairing: local only
 		p == "/api/clients", p == "/api/annonce", p == "/api/instances", p == "/api/distants", // MCP clients, the instances of this PC: the computer only
 		strings.HasPrefix(p, "/api/athanors/") && (r.Method != http.MethodPost || strings.HasPrefix(p, "/api/athanors/attentes/")): // My Athanors: a linked one removed (who may open it: apiAthanorModifier)
 		return true
@@ -342,7 +342,7 @@ func interditDistance(r *http.Request) bool {
 		return true
 	case p == "/api/extensions/corrections/appliquer": // writes into a folder of the computer
 		return true
-	case p == "/api/options/rappels-natif", p == "/api/options/verrou-auto": // native mode's reminders, the auto-lock: the computer only
+	case p == "/api/options/rappels-natif": // native mode's reminders: the computer only (the password and the auto-lock: with the password retyped, mdpAppareil)
 		return true
 	case p == "/api/sante/agent-serveurs": // B63: Docker, the vault and a real session, forced without the password
 		return true

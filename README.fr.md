@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.5.2.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/3.5.3.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
 
@@ -38,7 +38,7 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="Le Suivi d'un projet livré : Le code à côté de l'Avancement, avec le final de la livraison 2 (la composition du projet par langage, ses jalons, commits, fichiers, lignes, temps de travail et attente de quota) et le bouton Rejouer ; l'Avancement avec ses attentes de quota ; la Consommation en dessous" width="100%"><br><sub><b>Le code</b>, à côté de l'Avancement : le projet rejoué depuis son premier commit, et son final une fois livré.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="Le Suivi d'un projet en cours de travail : Le code à côté de l'Avancement, en direct : le point du chef sur un fichier de src avec un sous-agent critic relié à lui par un pointillé, le travailleur parallèle M7 sur ses propres fichiers, des étoiles pointillées pour les fichiers écrits mais pas encore commités, le dernier commit sous le ciel avec Rejouer et le son coupé ; l'Avancement avec sa projection et ses attentes du quota ; la Consommation en dessous" width="100%"><br><sub><b>Le code</b>, à côté de l'Avancement : le projet rejoué depuis son premier commit, et son final une fois livré.</sub></td>
     <td width="50%" valign="top"><img src="docs/images/milestones.png" alt="La fenêtre Jalons et preuves : cinq jalons faits avec le nombre d'images de chacun ; M3 ouvert avec ses fichiers, ses tests, son temps de travail et sa part du quota de la semaine, ce qui a changé en trois lignes, puis l'écran d'accueil avant et après, sur l'ordinateur ou le téléphone" width="100%"><br><sub><b>Jalons et preuves</b> : chaque jalon fait avec ses chiffres et ses écrans avant et après.</sub></td>
   </tr>
 </table>

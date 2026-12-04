@@ -5,7 +5,7 @@
 Another Athanor, on this PC, on your network or on a VPS, can be linked to this one: its projects and its Servers module come into your hub, and you drive its pilots from here. No link is made without the 6-digit code it shows **and** its owner's yes. In the app, *Guide › Add a remote Athanor* walks through the same steps; Claude Desktop is in [MCP.md](MCP.md).
 
 <p align="center">
-  <img src="images/integrations.png" alt="Settings › Integrations: in the middle, the Remote Athanors card with no remote Athanor linked yet, the Add a remote Athanor form (its remote access address, the 6-digit code, Add), then On this PC and On the local network; GitHub above it, and on the right the MCP clients card, where the other Athanor opens its code with Connect a client" width="100%">
+  <img src="images/integrations.png" alt="Settings › Integrations: in the middle, the Remote Athanors card with no remote Athanor linked yet, the Add a remote Athanor form (its remote access address, the 6-digit code); GitHub above it, connected, and on the right the MCP clients card, where the other Athanor opens its code with Connect a client" width="100%">
 </p>
 
 **Remote Athanor or My Athanors?** A remote Athanor lends you some of its projects and tools through its MCP, as its owner chooses: they come into your own *Projects*, and you start or stop their pilots from here. [My Athanors](HUB.md#my-athanors) (since 3.3.0) opens another Athanor's whole interface instead, apart from this one's pages: this Athanor becomes one of its trusted devices, paired through its remote access with the link and the code of *Settings › Remote › Pair a device*. The two are separate pairings, each with its own code and its owner's yes.

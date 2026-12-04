@@ -149,7 +149,10 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusBadGateway, "GitHub: unreadable answer from WSL")
 		return
 	}
-	s.ecrireJSON(w, c)
+	s.ecrireJSON(w, struct {
+		ConnexionGH
+		JalonsCommits bool `json:"jalons_commits"`
+	}{c, jalonsDansCommits(k.Racine)})
 }
 
 func (s *Serveur) apiGitHubVoir(w http.ResponseWriter, r *http.Request) {
@@ -525,4 +528,42 @@ func (s *Serveur) suivreGitHub(ancien, nouveau string) {
 // oublierGitHub: the project's folder went to the recycle bin, its key is deleted (best effort).
 func (s *Serveur) oublierGitHub(p Projet) {
 	_, _ = s.executerGitHub(p, 5*time.Minute, "delier")
+}
+
+// reexaminerBlocagesGH: a push held only for GitHub Actions workflows is checked again once, a while after Athanor
+// starts, with this version's rule (an update may have narrowed it: before 3.5.2 any workflow change was held, before
+// 3.5.3 any permissions line): pushed if nothing sensitive is left, else held again with the lines that are. Only
+// where automatic push is on; never for several computers (their pilot pushes after merging the others' work).
+func (s *Serveur) reexaminerBlocagesGH() {
+	time.Sleep(time.Minute) // after the start's own work
+	s.mu.Lock()
+	projets := append([]Projet{}, s.config.Projets...)
+	s.mu.Unlock()
+	if !s.kitCourant().Valide() {
+		return
+	}
+	for _, p := range projets {
+		if v, err := s.etatGitHub(p); err == nil && v.Lie && v.Auto && !v.Equipe && blocageWorkflowsSeul(v.Dernier) {
+			_, _ = s.executerGitHub(p, 20*time.Minute, "pousser", "--auto")
+		}
+	}
+}
+
+// blocageWorkflowsSeul: the last push was held, for workflow lines only (no possible secret among them).
+func blocageWorkflowsSeul(dernier json.RawMessage) bool {
+	var d struct {
+		Resultat string `json:"resultat"`
+		Fichiers []struct {
+			Genre string `json:"genre"`
+		} `json:"fichiers"`
+	}
+	if json.Unmarshal(dernier, &d) != nil || d.Resultat != "bloque" || len(d.Fichiers) == 0 {
+		return false
+	}
+	for _, f := range d.Fichiers {
+		if f.Genre != "GitHub Actions workflow" {
+			return false
+		}
+	}
+	return true
 }

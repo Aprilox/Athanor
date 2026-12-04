@@ -6,7 +6,13 @@ package main
 // writes nothing new.
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -170,4 +176,219 @@ func (s *Serveur) apiReplay(w http.ResponseWriter, r *http.Request) {
 		"reouverture": raisonReouverture(&rouverte), "rouvert": rouverte.Le != "",
 		"livre": reStatusDonePilote.MatchString(lireTexteLivraison(filepath.Join(p.Atelier(), "FINAL_REPORT.md"))),
 	})
+}
+
+// ActiviteCiel: one thing Claude does in the pilot's current cycle, as the live sky shows it between two commits.
+// K: "lit" (Read), "ecrit" (Edit, Write), "cmd" (a command), "agent" (a sub-agent starts), "fin" (it has answered).
+// Q: who does it: "" the lead, "M4" a parallel worker, "M4>ab12cd34" one of their sub-agents; S: the sub-agent that
+// starts or ends; N: a sub-agent's kind ("critic"). P: the file, relative to the project. ID: the log and the
+// line's place in it, so that the sky shows each once.
+type ActiviteCiel struct {
+	ID string `json:"id"`
+	K  string `json:"k"`
+	P  string `json:"p,omitempty"`
+	Q  string `json:"q,omitempty"`
+	S  string `json:"s,omitempty"`
+	N  string `json:"n,omitempty"`
+}
+
+// PCCiel: another computer of the team building a milestone now, and the files the plan gives it.
+type PCCiel struct {
+	Nom      string   `json:"nom"`
+	Jalon    string   `json:"jalon"`
+	Fichiers []string `json:"fichiers"`
+}
+
+const finJournalActivite = 256 << 10 // shortcut: the last 256 KB of each log; a huge tool result last hides the call before it
+
+// apiActiviteCiel: GET /api/projets/{nom}/activite: what Claude is doing in the pilot's cycle (the lead, its parallel
+// workers and their sub-agents), read from the end of their logs, nothing while the pilot does not run; and the
+// other computers of the team at work, from what they published last (their logs stay on them).
+func (s *Serveur) apiActiviteCiel(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.projetNomme(r.PathValue("nom"))
+	if !ok {
+		s.erreur(w, http.StatusNotFound, "Unknown project")
+		return
+	}
+	a, actif := []ActiviteCiel{}, p.PiloteActif()
+	if actif {
+		for _, j := range p.JournauxCycle() {
+			a = append(a, activiteJournal(j)...)
+		}
+	}
+	pcs := []PCCiel{}
+	pcsMu.Lock()
+	c := pcsCache[p.Nom]
+	pcsMu.Unlock()
+	if c != nil && c.vue.Actif {
+		plan := p.LirePlan()
+		for _, x := range c.vue.PCs {
+			if x.EnLigne && x.Pilote && x.Jalon != "" {
+				pcs = append(pcs, PCCiel{Nom: x.Nom, Jalon: x.Jalon, Fichiers: fichiersJalonCiel(plan, x.Jalon)})
+			}
+		}
+	}
+	s.ecrireJSON(w, map[string]any{"actif": actif, "a": a, "pcs": pcs})
+}
+
+// fichiersJalonCiel: the files a milestone's "Files:" names ("src/a.ts (new)" → "src/a.ts").
+func fichiersJalonCiel(plan []Jalon, jalon string) []string {
+	f := []string{}
+	for _, j := range plan {
+		if j.ID != identJalon(jalon) {
+			continue
+		}
+		for _, x := range strings.Split(j.Fichiers, ",") {
+			if m := strings.Fields(x); len(m) > 0 {
+				if c := path.Clean(strings.Trim(m[0], "`*")); c != "." && !strings.HasPrefix(c, "../") && !path.IsAbs(c) {
+					f = append(f, c)
+				}
+			}
+		}
+	}
+	return f
+}
+
+// activiteJournal: the actions at the end of a cycle log, oldest first, their files relative to the folder Claude
+// works in (its init line: the project, a worker's worktree, a WSL path alike).
+func activiteJournal(chemin string) []ActiviteCiel {
+	f, err := os.Open(chemin)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	cwd := ""
+	br := bufio.NewReaderSize(io.LimitReader(f, 4<<20), 64<<10)
+	for i := 0; i < 20 && cwd == ""; i++ { // hooks' lines can come before it
+		l, err := br.ReadBytes('\n')
+		var e struct{ Subtype, Cwd string }
+		if json.Unmarshal(l, &e) == nil && e.Subtype == "init" {
+			cwd = e.Cwd
+		}
+		if err != nil {
+			break
+		}
+	}
+	st, err := f.Stat()
+	if cwd == "" || err != nil {
+		return nil
+	}
+	off := max(0, st.Size()-finJournalActivite)
+	b := make([]byte, st.Size()-off)
+	n, _ := f.ReadAt(b, off)
+	b = b[:n]
+	if off > 0 { // the first line is cut in half
+		k := bytes.IndexByte(b, '\n')
+		if k < 0 {
+			return nil
+		}
+		off += int64(k + 1)
+		b = b[k+1:]
+	}
+	qui, agents := OuvrierDe(chemin), map[string]string{} // agents: the sub-agents started, their kind
+	var out []ActiviteCiel
+	for {
+		k := bytes.IndexByte(b, '\n')
+		if k < 0 { // the line being written
+			return out
+		}
+		if l := b[:k]; bytes.Contains(l, []byte(`"tool_use"`)) || len(agents) > 0 && bytes.Contains(l, []byte(`"tool_result"`)) {
+			for i, a := range actionsLigne(l, cwd, qui, agents) {
+				a.ID = filepath.Base(chemin) + ":" + strconv.FormatInt(off+int64(i), 10)
+				out = append(out, a)
+			}
+		}
+		off += int64(k + 1)
+		b = b[k+1:]
+	}
+}
+
+// actionsLigne: the tool calls of one line of Claude's stream that the sky shows, and the sub-agents that answered.
+func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []ActiviteCiel {
+	var e struct {
+		Type    string
+		Parent  string `json:"parent_tool_use_id"`
+		Message struct {
+			Content []struct {
+				Type, Name, ID string
+				Resultat       string `json:"tool_use_id"`
+				Input          struct {
+					FilePath     string `json:"file_path"`
+					NotebookPath string `json:"notebook_path"`
+					Type         string `json:"subagent_type"`
+				}
+			}
+		}
+	}
+	if json.Unmarshal(ligne, &e) != nil {
+		return nil
+	}
+	sous := func(id string) string { return qui + ">" + id[max(0, len(id)-8):] }
+	q, nq := qui, ""
+	if e.Parent != "" {
+		q, nq = sous(e.Parent), agents[e.Parent]
+	}
+	var out []ActiviteCiel
+	for _, c := range e.Message.Content {
+		a := ActiviteCiel{Q: q, N: nq}
+		switch {
+		case c.Type == "tool_result" && e.Type == "user":
+			if _, ok := agents[c.Resultat]; !ok {
+				continue
+			}
+			a.K, a.S, a.N = "fin", sous(c.Resultat), ""
+		case c.Type != "tool_use" || e.Type != "assistant":
+			continue
+		case c.Name == "Read":
+			a.K, a.P = "lit", c.Input.FilePath
+		case c.Name == "Edit", c.Name == "Write", c.Name == "MultiEdit":
+			a.K, a.P = "ecrit", c.Input.FilePath
+		case c.Name == "NotebookEdit":
+			a.K, a.P = "ecrit", c.Input.NotebookPath
+		case c.Name == "Bash", c.Name == "PowerShell":
+			a.K = "cmd"
+		case c.Name == "Agent", c.Name == "Task":
+			if c.ID == "" {
+				continue
+			}
+			agents[c.ID] = coupeValide(c.Input.Type, 40)
+			a.K, a.S, a.N = "agent", sous(c.ID), agents[c.ID]
+		default:
+			continue
+		}
+		if a.K == "lit" || a.K == "ecrit" {
+			if a.P = cheminCiel(cwd, a.P); a.P == "" {
+				continue
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// cheminCiel: a file Claude names, relative to the folder it works in, with "/" ("" outside it, in .git or in the
+// workshop .athanor, which the sky does not draw).
+func cheminCiel(cwd, p string) string {
+	norm := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, `\`, "/"), "/") }
+	c, f := norm(cwd), norm(p)
+	disque := func(s string) bool { return len(s) > 1 && s[1] == ':' }
+	if f == "" || c == "" { // no folder known (or "/": not a project)
+		return ""
+	}
+	if !strings.HasPrefix(f, "/") && !disque(f) {
+		f = c + "/" + f
+	}
+	if len(f) <= len(c)+1 || f[len(c)] != '/' || f[:len(c)] != c && !(disque(c) && strings.EqualFold(f[:len(c)], c)) {
+		return ""
+	}
+	rel := path.Clean(f[len(c)+1:])
+	for _, x := range []string{"..", ".git", ".athanor"} {
+		if rel == x || strings.HasPrefix(rel, x+"/") {
+			return ""
+		}
+	}
+	if rel == "." {
+		return ""
+	}
+	return rel
 }

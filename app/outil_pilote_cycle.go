@@ -1840,7 +1840,7 @@ The user chose **automation**: this project carries out the tasks of ` + "`.atha
 - **The report is the deliverable**: the one the request names (its file, its place, its form); with none named, ` + "`REPORT.md`" + ` at the root of the project, in the request's language. Each finding says how serious it is, where, the steps to see it again, what was expected and what happened. Complete it after every task, never only at the end.
 - **A milestone is a task.** The framing plans the request's tasks in the order they need (one task, or a few related ones a session can carry out, per milestone), not product phases: no skeleton, no complete slice, no polish, no ` + "`deliverable/`" + `, no ` + "`TEST_GUIDE.md`" + `. ` + "`.athanor/docs/REQUIREMENTS.md`" + ` lists the tasks and what the report must say, ` + "`ARCHITECTURE.md`" + ` what exists and how the tasks reach it (addresses, accounts, tools). The last milestone rereads the whole report (complete, clear, nothing found left out), puts back what the request asks to put back, then writes ` + "`.athanor/FINAL_REPORT.md`" + ` with ` + "`STATUS: DONE`" + `.
 - **The check** (` + "`.athanor/check.sh`" + `, with its ` + "`quick`" + ` mode) checks only what the tasks need: what you work on answers, the tools are there, the report exists. Never a build or a test suite of the project unless the request asks for one.
-- **Each task ends with a commit** (` + "`Mn: …`" + `) of the report and of what the request asked the task to change, nothing else: the pilot counts a task as done by its commit.
+- **Each task ends with a commit** of the report and of what the request asked the task to change, nothing else: the pilot counts a task as done by its commit.
 - **What you create or change to carry out the tasks** (test accounts, orders, data, settings) is noted in ` + "`.athanor/LOG.md`" + ` as you go. When the request asks to put things back as they were, take a backup before the first task changes anything (a database dump, a copy of the files, into ` + "`.athanor/`" + `), restore it in the last milestone, then check that nothing of the tasks is left.
 - ` + "`tester`" + ` and ` + "`critic`" + ` run only if the request asks for them; a sub-agent may carry out tasks beside you (several users simulated at once).
 - **With the fast mode,** its final verification fixes nothing either: the full check, then every open line of ` + "`.athanor/BUGS.md`" + ` moved into the report and the whole report reread; then ` + "`.athanor/FAST_DEBT`" + ` is deleted.
@@ -2429,6 +2429,9 @@ func lancerPilote(args []string) int {
 		p.phraseLangue = "Write all your messages in English (they show in the application's log), as well as the documents, the .athanor files and the sub-agents' briefs."
 	}
 	cb.WriteString(enteteLangue + p.phraseLangue + "\n")
+	if jalonsDansCommits("") {
+		cb.WriteString(consigneCommitsJalon)
+	}
 	_ = os.WriteFile(p.consignes, cb.Bytes(), 0o644)
 
 	if b, err := os.ReadFile(filepath.Join(p.modeles, "PC_TOOLS_GUIDE.md")); err == nil {

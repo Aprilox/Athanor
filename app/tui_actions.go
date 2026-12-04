@@ -20,6 +20,9 @@ func (a *appTUI) touche(ev evenementTUI) {
 		return
 	}
 	switch {
+	case a.lienSeul != "" && a.dialogue == nil && a.form == nil: // the link alone: any key goes back
+		a.lienSeul = ""
+		return
 	case a.dialogue != nil: // over a form too (Discard what was typed?)
 		a.toucheDialogue(ev)
 		return
@@ -56,12 +59,12 @@ func (a *appTUI) touche(ev evenementTUI) {
 	}
 }
 
-// lettrePage: the letters Remote gives a meaning of its own (o, v, r, d; m, c, t: the address), small or capital.
+// lettrePage: the letters Remote gives a meaning of its own (o, v, r, d; m, c, t: the address; l: the link alone), small or capital.
 func (a *appTUI) lettrePage(k string) string {
 	if len([]rune(k)) != 1 || a.page != pDistance || a.dist == nil {
 		return ""
 	}
-	if l := strings.ToLower(k); strings.Contains("ovrdmct", l) {
+	if l := strings.ToLower(k); strings.Contains("ovrdmctl", l) {
 		return l
 	}
 	return ""

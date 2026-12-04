@@ -73,6 +73,9 @@ func (a *appTUI) raccourcisDistance() []raccourci {
 	if a.dist.Chiffres != "" {
 		r = append(r, raccourci{"v", t("Show the code")})
 	}
+	if l, _ := a.lienDistance(); l != "" {
+		r = append(r, raccourci{"l", t("The link alone, to copy it")})
+	}
 	if len(a.dist.Appareils) > 0 {
 		r = append(r, raccourci{"r", t("Rename")}, raccourci{"d", t("Remove")})
 	}
@@ -131,8 +134,9 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 	fond := p.panneau
 	d := a.dist
 	var qrM [][]bool
-	if d != nil && d.Etat == "pret" && d.Lien != "" {
-		qrM = matriceQR(d.Lien)
+	lienQR, quelQR := a.lienDistance()
+	if lienQR != "" {
+		qrM = matriceQR(lienQR)
 	}
 	// the QR code first: top left, whole, always at the same place whatever the texts say; they go beside
 	// it (or under it in a narrow terminal)
@@ -186,7 +190,7 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 	case "erreur":
 		ajouter("✖ "+firstNonEmpty(d.Message, a.t("The tunnel did not start.")), a.st(p.erreur, fond))
 	}
-	if d.Etat == "pret" && d.Lien != "" {
+	if quelQR == "appairage" {
 		vide()
 		lignes = append(lignes, segTUI{a.t("Pair a device"), a.gras(p.encre, fond)})
 		ajouter(a.t("Scan it with the phone's camera, or open this link on the device:"), a.st(p.muet, fond))
@@ -196,6 +200,7 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 			lignes = append(lignes, segTUI{string(r[:n]), a.st(p.accent, fond)})
 			r = r[n:]
 		}
+		lignes = append(lignes, segTUI{"l · " + a.t("The link alone, to copy it"), a.st(p.accent, fond)})
 		ajouter(a.t("Single-use link, renewed by itself")+" ("+dureeCourteTUI(d.Expire)+"). "+a.t("Never send it to anyone: whoever opens it gets in."), a.st(p.muet, fond))
 		vide()
 		lignes = append(lignes, segTUI{a.t("Then, the code to type on the device"), a.gras(p.encre, fond)})
@@ -214,7 +219,7 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 		ajouter("✔ "+a.t("Your domain: {0}", "https://"+d.Domaine), a.st(p.ok, fond))
 		ajouter(a.t("A fixed address: the devices keep their access when the computer restarts."), a.st(p.muet, fond))
 	case d.DomaineEtape == "connexion":
-		ajouter(a.t("Sign in to Cloudflare in a browser (your phone or another computer): open this link, then choose your domain."), a.st(p.encre, fond))
+		ajouter(a.t("Scan the code with your phone, or open this link in a browser on another computer: sign in to Cloudflare, then choose your domain."), a.st(p.encre, fond))
 		for r := []rune(d.DomaineLien); len(r) > 0; {
 			n := min(len(r), max(1, lt))
 			lignes = append(lignes, segTUI{string(r[:n]), a.st(p.accent, fond)})
@@ -222,6 +227,8 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 		}
 		if d.DomaineLien == "" {
 			ajouter(a.t("Updating…"), a.st(p.muet, fond))
+		} else {
+			lignes = append(lignes, segTUI{"l · " + a.t("The link alone, to copy it"), a.st(p.accent, fond)})
 		}
 	case d.DomaineEtape == "creation":
 		ajouter(a.t("Creating the tunnel and the address…"), a.st(p.muet, fond))
@@ -271,6 +278,50 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 			a.zone(ix-1, iy+i-debut, lt+1, 1, func() { a.selApp = k })
 		}
 	}
+}
+
+// lienDistance: the link the Remote page offers now, and which: Cloudflare's sign-in while a domain is being set up
+// (its QR code too: the phone signs in, the terminal has no browser), else the pairing link.
+func (a *appTUI) lienDistance() (lien, quel string) {
+	d := a.dist
+	switch {
+	case d == nil:
+	case d.DomaineEtape == "connexion" && d.DomaineLien != "":
+		return d.DomaineLien, "cloudflare"
+	case d.Etat == "pret" && d.Lien != "":
+		return d.Lien, "appairage"
+	}
+	return "", ""
+}
+
+// dessinerLienSeul: that link alone on the screen, from the first column, no frame nor QR code beside it, and the
+// mouse left to the terminal: selected, it copies whole (its line ends apart, which a browser's address bar drops).
+// Where the terminal allows it (OSC 52), it is in the clipboard already. False: no such link any more.
+func (a *appTUI) dessinerLienSeul(e *ecranT) bool {
+	lien, quel := a.lienDistance()
+	if quel != a.lienSeul {
+		a.lienSeul = ""
+		return false
+	}
+	p := a.pal
+	titre := a.t("Pair a device")
+	if quel == "cloudflare" {
+		titre = a.t("Sign in to Cloudflare")
+	}
+	e.texte(0, 0, e.l, titre, a.gras(p.encre, p.fond))
+	y := 2
+	for r := []rune(lien); len(r) > 0 && y < e.h; y++ {
+		n := min(len(r), e.l)
+		e.texte(0, y, e.l, string(r[:n]), a.st(p.accent, p.fond))
+		r = r[n:]
+	}
+	for _, li := range envelopper(a.t("Select it with the mouse and copy it (your terminal may have put it in the clipboard already), then open it in a browser. Any key: back."), e.l) {
+		if y++; y < e.h {
+			e.texte(0, y, e.l, li, a.st(p.muet, p.fond))
+		}
+	}
+	e.sansSouris, e.aCopier = true, lien
+	return true
 }
 
 // dureeCourteTUI: seconds as "1 min 40 s" / "18 s".
@@ -324,6 +375,10 @@ func (a *appTUI) toucheDistance(k string, defiler func(*int, int)) {
 					a.agir("POST", "distance", map[string]bool{"actif": false}, rafraichir)
 				}
 			})
+	case "l":
+		if _, quel := a.lienDistance(); quel != "" {
+			a.lienSeul = quel
+		}
 	case "v":
 		if d.Chiffres != "" {
 			a.chiffresJusque = time.Now().Add(montrerChiffresTUI)

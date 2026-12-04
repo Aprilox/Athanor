@@ -250,7 +250,7 @@ func TestDistanceAppairage(t *testing.T) {
 	// what a device never does
 	for _, c := range []struct{ m, p string }{
 		{"POST", "/api/distance"}, {"POST", "/api/distance/domaine"},
-		{"POST", "/api/mot-de-passe"}, {"POST", "/api/ouvrir"}, {"GET", "/api/env?secrets=1"}, {"POST", "/api/instance/montrer"},
+		{"POST", "/api/ouvrir"}, {"GET", "/api/env?secrets=1"}, {"POST", "/api/instance/montrer"},
 		{"POST", "/api/sante/agent-serveurs"}, // B63: Docker, the vault and a real session
 	} {
 		if w := appelDistance(h, c.m, c.p, cle, "{}", api...); w.Code != http.StatusForbidden {
@@ -333,6 +333,65 @@ func TestDistanceMotDePasse(t *testing.T) {
 	s.apiDeverrouiller(w, r)
 	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "Wrong password") {
 		t.Fatalf("window: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Security from a paired device (3.5.3): the password set, changed and removed there, the auto-lock and the default
+// permissions, each with Athanor's password retyped once there is one; wrong ones count with the unlock's
+// attempts; an empty vault only in the window; the window keeps its own session.
+func TestDistanceSecurite(t *testing.T) {
+	s, h, _ := serveurDistance(t)
+	api := []string{"X-Athanor", "jeton"}
+	cle := appairerTest(t, s, h)
+	poster := func(chemin, corps string) *httptest.ResponseRecorder {
+		return appelDistance(h, "POST", chemin, cle, corps, api...)
+	}
+	reste := func(w *httptest.ResponseRecorder, n int) {
+		t.Helper()
+		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"`+strconv.Itoa(n)+`"`) {
+			t.Fatalf("expected %d attempt(s) left: %d %s", n, w.Code, w.Body.String())
+		}
+	}
+	// no password yet: the device sets the first one; it stays open, the window locks
+	if w := poster("/api/mot-de-passe", `{"nouveau":"premier mot de passe"}`); w.Code != http.StatusOK {
+		t.Fatalf("first password from a device: %d %s", w.Code, w.Body.String())
+	}
+	if w := appelDistance(h, "GET", "/api/journal", cle, "", api...); w.Code != http.StatusOK {
+		t.Fatalf("the device that set it is locked: %d", w.Code)
+	}
+	if !s.verrouillePour(httptest.NewRequest("GET", "/api/journal", nil)) {
+		t.Fatal("the window open without the new password")
+	}
+	// the auto-lock and the default permissions: the password retyped, wrong ones counted together
+	reste(poster("/api/options/verrou-auto", `{"valeur":"8h","mot_de_passe":"faux"}`), essaisMdpDistance-1)
+	reste(poster("/api/reglages/permissions", `{"usage":"assistant","mode":"auto","mot_de_passe":"faux"}`), essaisMdpDistance-2)
+	if w := poster("/api/options/verrou-auto", `{"valeur":"8h","mot_de_passe":"premier mot de passe"}`); w.Code != http.StatusOK || s.config.VerrouAuto != "8h" {
+		t.Fatalf("auto-lock: %d %s", w.Code, w.Body.String())
+	}
+	if w := poster("/api/reglages/permissions", `{"usage":"assistant","mode":"auto","mot_de_passe":"premier mot de passe"}`); w.Code != http.StatusOK || s.config.PermissionsUsage["assistant"] != "auto" {
+		t.Fatalf("permissions: %d %s", w.Code, w.Body.String())
+	}
+	if w := poster("/api/reglages/permissions", `{"usage":"assistant","mode":"ignorer","confirmer":true,"mot_de_passe":"premier mot de passe"}`); w.Code != http.StatusForbidden {
+		t.Fatalf("Ignore permissions from a device: %d", w.Code)
+	}
+	// the vault emptied: the window only; the password changed with the current one (a wrong one counted)
+	if w := poster("/api/mot-de-passe", `{"vider_coffre":true,"nouveau":"un autre mot de passe"}`); w.Code != http.StatusForbidden {
+		t.Fatalf("empty vault from a device: %d", w.Code)
+	}
+	reste(poster("/api/mot-de-passe", `{"ancien":"faux","nouveau":"un autre mot de passe"}`), essaisMdpDistance-1)
+	session := s.session
+	if w := poster("/api/mot-de-passe", `{"ancien":"premier mot de passe","nouveau":"un autre mot de passe"}`); w.Code != http.StatusOK || strings.Contains(w.Header().Get("Set-Cookie"), "athanor_session") {
+		t.Fatalf("change from a device: %d %s %q", w.Code, w.Body.String(), w.Header().Get("Set-Cookie"))
+	}
+	if ok, _ := verifierMotDePasse(s.config.Sel, "un autre mot de passe", s.config.MotDePasseHash); !ok || s.session != session {
+		t.Fatal("password not changed, or the window's session changed by a device")
+	}
+	if w := poster("/api/mot-de-passe", `{"ancien":"un autre mot de passe","nouveau":""}`); w.Code != http.StatusOK || s.config.MotDePasseHash != "" {
+		t.Fatalf("removed from a device: %d %s", w.Code, w.Body.String())
+	}
+	// without a password, nothing to retype
+	if w := poster("/api/reglages/permissions", `{"usage":"assistant","mode":"manuel"}`); w.Code != http.StatusOK {
+		t.Fatalf("permissions without a password: %d %s", w.Code, w.Body.String())
 	}
 }
 

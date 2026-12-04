@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#security-in-short"><b>Security</b></a> ·
   <a href="docs/FAQ.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.5.2.md"><b>What's new</b></a> ·
+  <a href="docs/releases/3.5.3.md"><b>What's new</b></a> ·
   <a href="README.fr.md"><b>Français</b></a>
 </p>
 
@@ -38,7 +38,7 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="A delivered project's Overview: The code beside Progress, with the finale of delivery 2 (the project's make-up by language, its milestones, commits, files, lines, work time and quota wait) and the Replay button; Progress with its quota waits; Usage below" width="100%"><br><sub><b>The code</b>, beside Progress: the project replayed from its first commit, and its finale once delivered.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="A project being worked on, its Overview: The code beside Progress, live: the lead's point on a file of src with a critic sub-agent tied to it by a dotted line, the parallel worker M7 on its own files, dashed stars for files written but not committed yet, the last commit under the sky with Replay and the sound off; Progress with its projection and quota waits; Usage below" width="100%"><br><sub><b>The code</b>, beside Progress: the project replayed from its first commit, and its finale once delivered.</sub></td>
     <td width="50%" valign="top"><img src="docs/images/milestones.png" alt="The Milestones and proofs window: five milestones done with how many images each has; M3 open with its files, tests, work time and share of the week's quota, what changed in three lines, then the home screen before and after, on the computer or the phone" width="100%"><br><sub><b>Milestones and proofs</b>: each milestone done with its figures and its screens before and after.</sub></td>
   </tr>
 </table>

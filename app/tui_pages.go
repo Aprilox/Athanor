@@ -48,6 +48,9 @@ func (a *appTUI) dessiner(e *ecranT) {
 		a.dessinerCouches(e)
 		return
 	}
+	if a.lienSeul != "" && a.dialogue == nil && a.form == nil && a.dessinerLienSeul(e) {
+		return
+	}
 	a.barreHaut(e)
 	a.onglets(e, 1)
 	y, h, l := 2, e.h-3, e.l
@@ -327,7 +330,9 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		return arrete()
 	case "travail":
 		titre := t("Claude is working")
-		if o := strings.Fields(e.Ouvriers); len(o) > 0 {
+		if o := strings.Fields(e.Ouvriers); len(o) == 1 {
+			titre = t("One worker in parallel: {0}", o[0])
+		} else if len(o) > 1 {
 			titre = t("{0} workers in parallel: {1}", len(o), strings.Join(o, ", "))
 		} else if strings.HasPrefix(e.Etat, "Merging") {
 			titre = t("The lead merges the workers' branches")

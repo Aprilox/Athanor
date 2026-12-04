@@ -213,6 +213,9 @@ func (s *Serveur) apiChoisirPermissions(w http.ResponseWriter, r *http.Request) 
 		s.erreur(w, code, err.Error())
 		return
 	}
+	if !s.mdpAppareil(w, r, c.MotDePasse) { // from a paired device: Athanor's password retyped
+		return
+	}
 	s.mu.Lock()
 	if s.config.PermissionsUsage == nil {
 		s.config.PermissionsUsage = map[string]string{}

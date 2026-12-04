@@ -103,7 +103,11 @@ func (s *Serveur) apiVerrouAuto(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	avant := verrouAutoDe(s.config.VerrouAuto)
 	s.mu.Unlock()
-	if slices.Index(ordreVerrouAuto, c.Valeur) > slices.Index(ordreVerrouAuto, avant) {
+	if appareilDe(r) != "" { // from a paired device: any delay, with Athanor's password retyped
+		if !s.mdpAppareil(w, r, c.MotDePasse) {
+			return
+		}
+	} else if slices.Index(ordreVerrouAuto, c.Valeur) > slices.Index(ordreVerrouAuto, avant) {
 		if code, err := s.preuvePresence(r, c.MotDePasse); err != nil {
 			s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "verrouillage automatique refusé", Resultat: err.Error()})
 			s.erreur(w, code, err.Error())
