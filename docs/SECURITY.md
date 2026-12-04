@@ -25,7 +25,7 @@ Each rule has an automatic test in the CI and, where it can be shown for real, a
 | **I8** | No secret in the repository, the tests or the CI. | Tests generate fake values; no real account is used in the CI, and every push is scanned for secrets. |
 
 <p align="center">
-  <img src="images/security-model.svg" alt="The security model: an agent's request goes through the hub, which checks the link, then waits for your accord in production, and only Athanor's code acts with the infra key; below, the eight rules I1 to I8" width="100%">
+  <img src="/docs/images/security-model.svg" alt="The security model: an agent's request goes through the hub, which checks the link, then waits for your accord in production, and only Athanor's code acts with the infra key; below, the eight rules I1 to I8" width="100%">
 </p>
 
 **Native Windows mode.** It has no sandbox, so an agent could open the *code* key through DPAPI as you can. Linking an *infra* entry to a project, Servers tasks and giving infrastructure keys through *For you* are refused there by default, with an offer to switch to WSL (*Settings › This computer › Execution mode*); *Force, knowing the risk* allows it project by project, after a confirmation, and each forced use is logged.
