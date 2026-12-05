@@ -1318,6 +1318,9 @@ function menuMobile(ouvert) { document.body.classList.toggle("menu-ouvert", ouve
 menuMobile(false);
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && document.body.classList.contains("menu-ouvert")) { menuMobile(false); $("#btn-menu").focus(); } });
 TEL.addEventListener("change", () => menuMobile(false)); // a drawer left open never freezes the desktop page
+// a phone: the project's selector in the top bar, in place of the title that repeats it (app.css); back above the tabs
+const placerSelecteur = () => { if (TEL.matches) $("#barre-mobile").append($("#selecteur")); else $("#barre-onglets").prepend($("#selecteur")); };
+TEL.addEventListener("change", placerSelecteur); placerSelecteur();
 $("#btn-menu").addEventListener("click", () => menuMobile(!document.body.classList.contains("menu-ouvert")));
 $("#voile-menu").addEventListener("click", () => menuMobile(false));
 $("#nav-tiroir").addEventListener("click", (ev) => { if (ev.target.closest("nav a")) menuMobile(false); });
@@ -1974,7 +1977,8 @@ function aideChat() {
 // M227c: a thread follows its bottom only when the reader is there; scrolled up, "Go to the latest message" brings them back
 const auBas = (f) => f.scrollHeight - f.scrollTop - f.clientHeight < 80;
 // never hidden while it holds the keyboard focus (the focus would fall to the page): it goes when the focus leaves it
-function majBoutonBas(f) { const b = document.getElementById(f.id + "-bas"); if (b) b.hidden = (auBas(f) || !!f.querySelector(".carte-action-champs:not([hidden])")) && document.activeElement !== b; }
+// hidden at the bottom, while a card's fields are open, and with no message yet (the welcome alone has no "latest")
+function majBoutonBas(f) { const b = document.getElementById(f.id + "-bas"); if (b) b.hidden = (auBas(f) || !f.querySelector(".chat-msg") || !!f.querySelector(".carte-action-champs:not([hidden])")) && document.activeElement !== b; }
 document.addEventListener("focusout", (ev) => { const f = ev.target.classList && ev.target.classList.contains("chat-bas") && document.getElementById(ev.target.id.slice(0, -4)); if (f) setTimeout(() => majBoutonBas(f)); });
 const boutonBas = (id) => `<button type="button" class="btn btn-petit chat-bas" id="${id}-bas" hidden>${t("Go to the latest message")}</button>`;
 document.addEventListener("scroll", (ev) => { if (ev.target.classList && ev.target.classList.contains("chat-fil")) majBoutonBas(ev.target); }, true);
@@ -2885,7 +2889,9 @@ function listeDossiersHub(pv) {
 // while the conversation is empty; a sent message means it was read, and it is seen going into the i; a changed
 // power shows it again for a few seconds; the i shows or hides it. hc: the home's, ct: a project's chat
 const CAPACITES = { hc: "hub-capacites", ct: "chat-mode" }, CAP_DUREE = 6000, cap = { repli: {}, minuteur: {} };
-const capRepliee = (id, plein) => cap.repli[id] ?? !!plein;
+// hidden with the i: kept hidden on this device, never shown again by itself (only by the i)
+const capCachees = () => { try { return JSON.parse(localStorage.getItem("athanor.capacitesCachees") || "{}"); } catch (e) { return {}; } };
+const capRepliee = (id, plein) => cap.repli[id] ?? (!!capCachees()[id] || !!plein);
 const boutonCapacites = (id, plein) => { const nom = t(id === "hc" ? "What the assistant can do" : "What the chat can do");
   return `<button type="button" class="option-chat capacites-i" data-capacites="${id}" aria-controls="${CAPACITES[id]}" aria-expanded="${!capRepliee(id, plein)}" title="${h(nom)}" aria-label="${h(nom)}">${ic("info")}</button>`; };
 function replierCapacites(id, oui) {
@@ -2904,16 +2910,19 @@ function replierCapacites(id, oui) {
     p.classList.add("repliee"); p.style.cssText = ""; i.classList.add("recoit"); setTimeout(() => i.classList.remove("recoit"), 700);
   }, 460);
 }
-function montrerCapacites(id) { replierCapacites(id, false); cap.minuteur[id] = setTimeout(() => replierCapacites(id, true), CAP_DUREE); }
+function montrerCapacites(id) { if (capCachees()[id]) return; replierCapacites(id, false); cap.minuteur[id] = setTimeout(() => replierCapacites(id, true), CAP_DUREE); }
 // before the owner acted: folded as soon as the conversation has messages (no motion: nothing was just read)
 function defautCapacites(id, plein) {
   if (cap.repli[id] !== undefined) return;
+  plein = plein || !!capCachees()[id];
   document.getElementById(CAPACITES[id])?.classList.toggle("repliee", !!plein);
   document.querySelector(`[data-capacites="${id}"]`)?.setAttribute("aria-expanded", String(!plein));
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-capacites]"); if (!b) return;
-  const id = b.dataset.capacites; replierCapacites(id, !document.getElementById(CAPACITES[id])?.classList.contains("repliee"));
+  const id = b.dataset.capacites, cacher = !document.getElementById(CAPACITES[id])?.classList.contains("repliee");
+  replierCapacites(id, cacher);
+  try { localStorage.setItem("athanor.capacitesCachees", JSON.stringify({ ...capCachees(), [id]: cacher })); } catch (e) { /* this device only */ }
 });
 function pouvoirsHub(pv, enCours) {
   return `<div class="hub-pouvoirs" id="hub-pouvoirs">

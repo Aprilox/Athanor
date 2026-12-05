@@ -183,6 +183,20 @@ func TestFichiersDuJalon(t *testing.T) {
 	}
 }
 
+// a title past the 80 characters of the first cut (a long-running plan's "M123c2d (…) : …"): cut at its dash all
+// the same, its files, dependencies and acceptance never in its name
+func TestJalonTitreLong(t *testing.T) {
+	j := decouperJalon("M123c2d (découpe de M123c3, dont la dépendance « perte du GPU levée » n'est pas tenue) : nommer l'appel que l'Intel rejette — Files: src/cmdlist.cpp, RAPPORT.md. Depends on: M123c2c. Acceptance: mesure Intel dans RAPPORT.md.")
+	if j.Titre != "M123c2d (découpe de M123c3, dont la dépendance « perte du GPU levée » n'est pas tenue) : nommer l'appel que l'Intel rejette" ||
+		j.Acceptation != "mesure Intel dans RAPPORT.md." || strings.Join(j.Depend, ",") != "M123c2c" {
+		t.Fatalf("%+v", j)
+	}
+	// a short title keeps its first cut
+	if j := decouperJalon("M2 : Home page — Files: index.html. Acceptance: ok."); j.Titre != "M2 : Home page" {
+		t.Fatalf("%+v", j)
+	}
+}
+
 func TestDossiersRefuses(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix folders")

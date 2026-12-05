@@ -626,6 +626,13 @@ func decouperJalon(ligne string) Jalon {
 			break
 		}
 	}
+	// a title longer than that: still cut at its dash, the line's own title/detail separator, never the whole line
+	// (its files, dependencies and acceptance) as its name
+	if j.Detail == "" {
+		if i := strings.Index(ligne, " — "); i > 0 {
+			j.Titre, j.Detail = strings.TrimSpace(ligne[:i]), strings.TrimSpace(ligne[i+len(" — "):])
+		}
+	}
 	for _, m := range []string{"Acceptation :", "Acceptation:", "Acceptance:", "Acceptance :", "Critère :", "Critères :"} {
 		if i := strings.Index(j.Detail, m); i >= 0 {
 			j.Acceptation = strings.TrimSpace(j.Detail[i+len(m):])

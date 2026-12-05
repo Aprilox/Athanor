@@ -1274,6 +1274,21 @@ input.large { flex: 1; min-width: 200px; width: auto; }
   .chat-fil { flex: 1 1 auto; min-height: 0; margin: 10px 0 6px; }
   .chat-msg { max-width: 100%; }
   .chat-bulle { font-size: 15.5px; padding: 10px 13px; }
+  /* the project's selector in the top bar (app.js placerSelecteur), where the title only repeated its name; with the
+     tabs at the bottom, the strip that held it goes */
+  .barre-mobile { position: relative; }
+  .barre-mobile .selecteur { position: static; margin: 0; flex: 0 1 auto; min-width: 0; } /* its list spans the bar */
+  .barre-mobile .sel-projet { padding: 6px 10px; font-family: var(--police-titre); font-weight: 600; font-size: 15.5px; }
+  .barre-mobile .menu-projets { left: 8px; right: 8px; top: calc(100% + 4px); }
+  .barre-mobile:has(> .selecteur:not([hidden])) .bm-titre { display: none; }
+  .barre-onglets:has(.onglet-plus):not(:has(.selecteur)) { padding: 0; border-bottom: 0; }
+  /* the state band: smaller text and margins, the page keeps the screen */
+  .bandeau { padding: 10px 12px; gap: 8px; }
+  .etat-phrase h1 { font-size: 16.5px; gap: 8px; line-height: 1.3; }
+  .etat-phrase .sous { font-size: 13px; margin-top: 2px; }
+  .bandeau .actions .btn { min-height: 38px; }
+  /* long milestone names: one line each while closed (like the Requests page's), the whole name once opened */
+  .plan li:not(.ouvert) .jalon-texte, .jalons-liste .jalon-nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 /* a phone held sideways (or a very low window): the module's tabs on one line scrolled sideways, the state band on
    one line beside its buttons, so that the page keeps most of the little height there is (after the phone rules) */
@@ -2260,7 +2275,7 @@ li.nouveau { color: var(--ok); }
 .jalon-liens { gap: 8px; }
 .jalon-changements { display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 700px) {
-  .jalons-grille, .avant-apres { grid-template-columns: 1fr; }
+  .jalons-grille, .avant-apres { grid-template-columns: minmax(0, 1fr); } /* a name on one line never widens the window */
   .jalons-liste ul { max-height: 220px; }
   .jalon-preuve .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
