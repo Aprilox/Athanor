@@ -99,7 +99,7 @@ const etat = {
   page: "", projet: "", vue: null, verrouille: false, langue: "en", theme: document.documentElement.dataset.theme || "", accent: document.documentElement.dataset.accent || "", assistant: -1, visite: -1, demarrage: {},
   dernierJournal: 0, evenements: [], ouverts: new Set(),
   filtres: { pilote: true, texte: true, outil: true, resultat: false, sous_agent: true, brut: false }, recherche: "",
-  tacheChoisie: null, verifChoisie: null, envSecrets: false, defilAuto: lireDefilAuto(), srvTic: 0, explorateur: "", selecteurOuvert: false, rechercheProjet: "",
+  tacheChoisie: null, verifChoisie: null, envSecrets: false, secretsVus: null, defilAuto: lireDefilAuto(), srvTic: 0, explorateur: "", selecteurOuvert: false, rechercheProjet: "",
 };
 
 // ----------------------------------------------------------------------------- api
@@ -1474,6 +1474,7 @@ function naviguer() {
   if (!pages[page]) { page = "accueil"; history.replaceState(null, "", "#accueil"); } // an unknown hash: Home
   const pageAvant = etat.page;
   etat.page = page;
+  if (page !== "reglages") etat.envSecrets = false, etat.secretsVus = null; // Show secrets: asked again after leaving Settings
   // T-M218-1: a tour stays on its own pages; another page opened from the menu ends it
   if (etat.visite >= 0 && (etapesVisite()[etat.visite] || {}).page !== page) finirVisite();
   // the page remembered for its module's entry
@@ -5700,7 +5701,8 @@ function rendreConnexions(liste) {
     <button type="button" class="btn btn-petit" data-cx="monter" data-id="${h(c.id)}" ${i === 0 ? "disabled" : ""} title="${h(t("Move up"))}" aria-label="${h(t("Move up"))}">${ic("haut")}</button>
     <button type="button" class="btn btn-petit" data-cx="descendre" data-id="${h(c.id)}" ${i === liste.length - 1 ? "disabled" : ""} title="${h(t("Move down"))}" aria-label="${h(t("Move down"))}">${ic("descendre")}</button>
     <button type="button" class="btn btn-petit" data-cx="cle" data-id="${h(c.id)}">${t("Change the key")}</button>
-    <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button></li>`;
+    <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button>
+    ${c.secret ? `<div class="bloc-commande cx-voir"><pre><code>${h(c.secret)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div>` : ""}</li>`;
   return `<p class="muet petit">${t("The first connection on is used, by every project that ticks none in Manage; a project that ticks its own uses them, even disabled here. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
   ${liste.some((c) => c.type !== "api") ? `<div class="ligne m0"><span class="espace"></span><button type="button" class="btn btn-petit" data-cx="quotas" title="${h(t("A tiny Haiku session on each subscription gives its quota now."))}">${ic("actualiser")} ${t("Refresh the quotas")}</button></div>` : ""}
   ${liste.length ? `<ol class="cx-liste">${liste.map(ligne).join("")}</ol>` : `<p class="muet petit">${t("No connection yet: Claude Code's own sign-in is used, if any.")}</p>`}
@@ -5894,10 +5896,27 @@ function montrerReglages(cat, carte) {
   if (el) voirCarte(el); else window.scrollTo({ top: 0 });
 }
 function voirCarte(el) { if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.remove("rg-vu"); void el.offsetWidth; el.classList.add("rg-vu"); }
+// Show secrets (Settings › Claude): the settings' and the connections' whole, from POST /api/secrets with Athanor's
+// password when there is one (apiSecrets); kept until unticked or Settings left
+async function afficherSecrets(i) {
+  etat.secretsVus = null;
+  if (i.checked) {
+    const mdp = (etat.vue || {}).mot_de_passe ? await confirmer(t("Showing the secrets: retype Athanor's password."), { mdp: true, titre: t("Show secrets") }) : "";
+    const r = mdp === false ? null : await action(api("secrets", "POST", { mot_de_passe: mdp }));
+    if (!r) { i.checked = false; return; }
+    etat.secretsVus = r;
+  }
+  etat.envSecrets = i.checked;
+  rendrePage();
+}
 // Settings › Claude: the connection, the models, the pilot's pace and the advanced settings, with their Save bar
 async function cartesClaude() {
-  const [env, mod, cx] = await Promise.all([api("env" + (etat.envSecrets ? "?secrets=1" : "")), api("modeles").catch(() => ({ modeles: [] })), api("connexions").catch(() => ({ liste: [] }))]);
-  const modeles = mod.modeles || [], connexions = cx.liste || [];
+  const [env, mod, cx] = await Promise.all([api("env"), api("modeles").catch(() => ({ modeles: [] })), api("connexions").catch(() => ({ liste: [] }))]);
+  const modeles = mod.modeles || [], connexions = cx.liste || [], vus = etat.envSecrets && etat.secretsVus; // vus: afficherSecrets'
+  if (vus) {
+    for (const l of env) if (l.secret && vus.env[l.cle] != null) l.valeur = vus.env[l.cle];
+    for (const c of connexions) c.secret = vus.connexions[c.id] || "";
+  }
   // the token, the key and their choice are the list's (Connections, below): .env gets its first one on
   const lignes = env.filter((l) => !["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "COMMIT_MILESTONE"].includes(l.cle)); // COMMIT_MILESTONE: Integrations › GitHub
   const mode = connexions.some((c) => c.type === "api" && c.actif) ? "api" : "subscription"; // the API budget, shown with an API key on
@@ -5915,7 +5934,7 @@ async function cartesClaude() {
   return {
     tete: `<div class="ligne reglages-tete">
       <p class="muet petit m0 croit">${t("The pilot reads these settings when it starts (a new token or API key: at once). The token and the API key give access to your Claude account: never share them.")}</p>
-      <label class="interrupteur m0"><input type="checkbox" id="rg-secrets" ${etat.envSecrets ? "checked" : ""}> <span>${t("Show secrets")}</span></label>
+      ${(etat.vue || {}).distant ? "" : `<label class="interrupteur m0"><input type="checkbox" id="rg-secrets" ${etat.envSecrets ? "checked" : ""}> <span>${t("Show secrets")}</span></label>`}
       <button class="btn btn-primaire" id="rg-enregistrer">${t("Save")}</button>
       ${actif ? `<button class="btn" id="rg-redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}
     </div>`,
@@ -10254,7 +10273,7 @@ $("#page").addEventListener("change", (ev) => {
   }
   if (i.dataset.rpEnv !== undefined) changerEnvProjet(i);
   if (i.dataset.filtre) { etat.filtres[i.dataset.filtre] = i.checked; rendreJournal(); }
-  if (i.id === "rg-secrets") { etat.envSecrets = i.checked; rendrePage(); }
+  if (i.id === "rg-secrets") afficherSecrets(i);
   if (i.type === "checkbox" && i.dataset.cle) i.nextElementSibling.textContent = i.checked ? t("enabled") : t("disabled");
   if (etat.page === "reglages" && i.hasAttribute("data-option")) enregistrerOptions();
   if (etat.page === "reglages" && /^perm-(assistant|missions)$/.test(i.id)) changerPermissionsUsage(i);

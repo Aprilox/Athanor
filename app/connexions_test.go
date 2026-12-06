@@ -87,9 +87,32 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	if err := EcrireEnv(env, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "jeton-terminal-3"}); err != nil {
 		t.Fatal(err)
 	}
-	v := s.vueConnexions()
+	v := s.vueConnexions(false)
 	if len(v) != 4 || !v[0].Fichier || !v[0].Utilisee || v[0].Apercu != "…al-3" {
 		t.Fatalf("the list with .env's own: %+v", v)
+	}
+	// Show secrets (Settings › Claude): never in a GET; POST /api/secrets, with Athanor's password once there is one
+	w := httptest.NewRecorder()
+	s.apiConnexions(w, httptest.NewRequest("GET", "/api/connexions?secrets=1", nil))
+	if strings.Contains(w.Body.String(), "jeton-terminal-3") {
+		t.Fatalf("a secret in GET /api/connexions: %s", w.Body.String())
+	}
+	secrets := func(corps string) (int, map[string]map[string]string) {
+		w := httptest.NewRecorder()
+		s.apiSecrets(w, httptest.NewRequest("POST", "/api/secrets", strings.NewReader(corps)))
+		var r map[string]map[string]string
+		_ = json.Unmarshal(w.Body.Bytes(), &r)
+		return w.Code, r
+	}
+	if code, r := secrets(`{}`); code != http.StatusOK || r["connexions"][v[0].ID] != "jeton-terminal-3" || r["env"]["CLAUDE_CODE_OAUTH_TOKEN"] != "jeton-terminal-3" || r["env"]["MODEL"] != "" {
+		t.Fatalf("no password yet: %d %v", code, r)
+	}
+	avecMdpPreuve(s)
+	if code, r := secrets(`{"mot_de_passe":"faux"}`); code != http.StatusUnauthorized || r["connexions"] != nil {
+		t.Fatalf("wrong password: %d %v", code, r)
+	}
+	if code, r := secrets(`{"mot_de_passe":"` + mdpPreuveTest + `"}`); code != http.StatusOK || r["connexions"][v[0].ID] != "jeton-terminal-3" {
+		t.Fatalf("Athanor's password: %d %v", code, r)
 	}
 
 	// every one off: no connection at all, as asked
@@ -227,11 +250,11 @@ func TestConnexionsLimitesPropres(t *testing.T) {
 	if c := choisir(); c.ID != "abo" {
 		t.Fatalf("its budget spent: the subscription takes over, %+v", c)
 	}
-	if v := s.vueConnexions(); v[0].Depense != 5.5 || v[0].Budget != 5 {
+	if v := s.vueConnexions(false); v[0].Depense != 5.5 || v[0].Budget != 5 {
 		t.Fatalf("the page: %+v", v[0])
 	}
 	time.Sleep(time.Until(time.Unix(time.Now().Unix()+1, 0))) // the runs above in an earlier second than the new count
-	if code := poster(`{"action":"zero","id":"cle1"}`); code != http.StatusOK || choisir().ID != "cle1" || s.vueConnexions()[0].Depense != 0 {
+	if code := poster(`{"action":"zero","id":"cle1"}`); code != http.StatusOK || choisir().ID != "cle1" || s.vueConnexions(false)[0].Depense != 0 {
 		t.Fatalf("counted again from now: the key first again (%d)", code)
 	}
 	if code := poster(`{"action":"modifier","id":"abo","seuil":60}`); code != http.StatusOK {

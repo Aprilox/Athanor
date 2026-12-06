@@ -1589,6 +1589,7 @@ fr: {
   "Settings › Claude for this project": "Réglages › Claude pour ce projet",
   "{0} replaced": "{0} remplacé(s)",
   "Empty: as in Settings › Claude. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.": "Vide : comme dans Réglages › Claude. Une valeur ici ne vaut que pour ce projet ; son pilote en marche redémarre avec elle à la fin de son cycle.",
+  "Showing the secrets: retype Athanor's password.": "Afficher les secrets : retapez le mot de passe d'Athanor.",
 },
 es: {
   "GitHub's CI failed on the delivered commit": "la CI de GitHub falló en el commit entregado",
@@ -3086,6 +3087,7 @@ es: {
   "Settings › Claude for this project": "Ajustes › Claude para este proyecto",
   "{0} replaced": "{0} reemplazado(s)",
   "Empty: as in Settings › Claude. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.": "Vacío: como en Ajustes › Claude. Un valor aquí vale solo para este proyecto; su piloto en marcha se reinicia con él al final de su ciclo.",
+  "Showing the secrets: retype Athanor's password.": "Mostrar secretos: vuelva a escribir la contraseña de Athanor.",
 },
 de: {
   "GitHub's CI failed on the delivered commit": "die CI von GitHub ist beim ausgelieferten Commit fehlgeschlagen",
@@ -4577,6 +4579,7 @@ de: {
   "Settings › Claude for this project": "Einstellungen › Claude für dieses Projekt",
   "{0} replaced": "{0} ersetzt",
   "Empty: as in Settings › Claude. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.": "Leer: wie in Einstellungen › Claude. Ein Wert hier gilt nur für dieses Projekt; sein laufender Pilot startet damit am Ende seines Zyklus neu.",
+  "Showing the secrets: retype Athanor's password.": "Geheimnisse anzeigen: Geben Sie das Passwort von Athanor erneut ein.",
 },
 it: {
   "GitHub's CI failed on the delivered commit": "la CI di GitHub è fallita sul commit consegnato",
@@ -6068,6 +6071,7 @@ it: {
   "Settings › Claude for this project": "Impostazioni › Claude per questo progetto",
   "{0} replaced": "{0} sostituite",
   "Empty: as in Settings › Claude. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.": "Vuoto: come in Impostazioni › Claude. Un valore qui vale solo per questo progetto; il suo pilota in funzione riparte con esso alla fine del ciclo.",
+  "Showing the secrets: retype Athanor's password.": "Mostra i segreti: riscrivi la password di Athanor.",
 },
 pt: {
   "GitHub's CI failed on the delivered commit": "a CI do GitHub falhou no commit entregue",
@@ -7559,5 +7563,6 @@ pt: {
   "Settings › Claude for this project": "Definições › Claude para este projeto",
   "{0} replaced": "{0} substituída(s)",
   "Empty: as in Settings › Claude. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.": "Vazio: como em Definições › Claude. Um valor aqui vale só para este projeto; o seu piloto em execução reinicia com ele no fim do ciclo.",
+  "Showing the secrets: retype Athanor's password.": "Mostrar segredos: volte a escrever a palavra-passe do Athanor.",
 },
 };

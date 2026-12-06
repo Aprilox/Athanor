@@ -29,7 +29,6 @@ func (s *Serveur) apiEnv(w http.ResponseWriter, r *http.Request) {
 	if _, err := os.Stat(chemin); err != nil {
 		chemin = s.kitCourant().EnvExemple()
 	}
-	montrer := r.URL.Query().Get("secrets") == "1"
 	out := []LigneEnv{}
 	lignes := LireEnv(chemin)
 	// Settings added by a newer version of the tool: present in .env.example but not yet in the
@@ -55,12 +54,48 @@ func (s *Serveur) apiEnv(w http.ResponseWriter, r *http.Request) {
 		if a := aides[l.Cle]; a != "" {
 			l.Aide = a
 		}
-		if l.Secret && !montrer && l.Valeur != "" {
-			l.Valeur = masque // never the real value without an explicit request
+		if l.Secret && l.Valeur != "" {
+			l.Valeur = masque // never the real value here (Show secrets: apiSecrets, behind the password)
 		}
 		out = append(out, l)
 	}
 	s.ecrireJSON(w, out)
+}
+
+// apiSecrets: POST /api/secrets {mot_de_passe}: Show secrets (Settings › Claude), the settings' and the connections'
+// whole, Athanor's password retyped when there is one (an agent of this PC could drive the window); the computer's
+// window only (interditDistance). Logged.
+func (s *Serveur) apiSecrets(w http.ResponseWriter, r *http.Request) {
+	var c struct {
+		MotDePasse string `json:"mot_de_passe"`
+	}
+	if lireCorps(r, &c) != nil {
+		s.erreur(w, http.StatusBadRequest, "Invalid request")
+		return
+	}
+	s.mu.Lock()
+	mdp := s.config.MotDePasseHash != ""
+	s.mu.Unlock()
+	if mdp {
+		if code, err := s.preuvePresence(r, c.MotDePasse); err != nil {
+			s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "afficher les secrets refusé", Resultat: err.Error()})
+			s.erreur(w, code, err.Error())
+			return
+		}
+	}
+	env, cx := map[string]string{}, map[string]string{}
+	for _, l := range LireEnv(s.kitCourant().Env()) {
+		if l.Secret && l.Valeur != "" {
+			env[l.Cle] = l.Valeur
+		}
+	}
+	for _, v := range s.vueConnexions(true) {
+		if v.Apercu != "" {
+			cx[v.ID] = v.Apercu
+		}
+	}
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "afficher_secrets"})
+	s.ecrireJSON(w, map[string]any{"env": env, "connexions": cx})
 }
 
 func (s *Serveur) apiEcrireEnv(w http.ResponseWriter, r *http.Request) {

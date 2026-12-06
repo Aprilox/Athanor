@@ -392,7 +392,7 @@ type QuotaConnexion struct {
 
 func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
 	var l []QuotaConnexion
-	for _, c := range s.vueConnexions() {
+	for _, c := range s.vueConnexions(false) {
 		if c.Type == modeConnexionAbonnement && c.Actif {
 			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.Utilisee, Jusqua: c.Jusqua,
 				Regles: versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))})
@@ -425,7 +425,7 @@ func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	echecs := []string{}
-	for _, c := range s.vueConnexions() {
+	for _, c := range s.vueConnexions(false) {
 		if c.Type == modeConnexionAbonnement {
 			wg.Add(1)
 			go func() {
@@ -444,7 +444,7 @@ func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
 	if len(echecs) > 0 { // the others are shown; this one says why it could not be read (not signed in, no network…)
 		cle = "Some quotas could not be read: {0}"
 	}
-	s.ecrireJSON(w, map[string]any{"message_key": cle, "args": []string{strings.Join(echecs, " · ")}, "liste": s.vueConnexions()})
+	s.ecrireJSON(w, map[string]any{"message_key": cle, "args": []string{strings.Join(echecs, " · ")}, "liste": s.vueConnexions(false)})
 }
 
 // ----------------------------------------------------------------------------- Settings › Claude › Connections
@@ -467,7 +467,8 @@ type ConnexionVue struct {
 	Quota *EtatQuota `json:"quota,omitempty"`
 }
 
-func (s *Serveur) vueConnexions() []ConnexionVue {
+// vueConnexions: the list, each secret's end only (montrer: whole, for apiSecrets).
+func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 	kit := s.kitCourant().Racine
 	lignes := LireEnv(filepath.Join(kit, ".env"))
 	choix := choisirConnexion(lignes, kit, nil, nil, "", basculeConnexions(fichierReglesQuota(s.kitCourant()), kit, ""), "")
@@ -481,7 +482,9 @@ func (s *Serveur) vueConnexions() []ConnexionVue {
 		v := ConnexionVue{ID: c.ID, Nom: c.Nom, Type: c.Type, Actif: c.Actif,
 			Fichier:  len(sauvee) > 0 && !slices.ContainsFunc(sauvee, func(x ConnexionClaude) bool { return x.ID == c.ID }),
 			Utilisee: c.Actif && c.Type == choix.Connexion.Mode && c.Secret == choix.Connexion.secretChoisi()}
-		if n := utf8.RuneCountInString(c.Secret); n > 8 {
+		if n := utf8.RuneCountInString(c.Secret); montrer {
+			v.Apercu = c.Secret
+		} else if n > 8 {
 			v.Apercu = "…" + string([]rune(c.Secret)[n-4:])
 		}
 		v.Seuil, v.Budget = c.Seuil, c.Budget
@@ -498,9 +501,10 @@ func (s *Serveur) vueConnexions() []ConnexionVue {
 	return l
 }
 
-// apiConnexions: GET /api/connexions, the list without its secrets, and each subscription's limits.
+// apiConnexions: GET /api/connexions, the list without its secrets (Show secrets: apiSecrets), and each
+// subscription's limits.
 func (s *Serveur) apiConnexions(w http.ResponseWriter, r *http.Request) {
-	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(), "limites": s.limitesConnexions(""), "intelligent": vueQuotaIntelligent(s.kitCourant().Racine)})
+	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(false), "limites": s.limitesConnexions(""), "intelligent": vueQuotaIntelligent(s.kitCourant().Racine)})
 }
 
 // LimitesConnexionVue: a card of Settings › Claude › Quota limits (or of a project's settings): a subscription on, and
@@ -659,7 +663,7 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "connexion Claude: " + c.Action, Resultat: c.ID})
-	s.ecrireJSON(w, map[string]any{"message_key": "Connections saved: the running pilots take them at once.", "args": []string{}, "liste": s.vueConnexions()})
+	s.ecrireJSON(w, map[string]any{"message_key": "Connections saved: the running pilots take them at once.", "args": []string{}, "liste": s.vueConnexions(false)})
 }
 
 var connexionsMu sync.Mutex

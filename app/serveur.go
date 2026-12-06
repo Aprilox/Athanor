@@ -529,6 +529,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/env", s.garde(false, s.apiEnv))
 	mux.HandleFunc("POST /api/env", s.garde(false, s.apiEcrireEnv))
+	mux.HandleFunc("POST /api/secrets", s.garde(false, s.apiSecrets))
 
 	mux.HandleFunc("GET /api/sante", s.garde(false, s.apiSante))
 	mux.HandleFunc("POST /api/sante/verifier", s.garde(false, s.apiVerifier))

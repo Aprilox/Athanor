@@ -336,7 +336,7 @@ func interditDistance(r *http.Request) bool {
 		p == "/api/clients", p == "/api/annonce", p == "/api/instances", p == "/api/distants", // MCP clients, the instances of this PC: the computer only
 		strings.HasPrefix(p, "/api/athanors/") && (r.Method != http.MethodPost || strings.HasPrefix(p, "/api/athanors/attentes/")): // My Athanors: a linked one removed (who may open it: apiAthanorModifier)
 		return true
-	case p == "/api/env" && r.URL.Query().Get("secrets") != "":
+	case p == "/api/secrets": // Show secrets: the window of the computer only
 		return true
 	case p == "/api/raccourci" && r.Method != http.MethodGet: // files of the computer: its window only
 		return true

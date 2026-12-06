@@ -14,9 +14,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // CommitReplay: one commit as the sky draws it. F: [path, lines added, lines deleted, "A"|"M"|"D"].
@@ -181,15 +184,18 @@ func (s *Serveur) apiReplay(w http.ResponseWriter, r *http.Request) {
 // ActiviteCiel: one thing Claude does in the pilot's current cycle, as the live sky shows it between two commits.
 // K: "lit" (Read), "ecrit" (Edit, Write), "cmd" (a command), "agent" (a sub-agent starts), "fin" (it has answered).
 // Q: who does it: "" the lead, "M4" a parallel worker, "M4>ab12cd34" one of their sub-agents; S: the sub-agent that
-// starts or ends; N: a sub-agent's kind ("critic"). P: the file, relative to the project. ID: the log and the
+// starts or ends; N: a sub-agent's kind ("critic"). P: the file, relative to the project. F: the files a command
+// names, in order (the sky goes to the first one it draws), E when it writes the first one. ID: the log and the
 // line's place in it, so that the sky shows each once.
 type ActiviteCiel struct {
-	ID string `json:"id"`
-	K  string `json:"k"`
-	P  string `json:"p,omitempty"`
-	Q  string `json:"q,omitempty"`
-	S  string `json:"s,omitempty"`
-	N  string `json:"n,omitempty"`
+	ID string   `json:"id"`
+	K  string   `json:"k"`
+	P  string   `json:"p,omitempty"`
+	F  []string `json:"f,omitempty"`
+	E  bool     `json:"e,omitempty"`
+	Q  string   `json:"q,omitempty"`
+	S  string   `json:"s,omitempty"`
+	N  string   `json:"n,omitempty"`
 }
 
 // PCCiel: another computer of the team building a milestone now, and the files the plan gives it.
@@ -285,7 +291,7 @@ func activiteJournal(chemin string) []ActiviteCiel {
 		off += int64(k + 1)
 		b = b[k+1:]
 	}
-	qui, agents := OuvrierDe(chemin), map[string]string{} // agents: the sub-agents started, their kind
+	qui, agents, dossiers := OuvrierDe(chemin), map[string]string{}, map[string]string{} // agents: the sub-agents started, their kind
 	var out []ActiviteCiel
 	for {
 		k := bytes.IndexByte(b, '\n')
@@ -293,7 +299,7 @@ func activiteJournal(chemin string) []ActiviteCiel {
 			return out
 		}
 		if l := b[:k]; bytes.Contains(l, []byte(`"tool_use"`)) || len(agents) > 0 && bytes.Contains(l, []byte(`"tool_result"`)) {
-			for i, a := range actionsLigne(l, cwd, qui, agents) {
+			for i, a := range actionsLigne(l, cwd, qui, agents, dossiers) {
 				a.ID = filepath.Base(chemin) + ":" + strconv.FormatInt(off+int64(i), 10)
 				out = append(out, a)
 			}
@@ -304,7 +310,8 @@ func activiteJournal(chemin string) []ActiviteCiel {
 }
 
 // actionsLigne: the tool calls of one line of Claude's stream that the sky shows, and the sub-agents that answered.
-func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []ActiviteCiel {
+// dossiers: the folder each one's shell is in.
+func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]string) []ActiviteCiel {
 	var e struct {
 		Type    string
 		Parent  string `json:"parent_tool_use_id"`
@@ -316,6 +323,8 @@ func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []Act
 					FilePath     string `json:"file_path"`
 					NotebookPath string `json:"notebook_path"`
 					Type         string `json:"subagent_type"`
+					Command      string `json:"command"`
+					Path         string `json:"path"` // Grep's
 				}
 			}
 		}
@@ -324,6 +333,17 @@ func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []Act
 		return nil
 	}
 	sous := func(id string) string { return qui + ">" + id[max(0, len(id)-8):] }
+	ciel := func(p string) string { // a file of a checkout in the workshop (a worker's, a branch's): the project's same one
+		if r := cheminCiel(cwd, p); r != "" {
+			return r
+		}
+		if b := strings.SplitN(relatifA(cwd, p), "/", 4); len(b) == 4 && b[0] == ".athanor" {
+			if _, err := os.Stat(filepath.Join(cwd, b[0], b[1], b[2], ".git")); err == nil {
+				return cheminCiel(cwd, b[3])
+			}
+		}
+		return ""
+	}
 	q, nq := qui, ""
 	if e.Parent != "" {
 		q, nq = sous(e.Parent), agents[e.Parent]
@@ -345,8 +365,24 @@ func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []Act
 			a.K, a.P = "ecrit", c.Input.FilePath
 		case c.Name == "NotebookEdit":
 			a.K, a.P = "ecrit", c.Input.NotebookPath
-		case c.Name == "Bash", c.Name == "PowerShell":
+		case c.Name == "Grep":
+			a.K, a.P = "lit", c.Input.Path
+		case c.Name == "Bash", c.Name == "PowerShell": // most of what Claude does: the files it names show where
 			a.K = "cmd"
+			ici := dossiers[q] // its shell keeps the folder of its last cd
+			if ici == "" {
+				ici = cwd
+			}
+			ecrit, lus, ici := fichiersCommande(c.Input.Command, cwd, ici)
+			dossiers[q] = ici
+			if r := ciel(ecrit); r != "" {
+				a.F, a.E = []string{r}, true
+			}
+			for _, l := range lus {
+				if r := ciel(l); r != "" && !slices.Contains(a.F, r) && len(a.F) < 4 {
+					a.F = append(a.F, r)
+				}
+			}
 		case c.Name == "Agent", c.Name == "Task":
 			if c.ID == "" {
 				continue
@@ -357,7 +393,7 @@ func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []Act
 			continue
 		}
 		if a.K == "lit" || a.K == "ecrit" {
-			if a.P = cheminCiel(cwd, a.P); a.P == "" {
+			if a.P = ciel(a.P); a.P == "" {
 				continue
 			}
 		}
@@ -366,23 +402,115 @@ func actionsLigne(ligne []byte, cwd, qui string, agents map[string]string) []Act
 	return out
 }
 
+var (
+	// a path with an extension, as a command names it: src/a.go, ./b.md, C:\p\c.ts, build.gradle.kts
+	reFichierCmd = regexp.MustCompile(`[A-Za-z0-9_.~/\\:-]*[A-Za-z0-9_-]\.[A-Za-z][A-Za-z0-9]{0,7}\b`)
+	// a redirection's target: > f, >> f (not 2>&1, &>, ->, =>)
+	reRedirCmd    = regexp.MustCompile(`(?:^|[^0-9&>=<-])>{1,2}[ \t]*["']?([^\s"'|;&<>()]+)`)
+	reTeeCmd      = regexp.MustCompile(`\btee[ \t]+(?:-a[ \t]+)?["']?([^\s"'|;&<>()]+)`)
+	reEcritScript = regexp.MustCompile(`\.write\(|write_text\(|writeFileSync\(|open\([^)\n]*["'][wa]b?["']|Set-Content|Out-File`)
+	reCiteCmd     = regexp.MustCompile(`["']([^"'\n]{1,300})["']`)
+)
+
+// fichiersCommande: the files a command names, in the folder ici its shell is in (racine: the project's, $PROJECT):
+// the one it writes ("" when none: a redirection, tee, sed -i, a script of a heredoc that writes), then the others in
+// order; and the folder its shell is in after it (its last cd, the project's when it leaves it, as Claude Code does).
+// shortcut: words, not a shell: a cd counts for the whole command, a variable or a pattern that looks like a file is
+// taken as written; the sky only goes to the files it draws, so a wrong one is passed over there.
+func fichiersCommande(cmd, racine, ici string) (ecrit string, lus []string, apres string) {
+	const marque = "__PROJET__" // $PROJECT, written with the characters of a path so that a name keeps it
+	cmd = strings.NewReplacer(`"$PROJECT"`, marque, "${PROJECT}", marque, "$PROJECT", marque).Replace(cmd)
+	tete, corps := cmd, "" // corps: a heredoc's text, where only quoted names count
+	if i := strings.Index(cmd, "<<"); i >= 0 {
+		if j := strings.IndexByte(cmd[i:], '\n'); j >= 0 {
+			tete, corps = cmd[:i+j], cmd[i+j:]
+		}
+	}
+	fichier := func(s string) string { // s, when it is a file's name and nothing more
+		if s = strings.Trim(s, `"'`); reFichierCmd.FindString(s) == s && !strings.Contains(s, "//") {
+			return s
+		}
+		return ""
+	}
+	for _, m := range append(reRedirCmd.FindAllStringSubmatch(tete, -1), reTeeCmd.FindAllStringSubmatch(tete, -1)...) {
+		if f := fichier(m[1]); f != "" && ecrit == "" {
+			ecrit = f
+		}
+	}
+	for _, seg := range strings.FieldsFunc(tete, func(r rune) bool { return r == '|' || r == ';' || r == '&' || r == '\n' }) {
+		mots := strings.Fields(seg)
+		if ecrit != "" || len(mots) < 3 || mots[0] != "sed" && mots[0] != "perl" ||
+			!slices.ContainsFunc(mots, func(m string) bool { return strings.HasPrefix(m, "-i") || m == "--in-place" || m == "-pi" }) {
+			continue
+		}
+		for k := len(mots) - 1; k > 0 && ecrit == ""; k-- { // edited in place: its last file
+			ecrit = fichier(mots[k])
+		}
+	}
+	cites := reCiteCmd.FindAllStringSubmatch(corps, 40)
+	if ecrit == "" && reEcritScript.MatchString(corps) {
+		for _, m := range cites {
+			if ecrit = fichier(m[1]); ecrit != "" {
+				break
+			}
+		}
+	}
+	ajouter := func(f string) {
+		if f != "" && f != ecrit && !strings.Contains(f, "//") && !slices.Contains(lus, f) && len(lus) < 8 {
+			lus = append(lus, f)
+		}
+	}
+	for _, m := range reFichierCmd.FindAllString(tete, 40) {
+		ajouter(m)
+	}
+	for _, m := range cites {
+		ajouter(fichier(m[1]))
+	}
+	apres = ici
+	ou := func(f string) string { // f from the folder the shell is in
+		if r, ok := strings.CutPrefix(f, marque); ok {
+			return racine + r
+		}
+		return depuis(apres, f)
+	}
+	for _, seg := range strings.FieldsFunc(tete, func(r rune) bool { return r == ';' || r == '&' || r == '|' || r == '\n' }) {
+		d, ok := strings.CutPrefix(strings.TrimSpace(seg), "cd ") // "(cd x …)" is a subshell: its cd is not kept
+		if d = strings.TrimSpace(d); !ok {
+			continue
+		}
+		if d != "" && (d[0] == '"' || d[0] == '\'') {
+			if j := strings.IndexByte(d[1:], d[0]); j >= 0 {
+				d = d[1 : j+1]
+			}
+		} else if j := strings.IndexAny(d, " \t"); j >= 0 {
+			d = d[:j]
+		}
+		if apres = ou(d); d == "" || d == "-" || strings.ContainsAny(d, "$~") || relatifA(racine, apres) == "" {
+			apres = racine // a folder only the shell knows, or out of the project: Claude Code brings its shell back
+		}
+	}
+	if ecrit != "" {
+		ecrit = ou(ecrit)
+	}
+	for i := range lus {
+		lus[i] = ou(lus[i])
+	}
+	return ecrit, lus, apres
+}
+
+// depuis: the path f names from the folder ici.
+func depuis(ici, f string) string {
+	if strings.HasPrefix(f, "/") || strings.HasPrefix(f, `\`) || len(f) > 1 && f[1] == ':' || ici == "" {
+		return f
+	}
+	return strings.TrimRight(ici, `/\`) + "/" + f
+}
+
 // cheminCiel: a file Claude names, relative to the folder it works in, with "/" ("" outside it, in .git or in the
 // workshop .athanor, which the sky does not draw).
 func cheminCiel(cwd, p string) string {
-	norm := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, `\`, "/"), "/") }
-	c, f := norm(cwd), norm(p)
-	disque := func(s string) bool { return len(s) > 1 && s[1] == ':' }
-	if f == "" || c == "" { // no folder known (or "/": not a project)
-		return ""
-	}
-	if !strings.HasPrefix(f, "/") && !disque(f) {
-		f = c + "/" + f
-	}
-	if len(f) <= len(c)+1 || f[len(c)] != '/' || f[:len(c)] != c && !(disque(c) && strings.EqualFold(f[:len(c)], c)) {
-		return ""
-	}
-	rel := path.Clean(f[len(c)+1:])
-	for _, x := range []string{"..", ".git", ".athanor"} {
+	rel := relatifA(cwd, p)
+	for _, x := range []string{".git", ".athanor"} {
 		if rel == x || strings.HasPrefix(rel, x+"/") {
 			return ""
 		}
@@ -391,4 +519,27 @@ func cheminCiel(cwd, p string) string {
 		return ""
 	}
 	return rel
+}
+
+// relatifA: p from the folder cwd, with "/" ("." for cwd itself, "" outside it); Git Bash's /c/… is C:/….
+func relatifA(cwd, p string) string {
+	norm := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, `\`, "/"), "/") }
+	c, f := norm(cwd), norm(p)
+	disque := func(s string) bool { return len(s) > 1 && s[1] == ':' }
+	if f == "" || c == "" { // no folder known (or "/": not a project)
+		return ""
+	}
+	if disque(c) && len(f) > 2 && f[0] == '/' && f[2] == '/' && unicode.IsLetter(rune(f[1])) {
+		f = strings.ToUpper(f[1:2]) + ":" + f[2:]
+	}
+	if !strings.HasPrefix(f, "/") && !disque(f) {
+		f = c + "/" + f
+	}
+	if f += "/"; len(f) <= len(c) || f[len(c)] != '/' || f[:len(c)] != c && !(disque(c) && strings.EqualFold(f[:len(c)], c)) {
+		return ""
+	}
+	if rel := path.Clean(f[len(c)+1:]); rel != ".." && !strings.HasPrefix(rel, "../") {
+		return rel
+	}
+	return ""
 }

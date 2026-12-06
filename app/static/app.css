@@ -753,6 +753,7 @@ details[open] summary { margin-bottom: 10px; }
 @container (max-width: 700px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr) max-content; } .carte-limites .suite-limite { grid-column: 1 / -1; } }
 .cx-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .cx-ligne.cx-off { opacity: .65; }
+.cx-ligne .cx-voir { flex-basis: 100%; margin: 2px 0 0; } /* Show secrets: the whole token in a box to copy, under its line */
 .cx-ligne .cx-nom, .cx-ligne .cx-secret, .cx-ajout input { width: 14em; max-width: 100%; flex: 0 1 14em; }
 .cx-ligne .cx-budget { width: 9em; flex: 0 1 9em; }
 .cx-ajout { flex-wrap: wrap; gap: 8px; }

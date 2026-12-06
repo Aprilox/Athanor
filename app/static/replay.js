@@ -584,7 +584,11 @@ const creerCiel = (() => {
     function agir(a, now) {
       const pt = point(a.q, a.n, now);
       pt.prochain = now + 650;
-      if (a.k === "cmd") { vif.ondes.push({ t: now, pt }); return; }
+      if (a.k === "cmd") { // a ripple, on the first file it names that the sky draws (replay.go fichiersCommande)
+        const i = (a.f || []).findIndex((p) => files.has(p)), f = i >= 0 && files.get(a.f[i]);
+        if (f) { pt.tx = f.tx; pt.ty = f.ty; if (a.e && i === 0) f.hit = now; else f.lu = now; }
+        vif.ondes.push({ t: now, pt }); return;
+      }
       if (a.k === "agent") { point(a.s, a.n, now); return; } // a sub-agent leaves its parent
       if (a.k === "fin") { const s = vif.pts.get(a.s); if (s && !s.fin) s.fin = now; return; } // it has answered: back into its parent
       const f = files.get(a.p);
