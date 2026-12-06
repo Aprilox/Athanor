@@ -495,6 +495,56 @@ printf '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"dur
 exit 0
 `
 
+// scriptFauxClaudeDecoupe (decoupe_boucle.go): each call notes its goal's kind and whether its instructions
+// carry the step back; a decision cycle writes no task the first time, then the task that blocks the milestone;
+// a normal cycle ticks everything and delivers.
+const scriptFauxClaudeDecoupe = `#!/usr/bin/env bash
+set -u
+case "${1:-}" in
+  --help)
+    echo "--strict-mcp-config --setting-sources --append-system-prompt-file --agents --plugin-dir"
+    exit 0 ;;
+  --version)
+    echo "claude 2.1.285"
+    exit 0 ;;
+esac
+but=""
+prompt_txt=""
+prompt_file=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) but="$2"; shift 2 ;;
+    --append-system-prompt-file) prompt_file="$2"; shift 2 ;;
+    --append-system-prompt) prompt_txt="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "$prompt_file" ] && [ -f "$prompt_file" ] && prompt_txt=$(cat "$prompt_file")
+ETAT="$PWD/.athanor"
+recul=non
+printf '%s' "$prompt_txt" | grep -q "keeps being split" && recul=oui
+resultat() {
+  printf '{"type":"assistant","message":{"usage":{"input_tokens":2000,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens":200},"content":[{"type":"text","text":"CHECK: PASSED"}]}}\n'
+  printf '{"type":"result","subtype":"success","is_error":false,"num_turns":2,"duration_ms":3000,"duration_api_ms":2000,"total_cost_usd":0.02,"usage":{"input_tokens":2000,"output_tokens":200},"result":"%s"}\n' "$1"
+  exit 0
+}
+if printf '%s' "$but" | grep -q "split again and again"; then
+  echo "decision $recul $(printf '%s' "$but" | grep -o -- '--milestone [^ ]*')" >> "$ETAT/decoupe_vu"
+  if [ -f "$ETAT/decision_essayee" ]; then
+    mkdir -p "$ETAT/for-you"
+    printf '{"suivant":2,"taches":[{"id":"T1","titre":"M5: go on, change approach or set it aside?","details":"","attendu":"","secrets":[],"jalons":["M5","M5b2b2b2b2b2"],"statut":"ouverte","tour":0,"note":"","cree":"2026-12-06T10:00:00","maj":"2026-12-06T10:00:00"}]}\n' > "$ETAT/for-you/tasks.json"
+  fi
+  touch "$ETAT/decision_essayee"
+  resultat "Owner asked"
+fi
+echo "normal $recul" >> "$ETAT/decoupe_vu"
+sed -i.bak 's/^- \[ \] /- [x] /' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak"
+echo "done" >> "$PWD/app.txt"
+printf '# Final Report\nSTATUS: DONE\n' > "$ETAT/FINAL_REPORT.md"
+git add -A && git commit -qm "Deliver"
+resultat "Done"
+`
+
 // scriptFauxClaudeParallele: the lead alone builds the skeleton (M1); a parallel worker notes what it received
 // in a file of its milestone and commits on its branch; the lead's verification after the merges ticks the
 // milestones; the lead alone then delivers
@@ -1056,6 +1106,43 @@ func TestBancPilote(t *testing.T) {
 		}
 		verifier(strings.Join(opts, "|") == "|", "stats options: %q", opts)
 		verifier(!strings.Contains(sortie, "Ponytail") && !strings.Contains(sortie, "Eco mode"), "nothing announced")
+		verifier(strings.HasPrefix(etat.Etat, "DONE"), "final state: %+v", etat)
+		if echec {
+			t.Logf("pilot output:\n%s", sortie)
+		}
+	})
+
+	// decoupe_boucle.go: a milestone split 10 levels deep gets a cycle that asks the owner, asked again when it
+	// wrote no task, never again once the task is there; the step back is in the normal cycles only
+	t.Run("boucle_decoupe", func(t *testing.T) {
+		kit := preparerKitEssaiPilote(t, binTemp)
+		fakeClaude := filepath.Join(kit, "fake-claude-decoupe.sh")
+		if err := os.WriteFile(fakeClaude, []byte(strings.ReplaceAll(scriptFauxClaudeDecoupe, "\r\n", "\n")), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		projet := filepath.Join(dossierEssaiPilote(t), "projet")
+		_ = os.MkdirAll(filepath.Join(projet, ".athanor"), 0o755)
+		_ = os.WriteFile(filepath.Join(projet, ".athanor", "REQUEST.md"), []byte("# Request\n\nMake the game run.\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(projet, ".athanor", "PLAN.md"), []byte("# Plan\n\n- [x] M5b2b2b2b2b1 : Idea 5 ruled out\n- [ ] M5b2b2b2b2b2 : One more measure\n- [ ] M6 : Sound\n"), 0o644)
+		sortie := executerPilote(t, binTemp, kit, projet, fakeClaude, nil)
+		vu, _ := os.ReadFile(filepath.Join(projet, ".athanor", "decoupe_vu"))
+		var demande []byte
+		if l, _ := filepath.Glob(filepath.Join(kit, "logs", "pilotes", "*", fichierDecoupe)); len(l) == 1 {
+			demande, _ = os.ReadFile(l[0])
+		}
+		p := Projet{Nom: "test", Dossier: projet}
+		etat, _ := p.LireEtat()
+		echec := false
+		verifier := func(ok bool, format string, a ...any) {
+			if !ok {
+				sautSiQuarantaine(t, binTemp)
+				echec = true
+				t.Errorf(format, a...)
+			}
+		}
+		verifier(strings.TrimSpace(string(vu)) == "decision non --milestone M5,M5b2b2b2b2b2\ndecision non --milestone M5,M5b2b2b2b2b2\nnormal oui", "what Claude received: %q", vu)
+		verifier(strings.TrimSpace(string(demande)) == "M5 10", "what the pilot noted: %q", demande)
+		verifier(strings.Count(sortie, "Milestone M5 split again and again (M5b2b2b2b2b2, 10 levels)") == 2 && strings.Contains(sortie, "No task for you about M5 after its cycle"), "the log says it")
 		verifier(strings.HasPrefix(etat.Etat, "DONE"), "final state: %+v", etat)
 		if echec {
 			t.Logf("pilot output:\n%s", sortie)

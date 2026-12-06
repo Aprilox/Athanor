@@ -357,7 +357,7 @@ const creerCiel = (() => {
       const ch = [[nombre(jalons), t("milestones")], [nombre(vus.length), t("commits")], [nombre(files.size), t("files")], [nombre(totalLignes()), t("lines")], [min >= 2880 ? t("{0} days", [Math.round(min / 1440)]) : dureeTxt(min), ""]];
       if (qs.length) ch.push([dureeTxt(qs.reduce((a, c) => a + c.q, 0)), t("of quota wait")]); // a git history alone doesn't know the quota waits
       q("f-chiffres").replaceChildren(...ch.map(([v, l]) => { const d = document.createElement("span"), b = document.createElement("b"); b.textContent = v; d.append(b, l); return d; }));
-      q("f-suite").textContent = avant ? (rouvert && rouvert.r ? t("Delivery {0}. Reopened after the one of {1} for: {2}.", [n, jour(avant.t), rouvert.r.charAt(0).toLowerCase() + rouvert.r.slice(1)]) : t("Delivery {0}. Reopened after the one of {1}.", [n, jour(avant.t)])) : "";
+      q("f-suite").textContent = q("f-suite").title = avant ? (rouvert && rouvert.r ? t("Delivery {0}. Reopened after the one of {1} for: {2}.", [n, jour(avant.t), rouvert.r.charAt(0).toLowerCase() + rouvert.r.slice(1)]) : t("Delivery {0}. Reopened after the one of {1}.", [n, jour(avant.t)])) : ""; // cut to two lines (app.css)
     }
     function lancerFin(now, instant) {
       const compte = {}; for (const f of files.values()) compte[f.k] = (compte[f.k] || 0) + 1;

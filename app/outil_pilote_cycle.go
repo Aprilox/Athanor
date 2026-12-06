@@ -2658,6 +2658,7 @@ func lancerPilote(args []string) int {
 	}
 	erreurs := 0
 	sansProgres := 0
+	essaisDecision := map[string]int{}                  // decision cycles that wrote no task for the owner (decoupe_boucle.go)
 	arrets := 0                                         // cycles in a row stopped by the watchdog
 	_ = os.Remove(filepath.Join(p.prive, "images_gel")) // whether large images freeze Claude is seen again from this start
 	publierSuiviGH(p.projet)                            // the Overview's GitHub line, from this start
@@ -2961,6 +2962,20 @@ func lancerPilote(args []string) int {
 			consignesCycle = filepath.Join(p.prive, "CLAUDE.cadrage.md")
 			_ = os.WriteFile(consignesCycle, append(b1, []byte(p.consignesCadrage(cadrageFin, limiteStr))...), 0o644)
 		}
+		// a milestone split again and again (decoupe_boucle.go): this cycle writes no code and asks the owner
+		// shortcut: one computer only (with several, the milestone is the team's), until a team goes round in circles
+		decision, decisionN := "", 0
+		if !cadrage && !planSeul && p.jalonPC == nil {
+			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
+				if id, racine, n := decoupeADecider(pl, lireDemandesDecoupe(p.prive)); racine != "" && tacheDecoupeOuverte(p.projet, racine) {
+					noterDemandeDecoupe(p.prive, racine, n) // the owner is already asked about it
+				} else if racine != "" {
+					mode, decision, decisionN = "serie", racine, n
+					butCycle = butDecisionDecoupe(id, racine, n, p.phraseLangue)
+					p.log(fmt.Sprintf("Milestone %s split again and again (%s, %d levels): this cycle writes no code and asks you what to do with it (page For you).", racine, id, n))
+				}
+			}
+		}
 		if mode == "parallele" && time.Now().Unix() < entier64Pilote(lireTexteCourt(filepath.Join(p.prive, "serie_jusqua")), 0) {
 			mode = "serie"
 		} else if mode == "parallele" && fichierRegulierPilote(filepath.Join(p.prive, "sonde_quota")) {
@@ -2992,6 +3007,9 @@ func lancerPilote(args []string) int {
 				_ = os.WriteFile(consignesCycle, append(b1, []byte(ajout)...), 0o644)
 			}
 		}
+		if decision != "" { // that milestone now waits for the owner: what its session left stays in .athanor/HANDOFF.md
+			_ = os.Remove(filepath.Join(p.prive, "relais.md"))
+		}
 		if mode == "serie" && !cadrage && tailleFichierPilote(filepath.Join(p.prive, "relais.md")) > 0 {
 			b1, _ := os.ReadFile(consignesCycle)
 			b2, _ := os.ReadFile(filepath.Join(p.prive, "relais.md"))
@@ -3022,7 +3040,15 @@ func lancerPilote(args []string) int {
 		if mode == "serie" && !cadrage {
 			b1, _ := os.ReadFile(consignesCycle)
 			consignesCycle = filepath.Join(p.prive, "CLAUDE.point.md")
-			_ = os.WriteFile(consignesCycle, append(b1, pointDeDepart(p.projet, p.etat, p.lentesDernierCycle)...), 0o644)
+			lentes := p.lentesDernierCycle
+			if decision != "" {
+				lentes = nil // no code this cycle: nothing to make faster
+			}
+			point := pointDeDepart(p.projet, p.etat, lentes)
+			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && decision == "" {
+				point += avertissementDecoupe(pl) // the next milestone split again and again: step back first
+			}
+			_ = os.WriteFile(consignesCycle, append(b1, point...), 0o644)
 		}
 		// Ponytail (ponytail.go): the smallest complete change; the framing plans, so its lean work
 		if ponytailActif() && mode == "serie" {
@@ -3139,6 +3165,17 @@ func lancerPilote(args []string) int {
 				if fichierRegulierPilote(filepath.Join(p.etat, "PLAN.md")) {
 					p.log(`Framing: .athanor/PLAN.md has no milestone line the pilot can read (each one must start with "- [ ] M1 : ").`)
 				}
+			}
+		}
+
+		// the decision asked: not again before the milestone is split deeper; a cycle that wrote no task asks once more
+		if decision != "" && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" {
+			if tacheDecoupeOuverte(p.projet, decision) || essaisDecision[decision] > 0 {
+				noterDemandeDecoupe(p.prive, decision, decisionN)
+				delete(essaisDecision, decision)
+			} else {
+				essaisDecision[decision]++
+				p.log(fmt.Sprintf("No task for you about %s after its cycle: the next cycle asks again.", decision))
 			}
 		}
 

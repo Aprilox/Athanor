@@ -2368,7 +2368,9 @@ li.nouveau { color: var(--ok); }
 .ciel-f-cles i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .ciel-f-chiffres { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; margin-top: 18px; color: var(--mu); }
 .ciel-f-chiffres b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 6px; }
-.ciel-f-suite { margin: 10px auto 0; color: var(--mu); font-size: 13px; max-width: 60ch; }
+/* why it was reopened (the line added to the request, sometimes a paragraph): two lines at most, the whole of it on
+   hover, so that the Replay button under it stays inside the sky */
+.ciel-f-suite { margin: 10px auto 0; color: var(--mu); font-size: 13px; max-width: 60ch; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .ciel-f-suite:empty { display: none; }
 .ciel-fin-bas button { margin-top: 18px; }
 .ciel.en-fin .ciel-legende, .ciel.en-fin .ciel-commit, .ciel.en-fin .ciel-compteurs { opacity: 0; }
