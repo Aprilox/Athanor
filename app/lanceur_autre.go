@@ -83,8 +83,10 @@ func fenetreKit(k Kit, titre string, args ...string) error {
 	return errors.New("Interactive window: no terminal found; run in a terminal: " + citerLigne(ligne))
 }
 
-// fenetreTerminalMacArgs: Terminal opens a .command file and runs it (the only way to give Terminal a
-// command line); the file deletes itself.
+// fenetreTerminalMacArgs: Terminal runs a .command file that deletes itself. Terminal types its command
+// into the user's shell, where a question asked as the shell starts (oh-my-zsh's update, one key) took the
+// path's first character: the command is typed here after a space that such a question takes instead.
+// Terminal opens the file itself when macOS refuses Athanor control of Terminal (Automation).
 func fenetreTerminalMacArgs(k Kit, ligne []string) error {
 	if err := os.MkdirAll(k.Journaux(), 0o755); err != nil {
 		return err
@@ -101,7 +103,17 @@ func fenetreTerminalMacArgs(k Kit, ligne []string) error {
 	if err := os.Chmod(f.Name(), 0o755); err != nil {
 		return err
 	}
-	return commande("open", "-a", "Terminal", f.Name()).Start()
+	c := commande("osascript", "-e", "on run argv", "-e", `tell application "Terminal"`, "-e", "do script (item 1 of argv)",
+		"-e", "activate", "-e", "end tell", "-e", "end run", " exec /bin/sh "+citerShell(f.Name()))
+	if c.Start() != nil {
+		return commande("open", "-a", "Terminal", f.Name()).Start()
+	}
+	go func() {
+		if c.Wait() != nil {
+			_ = commande("open", "-a", "Terminal", f.Name()).Run()
+		}
+	}()
+	return nil
 }
 
 // fenetreWindows: Windows only.

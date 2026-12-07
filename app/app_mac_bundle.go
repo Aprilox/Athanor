@@ -75,6 +75,7 @@ func infoPlistMac(version string) string {
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>Athanor opens a Terminal window for the steps you answer yourself: signing in to GitHub, a password, a token.</string>
 	<key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Aprilox. All rights reserved.</string>
 </dict>
 </plist>
