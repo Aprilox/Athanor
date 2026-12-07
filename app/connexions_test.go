@@ -163,9 +163,7 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	ecrire(a, "cycle-20261125-120000-0002.jsonl", "", 2*time.Hour, "deux")
 	ecrire(a, "cycle-20261125-120000-0002-M3.jsonl", evt(0.42), 2*time.Hour, "")
 	ecrire(b, "cycle-20261125-130000-0001.jsonl", evt(0.77), time.Hour, "un")
-	quotasConnMu.Lock()
-	quotasConnQuand = time.Time{} // not another test's cache
-	quotasConnMu.Unlock()
+	oublierQuotasConnexions() // not another test's cache
 	q := quotasParConnexion(kit, []Projet{a, b})
 	u := func(id string) float64 {
 		if q[id] == nil || len(q[id].Fenetres) == 0 || q[id].Fenetres[0].Utilisation == nil {

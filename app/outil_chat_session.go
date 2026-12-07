@@ -18,7 +18,7 @@ import (
 
 func sessionChat(kit, projet, id, mode, modele, session string) int {
 	kit = abspathOS(kit)
-	chargerEnvKit(kit)
+	chargerEnvKit(kit, projet)                            // 3.5.10: the project's own connections, as its pilot
 	_ = os.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false") // the connectors of the user's claude.ai account stay out
 	if !reIdSur.MatchString(id) {
 		fmt.Fprintln(os.Stderr, "invalid id")
@@ -142,7 +142,7 @@ func lancerAmeliorer(args []string) int {
 		return 2
 	}
 	kit := abspathOS(args[0])
-	chargerEnvKit(kit)
+	chargerEnvKit(kit, "")
 	consigne, err := os.ReadFile(args[1])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

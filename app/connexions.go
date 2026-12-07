@@ -320,9 +320,13 @@ func noterConnexionCycle(journal, id string) {
 
 var (
 	quotasConnMu    sync.Mutex
-	quotasConnCache map[string]*EtatQuota
-	quotasConnQuand time.Time
+	quotasConnCache = map[string]quotasLus{} // by the projects read (3.5.10: the app reads a single project's too)
 )
+
+type quotasLus struct {
+	quand  time.Time
+	quotas map[string]*EtatQuota
+}
 
 // fichierSondeQuota: a subscription's quota asked by Settings › Claude › Refresh (athanor quota sonde): Claude Code's
 // rate_limit_event of a tiny session on it.
@@ -333,7 +337,7 @@ func fichierSondeQuota(kit, id string) string {
 // oublierQuotasConnexions: the next read looks at the logs again (a Refresh just wrote its reports).
 func oublierQuotasConnexions() {
 	quotasConnMu.Lock()
-	quotasConnQuand = time.Time{}
+	clear(quotasConnCache)
 	quotasConnMu.Unlock()
 }
 
@@ -342,10 +346,13 @@ func oublierQuotasConnexions() {
 func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 	quotasConnMu.Lock()
 	defer quotasConnMu.Unlock()
-	if time.Since(quotasConnQuand) < 8*time.Second {
-		return quotasConnCache
+	cle := kit
+	for _, p := range projets {
+		cle += "\n" + p.Dossier
 	}
-	quotasConnQuand = time.Now()
+	if c, ok := quotasConnCache[cle]; ok && time.Since(c.quand) < 8*time.Second {
+		return c.quotas
+	}
 	out, cycles := map[string]*EtatQuota{}, map[string]map[string]string{}
 	for i, j := range journauxCycleRecents(projets) {
 		if i >= 60 { // a connection with no cycle among the last 60 has no recent report
@@ -374,7 +381,7 @@ func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 			}
 		}
 	}
-	quotasConnCache = out
+	quotasConnCache[cle] = quotasLus{time.Now(), out}
 	return out
 }
 
@@ -390,11 +397,13 @@ type QuotaConnexion struct {
 	Ordre  int                   `json:"ordre,omitempty"` // the smart quota on in Settings: its turn among the keys that play it (1: first)
 }
 
-func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
+// quotasConnexions: dossier, the project shown ("": none), whose own connections give the order; enService, the
+// connection it runs on (3.5.10: never Settings' choice, which may be one the project left out).
+func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) []QuotaConnexion {
 	var l []QuotaConnexion
 	for _, c := range s.vueConnexions(false) {
 		if c.Type == modeConnexionAbonnement && c.Actif {
-			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.Utilisee, Jusqua: c.Jusqua,
+			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.ID == enService, Jusqua: c.Jusqua,
 				Regles: versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))})
 		}
 	}
@@ -403,9 +412,9 @@ func (s *Serveur) quotasConnexions(projets []Projet) []QuotaConnexion {
 	}
 	kit := s.kitCourant().Racine
 	q := quotasParConnexion(kit, projets)
-	permises := connexionsPermises(connexionsEffectives(kit, nil), nil)
+	permises := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
 	ordre := map[string]int{}
-	if cles := clesIntelligentes(kit, "", permises); len(cles) > 0 {
+	if cles := clesIntelligentes(kit, dossier, permises); len(cles) > 0 {
 		for _, c := range ordreIntelligent(permises, cles, q, time.Now().Unix()) {
 			if cles[c.ID] {
 				ordre[c.ID] = len(ordre) + 1
@@ -712,8 +721,30 @@ func ecrireConnexions(kit string, l []ConnexionClaude) error {
 }
 
 // connexionCourante: the connection a short run of Claude takes now (the chat, health, Improve): the first one on,
-// the first not at its limit when the connections switch.
-func connexionCourante(kit string) connexionClaude {
+// the first not at its limit when the connections switch. dossier: the project it runs for, whose own connections
+// it takes as its pilot does ("": Settings').
+func connexionCourante(kit, dossier string) connexionClaude {
+	dossier = dossierDeProjet(dossier)
 	f := filepath.Join(kit, "logs", "quota-arret.json")
-	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, nil, "", basculeConnexions(f, kit, ""), "").Connexion
+	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, connexionsDuProjet(dossier), dossier, basculeConnexions(f, kit, dossier), "").Connexion
+}
+
+// dossierDeProjet: the folder when it is a project's, else "" (the home conversation's: Settings' connections, every
+// project's quota reports).
+func dossierDeProjet(dossier string) string {
+	if dossier == "" || nomProjetDossier(lireConfig(), dossier) == "" {
+		return ""
+	}
+	return dossier
+}
+
+// connexionDuCycle: the connection the project's newest cycle ran on, as its pilot noted it ("" none).
+func connexionDuCycle(p Projet) string {
+	l := journauxCycleRecents([]Projet{p})
+	if len(l) == 0 {
+		return ""
+	}
+	m := map[string]string{}
+	lireJSONFichier(fichierConnexionsCycles(filepath.Dir(l[0].chemin)), &m)
+	return m[cleCycle(l[0].chemin)]
 }

@@ -484,7 +484,7 @@ func lancerCorrigerExt(kit, projet string, args []string, w io.Writer) int {
 		fmt.Fprintln(w, string(b))
 		return 0
 	}
-	chargerEnvKit(kit)
+	chargerEnvKit(kit, projet)
 	res := corrigerServeurMCP(kit, projet, sid, func(quoi string, n int) { fmt.Fprintf(w, "ETAPE %s %d\n", quoi, n) })
 	_ = ecrireRapportCorrection(kit, sid, res) // for everyone (ext_corrections.go)
 	if appliquer && res.OK && res.Config != nil {

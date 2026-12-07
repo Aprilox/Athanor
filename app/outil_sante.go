@@ -51,7 +51,7 @@ var reLigneEnvSante = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 // value as written), then ~/.local/bin and the kit's system/bin first in the PATH.
 func chargerEnvSante(kit string) {
 	origine := origineConnexion()
-	defer appliquerConnexionProcessus(kit, origine) // only the chosen connection (connexion_claude.go)
+	defer appliquerConnexionProcessus(kit, "", origine) // only the chosen connection (connexion_claude.go)
 	kitConnexion = kit
 	if b, err := os.ReadFile(filepath.Join(kit, ".env")); err == nil {
 		for _, l := range strings.Split(string(b), "\n") {

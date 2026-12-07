@@ -185,7 +185,7 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	}
 	intelligent(`{"leger_modele":""}`, 200)
 	var ordres []string
-	for _, c := range s.quotasConnexions(s.config.Projets) {
+	for _, c := range s.quotasConnexions(s.config.Projets, "", "") {
 		ordres = append(ordres, fmt.Sprintf("%s:%d", c.ID, c.Ordre))
 	}
 	if strings.Join(ordres, " ") != "un:2 deux:1" {

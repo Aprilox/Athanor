@@ -152,9 +152,9 @@ func (c connexionClaude) environnement(env []string) []string {
 // appliquerConnexionProcessus: this process's environment with only the chosen connection (the short
 // runs: chat, health, Fix with Claude; they read .env when they start): the first one on of Settings › Claude ›
 // Connections, the first not at its limit when the quota rules switch (connexions.go).
-func appliquerConnexionProcessus(kit string, origine map[string]string) {
-	bascule := basculeConnexions(filepath.Join(kit, "logs", "quota-arret.json"), kit, "")
-	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, nil, "", bascule, "").Connexion
+func appliquerConnexionProcessus(kit, dossier string, origine map[string]string) {
+	bascule := basculeConnexions(filepath.Join(kit, "logs", "quota-arret.json"), kit, dossier)
+	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, connexionsDuProjet(dossier), dossier, bascule, "").Connexion
 	_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
 	_ = os.Unsetenv("ANTHROPIC_API_KEY")
 	if c.api() {
@@ -267,8 +267,9 @@ func arretDepenseAtteint(kit string, c connexionClaude) (bool, float64) {
 }
 
 // kitConnexion: the tool folder whose .env this process read (chargerEnvKit, chargerEnvSante): where the
-// short runs of Claude (health, Fix with Claude, Improve) write what they cost
-var kitConnexion string
+// short runs of Claude (health, Fix with Claude, Improve) write what they cost; projetConnexion, the project they ran
+// for (its own connections, "" Settings')
+var kitConnexion, projetConnexion string
 
 // reponseJSONClaude: what "claude -p … --output-format json" printed: the answer, what it cost, whether
 // Claude Code calls it an error; the raw output as the answer when it is not that JSON.
@@ -300,7 +301,7 @@ func noterDepenseCourte(cout float64, origine string) {
 	if kitConnexion == "" || cout <= 0 {
 		return
 	}
-	c := connexionCourante(kitConnexion)
+	c := connexionCourante(kitConnexion, projetConnexion)
 	noterDepense(kitConnexion, c.Mode, c.ID, cout, "", origine)
 }
 

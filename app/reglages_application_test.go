@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -251,5 +252,74 @@ func TestLimitesConnexionsCocheesOff(t *testing.T) {
 	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"api","secret":"cle-un-0001","actif":true}]}`, 0o600)
 	if b, _ := json.Marshal(s.limitesConnexions("demo")); string(b) != "[]" {
 		t.Fatalf("no subscription on: %s, want [] (null keeps the page's cards of before)", b)
+	}
+}
+
+// TestConnexionEnServiceDuProjet (3.5.10): a key left out of a project is neither the one its chat runs on nor the
+// one its page says is in use; the page says the key its cycle runs on; a project's quota reports never stand for
+// every project's.
+func TestConnexionEnServiceDuProjet(t *testing.T) {
+	s, appel := reglagesTest(t)
+	kit := s.config.Kit
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0002","actif":true}]}`, 0o600)
+	demo, _ := s.projetNomme("demo")
+	autre, _ := s.projetNomme("autre")
+	for _, p := range []Projet{demo, autre} {
+		if err := os.MkdirAll(p.LogsDir(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, r := appel("POST", "demo", "", map[string]any{"cle": "connexions", "valeur": "deux"}); code != 200 {
+		t.Fatalf("%d %v", code, r)
+	}
+	accueil := t.TempDir() // the home conversation's folder: no project
+	for dossier, veut := range map[string]string{"": "un", demo.Dossier: "deux", autre.Dossier: "un", accueil: "un"} {
+		if c := connexionCourante(kit, dossier); c.ID != veut {
+			t.Fatalf("%q: %q, want %q", dossier, c.ID, veut)
+		}
+	}
+	enService := func(l []QuotaConnexion) (ids []string) {
+		for _, c := range l {
+			if c.Utilisee {
+				ids = append(ids, c.ID)
+			}
+		}
+		return ids
+	}
+	if l := enService(s.quotasConnexions(s.config.Projets, demo.Dossier, "deux")); strings.Join(l, ",") != "deux" {
+		t.Fatalf("demo's page: in use %v", l)
+	}
+
+	// the chat's session: the project's key in its environment, Settings' for no project
+	for _, k := range append(clesConnexionClaude, "MODEL", "PATH") {
+		t.Setenv(k, os.Getenv(k))
+		if k != "PATH" {
+			_ = os.Unsetenv(k)
+		}
+	}
+	ancienK, ancienP := kitConnexion, projetConnexion
+	t.Cleanup(func() { kitConnexion, projetConnexion = ancienK, ancienP })
+	for dossier, veut := range map[string]string{demo.Dossier: "jeton-deux-0002", accueil: "jeton-un-0001"} {
+		_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
+		chargerEnvKit(kit, dossier)
+		if j := os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"); j != veut {
+			t.Fatalf("%q: the chat's token %q, want %q", dossier, j, veut)
+		}
+	}
+
+	// the cycle's own key while it runs; each list of projects its own reports
+	evt := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.5,"resetsAt":` + fmt.Sprint(time.Now().Unix()+3600) + `}}}}` + "\n"
+	f := filepath.Join(autre.LogsDir(), "cycle-20261207-100000-0001.jsonl")
+	ecrireFichier(t, f, evt, 0o644)
+	noterConnexionCycle(f, "deux")
+	if id := connexionDuCycle(autre); id != "deux" {
+		t.Fatalf("autre's cycle on %q", id)
+	}
+	oublierQuotasConnexions()
+	if q := quotasParConnexion(kit, []Projet{demo}); q["deux"] != nil {
+		t.Fatalf("demo's reports: %v", q)
+	}
+	if q := quotasParConnexion(kit, s.config.Projets); q["deux"] == nil {
+		t.Fatal("every project's reports: demo's only, read just before")
 	}
 }

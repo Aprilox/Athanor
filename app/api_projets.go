@@ -3,6 +3,7 @@ package main
 // General state, projects, pilot, log, team.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -276,9 +277,21 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	tous := append([]Projet{}, s.config.Projets...)
 	s.mu.Unlock()
 	vue.Quota = quotaActuel(tous)
-	vue.QuotasConnexions = s.quotasConnexions(tous)
+	// 3.5.10: the key in use is the project's (its pilot's own choice), never one it left out
+	dossier := ""
+	if ok {
+		dossier = p.Dossier
+	}
+	cx := connexionCourante(kit.Racine, dossier)
+	enService := cx.ID
+	if ok && vue.Actif {
+		enService = cmp.Or(connexionDuCycle(p), enService)
+	}
+	vue.QuotasConnexions = s.quotasConnexions(tous, dossier, enService)
+	if q := quotasParConnexion(kit.Racine, tous)[enService]; q != nil { // a single quota block: that key's, not the newest of any
+		vue.Quota = q
+	}
 	vue.PrevisionQuota = previsionQuota(kit.Racine)
-	cx := connexionCourante(kit.Racine)
 	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), "", cx.ID, cx.SeuilPropre))
 	if len(lireListeConnexions(kit.Racine)) > 0 {
 		vue.QuotaArretCx = cx.ID

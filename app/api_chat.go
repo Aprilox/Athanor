@@ -674,7 +674,7 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 	}
 	total := cout
 	cout = coutTourChat(conv.Messages, repris, total)
-	c := connexionCourante(k.Racine)
+	c := connexionCourante(k.Racine, p.Dossier)               // the connection its session took (outil_chat_session.go)
 	noterDepense(k.Racine, c.Mode, c.ID, cout, p.Nom, "chat") // API mode: counted once
 	texte := strings.TrimSpace(final)
 	if texte == "" && len(textes) > 0 {

@@ -16,11 +16,13 @@ func init() {
 }
 
 // chargerEnvKit: the tool's .env into this process (KEY=VALUE lines, never executed; what is already set
-// stays), and the PATH Claude Code and the gateways are found in.
-func chargerEnvKit(kit string) {
+// stays), and the PATH Claude Code and the gateways are found in. dossier: the project the run is for, whose own
+// connections it takes ("": Settings').
+func chargerEnvKit(kit, dossier string) {
+	dossier = dossierDeProjet(dossier)
 	origine := origineConnexion()
-	defer appliquerConnexionProcessus(kit, origine) // only the chosen connection (connexion_claude.go)
-	kitConnexion = kit
+	defer appliquerConnexionProcessus(kit, dossier, origine) // only the chosen connection (connexion_claude.go)
+	kitConnexion, projetConnexion = kit, dossier
 	if b, err := os.ReadFile(filepath.Join(kit, ".env")); err == nil {
 		for _, l := range strings.Split(string(b), "\n") {
 			if m := reCleEnvPilote.FindStringSubmatch(strings.TrimSuffix(l, "\r")); m != nil {
@@ -46,7 +48,7 @@ func lancerConnexionMCP(args []string) int {
 	}
 	kit := abspathOS(args[0])
 	_ = os.Chdir(kit)
-	chargerEnvKit(kit)
+	chargerEnvKit(kit, "")
 	f, err := os.CreateTemp("", "athanor-mcp-*.json")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

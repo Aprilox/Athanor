@@ -539,7 +539,7 @@ func lancerSkillExt(action, kit, id string, w io.Writer) int {
 	case "tester-skill":
 		return ecrire(testerSkill(kit, id))
 	case "corriger-skill":
-		chargerEnvKit(kit)
+		chargerEnvKit(kit, "")
 		return ecrire(corrigerSkill(kit, id, func(q string, n int) { fmt.Fprintf(w, "ETAPE %s %d\n", q, n) }))
 	case "appliquer-skill", "annuler-skill":
 		f := appliquerSkill
