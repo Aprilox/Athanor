@@ -45,6 +45,8 @@ type ConnexionGH struct {
 	CleID    string `json:"-"`
 	// creating a repository without a window (outil_github_acces.go)
 	AccesGarde bool `json:"acces_garde,omitempty"`
+	// the projects' commits signed (outil_github_signature.go)
+	Signe bool `json:"signe,omitempty"`
 }
 
 func lireConnexionGH() ConnexionGH {
@@ -76,6 +78,7 @@ func lireConnexionGH() ConnexionGH {
 	if a, ok := lireAccesGH(); ok && c.Connecte && strings.EqualFold(a.Login, c.Login) {
 		c.AccesGarde = true
 	}
+	c.Signe = c.Connecte && signatureActiveGH()
 	return c
 }
 
@@ -161,7 +164,7 @@ func connecterGH(args []string, w io.Writer) int {
 		}
 	}
 	defer verrou.Close()
-	ses, code := ouvrirSessionGH(w, errw, "user:email,admin:public_key", "=== Connect this computer to GitHub ===\n\n"+
+	ses, code := ouvrirSessionGH(w, errw, scopesConnexionGH(), "=== Connect this computer to GitHub ===\n\n"+
 		"1. Below, GitHub shows a one-time code. Press Enter: your browser opens on GitHub.\n"+
 		"2. Paste the code there and authorize.\n\n"+
 		"Athanor puts a key \"Athanor (this computer)\" on your GitHub account and keeps it with this sign-in,\n"+
@@ -224,14 +227,22 @@ func reprendreProjetsGH(w io.Writer) {
 // no longer linked); GitHub keeps an entry that opens nothing any more, removable from its settings.
 func deconnecterGH(args []string, w io.Writer) int {
 	c := lireConnexionGH()
-	// the sign-in kept: the key goes off the account too (a sign-in kept before 3.5.2 may not be allowed to)
-	if ses := sessionGardeeGH(); ses != nil && c.CleID != "" {
-		if _, _, err := ses.gh.api("-X", "DELETE", "user/keys/"+c.CleID); err == nil {
-			fmt.Fprintln(w, "This computer's key was removed from your GitHub account.")
+	// the sign-in kept: the keys go off the account too (a sign-in kept before 3.5.2 may not be allowed to)
+	if ses := sessionGardeeGH(); ses != nil {
+		if c.CleID != "" {
+			if _, _, err := ses.gh.api("-X", "DELETE", "user/keys/"+c.CleID); err == nil {
+				fmt.Fprintln(w, "This computer's key was removed from your GitHub account.")
+			}
+		}
+		if id := idSignatureGH(); id != "" {
+			if _, _, err := ses.gh.api("-X", "DELETE", "user/ssh_signing_keys/"+id); err == nil {
+				fmt.Fprintln(w, "This computer's signing key was removed from your GitHub account.")
+			}
 		}
 		ses.fermer()
 	}
 	_ = os.RemoveAll(dossierConnexionGH())
+	appliquerSignatureProjetsGH() // the projects stop signing with a key gone
 	if c.Login != "" {
 		fmt.Fprintf(w, "Disconnected from %s.\n", c.Login)
 	}

@@ -1313,6 +1313,10 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 		return garderAccesGH(args[1:], w), true
 	case "oublier-acces":
 		return oublierAccesGH(args[1:], w), true
+	case "signer":
+		return signerGH(args[1:], w), true
+	case "ne-plus-signer":
+		return nePlusSignerGH(args[1:], w), true
 	case "connexion":
 		return connexionGHCommande(args[1:], w), true
 	case "lier-compte":

@@ -1402,6 +1402,7 @@ func (p *pilote) appliquerIdentite() {
 	}
 
 	_ = crochetCommit(p.projet, sansArg == "1")
+	appliquerSignatureGH(p.projet) // the commits signed when this computer signs (Settings > Integrations > GitHub)
 
 	if l != p.identitePrecedente {
 		if p.reglages != "" && fichierRegulierPilote(p.reglages) {

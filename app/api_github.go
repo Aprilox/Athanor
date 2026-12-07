@@ -138,6 +138,35 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
+		case "signer": // the commits signed (3.5.9): with the kept sign-in when it may, else a window asks GitHub for that right
+			out, err := executerKitArgs(k, 2*time.Minute, "github", "signer", "--essai")
+			if err == nil {
+				s.msg(w, "The commits of the projects linked with this connection are now signed: GitHub marks them Verified.")
+				return
+			}
+			if !strings.Contains(out, besoinFenetreSignatureGH) {
+				s.erreur(w, http.StatusBadGateway, derniereLigneSortie(out))
+				return
+			}
+			if err := fenetreKit(k, "GitHub", "github", "signer"); err != nil {
+				s.erreur(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			s.msg(w, "A window opens: sign in to GitHub there, once, to put the signing key on your account.")
+			return
+		case "ne-plus-signer":
+			out, err := executerKitArgs(k, time.Minute, "github", "ne-plus-signer")
+			switch {
+			case err != nil:
+				s.erreur(w, http.StatusInternalServerError, err.Error())
+			case strings.Contains(out, "removed from your GitHub account"):
+				s.msg(w, "Signing is off: the signing key was removed from your GitHub account.")
+			case strings.Contains(out, "SSH and GPG keys"):
+				s.msg(w, "Signing is off on this computer: remove the key “Athanor signing” from your GitHub account (Settings › SSH and GPG keys).")
+			default:
+				s.msg(w, "Signing is off.")
+			}
+			return
 		default:
 			s.erreur(w, http.StatusBadRequest, "Unknown")
 			return

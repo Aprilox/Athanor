@@ -116,7 +116,7 @@ func instantanePC(projet string) (string, error) {
 	if strings.TrimSpace(string(arbre)) == arbreTete {
 		return tete, nil
 	}
-	c := gTravailGH(projet, "commit-tree", strings.TrimSpace(string(arbre)), "-p", "HEAD", "-m", "Athanor: work in progress")
+	c := gTravailGH(projet, "commit-tree", "--no-gpg-sign", strings.TrimSpace(string(arbre)), "-p", "HEAD", "-m", "Athanor: work in progress") // in Athanor's name: signed, GitHub would say Unverified
 	c.Env = append(c.Env, "GIT_AUTHOR_NAME=Athanor", "GIT_AUTHOR_EMAIL=athanor@users.noreply.github.com",
 		"GIT_COMMITTER_NAME=Athanor", "GIT_COMMITTER_EMAIL=athanor@users.noreply.github.com")
 	out, err := c.Output()
@@ -479,7 +479,7 @@ func (e *equipePC) fusionnerEnCoursPC(j Jalon, x EnCoursPC, arbre string, ident 
 	if err != nil {
 		return "", "", false
 	}
-	cc := gTravailGH(e.projet, "commit-tree", strings.TrimSpace(string(t)), "-p", x.Base, "-m", "Work in progress "+avecJalon("of "+j.ID+" ")+"by "+x.Nom)
+	cc := gTravailGH(e.projet, "commit-tree", "--no-gpg-sign", strings.TrimSpace(string(t)), "-p", x.Base, "-m", "Work in progress "+avecJalon("of "+j.ID+" ")+"by "+x.Nom)
 	cc.Env = append(cc.Env, "GIT_AUTHOR_NAME="+firstNonEmpty(x.Nom, "Athanor"), "GIT_AUTHOR_EMAIL=athanor@users.noreply.github.com",
 		"GIT_COMMITTER_NAME=Athanor", "GIT_COMMITTER_EMAIL=athanor@users.noreply.github.com")
 	out, err := cc.Output()

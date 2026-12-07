@@ -123,3 +123,91 @@ func TestAccesGardeGH(t *testing.T) {
 		t.Fatal("the access kept after Disconnect")
 	}
 }
+
+// TestSignerGH (3.5.9): signing on, with the kept sign-in when GitHub lets it put a signing key, else in a window
+// that asks for that right and keeps the new sign-in; Connect again asks it too; off takes the key off the account,
+// on again needs no window; Disconnect takes both keys off.
+func TestSignerGH(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil || !gitSigneSSH() {
+		t.Skip("no git 2.34 or newer")
+	}
+	sshKeygenUtilisable(t)
+	bin := t.TempDir()
+	trace := filepath.Join(t.TempDir(), "trace")
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(faux_gh_acces), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TRACE_GH", trace)
+	t.Setenv("ATHANOR_GITHUB_DIR", filepath.Join(t.TempDir(), "github"))
+	t.Setenv("ATHANOR_GITHUB_SSH", "127.0.0.1:1")
+	t.Setenv("ATHANOR_GITHUB_SSH_SECOURS", "")
+	t.Setenv("GH_TOKEN", "jeton-de-l-utilisateur")
+	pauseLierGH = 0
+	var b bytes.Buffer
+	if code := signerGH([]string{"--essai"}, &b); code != 1 || !strings.Contains(b.String(), "not connected") {
+		t.Fatalf("signing without a connection: %d %s", code, b.String())
+	}
+	if code := connecterGH(nil, &b); code != 0 {
+		t.Fatalf("connect: %s", b.String())
+	}
+	// the kept sign-in may not put a signing key: the app opens the window, which asks for that right
+	t.Setenv("REFUS_SIGNATURE_GH", "1")
+	b.Reset()
+	if code := signerGH([]string{"--essai"}, &b); code != 3 || !strings.Contains(b.String(), besoinFenetreSignatureGH) || signatureActiveGH() {
+		t.Fatalf("refused: %d %s", code, b.String())
+	}
+	t.Setenv("REFUS_SIGNATURE_GH", "")
+	_ = os.Truncate(trace, 0)
+	b.Reset()
+	if code := signerGH(nil, &b); code != 0 || !lireConnexionGH().Signe || idSignatureGH() != "999" {
+		t.Fatalf("the window: %d %s", code, b.String())
+	}
+	tr, _ := os.ReadFile(trace)
+	if !strings.Contains(string(tr), "--scopes user:email,admin:public_key,admin:ssh_signing_key") || !strings.Contains(string(tr), "-X POST user/ssh_signing_keys -f title=Athanor signing (") {
+		t.Fatalf("gh calls:\n%s", tr)
+	}
+	if st, err := os.Stat(fichierSignatureGH()); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("the signing key: %v %v", st, err)
+	}
+	b.Reset()
+	connexionGHCommande(nil, &b)
+	if !strings.Contains(b.String(), `"signe":true`) {
+		t.Fatalf("state: %s", b.String())
+	}
+	// Connect again keeps the right to take the signing key off
+	_ = os.Truncate(trace, 0)
+	if code := connecterGH(nil, &b); code != 0 {
+		t.Fatal(b.String())
+	}
+	if tr, _ := os.ReadFile(trace); !strings.Contains(string(tr), "admin:ssh_signing_key") {
+		t.Fatalf("connected again without the signing right:\n%s", tr)
+	}
+	// off, then on again without a window
+	_ = os.Truncate(trace, 0)
+	b.Reset()
+	if code := nePlusSignerGH(nil, &b); code != 0 || signatureActiveGH() || !strings.Contains(b.String(), "removed from your GitHub account") {
+		t.Fatalf("off: %d %s", code, b.String())
+	}
+	if tr, _ := os.ReadFile(trace); !strings.Contains(string(tr), "-X DELETE user/ssh_signing_keys/999") {
+		t.Fatalf("off, the key left on the account:\n%s", tr)
+	}
+	_ = os.Truncate(trace, 0)
+	b.Reset()
+	if code := signerGH([]string{"--essai"}, &b); code != 0 || !signatureActiveGH() {
+		t.Fatalf("on again: %d %s", code, b.String())
+	}
+	if tr, _ := os.ReadFile(trace); strings.Contains(string(tr), "auth login") {
+		t.Fatalf("on again opened a sign-in:\n%s", tr)
+	}
+	// Disconnect: both keys off the account
+	_ = os.Truncate(trace, 0)
+	b.Reset()
+	deconnecterGH(nil, &b)
+	if tr, _ := os.ReadFile(trace); !strings.Contains(string(tr), "-X DELETE user/keys/888") || !strings.Contains(string(tr), "-X DELETE user/ssh_signing_keys/999") {
+		t.Fatalf("disconnect: %s\n%s", b.String(), tr)
+	}
+	if signatureActiveGH() || lireConnexionGH().Signe {
+		t.Fatal("signing left after Disconnect")
+	}
+}

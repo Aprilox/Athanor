@@ -63,7 +63,7 @@ func garderAccesGH(args []string, w io.Writer) int {
 	}
 	defer verrou.Close()
 	// admin:public_key: Disconnect takes the key off the account with it
-	ses, code := ouvrirSessionGH(w, errw, "user:email,admin:public_key", "=== Complete this computer's connection to GitHub ===\n\n"+
+	ses, code := ouvrirSessionGH(w, errw, scopesConnexionGH(), "=== Complete this computer's connection to GitHub ===\n\n"+
 		"1. Below, GitHub shows a one-time code. Press Enter: your browser opens on GitHub.\n"+
 		"2. Paste the code there and authorize.\n\n"+
 		"Athanor keeps this sign-in on this computer, out of Claude's reach: your repositories are then created\n"+

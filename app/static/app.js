@@ -207,6 +207,19 @@ document.addEventListener("change", async (ev) => {
   if (!(await action(api("env", "POST", { COMMIT_MILESTONE: i.checked ? "1" : "0" })))) i.checked = !i.checked;
   else if (etat.ghConnexion) etat.ghConnexion.jalons_commits = i.checked;
 });
+// the projects' commits signed (3.5.9, outil_github_signature.go): checked, a key of this computer's own goes on
+// the account as a signing key (a window when the kept sign-in may not); unchecked, it goes off
+const optionSignatureGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-signer" ${c.signe ? "checked" : ""}> <span>${t("Sign the commits (Verified on GitHub)")}</span></label>
+    <p class="muet petit m0">${t("On: the commits of the projects linked with this connection are signed with a key of this computer's own, put on your GitHub account as a signing key only (it opens no repository). GitHub marks them Verified, and a branch that requires signed commits accepts them. Claude reads that key to sign its own commits: unchecking takes it off your account and out of the projects.")}</p>`;
+document.addEventListener("change", async (ev) => {
+  const i = ev.target; if (i.id !== "gh-signer") return;
+  i.disabled = true;
+  const r = await action(api("github/connexion", "POST", { action: i.checked ? "signer" : "ne-plus-signer" }));
+  i.disabled = false;
+  if (!r) { i.checked = !i.checked; return; }
+  if (i.checked && String(r.message_key || "").startsWith("A window opens")) etat.ghSignatureSuivi = Date.now() + 5 * 60000; // followed until the key is on the account
+  majConnexionGH();
+});
 function rendreConnexionGH(c) {
   if (!c) return `<p class="muet petit">${t("Updating…")}</p>`;
   if (c.connecte) return `<p class="ok m0">${ic("ok")} ${t("Connected as {0}", [h(c.login)])}${c.lie_le ? ` <span class="muet petit">· ${h(t("since {0}", [dateLisible(c.lie_le)]))}</span>` : ""}</p>
@@ -214,7 +227,8 @@ function rendreConnexionGH(c) {
     <p class="muet petit">${t("Athanor keeps a key “Athanor (this computer)” on your GitHub account and the sign-in, out of Claude's reach. Both open your account's repositories: Disconnect removes them from this computer and the key from your account; the sign-in can also be revoked on GitHub (Settings › Applications).")}</p>
     ${c.acces_garde ? "" : `<p class="attention petit">${t("This connection was made before Athanor 3.5.2: it pushes, but creating a repository opens a window and the checks (GitHub Actions) cannot be read. Complete it once, with one sign-in.")}</p>`}
     <div class="ligne">${c.acces_garde ? "" : `<button class="btn btn-petit btn-primaire" data-connexion-gh="garder-acces">${t("Complete the connection")}</button>`}<button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>
-    ${optionJalonsGH(c)}`;
+    ${optionJalonsGH(c)}
+    ${optionSignatureGH(c)}`;
   return `<p class="muet petit m0">${t("Connect this computer to your GitHub account once: its projects then push to your repositories (or one you are a collaborator of), create new ones and read their checks without signing in again.")}</p>
     <div class="ligne mt-1"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>
     ${optionJalonsGH(c)}`;
@@ -10516,6 +10530,10 @@ async function suivrePage() {
   if (etat.ghAccesSuivi && Date.now() < etat.ghAccesSuivi) {
     const c = await majConnexionGH();
     if (c && c.acces_garde) { etat.ghAccesSuivi = 0; toast(t("This computer's connection to GitHub is complete: it creates your repositories and reads their checks."), "ok"); }
+  }
+  if (etat.ghSignatureSuivi && Date.now() < etat.ghSignatureSuivi) {
+    const c = await majConnexionGH();
+    if (c && c.signe) { etat.ghSignatureSuivi = 0; toast(t("The commits of the projects linked with this connection are now signed: GitHub marks them Verified."), "ok"); }
   }
   if ((etat.page === "serveurs" || etat.page === "serveur") && ++etat.srvEtatTic % 3 === 0) await majEtatServeurs();
   if (etat.page === "serveur" && srv.tachesSig && !document.activeElement.matches("input, textarea, select") && ++etat.srvTic % 2 === 0) { // a task's states, live

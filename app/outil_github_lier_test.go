@@ -44,6 +44,8 @@ case "$*" in
   repos/ami/projet/actions/organization-secrets) echo '{"total_count":0}' ;;
   *"POST user/keys"*) echo '{"id":888}' ;;
   *"DELETE user/keys/"*) exit 0 ;;
+  *"POST user/ssh_signing_keys"*) [ -z "$REFUS_SIGNATURE_GH" ] || { echo '{"message":"Not Found"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; }; echo '{"id":999}' ;;
+  *"DELETE user/ssh_signing_keys/"*) exit 0 ;;
   repos/moi/vieux/actions/workflows) echo '{"total_count":1}' ;;
   repos/moi/vieux/actions/secrets) echo '{"total_count":2}' ;;
   repos/moi/vieux/actions/organization-secrets) echo '{"total_count":0}' ;;
