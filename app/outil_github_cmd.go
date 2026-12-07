@@ -26,7 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -506,91 +506,6 @@ func consigneSecretsGH(p, base string, secrets []string) error {
 	return fichierAtelier(p, "SECRETS_FOUND.md", false, strings.NewReader(b.String()))
 }
 
-// reWorkflowSensible: what a workflow line can do with the repository's secrets: read them or the token (a
-// reusable workflow's secrets: inherit too), run someone else's code with them (pull_request_target, workflow_run),
-// widen the token's rights (3.5.3: only a write grant, "contents: read" narrows them); reUsesGH: an action it calls,
-// checked apart (GitHub's own and the repository's are fine); rePermissionsGH: a permissions key, held when removed
-// (the token then gets the repository's default rights back, maybe write ones).
-var (
-	reWorkflowSensible = regexp.MustCompile(`(?i)\bsecrets\s*[.\[:]|\(\s*secrets\s*\)|github\.token|GITHUB_TOKEN|\bpull_request_target\b|\bworkflow_run\b|\bwrite-all\b|[\w-]+\s*:\s*write\b`)
-	reUsesGH           = regexp.MustCompile(`^\s*-?\s*uses\s*:\s*["']?([^\s"'#]+)`)
-	rePermissionsGH    = regexp.MustCompile(`(?i)^\s*permissions\s*:`)
-)
-
-func ligneWorkflowSensible(l string) bool {
-	if reWorkflowSensible.MatchString(l) {
-		return true
-	}
-	m := reUsesGH.FindStringSubmatch(l)
-	return m != nil && !strings.HasPrefix(m[1], "./") && !strings.HasPrefix(m[1], "actions/") && !strings.HasPrefix(m[1], "github/")
-}
-
-// workflowsSensiblesGH: the scanner's workflow findings narrowed to the lines added that matter (3.5.2): a workflow
-// change goes on its own unless one of its lines touches the secrets, the token's rights or an outside action, then
-// held at "file:line". The scanner itself is untouched (its Python twin must give the same output); anything
-// unexpected keeps the whole files held.
-func workflowsSensiblesGH(miroir, sha string, trouves []string) []string {
-	const genre = "\tGitHub Actions workflow"
-	var autres, fichiers []string
-	for _, l := range trouves {
-		if f, ok := strings.CutSuffix(l, genre); ok {
-			fichiers = append(fichiers, f)
-		} else {
-			autres = append(autres, l)
-		}
-	}
-	if len(fichiers) == 0 {
-		return trouves
-	}
-	args := append([]string{"log", "-p", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-		"--diff-merges=first-parent", "--format=%x01%H", "-U0"}, plageGH(sha)...)
-	out, err := sortieGH(gmGH(miroir, nil, append(append(args, "--"), fichiers...)...))
-	if err != nil {
-		return trouves
-	}
-	vus := map[string]bool{}
-	fichier, ligne, resteA, resteB := "", 0, 0, 0
-	for _, l := range strings.Split(out, "\n") {
-		if resteA > 0 || resteB > 0 { // inside a hunk: its header gave the number of lines (-U0: no context)
-			switch {
-			case strings.HasPrefix(l, "+"):
-				resteB--
-				if cle := fmt.Sprintf("%s:%d%s", fichier, ligne, genre); ligneWorkflowSensible(l[1:]) && !vus[cle] {
-					vus[cle] = true
-					autres = append(autres, cle)
-				}
-				ligne++
-			case strings.HasPrefix(l, "-"):
-				resteA--
-				if cle := fmt.Sprintf("%s:%d%s", fichier, ligne, genre); rePermissionsGH.MatchString(l[1:]) && !vus[cle] {
-					vus[cle] = true
-					autres = append(autres, cle)
-				}
-			case strings.HasPrefix(l, "\\"):
-			default:
-				return trouves
-			}
-			continue
-		}
-		if strings.HasPrefix(l, "+++ ") {
-			fichier = cheminDiff(l[4:])
-		} else if m := reEnteteHunk.FindStringSubmatch(l); m != nil {
-			resteA, resteB = 1, 1
-			if m[1] != "" {
-				resteA, _ = strconv.Atoi(m[1])
-			}
-			if m[3] != "" {
-				resteB, _ = strconv.Atoi(m[3])
-			}
-			ligne, _ = strconv.Atoi(m[2])
-		}
-	}
-	if resteA > 0 || resteB > 0 {
-		return trouves
-	}
-	return autres
-}
-
 // ---------------------------------------------------------------------------- push
 
 func preparerMiroirGH(miroir, objets string) error {
@@ -748,34 +663,25 @@ func pousserGH(args []string, w io.Writer) int {
 	}
 	if malgre == "" {
 		trouves, ok := analyserGH(miroir, sha, r.Atelier)
-		trouves = workflowsSensiblesGH(miroir, sha, trouves)
 		if !ok {
 			noterGH(d, "erreur", "The secret check could not run to the end: nothing was pushed.", resume, noteGitHub{})
 			fmt.Fprintln(w, "GitHub: not pushed, the secret check failed.")
 			return 1
 		}
+		// 3.5.8: a workflow change goes like any other file (the owner said yes to workflows when linking); a secret
+		// written in one is still caught by the scanner's own rules
+		trouves = slices.DeleteFunc(trouves, func(l string) bool { return strings.HasSuffix(l, "\tGitHub Actions workflow") })
 		if len(trouves) > 0 {
 			n := noteGitHub{fichiers: trouves, sha: sha}
-			var secrets []string
-			for _, l := range trouves {
-				if !strings.HasSuffix(l, "\tGitHub Actions workflow") {
-					secrets = append(secrets, l)
+			noterGH(d, "bloque", "Not pushed: possible secrets in the commits (see the list). Claude removes them on its next cycle; if they are not real secrets, push anyway.", resume, n)
+			// Claude is asked once per set of findings (a false positive it reported is not asked again)
+			h := sha1.Sum([]byte(strings.Join(trouves, "\n")))
+			empreinte := hex.EncodeToString(h[:])[:16]
+			signale, _ := os.ReadFile(d + "/signale")
+			if auto && strings.TrimRight(string(signale), "\n") != empreinte {
+				if consigneSecretsGH(projet, base, trouves) == nil {
+					_ = os.WriteFile(d+"/signale", []byte(empreinte+"\n"), 0o644)
 				}
-			}
-			if len(secrets) > 0 {
-				noterGH(d, "bloque", "Not pushed: possible secrets in the commits (see the list). Claude removes them on its next cycle; if they are not real secrets, push anyway.", resume, n)
-				// Claude is asked once per set of findings (a false positive it reported is not asked again)
-				h := sha1.Sum([]byte(strings.Join(secrets, "\n")))
-				empreinte := hex.EncodeToString(h[:])[:16]
-				signale, _ := os.ReadFile(d + "/signale")
-				if auto && strings.TrimRight(string(signale), "\n") != empreinte {
-					if consigneSecretsGH(projet, base, secrets) == nil {
-						_ = os.WriteFile(d+"/signale", []byte(empreinte+"\n"), 0o644)
-					}
-				}
-			} else {
-				// GitHub runs workflows with the repository's secrets: a change there waits for the user
-				noterGH(d, "bloque", "Not pushed: these workflow lines use the repository's secrets or its token, change its permissions or call an action from outside GitHub (GitHub runs them on each push). Check them, then push anyway.", resume, n)
 			}
 			_ = os.WriteFile(d+"/bloque", []byte(sha+"\n"), 0o644)
 			var places strings.Builder

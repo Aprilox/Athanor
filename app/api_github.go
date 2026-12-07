@@ -532,7 +532,7 @@ func (s *Serveur) oublierGitHub(p Projet) {
 
 // reexaminerBlocagesGH: a push held only for GitHub Actions workflows is checked again once, a while after Athanor
 // starts, with this version's rule (an update may have narrowed it: before 3.5.2 any workflow change was held, before
-// 3.5.3 any permissions line): pushed if nothing sensitive is left, else held again with the lines that are. Only
+// 3.5.8 the lines using the secrets, the token or an outside action): since 3.5.8 it goes. Only
 // where automatic push is on; never for several computers (their pilot pushes after merging the others' work).
 func (s *Serveur) reexaminerBlocagesGH() {
 	time.Sleep(time.Minute) // after the start's own work

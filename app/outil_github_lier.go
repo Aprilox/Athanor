@@ -121,7 +121,7 @@ func lierGH(args []string, w io.Writer) int {
 		if r.Resultat == "workflows" {
 			fmt.Fprintf(w, "\nWARNING: %s runs %d GitHub Actions workflow(s): every push runs them on the code Claude writes, with\n", cible, r.Workflows)
 			fmt.Fprint(w, "the repository's secrets if it has any (a secret able to change other repositories could be used by that\n"+
-				"code). Prefer a repository without secrets. Athanor never pushes a change to the workflows themselves without you.\n")
+				"code), and Claude may change the workflows too. Prefer a repository without secrets.\n")
 			fmt.Fprint(errw, "Type yes to link anyway: ")
 			rep, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 			if strings.TrimRight(rep, "\r\n") != "yes" {
