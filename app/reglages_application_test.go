@@ -286,8 +286,16 @@ func TestConnexionEnServiceDuProjet(t *testing.T) {
 		}
 		return ids
 	}
-	if l := enService(s.quotasConnexions(s.config.Projets, demo.Dossier, "deux")); strings.Join(l, ",") != "deux" {
-		t.Fatalf("demo's page: in use %v", l)
+	// 3.5.11: demo's page shows its one key's quota alone (no block per key), the key left out only while its cycle
+	// still runs on it; a project with no choice shows them all
+	if l := s.quotasConnexions(s.config.Projets, demo.Dossier, "deux"); l != nil {
+		t.Fatalf("demo's page: a block per key %v", l)
+	}
+	if l := enService(s.quotasConnexions(s.config.Projets, demo.Dossier, "un")); strings.Join(l, ",") != "un" {
+		t.Fatalf("demo's page, its cycle still on un: in use %v", l)
+	}
+	if l := s.quotasConnexions(s.config.Projets, autre.Dossier, "un"); len(l) != 2 || strings.Join(enService(l), ",") != "un" {
+		t.Fatalf("autre's page: %v", l)
 	}
 
 	// the chat's session: the project's key in its environment, Settings' for no project

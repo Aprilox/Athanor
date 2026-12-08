@@ -288,13 +288,12 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		enService = cmp.Or(connexionDuCycle(p), enService)
 	}
 	vue.QuotasConnexions = s.quotasConnexions(tous, dossier, enService)
-	if q := quotasParConnexion(kit.Racine, tous)[enService]; q != nil { // a single quota block: that key's, not the newest of any
-		vue.Quota = q
-	}
 	vue.PrevisionQuota = previsionQuota(kit.Racine)
 	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), "", cx.ID, cx.SeuilPropre))
 	if len(lireListeConnexions(kit.Racine)) > 0 {
 		vue.QuotaArretCx = cx.ID
+		// a single quota block: that key's, even none yet, never the newest of any (3.5.11: the key a project left out)
+		vue.Quota = quotasParConnexion(kit.Racine, tous)[enService]
 	}
 	vue.Depense = etatDepenseKit(kit.Racine)
 	m := etatMajCourant(kit)

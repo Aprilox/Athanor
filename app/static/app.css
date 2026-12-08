@@ -228,6 +228,11 @@ section.bloc:is(.a-repondre, .en-cours) { display: flex; flex-direction: column;
 .chat-vide-actions { flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 #modele-menu { min-width: 180px; }
 #modele-menu .sftp-menu-item[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+/* every select's list (app.js ouvrirChoix): over the dialogs and full-screen views, as wide as its select at least */
+#choix-menu { z-index: 400; min-width: 0; }
+#choix-menu .sftp-menu-item[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+#choix-menu .sftp-menu-item[aria-disabled="true"] { color: var(--muted); }
+@media (pointer: fine) { #choix-menu .sftp-menu-item { min-height: 30px; padding: 4px 10px; font-size: 13px; } }
 @media (max-width: 700px) { .chat-projet .chat-tete .chat-titre { order: 0; flex: 1 1 100%; } .chat-projet-icone { width: 56px; height: 56px; font-size: 26px; border-radius: 16px; } }
 .accueil-chat.survol { border-color: var(--accent); background: var(--panel-3); }
 /* The Home (3.1): the conversation fills the content area on the left and stays while the right column scrolls */
@@ -735,6 +740,13 @@ details[open] summary { margin-bottom: 10px; }
 .quota-arret { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .quota-arret select, .quota-arret input { padding: 2px 6px; font-size: 12px; height: 24px; }
 /* the smart quota (quota_intelligent.go): its order under a card's title, its forecast under a window, its keys */
+/* the key in use among several: a green edge and mark, first in the list */
+.quota-service { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
+.quota-bloc h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.badge.quota-service-badge { background: var(--ok); border-color: var(--ok); color: var(--bg); font-size: 13px; font-weight: 700; padding: 2px 10px; }
+/* lowercase text: centered on its x-height (the box trimmed to it), the dot on the same middle */
+@supports (text-box: trim-both ex alphabetic) { .badge.quota-service-badge { text-box: trim-both ex alphabetic; padding: 8px 11px; } }
+.badge.quota-service-badge::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 .quota-ordre { margin: -2px 0 6px; }
 .quota-ordre .badge.ok { color: var(--ok); border-color: var(--ok); }
 .quota-prevision { margin-top: 2px; }

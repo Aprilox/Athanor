@@ -397,12 +397,15 @@ type QuotaConnexion struct {
 	Ordre  int                   `json:"ordre,omitempty"` // the smart quota on in Settings: its turn among the keys that play it (1: first)
 }
 
-// quotasConnexions: dossier, the project shown ("": none), whose own connections give the order; enService, the
-// connection it runs on (3.5.10: never Settings' choice, which may be one the project left out).
+// quotasConnexions: dossier, the project shown ("": none), whose own connections give the list and the order (3.5.11: a
+// key it left out is not shown, unless its cycle still runs on it); enService, the connection it runs on (3.5.10: never
+// Settings' choice, which may be one the project left out).
 func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) []QuotaConnexion {
+	kit := s.kitCourant().Racine
+	permises := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
 	var l []QuotaConnexion
 	for _, c := range s.vueConnexions(false) {
-		if c.Type == modeConnexionAbonnement && c.Actif {
+		if c.Type == modeConnexionAbonnement && (c.ID == enService || slices.ContainsFunc(permises, func(x ConnexionClaude) bool { return x.ID == c.ID })) {
 			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.ID == enService, Jusqua: c.Jusqua,
 				Regles: versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))})
 		}
@@ -410,9 +413,7 @@ func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) 
 	if len(l) < 2 {
 		return nil // a single subscription: the Overview's quota is its own
 	}
-	kit := s.kitCourant().Racine
 	q := quotasParConnexion(kit, projets)
-	permises := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
 	ordre := map[string]int{}
 	if cles := clesIntelligentes(kit, dossier, permises); len(cles) > 0 {
 		for _, c := range ordreIntelligent(permises, cles, q, time.Now().Unix()) {

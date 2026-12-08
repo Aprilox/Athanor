@@ -2115,7 +2115,9 @@ function prevision(f, maintenant) {
   return plein < f.reinit ? t("At this pace: full around {0}", [quandLisible(plein)]) : t("At this pace: not full before it starts again");
 }
 // entete: what goes under the title (the smart quota's order)
-function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "", entete = "") {
+// service: the key in use among several (rendreQuotasConnexions), its block marked
+const teteQuota = (titre, service) => `<div class="bloc quota-bloc${service ? " quota-service" : ""}"><h2>${h(titre)}${service ? `<span class="badge quota-service-badge">${t("in use")}</span>` : ""}</h2>`;
+function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "", entete = "", service = false) {
   if (!q || !(q.fenetres || []).length) return ""; // shown once a cycle has run (M318)
   const maintenant = Date.now() / 1000, avecPrevision = (etat.vue || {}).prevision_quota;
   const lignes = q.fenetres.map((f) => {
@@ -2133,16 +2135,16 @@ function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "", entete
   }).join("");
   const age = Math.round(maintenant - (q.lu || maintenant));
   const vieux = age > 15 * 60;
-  return `<div class="bloc quota-bloc"><h2>${h(titre)}</h2>${entete}${lignes}
+  return `${teteQuota(titre, service)}${entete}${lignes}
     <div class="muet petit mt-1">${q.statut === "rejected" ? `<span class="attention">${t("Limit reached: the pilot waits for it to start again.")}</span> ` : ""}${vieux ? t("As of the last cycle, {0} ago: it may have changed since.", [age < 7200 ? t("{0} min", [Math.round(age / 60)]) : t("{0} h", [Math.round(age / 3600)])]) : t("As Claude Code reported it a moment ago.")}</div></div>`;
 }
 
-// several subscriptions (Settings › Claude › Connections): each one's own quota, the one in use first said so
+// several subscriptions (Settings › Claude › Connections): each one's own quota, the one in use first and marked
 // with the smart quota on (c.ordre), in its order: the first one says what it would lose at its week's reset
 function rendreQuotasConnexions(l) {
-  return [...l].sort((a, b) => (a.ordre || 99) - (b.ordre || 99)).map((c) => {
-    const titre = [t("Subscription quota"), c.nom || t("Claude subscription (token)"), c.utilisee ? t("in use") : ""].filter(Boolean).join(" · ");
-    return rendreQuota(c.quota, c.regles, titre, c.id, ligneOrdre(c)) || `<div class="bloc quota-bloc"><h2>${h(titre)}</h2>${ligneOrdre(c)}<p class="muet petit m0">${t("No quota reported yet: it shows once a cycle has run on this connection.")}</p></div>`;
+  return [...l].sort((a, b) => !!b.utilisee - !!a.utilisee || (a.ordre || 99) - (b.ordre || 99)).map((c) => {
+    const titre = [t("Subscription quota"), c.nom || t("Claude subscription (token)")].join(" · ");
+    return rendreQuota(c.quota, c.regles, titre, c.id, ligneOrdre(c), c.utilisee) || `${teteQuota(titre, c.utilisee)}${ligneOrdre(c)}<p class="muet petit m0">${t("No quota reported yet: it shows once a cycle has run on this connection.")}</p></div>`;
   }).join("");
 }
 function ligneOrdre(c) {
@@ -7897,7 +7899,7 @@ pages.missions = async () => {
 };
 // a mission's frame follows its project and server live, unless a field or a menu of the page is in use
 async function suivreMissions() {
-  if (etat.page !== "missions" || document.activeElement.matches("input, textarea, select") || document.querySelector(".modale")) return;
+  if (etat.page !== "missions" || enSaisie() || document.querySelector(".modale")) return;
   const d = await api("missions").catch(() => null);
   if (d && etat.page === "missions" && JSON.stringify(d.missions || []) !== etat.missionsSig) rendrePage();
 }
@@ -9272,6 +9274,87 @@ document.addEventListener("keydown", (ev) => {
   else if (ev.key === "Escape" || ev.key === "Tab") { ev.preventDefault(); fermerMenuModele(true); }
 });
 document.addEventListener("focusin", (ev) => { const m = $("#modele-menu"); if (m && !m.contains(ev.target) && ev.target.id !== "chat-modele") fermerMenuModele(); });
+// every <select>'s list is the app's own (the system draws its list in its colours, white on white in a dark theme):
+// the select stays as it is (its value, label, layout and handlers), only its list is replaced; a pick sets it and
+// sends input + change as the system's list would. The chat model's menu look and keys; a bottom sheet on a phone.
+let choixOuvert = null, choixDepuis = 0; // the select whose list is open; when a tap opened it
+const choixPropre = (s) => s instanceof HTMLSelectElement && !s.multiple && s.size <= 1 && !s.disabled;
+function ouvrirChoix(s) {
+  fermerChoix();
+  const m = document.createElement("div"), titre = s.labels?.[0]?.textContent.trim() || s.getAttribute("aria-label") || "";
+  m.className = "sftp-menu"; m.id = "choix-menu"; m.setAttribute("role", "listbox"); if (titre) m.setAttribute("aria-label", titre);
+  m.innerHTML = [...s.options].map((o, i) => `<button type="button" role="option" tabindex="-1" class="sftp-menu-item" data-i="${i}" aria-selected="${o.selected}"${o.disabled ? ` aria-disabled="true"` : ""}>${h(o.textContent)}</button>`).join("");
+  if (TELEPHONE_SFTP()) { m.classList.add("feuille"); if (titre) m.insertAdjacentHTML("afterbegin", `<p class="sftp-feuille-titre m0">${h(titre)}</p>`); }
+  (document.fullscreenElement || document.body).append(m); choixOuvert = s; // in a full screen element, or it would not show
+  placerChoix();
+  (m.querySelector('[aria-selected="true"]') || m.querySelector("[data-i]"))?.focus();
+}
+// under its select (above when there is no room), following it when the page scrolls; closed once it is out of sight
+function placerChoix() {
+  const m = $("#choix-menu"), s = choixOuvert; if (!m || m.classList.contains("feuille")) return;
+  const r = s.getBoundingClientRect();
+  if (!s.isConnected || r.bottom < 0 || r.top > innerHeight) return fermerChoix();
+  m.style.minWidth = r.width + "px";
+  const l = m.offsetWidth, hm = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - l - 8, r.left)) + "px";
+  m.style.top = Math.max(8, r.bottom + hm + 8 < innerHeight ? r.bottom + 4 : r.top - hm - 4) + "px";
+}
+function fermerChoix(rendre) {
+  const m = $("#choix-menu"), s = choixOuvert; if (!m) return;
+  m.remove(); choixOuvert = null;
+  if (rendre && !tactile()) s?.focus(); // a phone's own list would open on it
+}
+function choisir(i) {
+  let s = choixOuvert; fermerChoix(true);
+  // shortcut: a page rebuilt under an open list (enSaisie holds the live ones) finds its select again by id only
+  if (!s.isConnected && s.id) s = document.getElementById(s.id) || s;
+  if (s.selectedIndex === i || s.options[i]?.disabled) return;
+  s.selectedIndex = i;
+  s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new Event("change", { bubbles: true }));
+}
+// enSaisie: the owner is typing or choosing; the live pages wait before they rebuild
+function enSaisie() { return document.activeElement.matches("input, textarea, select") || !!$("#choix-menu"); }
+// opened on the click, the button already released: opened on the press, a phone's sheet came under the finger and
+// the release's click (on the page) closed it at once
+document.addEventListener("mousedown", (ev) => {
+  if (ev.button || !choixPropre(ev.target)) return;
+  ev.preventDefault(); // no system list
+  if (!tactile()) ev.target.focus();
+}, true);
+let toucheChoix = null; // a tap on a select (not a scroll that starts on one): its list, not the phone's
+document.addEventListener("touchstart", (ev) => { const p = ev.touches[0]; toucheChoix = choixPropre(ev.target) && ev.touches.length === 1 ? [ev.target, p.clientX, p.clientY] : null; }, { capture: true, passive: true });
+document.addEventListener("touchend", (ev) => {
+  const c = toucheChoix, p = ev.changedTouches[0]; toucheChoix = null;
+  if (!c || !ev.cancelable || Math.hypot(p.clientX - c[1], p.clientY - c[2]) > 10) return;
+  ev.preventDefault(); // no click, no focus: the phone's list stays closed
+  if (choixOuvert === c[0]) fermerChoix(); else { ouvrirChoix(c[0]); choixDepuis = performance.now(); }
+}, true);
+document.addEventListener("click", (ev) => {
+  const recent = performance.now() - choixDepuis < 500; // the late mouse events of the tap that opened it: not a second tap
+  if (choixPropre(ev.target)) {
+    if (choixOuvert !== ev.target) ouvrirChoix(ev.target); else if (!recent) fermerChoix(true);
+    return;
+  }
+  if (!$("#choix-menu") || recent) return;
+  const it = ev.target.closest("#choix-menu [data-i]");
+  if (it) { if (it.getAttribute("aria-disabled") !== "true") choisir(Number(it.dataset.i)); return; }
+  if (!ev.target.closest("#choix-menu")) fermerChoix();
+}, true);
+document.addEventListener("keydown", (ev) => {
+  const m = $("#choix-menu");
+  if (!m) { // on a select: the keys that open the system's list open this one
+    if (choixPropre(ev.target) && !ev.ctrlKey && !ev.metaKey && [" ", "Enter", "ArrowDown", "ArrowUp", "F4"].includes(ev.key)) { ev.preventDefault(); ouvrirChoix(ev.target); }
+    return;
+  }
+  if (!m.contains(document.activeElement)) return;
+  const l = [...m.querySelectorAll("[data-i]")], i = l.indexOf(document.activeElement);
+  const vers = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[ev.key];
+  if (vers !== undefined) { ev.preventDefault(); l[(vers + l.length) % l.length].focus(); }
+  else if (ev.key === "Escape" || ev.key === "Tab") { ev.preventDefault(); fermerChoix(true); }
+}, true);
+document.addEventListener("focusin", (ev) => { const m = $("#choix-menu"); if (m && !m.contains(ev.target) && ev.target !== choixOuvert) fermerChoix(); });
+document.addEventListener("scroll", (ev) => { if (!$("#choix-menu")?.contains(ev.target)) placerChoix(); }, true);
+addEventListener("resize", () => placerChoix());
 document.addEventListener("focusin", (ev) => { const m = $("#sftp-menu"); if (m && !m.contains(ev.target) && !ev.target.closest?.("[data-sftp-menu]")) fermerMenuSftp(); });
 $("#page").addEventListener("contextmenu", (ev) => { // a right click on a row: that row (kept if already selected), then the menu at the pointer
   const r = etat.page === "terminal" && ev.target.closest(".sftp-entree"); if (!r) return;
@@ -10472,7 +10555,7 @@ async function rafraichir(sansHub) {
     if (!v.verrouille) {
       if (etat.page === "journal") lireJournal();
       // the Team page follows live, except while text is selected in it (a brief, a report)
-      if (!String(window.getSelection() || "") && ((etat.page === "equipe" && !etat.agForm) || (etat.page === "suivi" && !document.activeElement.matches("input, textarea, select")))) rendrePage();
+      if (!String(window.getSelection() || "") && ((etat.page === "equipe" && !etat.agForm) || (etat.page === "suivi" && !enSaisie()))) rendrePage();
       if (etat.page === "missions" && !String(window.getSelection() || "")) suivreMissions();
       // /api/hub every other tick (every tick on Projects): the bell's alerts; Projects and Home are rebuilt only
       // when a module's tile or an element changed (the card or the bar under the keyboard keeps its focus)
@@ -10536,11 +10619,11 @@ async function suivrePage() {
     if (c && c.signe) { etat.ghSignatureSuivi = 0; toast(t("The commits of the projects linked with this connection are now signed: GitHub marks them Verified."), "ok"); }
   }
   if ((etat.page === "serveurs" || etat.page === "serveur") && ++etat.srvEtatTic % 3 === 0) await majEtatServeurs();
-  if (etat.page === "serveur" && srv.tachesSig && !document.activeElement.matches("input, textarea, select") && ++etat.srvTic % 2 === 0) { // a task's states, live
+  if (etat.page === "serveur" && srv.tachesSig && !enSaisie() && ++etat.srvTic % 2 === 0) { // a task's states, live
     const r = await api("serveurs/" + encodeURIComponent(srv.id || "") + "/taches").catch(() => null);
     if (r && JSON.stringify(r) !== srv.tachesSig) rendrePage();
   }
-  if ((etat.page === "pourvous" || etat.page === "approbations") && !document.activeElement.matches("input, textarea, select") && ++etat.pvTic % 4 === 0) {
+  if ((etat.page === "pourvous" || etat.page === "approbations") && !enSaisie() && ++etat.pvTic % 4 === 0) {
     const [r, ap] = await Promise.all([etat.page === "pourvous" ? api("pourvous").catch(() => null) : null, api("hub/approbations").catch(() => null)]); // M310d: the Approvals page follows its accords too
     if ((r && JSON.stringify(r.taches || []) !== etat.pvSignature) || (ap && signatureAppr(ap) !== etat.apprSignature)) rendrePage();
   }
@@ -10549,7 +10632,7 @@ async function suivrePage() {
   // Requests, Deployment, a mission, Manage: rebuilt when their data changed (a request taken, a milestone, a deployment,
   // the pilot stopped), never under the owner's typing nor over a field changed and not saved yet
   const s = etat.suivi;
-  if (s && s.page === etat.page && ++etat.suiviTic % 2 === 0 && !document.activeElement.matches("input, textarea, select") && !document.querySelector(".modale") && !String(window.getSelection() || "")
+  if (s && s.page === etat.page && ++etat.suiviTic % 2 === 0 && !enSaisie() && !document.querySelector(".modale") && !String(window.getSelection() || "")
     && ![...$("#page").querySelectorAll("input, textarea")].some((x) => (x.type === "radio" || x.type === "checkbox" ? x.checked !== x.defaultChecked : x.value !== x.defaultValue))) {
     const d = await api(s.chemin).catch(() => null);
     if (d && etat.suivi === s && JSON.stringify(d) !== s.sig) rendrePage();
