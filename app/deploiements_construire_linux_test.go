@@ -46,7 +46,7 @@ func TestConstruireCageLinux(t *testing.T) {
 	depot, c := depotEssai(t, map[string]string{"index.html": "v1"})
 	archive := filepath.Join(t.TempDir(), "a.tar.gz")
 	build := "echo pirate > " + acces + "; echo pirate > " + filepath.Join(kit, "hub", "regles.json") + "; echo ok > fait.txt"
-	x := exec.Command(os.Args[0], "construire-deploiement", kit, depot, c[0], "", archive, "--", build)
+	x := exec.Command(os.Args[0], "build-deployment", kit, depot, c[0], "", archive, "--", build)
 	x.Env = append(os.Environ(), "ATHANOR_ESSAI_SOUS_COMMANDE=1")
 	if out, err := x.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)

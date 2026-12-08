@@ -1,8 +1,8 @@
 package main
 
-// athanor reglages KIT OUT | chat settings PROJECT OUT: the Claude Code settings of a cycle (the pilot) and
+// athanor settings KIT OUT | chat settings PROJECT OUT: the Claude Code settings of a cycle (the pilot) and
 // of the app's chat (replace system/settings.py and system/chat.py, same settings; the hooks they declare
-// are this executable's: athanor hook fichiers | bash).
+// are this executable's: athanor hook files | bash).
 
 import (
 	"bytes"
@@ -250,12 +250,12 @@ func construireReglages(kitArg, sortie string) error {
 		tmp = os.TempDir()
 	}
 	exe := exeHook()
-	garde := []string{exe, "hook", "fichiers", projet, tools, tmp}
+	garde := []string{exe, "hook", "files", projet, tools, tmp}
 	for _, d := range lectures {
-		garde = append(garde, "--lecture="+d)
+		garde = append(garde, "--read="+d)
 	}
 	for _, d := range logiciels {
-		garde = append(garde, "--lecture="+d)
+		garde = append(garde, "--read="+d)
 	}
 	crochet := func(matcher, commande string) objetJSON {
 		var h objetJSON
@@ -335,7 +335,7 @@ func dirnameOS(p string) string {
 
 func lancerReglages(args []string) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor reglages KIT OUTPUT.json   (PROJECT in the environment)")
+		fmt.Fprintln(os.Stderr, "usage: athanor settings KIT OUTPUT.json   (PROJECT in the environment)")
 		return 2
 	}
 	if err := construireReglages(args[0], args[1]); err != nil {
@@ -378,12 +378,12 @@ func reglagesChat(projet, sortie string) error { return reglagesChatInternet(pro
 // Internet on for this message).
 func reglagesChatInternet(projet, sortie string, internet bool, dossiers ...DossierChat) error {
 	// the files guard: the project, the folders pointed read and write; the others read only; never a secrets file
-	gardes := []string{"hook", "fichiers", "--sans-secrets", projet}
+	gardes := []string{"hook", "files", "--no-secrets", projet}
 	for _, d := range dossiers {
 		if d.Ecriture {
 			gardes = append(gardes, d.Chemin)
 		} else {
-			gardes = append(gardes, "--lecture="+d.Chemin)
+			gardes = append(gardes, "--read="+d.Chemin)
 		}
 	}
 	if runtime.GOOS == "windows" {

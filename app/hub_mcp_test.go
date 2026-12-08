@@ -263,7 +263,7 @@ func TestMCPJetonAutresRoutes(t *testing.T) {
 func TestI7Listeners(t *testing.T) {
 	fichiers, _ := filepath.Glob("*.go")
 	ecoute := regexp.MustCompile(`\bnet\.Listen\w*\(|ListenAndServe\w*\(|\.Listen\(ctx|\.ListenPacket\(|ListenConfig`)
-	n, multicast, appels := 0, 0, 0
+	n, appels := 0, 0
 	for _, f := range fichiers {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -285,8 +285,6 @@ func TestI7Listeners(t *testing.T) {
 			switch {
 			case dans && strings.Contains(ligne, `net.Listen("tcp", `) && strings.Contains(ligne, `"127.0.0.1:`):
 				n++
-			case f == "hub_mdns.go" && strings.Contains(ligne, "net.ListenMulticastUDP("):
-				multicast++ // the one exception: mDNS, off by default (checked below)
 			default:
 				t.Errorf("%s:%d listens outside ecouterLocal: %s", f, i+1, strings.TrimSpace(ligne))
 			}
@@ -295,9 +293,5 @@ func TestI7Listeners(t *testing.T) {
 	if n != 2 || appels < 6 {
 		t.Fatalf("ecouterLocal: %d listens inside (2 expected), %d callers (at least 6 expected)", n, appels)
 	}
-	if multicast != 1 {
-		t.Fatalf("%d multicast sockets in hub_mdns.go (exactly one expected)", multicast)
-	}
-	verifierMDNSOffOn(t) // hub_mdns_test.go: off by default, no socket outside the loopback while off
 	verifierI7Executable(t)
 }

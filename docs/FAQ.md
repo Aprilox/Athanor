@@ -85,7 +85,7 @@ Nothing you have to do. The update moves nothing: projects, settings, the reques
 | *WSL and the Linux distribution* failing in Setup & health | *Install everything* in the WSL tab has not set up the Linux distribution yet (open "Ubuntu" once after the first restart, then run it again) |
 | The pilot stops at once, with a message about the sandbox | *Repair* on the *System sandbox* line: bubblewrap, socat or the seccomp filter is missing |
 | Sandbox test: "CMD.EXE LAUNCHED FROM THE SANDBOX" | the seccomp filter is missing: *Repair* on the *System sandbox* line |
-| Unreal: "MCP unavailable for this cycle" | editor 5.8 with the Unreal MCP plugins, *Auto Start Server* checked, WSL network "mirrored" (`Athanor.exe reseau-unreal`) |
+| Unreal: "MCP unavailable for this cycle" | editor 5.8 with the Unreal MCP plugins, *Auto Start Server* checked, WSL network "mirrored" (`Athanor.exe unreal-network`) |
 | `tool`: "Docker not found" | start Docker Desktop, enable *WSL integration* |
 | "Usage limit reached, Claude is waiting" | expected: the line at the top of the project says which window and until when. Another connection in *Settings → Claude → Connection* takes over at the limit; with `FALLBACK_MODEL`, Claude goes on with the fallback model, unless the limit hit is the account's own (5 hours, the week), which the fallback model shares |
 | "Connection problem" | missing or wrong token: *Settings → Claude → Connection* (*Change the key*), or *Repair* on the *Token and model access* line |

@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.5.11.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/3.6.0.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
 
@@ -83,14 +83,14 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 | **[Serveurs](docs/SERVERS.fr.md#serveurs)** | Vos VPS et serveurs maison : une fiche lue en une minute, un agent d'exploitation qui propose des plans que vous acceptez, DNS et HTTPS Cloudflare, des déploiements avec retour arrière en un clic, des bilans de santé toutes les 15 minutes. | *Serveurs* |
 | **[Missions](docs/HUB.fr.md#missions)** | Un seul formulaire relie un projet Studio, ses serveurs et ses clés API (ou seulement des serveurs) : ce qu'il faut faire, le projet, le serveur avec un choix parmi trois (*A besoin de moi*, *Autonome avec l'IA* ou *Autonomie totale*), la clé ; *Lancer*. Chaque mission a son cadre : le projet et ses jalons, le serveur et son état (terminal, arrêter, relancer), la clé ; pause, arrêt, reprise, modification et suppression dans tout état. | *Missions* |
 | **[Déploiement et approbations](docs/SERVERS.fr.md#déploiement-et-approbations)** | Chaque projet a un onglet *Déploiement* : un serveur, une adresse, un plan avec vos mots et quand déployer ; Athanor prépare le serveur et met le projet en ligne. Chaque demande d'un agent vous parvient sous forme d'approbation ; tout est écrit dans un journal d'audit chaîné ; un bouton rouge arrête tout. | *Studio › Déploiement*, *Studio › Plus › Pour vous*, *Journal d'audit* |
-| **[MCP et Athanor distants](docs/HUB.fr.md#mcp-et-athanor-distants)** | Claude Desktop ou Claude Code pilotent Athanor par son MCP ; un autre Athanor (un portable, un VPS qui fait tourner Serveurs seul) rejoint le vôtre ; *Mes Athanor* ouvre toute l'interface de vos autres Athanor depuis celui-ci. Toujours appairé par un code **et** votre accord à l'écran. | *Réglages › Intégrations*, *Mes Athanor* |
+| **[Mes Athanor et MCP](docs/REMOTE.fr.md)** | *Mes Athanor* ouvre vos autres Athanor (un portable, un VPS qui fait tourner Serveurs seul) depuis celui-ci et peut ramener leurs projets parmi les vôtres ; Claude Desktop ou Claude Code pilotent Athanor par son MCP. Toujours appairé par un code **et** votre accord à l'écran. | *Mes Athanor*, *Réglages › Intégrations* |
 
 Chaque module garde ses propres données (`modules/<nom>/` dans le dossier d'Athanor) et ne parle aux autres que par le hub, qui vérifie, journalise et vous demande quand c'est important. *Guide › Se repérer* en fait le tour, dans la fenêtre et dans le [terminal](docs/HUB.fr.md#dans-un-terminal).
 
 ---
 
 <p align="center">
-  <img src="docs/images/modules.svg" alt="Les modules : vous, les clients MCP et les Athanor distants joignent le hub, toujours après appairage ; le hub tient le coffre et vérifie chaque lien ; Studio et Serveurs gardent chacun leur dossier et ne se parlent jamais directement" width="100%">
+  <img src="docs/images/modules.svg" alt="Les modules : vous, les clients MCP et vos autres Athanor joignent le hub, toujours après appairage ; le hub tient le coffre et vérifie chaque lien ; Studio et Serveurs gardent chacun leur dossier et ne se parlent jamais directement" width="100%">
 </p>
 
 ## Démarrage rapide
@@ -179,10 +179,10 @@ Avec [Go](https://go.dev/dl/) 1.27.4 ou plus (Go 1.21 ou plus télécharge seul 
 ```bash
 git clone https://github.com/Aprilox/Athanor.git
 cd Athanor/app
-go run . construire
+go run . build
 ```
 
-Pareil sous Windows (PowerShell), Linux et macOS : cela construit `Athanor.exe` et `athanor` dans le dossier `Athanor`, chacun portant tout ce que porte une version publiée. Lancée là, une copie du code source est son propre dossier d'outil (son `template/` est utilisé tel quel) ; mettez-la à jour avec `git pull` puis à nouveau `go run . construire`. `go run . construire --all` compile tous les systèmes dans `dist/`, les fichiers que publie une version, et `dist/Athanor.app` (les deux exécutables Mac en un). L'application n'utilise que la bibliothèque standard de Go et quatre paquets embarqués (la fenêtre WebView2 sous Windows, l'icône du Dock sur le Mac) : une fois les sources sur votre disque, la compilation ne demande aucun accès réseau.
+Pareil sous Windows (PowerShell), Linux et macOS : cela construit `Athanor.exe` et `athanor` dans le dossier `Athanor`, chacun portant tout ce que porte une version publiée. Lancée là, une copie du code source est son propre dossier d'outil (son `template/` est utilisé tel quel) ; mettez-la à jour avec `git pull` puis à nouveau `go run . build`. `go run . build --all` compile tous les systèmes dans `dist/`, les fichiers que publie une version, et `dist/Athanor.app` (les deux exécutables Mac en un). L'application n'utilise que la bibliothèque standard de Go et quatre paquets embarqués (la fenêtre WebView2 sous Windows, l'icône du Dock sur le Mac) : une fois les sources sur votre disque, la compilation ne demande aucun accès réseau.
 </details>
 
 ---
@@ -191,7 +191,7 @@ Pareil sous Windows (PowerShell), Linux et macOS : cela construit `Athanor.exe` 
 
 | Guide | Ce que vous y trouvez |
 |---|---|
-| [Le hub](docs/HUB.fr.md) | L'accueil et *Projets*, s'y retrouver, les missions, l'assistant d'accueil, l'accès à distance depuis un téléphone, les clients MCP, les Athanor distants et *Mes Athanor*, l'interface terminal |
+| [Le hub](docs/HUB.fr.md) | L'accueil et *Projets*, s'y retrouver, les missions, l'assistant d'accueil, l'accès à distance depuis un téléphone, les clients MCP et *Mes Athanor*, l'interface terminal |
 | [Studio](docs/STUDIO.fr.md) | Comment le pilote construit un projet jalon après jalon : modes parallèle, éco et fast, économiser le quota, plusieurs ordinateurs, l'équipe, les pages (*Le code*, les preuves des jalons, *Livraison*), GitHub, ce que Claude peut faire ou non |
 | [Coffre et accès](docs/VAULT.fr.md) | Le coffre chiffré et les clés que reçoit chaque projet |
 | [Serveurs et déploiement](docs/SERVERS.fr.md) | Ajouter un serveur, l'agent ops et ses plans, le déploiement d'un projet, les approbations, le journal d'audit et l'arrêt d'urgence |

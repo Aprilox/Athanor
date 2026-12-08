@@ -1,8 +1,8 @@
 package main
 
-// athanor github lier PROJECT creer NAME [AUTO] [BRANCH] | existant OWNER/REPO [AUTO] [BRANCH]: linking a
+// athanor github link PROJECT create NAME [AUTO] [BRANCH] | existing OWNER/REPO [AUTO] [BRANCH]: linking a
 // project to ONE GitHub repository, with this computer's connection to GitHub (outil_github_connexion.go:
-// one sign-in, kept; required first). An existing repository needs no sign-in (lier-compte); creating one
+// one sign-in, kept; required first). An existing repository needs no sign-in (link-account); creating one
 // signs in once for GitHub's API, in a temporary folder deleted right after (nothing of it is kept). The
 // projects linked by older versions with a key of their own (a deploy key) still push with it.
 
@@ -69,21 +69,21 @@ func lierGH(args []string, w io.Writer) int {
 	if w == os.Stdout {
 		errw = os.Stderr
 	}
-	usage := "Usage: athanor github lier PROJECT creer NAME | existant OWNER/REPO [AUTO 0|1] [BRANCH] [SHARED WORKSHOP 0|1] [TEAM 0|1]"
+	usage := "Usage: athanor github link PROJECT create NAME | existing OWNER/REPO [AUTO 0|1] [BRANCH] [SHARED WORKSHOP 0|1] [TEAM 0|1]"
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
 		fmt.Fprintln(w, usage)
 		return 2
 	}
 	mode, cible, auto, branche, partage := argGH(args, 1), argGH(args, 2), argGH(args, 3), argGH(args, 4), argGH(args, 5)
-	equipe := argGH(args, 6) == "1" && mode == "existant" // joining a team: its work comes in, nothing is pushed first
+	equipe := argGH(args, 6) == "1" && mode == "existing" // joining a team: its work comes in, nothing is pushed first
 	switch mode {
-	case "creer":
+	case "create":
 		if !nomDepotValideGH(cible) {
 			fmt.Fprintf(w, "Invalid repository name (letters, digits, . - _): %s\n", cible)
 			return 2
 		}
-	case "existant":
+	case "existing":
 		if !depotValideGH(cible) {
 			fmt.Fprintf(w, "Invalid repository (expected OWNER/NAME): %s\n", cible)
 			return 2
@@ -108,7 +108,7 @@ func lierGH(args []string, w io.Writer) int {
 		}
 		return "0"
 	}
-	if mode == "existant" {
+	if mode == "existing" {
 		// no sign-in: the connection reaches the repository; a repository with workflows asks first
 		lancer := func(ok string) ResultatLierCompte {
 			var b strings.Builder

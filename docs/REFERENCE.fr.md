@@ -45,7 +45,7 @@ Si le quota est épuisé pour tous les modèles, le pilote attend la réouvertur
 
 **Permissions.** *Réglages → Sécurité → Permissions* règle le mode par défaut de deux usages : l'*Assistant SSH et SFTP* (« L'assistant à côté du terminal et des fichiers d'un serveur, sur chaque serveur sans mode propre. ») et les *Projets* (« Chaque projet sans mode propre, sur ses serveurs. ») ; un serveur et un projet peuvent encore choisir leur propre mode (un projet dans *Gérer → Permissions*). Les quatre modes sont ceux du [déploiement d'un projet](SERVERS.fr.md#le-déploiement-dun-projet) ; *Manuel* par défaut, et *Ignorer les permissions* seulement depuis la fenêtre d'Athanor, avec son mot de passe.
 
-**Abonnement ou clé API.** *Réglages → Claude → Connexion* : chaque connexion est votre abonnement Claude (son jeton) ou une clé API. Seule celle en service parvient à Claude Code (avec les deux, Claude Code facturerait la clé). Avec une clé API, les plugins et connecteurs d'un compte claude.ai (Gmail, Drive… ajoutés dans l'appli Claude) ne fonctionnent pas ; les Skills, les serveurs MCP et toutes les extensions d'Athanor fonctionnent pareil. *Installation & santé* vérifie la clé, et *Suivi* affiche la **dépense API** à la place du quota de l'abonnement : ce que Claude Code a indiqué pour chaque passage (prix catalogue) depuis le début du décompte, face à `API_BUDGET_USD` s'il est défini (dépensé, restant). *Déjà dépensé* (Réglages) fait partir le décompte de ce que le compte a déjà dépensé. Un **arrêt automatique** en dollars (*Suivi → Dépense API → Arrêt auto*, par exemple à 80 $) arrête le pilote après le cycle qui l'atteint : le coût d'un cycle est connu à sa fin, il s'arrête donc autour de ce montant, jamais au milieu d'un cycle. Une fois le budget dépensé, ou quand l'API dit que le compte n'a plus de crédit, le pilote attend au lieu d'échouer cycle après cycle. *Recompter à partir de maintenant* (crédit ajouté), un budget plus haut ou une autre clé, et il reprend aussitôt. Enregistrer une nouvelle clé, ou un premier budget, relance le décompte ; un budget augmenté ensuite le garde. Dans un terminal : `athanor depense [zero]`.
+**Abonnement ou clé API.** *Réglages → Claude → Connexion* : chaque connexion est votre abonnement Claude (son jeton) ou une clé API. Seule celle en service parvient à Claude Code (avec les deux, Claude Code facturerait la clé). Avec une clé API, les plugins et connecteurs d'un compte claude.ai (Gmail, Drive… ajoutés dans l'appli Claude) ne fonctionnent pas ; les Skills, les serveurs MCP et toutes les extensions d'Athanor fonctionnent pareil. *Installation & santé* vérifie la clé, et *Suivi* affiche la **dépense API** à la place du quota de l'abonnement : ce que Claude Code a indiqué pour chaque passage (prix catalogue) depuis le début du décompte, face à `API_BUDGET_USD` s'il est défini (dépensé, restant). *Déjà dépensé* (Réglages) fait partir le décompte de ce que le compte a déjà dépensé. Un **arrêt automatique** en dollars (*Suivi → Dépense API → Arrêt auto*, par exemple à 80 $) arrête le pilote après le cycle qui l'atteint : le coût d'un cycle est connu à sa fin, il s'arrête donc autour de ce montant, jamais au milieu d'un cycle. Une fois le budget dépensé, ou quand l'API dit que le compte n'a plus de crédit, le pilote attend au lieu d'échouer cycle après cycle. *Recompter à partir de maintenant* (crédit ajouté), un budget plus haut ou une autre clé, et il reprend aussitôt. Enregistrer une nouvelle clé, ou un premier budget, relance le décompte ; un budget augmenté ensuite le garde. Dans un terminal : `athanor spend [zero]`.
 
 **Une nouvelle connexion, aussitôt.** Le pilote relit la connexion à chaque cycle et toutes les quelques secondes de ses attentes : un jeton ou une clé enregistré dans *Réglages* pendant qu'il attend un quota, un problème de connexion, le budget ou le crédit (un autre compte, une clé qui a encore du crédit) sert aussitôt, l'attente écourtée. Le modèle de secours et la pause des ouvriers de l'ancien compte sont levés.
 
@@ -63,21 +63,21 @@ Tout ce que fait l'application est une commande de l'exécutable (`Athanor.exe` 
 
 | Commande | Pour |
 |---|---|
-| `installer` | tout installer (Linux, macOS, le côté WSL) ; Windows : `installer-windows` (WSL) ou `installer-natif` |
-| `configurer` | connexion (jeton de l'abonnement ou clé API, budget), modèles, options (la langue se règle dans l'application) |
-| `depense [zero \| arret DOLLARS \| arret off]` | la connexion, et avec une clé API la dépense face au budget ; `zero` la recompte à partir de maintenant, `arret` règle l'arrêt automatique après le cycle |
-| `demarrer [--background] DOSSIER` | lancer le pilote sur un projet |
-| `suivre DOSSIER` | suivre en direct |
-| `arreter --apres-cycle DOSSIER` | arrêter proprement à la fin du jalon en cours |
-| `arreter DOSSIER` | arrêter tout de suite |
-| `tester-cage` | prouver la barrière avec une vraie session |
-| `autoriser-admin [--retirer]` | autoriser ou retirer les installations administrateur (Windows) |
-| `reseau-unreal` | réseau WSL pour le MCP d'Unreal (Windows, une fois) |
-| `arret-urgence` | l'arrêt d'urgence de l'Athanor en marche (pilotes arrêtés, jetons du hub révoqués, approbations refusées, coffre verrouillé) |
-| `mcp-client appairer NOM [--sorte desktop\|code]` | appairer Claude Desktop ou Claude Code au MCP d'Athanor (voir [docs/MCP.md](MCP.fr.md)) |
-| `module servers [--nom NOM]` / `module appairer` | faire tourner Athanor sans fenêtre comme son module Serveurs, sur un VPS, et l'appairer à un hub (voir [docs/REMOTE.md](REMOTE.fr.md)) |
+| `install` | tout installer (Linux, macOS, le côté WSL) ; Windows : `install-wsl` (WSL) ou `install-native` |
+| `configure` | connexion (jeton de l'abonnement ou clé API, budget), modèles, options (la langue se règle dans l'application) |
+| `spend [zero \| stop DOLLARS \| stop off]` | la connexion, et avec une clé API la dépense face au budget ; `zero` la recompte à partir de maintenant, `stop` règle l'arrêt automatique après le cycle |
+| `start [--background] DOSSIER` | lancer le pilote sur un projet |
+| `follow DOSSIER` | suivre en direct |
+| `stop --after-cycle DOSSIER` | arrêter proprement à la fin du jalon en cours |
+| `stop DOSSIER` | arrêter tout de suite |
+| `test-sandbox` | prouver la barrière avec une vraie session |
+| `allow-admin [--remove]` | autoriser ou retirer les installations administrateur (Windows) |
+| `unreal-network` | réseau WSL pour le MCP d'Unreal (Windows, une fois) |
+| `emergency-stop` | l'arrêt d'urgence de l'Athanor en marche (pilotes arrêtés, jetons du hub révoqués, approbations refusées, coffre verrouillé) |
+| `mcp-client pair NOM [--kind desktop\|code]` | appairer Claude Desktop ou Claude Code au MCP d'Athanor (voir [docs/MCP.md](MCP.fr.md)) |
+| `module servers [--name NOM]` / `module pair` | faire tourner Athanor sans fenêtre comme son module Serveurs, sur un VPS, et l'ajouter à *Mes Athanor* depuis son terminal (voir [docs/REMOTE.md](REMOTE.fr.md)) |
 | `tui` / `gui` | l'application dans le terminal / dans sa fenêtre (Linux, macOS ; voir [Dans un terminal](HUB.fr.md#dans-un-terminal)) |
-| `aide` | toutes les commandes |
+| `help [COMMANDE]` | toutes les commandes, ou l'usage de l'une. Une commande mal tapée dit ce qui ne va pas, avec son usage, et ne fait rien |
 
 Sans dossier, les commandes utilisent `projet` dans le dossier d'Athanor. La demande se lit et s'écrit dans `DOSSIER/.athanor/REQUEST.md`, les demandes suivantes dans `DOSSIER/.athanor/queue/` (un fichier par demande, prises dans l'ordre).
 
@@ -111,11 +111,11 @@ app/                   les sources Go, écrites seulement quand une réparation 
 
 ```
 app/                   les sources Go de l'application, l'interface (HTML, CSS, JS sans dépendance), ressources Windows ;
-                       go run . construire construit Athanor.exe et athanor, qui portent chacun template/, .env.example,
+                       go run . build construit Athanor.exe et athanor, qui portent chacun template/, .env.example,
                        LICENSE et ces sources (app/embarque.go)
 template/              CLAUDE.md (consignes de Claude), guides/ (les parties dont seuls certains cycles ont besoin), PC_TOOLS_GUIDE.md, .claude/agents/ (l'équipe)
 docs/images/           captures du README et des guides
-docs/*.md              les guides : Studio, le hub, serveurs et déploiements, le coffre, la sécurité, Cloudflare, MCP, Athanor distants,
+docs/*.md              les guides : Studio, le hub, serveurs et déploiements, le coffre, la sécurité, Cloudflare, MCP, Mes Athanor,
                        missions, un serveur de test, une machine neuve
 docs/releases/         les nouveautés de chaque version (affichées sur la page de la version)
 .env.example           tous les réglages, documentés
@@ -135,6 +135,6 @@ git tag v3.5.0 && git push origin v3.5.0
 
 Gardez la version de [`app/winres/athanor.rc`](../app/winres/athanor.rc) et `versionAthanor` dans [`app/commandes.go`](../app/commandes.go) alignées sur le tag (un test vérifie qu'elles concordent), et écrivez les nouveautés dans `docs/releases/VERSION.md` (par ex. [`docs/releases/2.31.0.md`](releases/2.31.0.md)) : elles ouvrent la page de la version.
 
-Chaque push est vérifié sous Windows, Linux et macOS ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), l'exécutable unique compris (rien d'écrit avant l'accord, dossier d'Athanor installé, rien à côté du fichier) ; `cd app && go run . construire --all` compile toutes les cibles dans `dist/`. Une version publie `Athanor-Windows-x64.exe`, `Athanor-Windows-ARM64.exe`, `Athanor-macOS.zip` (Athanor.app, signé ad hoc sur une machine Mac de GitHub), `Athanor-Linux-x64`, `Athanor-Linux-ARM64` et `SHA256SUMS.txt`, sous les mêmes noms à chaque version ; les mises à jour d'Athanor téléchargent ces mêmes fichiers. Chaque fichier est accompagné d'une attestation signée que le workflow Release l'a compilé depuis le commit du tag : `gh attestation verify Athanor-Windows-x64.exe -R Aprilox/Athanor` vérifie un téléchargement.
+Chaque push est vérifié sous Windows, Linux et macOS ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), l'exécutable unique compris (rien d'écrit avant l'accord, dossier d'Athanor installé, rien à côté du fichier) ; `cd app && go run . build --all` compile toutes les cibles dans `dist/`. Une version publie `Athanor-Windows-x64.exe`, `Athanor-Windows-ARM64.exe`, `Athanor-macOS.zip` (Athanor.app, signé ad hoc sur une machine Mac de GitHub), `Athanor-Linux-x64`, `Athanor-Linux-ARM64` et `SHA256SUMS.txt`, sous les mêmes noms à chaque version ; les mises à jour d'Athanor téléchargent ces mêmes fichiers. Chaque fichier est accompagné d'une attestation signée que le workflow Release l'a compilé depuis le commit du tag : `gh attestation verify Athanor-Windows-x64.exe -R Aprilox/Athanor` vérifie un téléchargement.
 
-Après une modification de `app/` sur un PC (une réparation par Claude, ou la vôtre : `athanor reparer --diff` écrit d'abord les sources dans le dossier d'Athanor si elles n'y sont pas), `./athanor reparer --recompiler` (`.\Athanor.exe reparer --recompiler` sous Windows) y recompile les exécutables du kit : il montre la modification par rapport aux sources de l'exécutable en cours, installe un Go portable hors du kit s'il n'en trouve pas, lance `go vet`, compile, lance l'autotest du nouvel exécutable et seulement ensuite le met en place, en gardant l'ancien (`reparer --annuler` le remet).
+Après une modification de `app/` sur un PC (une réparation par Claude, ou la vôtre : `athanor rebuild --diff` écrit d'abord les sources dans le dossier d'Athanor si elles n'y sont pas), `./athanor rebuild --compile` (`.\Athanor.exe rebuild --compile` sous Windows) y recompile les exécutables du kit : il montre la modification par rapport aux sources de l'exécutable en cours, installe un Go portable hors du kit s'il n'en trouve pas, lance `go vet`, compile, lance l'autotest du nouvel exécutable et seulement ensuite le met en place, en gardant l'ancien (`rebuild --undo` le remet).

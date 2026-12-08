@@ -5,7 +5,7 @@ package main
 // The wrappers the pilot and Claude Code start, outside Claude's sandbox (WSL and Linux):
 //   athanor mcp-cage NAME TOOLS [--rw DIR]... [--ro DIR]... [--env NAME VALUE]... -- COMMAND [ARGS...]
 //       a local MCP server in its cage (bubblewrap): system/mcp-jail.sh
-//   athanor ecran lancer PROGRAM ARGS... | capture PROJECT
+//   athanor screen run PROGRAM ARGS... | capture PROJECT
 //       Claude's screen on the Linux side: system/ecran.sh
 // The scripts stay the entry points (the MCP configurations and the pilot name them) and hand over to
 // these when the kit's executable runs here.
@@ -162,7 +162,7 @@ func priveDe(kit, projet string) string {
 
 func lancerEcran(args []string) int {
 	switch argGH(args, 0) {
-	case "lancer":
+	case "run":
 		reste := args[1:]
 		if len(reste) == 0 {
 			return 2
@@ -214,7 +214,7 @@ func lancerEcran(args []string) int {
 		_ = syscall.Dup3(int(nul.Fd()), 2, 0)
 		return executerP("bwrap", []string{"--dev-bind", "/", "/", "--bind", dir, "/tmp/.X11-unix", "--", "import", "-display", ":" + n, "-window", "root", "png:-"}, os.Environ())
 	}
-	fmt.Fprintln(os.Stderr, "Usage: athanor ecran lancer PROGRAM ARGS... | athanor ecran capture PROJECT")
+	fmt.Fprintln(os.Stderr, "Usage: athanor screen run PROGRAM ARGS... | athanor screen capture PROJECT")
 	return 2
 }
 

@@ -110,8 +110,8 @@ func (s *Serveur) apiAmeliorerDemande(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.Remove(chemin)
 
-	// one turn in an empty folder (athanor ameliorer); the request travels through a file (no quoting issue)
-	cmd := commandeKit(k, "ameliorer", k.Racine, chemin)
+	// one turn in an empty folder (athanor improve); the request travels through a file (no quoting issue)
+	cmd := commandeKit(k, "improve", k.Racine, chemin)
 	cacherFenetre(cmd)
 	var erreurs strings.Builder
 	cmd.Stderr = &erreurs

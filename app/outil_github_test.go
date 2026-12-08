@@ -2,7 +2,7 @@
 
 package main
 
-// athanor github scanner | atelier | crochet against the Python written in system/github.sh (read from
+// athanor github scan | workshop | hook against the Python written in system/github.sh (read from
 // the script itself): the same lines, the same exit codes, the same files.
 
 import (

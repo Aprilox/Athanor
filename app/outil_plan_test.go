@@ -65,13 +65,13 @@ func TestPariteParalleleListe(t *testing.T) {
 		f := filepath.Join(d, fmt.Sprintf("plan%d.md", i))
 		_ = os.WriteFile(f, []byte(plan), 0o644)
 		so, _, code := pythonEntree(t, nil, nil, py, f)
-		gso, _, gcode := capturer(t, func() int { return lancerPlan([]string{"lister", f}) })
+		gso, _, gcode := capturer(t, func() int { return lancerPlan([]string{"list", f}) })
 		if so != gso || code != gcode {
 			t.Errorf("plan %d:\n go %d %q\n py %d %q", i, gcode, gso, code, so)
 		}
 	}
 	so, _, code := pythonEntree(t, nil, nil, py, filepath.Join(d, "absent.md"))
-	gso, _, gcode := capturer(t, func() int { return lancerPlan([]string{"lister", filepath.Join(d, "absent.md")}) })
+	gso, _, gcode := capturer(t, func() int { return lancerPlan([]string{"list", filepath.Join(d, "absent.md")}) })
 	if so != gso || (code == 0) != (gcode == 0) {
 		t.Errorf("no plan: go %d %q, py %d %q", gcode, gso, code, so)
 	}
@@ -104,7 +104,7 @@ func TestPariteParalleleChevauchement(t *testing.T) {
 		for _, c := range courants {
 			args := append([]string{plan, l}, c...)
 			so, _, code := pythonEntree(t, nil, nil, py, args...)
-			gso, _, gcode := capturer(t, func() int { return lancerPlan(append([]string{"chevauchement"}, args...)) })
+			gso, _, gcode := capturer(t, func() int { return lancerPlan(append([]string{"overlap"}, args...)) })
 			if so != gso || code != gcode {
 				t.Errorf("%q %q:\n go %d %q\n py %d %q", l, c, gcode, gso, code, so)
 			}
@@ -112,7 +112,7 @@ func TestPariteParalleleChevauchement(t *testing.T) {
 	}
 	so, _, _ := pythonEntree(t, nil, nil, py, filepath.Join(d, "absent"), lignes[0], "M3\t"+lignes[1])
 	gso, _, _ := capturer(t, func() int {
-		return lancerPlan([]string{"chevauchement", filepath.Join(d, "absent"), lignes[0], "M3\t" + lignes[1]})
+		return lancerPlan([]string{"overlap", filepath.Join(d, "absent"), lignes[0], "M3\t" + lignes[1]})
 	})
 	if so != gso {
 		t.Errorf("no plan: go %q py %q", gso, so)
@@ -146,7 +146,7 @@ func TestPariteParalleleCocher(t *testing.T) {
 		_ = os.WriteFile(a, []byte(planParallele), 0o644)
 		_ = os.WriteFile(b, []byte(planParallele), 0o644)
 		_, _, code := pythonEntree(t, nil, nil, py, a, id)
-		_, _, gcode := capturer(t, func() int { return lancerPlan([]string{"cocher", b, id}) })
+		_, _, gcode := capturer(t, func() int { return lancerPlan([]string{"tick", b, id}) })
 		x, _ := os.ReadFile(a)
 		y, _ := os.ReadFile(b)
 		if code != gcode || string(x) != string(y) {

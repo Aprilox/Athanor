@@ -233,7 +233,7 @@ for l in sys.stdin:
 	for _, sid := range []string{"bon", "mort", "absent", "distant", "cle", "inconnu", "Mauvais id"} {
 		so, _, code := pythonComplet(t, s, "tester", kit, projet, sid)
 		debut := time.Now()
-		gso, _, gcode := capturer(t, func() int { return lancerExtensions([]string{"tester", kit, projet, sid}) })
+		gso, _, gcode := capturer(t, func() int { return lancerExtensions([]string{"test", kit, projet, sid}) })
 		var a, g any
 		_ = json.Unmarshal([]byte(strings.Replace(so, `"[Errno 32] Broken pipe"`, `"no answer to initialize"`, 1)), &a) // a race of the script
 		_ = json.Unmarshal([]byte(gso), &g)
@@ -247,7 +247,7 @@ for l in sys.stdin:
 	// without its cage, the program is not found
 	os.Remove(filepath.Join(kit, "athanor"))
 	so, _, _ := pythonComplet(t, s, "tester", kit, projet, "bon")
-	gso, _, _ := capturer(t, func() int { return lancerExtensions([]string{"tester", kit, projet, "bon"}) })
+	gso, _, _ := capturer(t, func() int { return lancerExtensions([]string{"test", kit, projet, "bon"}) })
 	var a, g any
 	_ = json.Unmarshal([]byte(so), &a)
 	_ = json.Unmarshal([]byte(gso), &g)
@@ -258,7 +258,7 @@ for l in sys.stdin:
 	for _, sid := range []string{"distant", "cle", "bon", "inconnu", "../x"} {
 		fp, fg := filepath.Join(d, "c-py-"+sid), filepath.Join(d, "c-go-"+sid)
 		_, se, code := pythonComplet(t, s, "connexion", kit, sid, fp)
-		_, gse, gcode := capturer(t, func() int { return lancerExtensions([]string{"connexion", kit, sid, fg}) })
+		_, gse, gcode := capturer(t, func() int { return lancerExtensions([]string{"connection", kit, sid, fg}) })
 		bp, _ := os.ReadFile(fp)
 		bg, _ := os.ReadFile(fg)
 		var a, g any
@@ -278,7 +278,7 @@ func TestExtensionsBoucle(t *testing.T) {
 		t.Skip("no symbolic links here")
 	}
 	prive := filepath.Join(d, "prive")
-	so, _, code := capturer(t, func() int { return lancerExtensions([]string{"preparer", kit, projet, prive}) })
+	so, _, code := capturer(t, func() int { return lancerExtensions([]string{"prepare", kit, projet, prive}) })
 	if code != 0 || !strings.HasPrefix(so, "skills: lua, web · plugins: outils · MCP: distant") {
 		t.Fatalf("%d %q", code, so)
 	}

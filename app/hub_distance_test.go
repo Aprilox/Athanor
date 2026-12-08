@@ -49,9 +49,6 @@ func TestDistanceToutesRoutes(t *testing.T) {
 		vus[methode+" "+m[2]] = true
 		r, _ := http.NewRequest(methode, "https://abc-def.trycloudflare.com"+chemin, nil)
 		refus := interditDistance(r) || refuseHubDistance(r)
-		if strings.HasPrefix(chemin, "/api/mcp/appairer") { // another Athanor pairs through the tunnel (sorte athanor, M187)
-			refus = false
-		}
 		code, ok := appel(methode, chemin)
 		switch {
 		case refus && (code != http.StatusForbidden || ok):
@@ -60,7 +57,7 @@ func TestDistanceToutesRoutes(t *testing.T) {
 			t.Errorf("%s %s: %d (reached %v), want the route reached", methode, chemin, code, ok)
 		}
 	}
-	for _, r := range []string{"GET /api/hub", "POST /api/hub/alertes", "POST /api/mot-de-passe", "POST /api/ouvrir", "POST /api/instance/{action}", "POST /api/distance", "GET /api/projets", "POST /api/mcp/appairer", "POST /api/mcp/appairer/statut", "GET /api/clients", "POST /api/clients", "GET /api/annonce", "GET /api/instances", "POST /api/instances", "POST /api/instances/mdns", "POST /api/distants"} {
+	for _, r := range []string{"GET /api/hub", "POST /api/hub/alertes", "POST /api/mot-de-passe", "POST /api/ouvrir", "POST /api/instance/{action}", "POST /api/distance", "GET /api/projets", "POST /api/mcp/appairer", "POST /api/mcp/appairer/statut", "GET /api/clients", "POST /api/clients", "GET /api/annonce"} {
 		if !vus[r] {
 			t.Errorf("route %q no longer in serveur.go: update this test", r)
 		}
@@ -138,14 +135,11 @@ func TestDistanceToutesRoutes(t *testing.T) {
 		{"GET", "/api/hubx", true},           // plain prefix
 		{"POST", "/api/mot-de-passe", false}, // 3.5.3: from a device, with the current password retyped (mdpAppareil)
 		{"POST", "/api/ouvrir", true},
-		{"POST", "/api/mcp", true},                  // the hub's MCP: only with a remote Athanor's token (TestDistantAppairage)
-		{"POST", "/api/mcp/appairer", false},        // another Athanor's pairing passes (sorte athanor only, M187)
-		{"POST", "/api/mcp/appairer/statut", false}, // and its answer
-		{"GET", "/api/annonce", true},               // the announcement and the instances of this PC (M185)
-		{"GET", "/api/instances", true},
-		{"POST", "/api/instances", true},
-		{"POST", "/api/instances/mdns", true}, // the local network discovery: the computer only (M186)
-		{"GET", "/api/clients", true},         // MCP clients: the computer's window only
+		{"POST", "/api/mcp", true},                 // the hub's MCP and its pairing: this computer only (3.6.0: no other
+		{"POST", "/api/mcp/appairer", true},        // Athanor through the tunnel, My Athanors pairs as a device instead)
+		{"POST", "/api/mcp/appairer/statut", true}, //
+		{"GET", "/api/annonce", true},              // this PC's announcement (M185)
+		{"GET", "/api/clients", true},              // MCP clients: the computer's window only
 		{"POST", "/api/clients", true},
 		{"POST", "/api/instance/x", true},
 		{"POST", "/api/distance", true},

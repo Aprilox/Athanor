@@ -6,7 +6,7 @@ package main
 // Unreal's play in editor, a game under test) may lock the mouse for their game: they confine it
 // (ClipCursor) or bring it back to their centre (SetCursorPos) every frame, and the cursor belongs to the
 // whole session, not to one desktop. Seen from the user's desktop, the mouse jumps to the middle of the
-// screen while no window opened. While a pilot runs (Athanor.exe --eveil, app open or not), the guard
+// screen while no window opened. While a pilot runs (Athanor.exe keep-awake, app open or not), the guard
 // gives the mouse back to the user:
 //   - a confinement inside a window of Claude's desktop is lifted, unless it is the user's (a point while
 //     the user's cursor is hidden, an area inside the user's window in front: a game of the user's);

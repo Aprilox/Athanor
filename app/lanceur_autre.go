@@ -65,7 +65,7 @@ func lancerDetacheExe(exe string, args ...string) error {
 // fenetreKit: an interactive step (sudo, a token, a GitHub sign-in) in a terminal window of the desktop:
 // Terminal on macOS, the first terminal emulator found on Linux.
 func fenetreKit(k Kit, titre string, args ...string) error {
-	ligne := append([]string{exeKit(k), "--fenetre", titre}, argsKit(args)...)
+	ligne := append([]string{exeKit(k), "--window", titre}, argsKit(args)...)
 	if runtime.GOOS == "darwin" {
 		return fenetreTerminalMacArgs(k, ligne)
 	}

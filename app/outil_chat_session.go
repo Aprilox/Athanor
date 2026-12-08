@@ -130,7 +130,7 @@ func sessionChat(kit, projet, id, mode, modele, session string) int {
 }
 
 func init() {
-	enregistrerCommande("ameliorer", "ameliorer KIT FILE: one turn of Claude Code on the request written in FILE, in an empty folder (the app's “Improve”)", lancerAmeliorer)
+	enregistrerCommande("improve", "improve KIT FILE: one turn of Claude Code on the request written in FILE, in an empty folder (the app's “Improve”)", lancerAmeliorer)
 }
 
 // lancerAmeliorer: one turn, no project around it: an empty temporary folder as working directory, so
@@ -138,7 +138,7 @@ func init() {
 func lancerAmeliorer(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor ameliorer KIT FILE")
+		fmt.Fprintln(os.Stderr, "usage: athanor improve KIT FILE")
 		return 2
 	}
 	kit := abspathOS(args[0])

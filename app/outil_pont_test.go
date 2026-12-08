@@ -2,7 +2,7 @@
 
 package main
 
-// athanor pont and athanor roblox-sync against bridge.py and roblox-sync.py: the same files, outputs and
+// athanor bridge and athanor roblox-sync against bridge.py and roblox-sync.py: the same files, outputs and
 // answers.
 
 import (
@@ -83,7 +83,7 @@ func TestParitePont(t *testing.T) {
 		if moteur == "py" {
 			c = exec.Command("python3", "-I", s, kit, projet)
 		} else {
-			c = exec.Command(bin, "pont", kit, projet)
+			c = exec.Command(bin, "bridge", kit, projet)
 		}
 		if err := c.Start(); err != nil {
 			t.Fatal(err)

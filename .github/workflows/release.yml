@@ -76,7 +76,7 @@ jobs:
           lipo -info dist/Athanor.app/Contents/MacOS/athanor
           # the bundle's executable installs Athanor's folder, then the copy kept there runs
           maison="$RUNNER_TEMP/maison"; mkdir -p "$maison"
-          HOME="$maison" dist/Athanor.app/Contents/MacOS/athanor --oui autotest
+          HOME="$maison" dist/Athanor.app/Contents/MacOS/athanor --yes self-test
           test -x "$maison/Library/Application Support/Athanor/athanor"
           ditto -c -k --sequesterRsrc --keepParent dist/Athanor.app Athanor-macOS.zip
           # where Athanor's own update on the Mac takes the executable (app/maj.go)

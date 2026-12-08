@@ -85,7 +85,7 @@ Rien que vous ayez à faire. La mise à jour ne déplace rien : projets, réglag
 | *WSL et la distribution Linux* en défaut dans Installation & santé | *Tout installer* de l'onglet WSL n'a pas encore préparé la distribution Linux (ouvrez « Ubuntu » une fois après le premier redémarrage, puis relancez-le) |
 | Le pilote s'arrête aussitôt, message sur la barrière | *Réparer* sur la ligne *Barrière du système* : bubblewrap, socat ou le filtre seccomp manquent |
 | Test de la barrière : « cmd.exe lancé depuis la barrière » | le filtre seccomp manque : *Réparer* sur la ligne *Barrière du système* |
-| Unreal : « MCP indisponible pour ce cycle » | éditeur 5.8 avec les plugins Unreal MCP, *Auto Start Server* coché, réseau WSL « mirrored » (`Athanor.exe reseau-unreal`) |
+| Unreal : « MCP indisponible pour ce cycle » | éditeur 5.8 avec les plugins Unreal MCP, *Auto Start Server* coché, réseau WSL « mirrored » (`Athanor.exe unreal-network`) |
 | `tool` : « Docker introuvable » | lancez Docker Desktop, activez *WSL integration* |
 | « Quota atteint, Claude patiente » | normal : la ligne en haut du projet dit quelle fenêtre et jusqu'à quand. Une autre connexion dans *Réglages → Claude → Connexion* prend le relais à la limite ; avec `FALLBACK_MODEL`, Claude continue sur le modèle de secours, sauf si la limite atteinte est celle du compte (5 heures, la semaine), que le modèle de secours partage |
 | « Problème de connexion » | jeton absent ou faux : *Réglages → Claude → Connexion* (*Changer la clé*), ou *Réparer* sur la ligne *Jeton et accès au modèle* |

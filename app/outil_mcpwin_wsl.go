@@ -61,7 +61,7 @@ func arreterArbreMCP(pidF, sys32 string, p int) {
 	os.Remove(pidF)
 }
 
-// lancerGardeMCPWindows: athanor mcp-windows-garde PIDFILE SYS32 LAUNCHER PARENT: while the launcher runs,
+// lancerGardeMCPWindows: athanor mcp-windows-watchdog PIDFILE SYS32 LAUNCHER PARENT: while the launcher runs,
 // if the parent (this server's mcp-windows) disappears, the program is stopped.
 func lancerGardeMCPWindows(args []string) int {
 	if len(args) < 4 {
@@ -248,11 +248,11 @@ func lancerMCPWindows(args []string) int {
 		if f, err := os.CreateTemp(logs, ".mcp-"); err == nil {
 			f.Close()
 			pidF := f.Name()
-			ici := []string{"--ici"}
+			ici := []string{"--here"}
 			if existeP(logs + "/bureau-isole") {
 				ici = nil
 			}
-			a := append([]string{"--isole"}, ici...)
+			a := append([]string{"isolate"}, ici...)
 			a = append(a, "--pid", wslpathW(pidF), "--", progW)
 			c := commande(exe, append(a, reste...)...)
 			c.Env, c.Stdin, c.Stdout, c.Stderr = envProg, os.Stdin, os.Stdout, os.Stderr
@@ -262,7 +262,7 @@ func lancerMCPWindows(args []string) int {
 			}
 			// watchdog, in a session of its own (a KILL of this process or of its group never reaches it)
 			if moi, err := os.Executable(); err == nil {
-				g := commande(moi, "mcp-windows-garde", pidF, sys32, strconv.Itoa(c.Process.Pid), strconv.Itoa(os.Getpid()))
+				g := commande(moi, "mcp-windows-watchdog", pidF, sys32, strconv.Itoa(c.Process.Pid), strconv.Itoa(os.Getpid()))
 				g.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 				if g.Start() == nil {
 					_ = g.Process.Release()

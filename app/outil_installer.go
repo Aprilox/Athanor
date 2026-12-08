@@ -1,8 +1,8 @@
 package main
 
-// athanor installer [KIT]: the installation of Linux, WSL and macOS, once: Claude Code, the system sandbox,
+// athanor install [KIT]: the installation of Linux, WSL and macOS, once: Claude Code, the system sandbox,
 // RTK and a few basic tools. It asks for the password once (sudo on Linux; Homebrew's own installer on a Mac
-// without it). Windows: Athanor.exe installer-windows (the WSL side, which then runs this one in WSL) and
+// without it). Windows: Athanor.exe install-wsl (the WSL side, which then runs this one in WSL) and
 // installer-natif (outil_win_installer_windows.go).
 
 import (
@@ -79,6 +79,9 @@ func premiereLigne(nom string, args ...string) string {
 }
 
 func lancerInstaller(args []string) int {
+	if !argsValides("install", args, 1) {
+		return 2
+	}
 	kit := ""
 	if len(args) > 0 {
 		kit = args[0]
@@ -87,7 +90,7 @@ func lancerInstaller(args []string) int {
 	}
 	kit, _ = filepath.Abs(kit)
 	if !estDossierKit(kit) {
-		fmt.Fprintln(os.Stderr, "athanor installer: not a tool folder: "+kit)
+		fmt.Fprintln(os.Stderr, "athanor install: not a tool folder: "+kit)
 		return 2
 	}
 	_ = os.MkdirAll(filepath.Join(kit, "logs"), 0o755)
@@ -102,7 +105,7 @@ func lancerInstaller(args []string) int {
 	}
 	st, _ := os.Stdout.Stat()
 	in := &installation{kit: kit, systeme: filepath.Join(kit, "system"), sortie: sortie, couleurs: st != nil && st.Mode()&os.ModeCharDevice != 0}
-	in.printf("===== %s athanor installer (%s)\n", time.Now().Format("2006-01-02 15:04:05"), premiereLigne("uname", "-r"))
+	in.printf("===== %s athanor install (%s)\n", time.Now().Format("2006-01-02 15:04:05"), premiereLigne("uname", "-r"))
 	switch runtime.GOOS {
 	case "linux":
 		in.linux()
@@ -223,8 +226,8 @@ func (in *installation) linux() {
 	}
 	in.outilsPC()
 	in.etape("Done")
-	in.printf("Next step: configure (token, model...): the app's Settings, or ./athanor configurer\n")
-	in.printf("Then, to test the sandbox: Setup & health → Test the sandbox, or ./athanor tester-cage\n")
+	in.printf("Next step: configure (token, model...): the app's Settings, or ./athanor configure\n")
+	in.printf("Then, to test the sandbox: Setup & health → Test the sandbox, or ./athanor test-sandbox\n")
 }
 
 func (in *installation) mac() {
@@ -265,7 +268,7 @@ func (in *installation) mac() {
 	in.outilsPC()
 	in.etape("Done")
 	in.printf("Next step, in the Athanor app: Setup & health → Check everything (and the token: Repair on the Token line).\n")
-	in.printf("Without the app: ./athanor configurer, then ./athanor demarrer ~/path/to/project\n")
+	in.printf("Without the app: ./athanor configure, then ./athanor start ~/path/to/project\n")
 }
 
 func maisonInstallation() string {

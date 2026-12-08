@@ -56,7 +56,7 @@ func TestSessionChat(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(kit, "logs", "chat", "c1.jsonl")); !strings.Contains(string(b), "result") {
 		t.Fatalf("stream: %s", b)
 	}
-	if s, _ := os.ReadFile(filepath.Join(kit, "logs", "chat", "c1.settings.json")); !strings.Contains(string(s), " hook fichiers ") {
+	if s, _ := os.ReadFile(filepath.Join(kit, "logs", "chat", "c1.settings.json")); !strings.Contains(string(s), " hook files ") {
 		t.Errorf("settings: %s", s)
 	}
 	if s := string(a); !strings.Contains(s, "\nWebFetch\nWebSearch\nTask\n") || strings.Contains(s, "## Internet") {

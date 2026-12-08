@@ -1,6 +1,6 @@
 package main
 
-// athanor reprise PROJECT PRIVATE_DIR: at the pilot's start, what a session stopped in the middle, or a
+// athanor resume PROJECT PRIVATE_DIR: at the pilot's start, what a session stopped in the middle, or a
 // project brought from another PC (or another folder), leaves behind. What is safe is repaired here (a git
 // lock left by a stop: the pilot holds the project's lock, no Claude runs now); the rest is written for
 // Claude in .athanor/RESUME.md (CLAUDE.md: handled before any new work); a project that comes from
@@ -182,7 +182,7 @@ func reprendreProjet(projet, prive string) (lignes []string, notes []string) {
 func lancerReprise(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor reprise PROJECT PRIVATE_DIR")
+		fmt.Fprintln(os.Stderr, "usage: athanor resume PROJECT PRIVATE_DIR")
 		return 2
 	}
 	lignes, _ := reprendreProjet(args[0], args[1])

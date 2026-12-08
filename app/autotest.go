@@ -1,6 +1,6 @@
 package main
 
-// athanor autotest [KIT]: checks that this executable works with this kit, without starting anything:
+// athanor self-test [KIT]: checks that this executable works with this kit, without starting anything:
 // its built-in files, the kit's scripts and texts, the replacements of local/. Exit code 0 when all is
 // well. A rebuilt executable must pass it before it replaces the running one (self-repair, plan 1.6).
 
@@ -30,19 +30,19 @@ func autotest(racine string) []resultatAutotest {
 	ajouter("built-in catalog", json.Unmarshal(catalogueJSON, &c) == nil && len(c.MCP) > 0, fmt.Sprintf("%d MCP servers, %d skills", len(c.MCP), len(c.Skills)))
 	// the helpers answer as they must (a rebuilt executable that would let everything through fails here)
 	ajouter("hook bash", gardeBash([]byte(`{"tool_input":{"command":"sleep 900"}}`)) != "" && gardeBash([]byte(`{"tool_input":{"command":"ls"}}`)) == "", "a long wait refused, ls allowed")
-	ajouter("hook fichiers", gardeFichiers([]string{"/projet"}, []byte(`{"tool_name":"Read","cwd":"/projet","tool_input":{"file_path":"/etc/passwd"}}`)) != "", "a file outside the project refused")
+	ajouter("hook files", gardeFichiers([]string{"/projet"}, []byte(`{"tool_name":"Read","cwd":"/projet","tool_input":{"file_path":"/etc/passwd"}}`)) != "", "a file outside the project refused")
 	ajouter("JSON as Python writes it", string(jsonPython(map[string]any{"a": []any{1, "é"}}, "", true)) == `{"a": [1, "\u00e9"]}` && reprFlottant(0.1) == "0.1", "")
 	petit := redimensionner(&imageRGB{l: 4, h: 2, pix: bytes.Repeat([]byte{200, 100, 50}, 8)}, 2, 1)
 	ajouter("image resize", petit.l == 2 && petit.h == 1 && petit.pix[0] == 200 && petit.pix[2] == 50, "")
 	n := 0
 	_ = fs.WalkDir(sourcesIntegrees, ".", func(string, fs.DirEntry, error) error { n++; return nil })
-	ajouter("built-in sources", n > 50, fmt.Sprintf("%d files (athanor reparer --diff)", n))
+	ajouter("built-in sources", n > 50, fmt.Sprintf("%d files (athanor rebuild --diff)", n))
 	if kitEmbarque() { // a plain build (go build, the tests) carries none, and needs a tool folder around it
 		_, _, err := fichiersArchive(archiveKitGz)
 		ajouter("built-in kit files", err == nil, "template/, .env.example, app/ (a single executable: it updates itself)")
 	}
 	if racine == "" {
-		ajouter("kit", false, "not found (athanor autotest KIT)")
+		ajouter("kit", false, "not found (athanor self-test KIT)")
 		return r
 	}
 	k := Kit{racine}
@@ -73,6 +73,9 @@ func autotest(racine string) []resultatAutotest {
 }
 
 func lancerAutotest(args []string) int {
+	if !argsValides("self-test", args, 1) {
+		return 2
+	}
 	racine := ""
 	if len(args) > 0 {
 		racine = args[0]

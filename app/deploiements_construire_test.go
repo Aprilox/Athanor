@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// this test binary as the kit's executable: a sub-command (construire-deploiement, mcp-cage) when asked
+// this test binary as the kit's executable: a sub-command (build-deployment, mcp-cage) when asked
 func init() {
 	if os.Getenv("ATHANOR_ESSAI_SOUS_COMMANDE") == "1" {
 		constructionSansCage = constructionSansCage || os.Getenv("ATHANOR_ESSAI_SANS_CAGE") == "1"
@@ -29,7 +29,7 @@ func init() {
 
 // construireEssai: commandeConstruction replaced by this test binary (args gets each call's arguments).
 // shortcut: on Windows, and on a Linux without bwrap (the CI runner, a golang container), the build runs with
-// --sans-barriere; the barrier itself is tested on Linux with bwrap (deploiements_construire_linux_test.go).
+// --no-barrier; the barrier itself is tested on Linux with bwrap (deploiements_construire_linux_test.go).
 func construireEssai(t *testing.T, args *[]string) {
 	t.Helper()
 	ancien := commandeConstruction
@@ -40,8 +40,8 @@ func construireEssai(t *testing.T, args *[]string) {
 		}
 		_, err := exec.LookPath("bwrap")
 		sansCage := runtime.GOOS == "windows" || err != nil
-		if i := slices.Index(a, "--"); sansCage && i > 0 && !slices.Contains(a, "--sans-barriere") {
-			a = slices.Insert(slices.Clone(a), i, "--sans-barriere")
+		if i := slices.Index(a, "--"); sansCage && i > 0 && !slices.Contains(a, "--no-barrier") {
+			a = slices.Insert(slices.Clone(a), i, "--no-barrier")
 		}
 		c := exec.Command(os.Args[0], a...)
 		c.Env = append(os.Environ(), "ATHANOR_ESSAI_SOUS_COMMANDE=1")
@@ -191,10 +191,10 @@ func TestConstruireArchiveNatif(t *testing.T) {
 		t.Fatal(err)
 	}
 	if runtime.GOOS != "windows" {
-		t.Skip("--sans-barriere is honoured on Windows only")
+		t.Skip("--no-barrier is honoured on Windows only")
 	}
 	shEssai(t)
-	if err := s.construireArchive(context.Background(), p, c[0], cfg, archive); err != nil || !slices.Contains(args, "--sans-barriere") {
+	if err := s.construireArchive(context.Background(), p, c[0], cfg, archive); err != nil || !slices.Contains(args, "--no-barrier") {
 		t.Fatalf("native, forced: %v %v", err, args)
 	}
 	if a := contenuArchive(t, archive); strings.TrimSpace(a["dist/a.txt"]) != "ok" {

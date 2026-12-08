@@ -1173,7 +1173,10 @@ func (s *Serveur) apiExtConnexion(w http.ResponseWriter, r *http.Request) {
 	for _, f := range t[:3] {
 		lignes = append(lignes, strings.ReplaceAll(f, "%s", c.ID))
 	}
-	if err := fenetreKit(k, "MCP", append([]string{"connexion-mcp", k.Racine, c.ID}, lignes...)...); err != nil {
+	if s.fenetreAilleurs(w, r, false, "mcp-login", k.Racine, c.ID) {
+		return
+	}
+	if err := fenetreKit(k, "MCP", append([]string{"mcp-login", k.Racine, c.ID}, lignes...)...); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}

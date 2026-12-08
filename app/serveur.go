@@ -36,7 +36,6 @@ type Serveur struct {
 	bureau       *Bureau
 	verifs       []*Verif  // WSL mode
 	verifsNatif  []*Verif  // native Windows mode
-	mdns         etatMDNS  // local network discovery, on only by the owner (hub_mdns.go)
 	session      string    // session token when a password is set ("" = locked)
 	actifLe      time.Time // the owner's last action in the window (auto-lock, verrou_auto.go)
 	garderCoffre bool      // the window locked (padlock or timer): the vault stays open for the background until a new session
@@ -48,6 +47,7 @@ type Serveur struct {
 	cleAcces     string               // cookie of the windows Athanor opened (acces.go); empty = no check (tests)
 	ouvertures   map[string]time.Time // single-use window addresses
 	relancer     map[string]bool      // projects to restart as soon as their pilot has stopped (settings change)
+	arrets       map[string]int       // projects whose pilot is being stopped now (a few seconds): the page says so
 	dernierActif map[string]bool
 	// the restart asked by itself for new settings (reglages_pris.go): project → "pilot's pid|settings" it was
 	// asked for; arretTest replaces the command that asks the stop (tests)
@@ -60,11 +60,9 @@ type Serveur struct {
 	// remote access (distance.go): its state, and the routes the tunnel's server shares with the window
 	distOnce sync.Once
 	// external MCP clients (hub_clients.go), read at first use
-	clientsOnce  sync.Once
-	clientsEtat  *magasinClients
-	distantsOnce sync.Once
-	distantsEtat *magasinDistants
-	distEtat     *distance
+	clientsOnce sync.Once
+	clientsEtat *magasinClients
+	distEtat    *distance
 	// My Athanors (athanors.go): pairings under way, the cards, the other Athanors' secret headers
 	mesAOnce sync.Once
 	mesAEtat *etatMesAthanor
@@ -111,6 +109,7 @@ func nouveauServeur(config Config) *Serveur {
 		csrf:            aleatoire(16),
 		dernierActif:    map[string]bool{},
 		relancer:        map[string]bool{},
+		arrets:          map[string]int{},
 		relanceReglages: map[string]string{},
 	}
 	MigrerEnv(kit.Env()) // old French keys of the .env → English names
@@ -567,10 +566,6 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/mcp/appairer", s.apiAppairerClient)      // an MCP client's pairing: the 6 digits, outside garde (hub_clients.go)
 	mux.HandleFunc("POST /api/mcp/appairer/statut", s.apiStatutClient) // and the owner's answer
 	mux.HandleFunc("GET /api/annonce", repondreAnnonce(idInstance))    // public: id and version only (hub_annonce.go)
-	mux.HandleFunc("GET /api/instances", s.garde(false, s.apiInstances))
-	mux.HandleFunc("POST /api/instances", s.garde(false, s.apiInstances))
-	mux.HandleFunc("POST /api/instances/mdns", s.garde(false, s.apiMDNS))
-	mux.HandleFunc("POST /api/distants", s.garde(false, s.apiDistants)) // remote Athanors: add, remove (hub_distants.go)
 	mux.HandleFunc("GET /api/clients", s.garde(false, s.apiClients))
 	mux.HandleFunc("POST /api/clients", s.garde(false, s.apiClients))
 	mux.HandleFunc("POST /api/ouvrir", s.garde(false, s.apiOuvrir))
@@ -613,6 +608,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/athanors/{id}", s.garde(false, s.apiAthanorModifier))
 	mux.HandleFunc("DELETE /api/athanors/{id}", s.garde(false, s.apiAthanorModifier))
 	mux.HandleFunc("DELETE /api/athanors/attentes/{id}", s.garde(false, s.apiAthanorAttente))
+	mux.HandleFunc("POST /api/athanors/{id}/pilote", s.garde(false, s.apiAthanorPilote)) // its projects brought in (athanors_integres.go)
 	mux.HandleFunc(prefixeRelais, s.relaisAthanor)
 
 	// several computers on a project (api_pcs.go)

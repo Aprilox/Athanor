@@ -111,7 +111,7 @@ func lierPCEssai(t *testing.T, m pcEssai, mots, capacites string) {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		if code := pcsMachineGH([]string{"--nom", m.nom, "--capacites", capacites, "--mots", mots}, &out); code != 0 {
+		if code := pcsMachineGH([]string{"--name", m.nom, "--capabilities", capacites, "--keywords", mots}, &out); code != 0 {
 			t.Fatal(out.String())
 		}
 	})
@@ -206,7 +206,7 @@ func essaiPlusieursOrdinateurs(t *testing.T) {
 
 	// each one says it is there: the others see it, online
 	for _, m := range []pcEssai{a, b, c} {
-		v := vuePCsEssai(t, m, "--pilote", "1", "--publier")
+		v := vuePCsEssai(t, m, "--pilot", "1", "--publish")
 		if !v.Actif || v.Erreur != "" || v.Moi == nil || v.Moi.Nom != m.nom {
 			t.Fatalf("%s: %+v", m.nom, v)
 		}
@@ -915,7 +915,7 @@ func TestEnCoursPC(t *testing.T) {
 	}
 
 	// A comes back: B builds M1 now; A's own copy is put aside, its folder back to the team's last push
-	b.faire(t, func() { _ = vuePCsEssai(t, b, "--pilote", "1", "--publier") })
+	b.faire(t, func() { _ = vuePCsEssai(t, b, "--pilot", "1", "--publish") })
 	a.faire(t, func() {
 		// (its pilot stopped cleanly: it let M1 go, and remembers it)
 		if j, _, _ := lireLaissePC(dossierGH(a.projet)); j != "M1" {
@@ -1038,7 +1038,7 @@ func TestRefsPCsGitHub(t *testing.T) {
 	if code, out := activerEssai(t, a); code != 0 {
 		t.Fatal(out)
 	}
-	_ = vuePCsEssai(t, a, "--publier")
+	_ = vuePCsEssai(t, a, "--publish")
 	refs := gitEssai(t, depot, "for-each-ref", "--format=%(refname)")
 	if !strings.Contains(refs, "refs/athanor/pc/"+idA) {
 		t.Fatalf("A's presence is not a ref of its own: %s", refs)
@@ -1054,7 +1054,7 @@ func TestRefsPCsGitHub(t *testing.T) {
 	}
 	// once only: a branch made again later stays (it is not A's doing to remove it twice)
 	gitEssai(t, a.projet, "push", "-q", depot, "HEAD:refs/heads/athanor/pc/"+idA)
-	_ = vuePCsEssai(t, a, "--publier")
+	_ = vuePCsEssai(t, a, "--publish")
 	if !strings.Contains(gitEssai(t, depot, "for-each-ref", "--format=%(refname)"), "refs/heads/athanor/pc/"+idA) {
 		t.Fatal("the old branches looked for at each presence")
 	}

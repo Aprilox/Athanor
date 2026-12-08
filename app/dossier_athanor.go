@@ -135,7 +135,7 @@ func langueSysteme() string {
 }
 
 // premierLancement: Athanor's folder exists (an older installation, a previous launch), or the user
-// accepts its creation (a dialog of the system; --oui accepts beforehand). False: nothing was written, the
+// accepts its creation (a dialog of the system; --yes accepts beforehand). False: nothing was written, the
 // application closes.
 func premierLancement(d string, accepte bool) bool {
 	if st, err := os.Stat(d); err == nil && st.IsDir() {

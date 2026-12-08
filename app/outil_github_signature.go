@@ -8,9 +8,9 @@ package main
 // are signed with the key in Athanor's data and the system's ssh-keygen, never with what the project's settings
 // name (Claude can write them).
 //
-//   athanor github signer [--essai]   the key made, checked and put on the account (--essai: with the kept
+//   athanor github sign [--try]   the key made, checked and put on the account (--try: with the kept
 //                                     sign-in only, 3 when it may not and the window must ask GitHub)
-//   athanor github ne-plus-signer     the key off the account (when the kept sign-in may) and off this computer
+//   athanor github stop-signing     the key off the account (when the kept sign-in may) and off this computer
 
 import (
 	"bytes"
@@ -65,7 +65,7 @@ var gitSigneSSH = sync.OnceValue(func() bool {
 
 var errSignatureRefuseeGH = errors.New("GitHub refused the signing key")
 
-// besoinFenetreSignatureGH: what signer --essai says when the window must ask GitHub (the app opens it).
+// besoinFenetreSignatureGH: what sign --try says when the window must ask GitHub (the app opens it).
 const besoinFenetreSignatureGH = "A sign-in is needed to put the signing key on the account."
 
 // installerSignatureGH: a new key, checked by signing with it, put on the account as a signing key, kept as
@@ -114,7 +114,7 @@ func installerSignatureGH(ses *sessionGH) error {
 	return ecrireFichierPrive(fichierSignatureGH()+".id", k.ID.String()+"\n")
 }
 
-// signerGH: athanor github signer [--essai].
+// signerGH: athanor github sign [--try].
 func signerGH(args []string, w io.Writer) int {
 	errw := w
 	if w == os.Stdout {
@@ -131,7 +131,7 @@ func signerGH(args []string, w io.Writer) int {
 		return 1
 	}
 	defer verrou.Close()
-	if len(args) > 0 && args[0] == "--essai" {
+	if len(args) > 0 && args[0] == "--try" {
 		ses := sessionGardeeGH()
 		if ses == nil {
 			fmt.Fprintln(w, besoinFenetreSignatureGH)
@@ -174,7 +174,7 @@ func signerGH(args []string, w io.Writer) int {
 	return 0
 }
 
-// nePlusSignerGH: athanor github ne-plus-signer.
+// nePlusSignerGH: athanor github stop-signing.
 func nePlusSignerGH(args []string, w io.Writer) int {
 	id := idSignatureGH()
 	retiree := false

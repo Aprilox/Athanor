@@ -84,7 +84,7 @@ func TestCleDeploiement(t *testing.T) {
 	ancien := executerCleDeploiement
 	executerCleDeploiement = func(_ *Serveur, p Projet, args ...string) (string, error) {
 		var b bytes.Buffer
-		if code, _ := commandeGitHub(append([]string{"cle-deploiement", p.Dossier}, args...), &b); code != 0 {
+		if code, _ := commandeGitHub(append([]string{"deploy-key", p.Dossier}, args...), &b); code != 0 {
 			return b.String(), fmt.Errorf("exit %d", code)
 		}
 		return b.String(), nil
@@ -172,7 +172,7 @@ func TestCleDeploiement(t *testing.T) {
 	}
 	// unlinked: off the repository (delierGH), out of the vault (the hub)
 	var sortie bytes.Buffer
-	if code, _ := commandeGitHub([]string{"delier", demo.Dossier}, &sortie); code != 0 || !strings.Contains(sortie.String(), "Deployment key removed from moi/demo.") ||
+	if code, _ := commandeGitHub([]string{"unlink", demo.Dossier}, &sortie); code != 0 || !strings.Contains(sortie.String(), "Deployment key removed from moi/demo.") ||
 		!strings.HasSuffix(lireTrace(), "api -X DELETE repos/moi/demo/keys/"+id+"\n") {
 		t.Fatalf("unlink: %s\n%s", sortie.String(), lireTrace())
 	}

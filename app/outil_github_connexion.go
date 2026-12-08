@@ -4,15 +4,15 @@ package main
 // computer)" goes on the account (its Settings > SSH and GPG keys) and stays in Athanor's data
 // (donneesGitHub/connexion, out of Claude's reach in a sandbox); every project of this computer can then
 // be linked to a repository the account can push to — its own, one it is a collaborator of, a team's —
-// without a window: athanor github lier-compte checks the access at once and says why when it fails.
+// without a window: athanor github link-account checks the access at once and says why when it fails.
 // The sign-in is kept too (3.5.2, outil_github_acces.go): GitHub's API, out of the key's reach, then creates
 // repositories and reads their checks without a window.
 //
-//   athanor github connecter            the sign-in window: the key on the account, the sign-in kept
-//   athanor github connexion            {connecte, login, nom, lie_le} (JSON)
-//   athanor github deconnecter          the key and the sign-in out of this computer (the key off the account too)
-//   athanor github lier-compte PROJECT OWNER/REPO [AUTO] [BRANCH] [SHARED] [TEAM] [WORKFLOWS-OK]
-//   athanor github garder-acces / oublier-acces   the connection completed (made before 3.5.2), or its sign-in forgotten (outil_github_acces.go)
+//   athanor github connect            the sign-in window: the key on the account, the sign-in kept
+//   athanor github connection            {connecte, login, nom, lie_le} (JSON)
+//   athanor github disconnect          the key and the sign-in out of this computer (the key off the account too)
+//   athanor github link-account PROJECT OWNER/REPO [AUTO] [BRANCH] [SHARED] [TEAM] [WORKFLOWS-OK]
+//   athanor github keep-access / forget-access   the connection completed (made before 3.5.2), or its sign-in forgotten (outil_github_acces.go)
 
 import (
 	"encoding/json"
@@ -149,7 +149,7 @@ func retirerAncienneCleGH(gh ghLier, depot, id string, surCompte bool, w io.Writ
 	}
 }
 
-// connecterGH: athanor github connecter (the window).
+// connecterGH: athanor github connect (the window).
 func connecterGH(args []string, w io.Writer) int {
 	errw := w
 	if w == os.Stdout {
@@ -223,7 +223,7 @@ func reprendreProjetsGH(w io.Writer) {
 	}
 }
 
-// deconnecterGH: athanor github deconnecter: the key leaves this computer (the projects that used it are
+// deconnecterGH: athanor github disconnect: the key leaves this computer (the projects that used it are
 // no longer linked); GitHub keeps an entry that opens nothing any more, removable from its settings.
 func deconnecterGH(args []string, w io.Writer) int {
 	c := lireConnexionGH()
@@ -249,7 +249,7 @@ func deconnecterGH(args []string, w io.Writer) int {
 	return 0
 }
 
-// connexionGHCommande: athanor github connexion: the state, for the app.
+// connexionGHCommande: athanor github connection: the state, for the app.
 func connexionGHCommande(args []string, w io.Writer) int {
 	b, _ := json.Marshal(lireConnexionGH())
 	fmt.Fprintln(w, string(b))

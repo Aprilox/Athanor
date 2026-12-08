@@ -8,11 +8,9 @@ package main
 // a link without the 6-digit code the other one shows.
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,7 +18,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -34,7 +31,7 @@ type Annonce struct {
 	Dossier string   `json:"dossier"`
 }
 
-// nomInstance: the name given by athanor module servers --nom (the host name otherwise).
+// nomInstance: the name given by athanor module servers --name (the host name otherwise).
 var nomInstance string
 
 func dossierAnnonces() string {
@@ -53,7 +50,7 @@ func idInstance() string {
 
 func fichierAnnonce() string { return filepath.Join(dossierAnnonces(), idInstance()+".json") }
 
-// nomCetteInstance: the name this Athanor shows to the others (--nom, the host name otherwise).
+// nomCetteInstance: the name this Athanor shows to the others (--name, the host name otherwise).
 func nomCetteInstance() string {
 	if nomInstance != "" {
 		return nomInstance
@@ -123,6 +120,9 @@ func annonceRepond(client *http.Client, a Annonce) bool {
 
 func init() {
 	enregistrerCommande("instances", "instances: the Athanors running on this computer (their announcement)", func(args []string) int {
+		if !argsValides("instances", args, 0) {
+			return 2
+		}
 		liste := lireAnnonces(dossierAnnonces())
 		if len(liste) == 0 {
 			fmt.Println("No Athanor is running on this computer.")
@@ -137,75 +137,4 @@ func init() {
 		}
 		return 0
 	})
-}
-
-// demandesInstances: the pairing requests sent to a discovered instance (its id → the request's secret),
-// taken over by the remote Athanors (M187) once the other one's owner accepts.
-var demandesInstances = struct {
-	sync.Mutex
-	m map[string]string
-}{m: map[string]string{}}
-
-// apiInstances: GET the other instances of this computer; POST {id, code}: pair with one (its 6 digits,
-// sorte athanor; the other one's owner then accepts on its screen).
-func (s *Serveur) apiInstances(w http.ResponseWriter, r *http.Request) {
-	autres := []map[string]any{}
-	for _, a := range lireAnnonces(dossierAnnonces()) {
-		if a.ID == idInstance() {
-			continue
-		}
-		demandesInstances.Lock()
-		_, attente := demandesInstances.m[a.ID]
-		demandesInstances.Unlock()
-		autres = append(autres, map[string]any{"id": a.ID, "nom": a.Nom, "version": a.Version, "modules": a.Modules, "dossier": a.Dossier, "attente": attente})
-	}
-	if r.Method == http.MethodGet {
-		s.mu.Lock()
-		mdns := s.config.MDNS
-		s.mu.Unlock()
-		s.ecrireJSON(w, map[string]any{"instances": autres, "mdns": mdns, "reseau": s.instancesReseau(), "tunnel": s.adresseTunnel() != "", "distants": s.vueDistants()})
-		return
-	}
-	var c struct{ ID, Code string }
-	if lireCorps(r, &c) != nil {
-		s.erreur(w, 400, "Invalid request.")
-		return
-	}
-	if err := s.appairerInstance(dossierAnnonces(), c.ID, c.Code); err != nil {
-		s.erreur(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	s.msg(w, "Code accepted: accept this Athanor in the other one's window.")
-}
-
-// appairerInstance: sends the code to the discovered instance id; nothing is linked without it.
-func (s *Serveur) appairerInstance(dossier, id, code string) error {
-	code = strings.TrimSpace(code)
-	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
-		return errors.New("Type the 6-digit code shown by the other Athanor (Settings › Integrations › MCP clients › Connect).")
-	}
-	for _, a := range lireAnnonces(dossier) {
-		if a.ID != id || id == idInstance() {
-			continue
-		}
-		nom, _ := os.Hostname()
-		corps, _ := json.Marshal(map[string]string{"code": code, "nom": "Athanor " + nom + " " + idInstance(), "sorte": "athanor"})
-		r, err := (&http.Client{Timeout: 15 * time.Second}).Post("http://127.0.0.1:"+strconv.Itoa(a.Port)+"/api/mcp/appairer", "application/json", bytes.NewReader(corps))
-		if err != nil {
-			return errors.New("This Athanor does not answer any more.")
-		}
-		defer r.Body.Close()
-		var v struct{ Demande, Erreur string }
-		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&v)
-		s.ecrireAudit(LigneAudit{Type: "evenement", De: "hub", Vers: "instance:" + a.ID, Action: "appairage athanor", Resultat: strconv.Itoa(r.StatusCode)})
-		if r.StatusCode != http.StatusAccepted || v.Demande == "" {
-			return errors.New(firstNonEmpty(v.Erreur, "The other Athanor refused the code."))
-		}
-		demandesInstances.Lock()
-		demandesInstances.m[a.ID] = v.Demande
-		demandesInstances.Unlock()
-		s.suivreAppairageDistant(Distant{Nom: a.Nom + " · " + a.ID, Instance: a.ID}, v.Demande) // the token, once the other one accepts (hub_distants.go)
-		return nil
-	}
-	return errors.New("This Athanor is no longer running on this computer.")
 }

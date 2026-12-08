@@ -2,7 +2,7 @@
 
 package main
 
-// athanor detecter against detect-tools.sh, on a fake Windows seen from WSL (drives in /mnt, cmd.exe,
+// athanor detect against detect-tools.sh, on a fake Windows seen from WSL (drives in /mnt, cmd.exe,
 // wslpath, powershell.exe, the tools): the same pc_tools.env and PC_TOOLS.md. /mnt is replaced in a
 // mount namespace of the test only (unshare); the test is skipped where that is not allowed.
 

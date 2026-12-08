@@ -84,7 +84,7 @@ jobs:
         # in the user's data folder (app/embarque.go), nothing next to the file
         run: |
           set -e
-          go run . construire
+          go run . build
           d="$RUNNER_TEMP/telecharge"; mkdir -p "$d"
           case "$RUNNER_OS" in
             Windows) exe=Athanor.exe; donnees="$RUNNER_TEMP/donnees"; kit="$donnees/Athanor"; lancer() { LOCALAPPDATA="$(cygpath -w "$donnees")" "$@"; } ;;
@@ -97,16 +97,16 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             # no one to answer: refused, nothing written (Windows and macOS show their dialog, which would
             # wait for a click on the runner's screen)
-            if lancer "./$exe" autotest < /dev/null; then echo "::error::launched without consent"; exit 1; fi
+            if lancer "./$exe" self-test < /dev/null; then echo "::error::launched without consent"; exit 1; fi
             if [ -e "$kit" ]; then echo "::error::written before the consent"; exit 1; fi
           fi
-          lancer "./$exe" --oui autotest
+          lancer "./$exe" --yes self-test
           test -f "$kit/template/CLAUDE.md" && test -f "$kit/.env.example" && test -f "$kit/LICENSE"
           [ "$(tr -d '\r' < "$kit/system/version.txt")" = "$v" ] || { echo "::error::version.txt"; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then test -f "$kit/Athanor.exe" && test -f "$kit/athanor"; else test -x "$kit/athanor"; fi
           [ "$(ls -A "$d")" = "$exe" ] || { echo "::error::files written next to the downloaded executable: $(ls -A "$d")"; exit 1; }
           # a second launch changes nothing and runs the kit's copy
-          lancer "./$exe" autotest
+          lancer "./$exe" self-test
           echo "single executable OK ($v): $(ls -A "$kit" | tr '\n' ' ')"
 
   targets:
@@ -123,7 +123,7 @@ jobs:
         # every target into dist/, each one carrying the kit's files (and Athanor.exe the Linux executable of
         # the WSL mode), and Athanor.app (both Mac executables in one); the Windows icon and version come from
         # the committed rsrc_windows_amd64.syso
-        run: go run . construire --all
+        run: go run . build --all
       # a tar keeps the executables' modes (the artifacts do not)
       - if: startsWith(github.ref, 'refs/tags/')
         run: tar czf dist.tgz dist

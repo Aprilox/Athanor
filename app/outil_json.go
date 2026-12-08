@@ -1,6 +1,6 @@
 package main
 
-// Shared by the helpers that replace the kit's Python scripts (athanor relais | cout | quota): reading
+// Shared by the helpers that replace the kit's Python scripts (athanor handoff | cost | quota): reading
 // Claude Code's stream-json logs, JSON objects whose key order is kept (Python's dicts keep it, and the
 // files they wrote must read the same), paths as Git Bash gives them.
 

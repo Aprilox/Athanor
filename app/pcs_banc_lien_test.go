@@ -60,7 +60,7 @@ func bancEquipeLien(t *testing.T, bin string, couper bool) {
 	a := nouveauPCEssai(t, "PC-GPU", "gpu, blender", "RTX 4090", depot, false)
 	a.faire(t, func() {
 		var o bytes.Buffer
-		if reglageGH("partage", []string{a.projet, "0"}, &o) != 0 {
+		if reglageGH("share", []string{a.projet, "0"}, &o) != 0 {
 			t.Fatal(o.String())
 		}
 	})
@@ -80,7 +80,7 @@ func bancEquipeLien(t *testing.T, bin string, couper bool) {
 	b := pcVideEssai(t, "PC-Fibre", nil)
 	b.faire(t, func() {
 		var o strings.Builder
-		if code := pcsMachineGH([]string{"--mots", "network"}, &o); code != 0 {
+		if code := pcsMachineGH([]string{"--keywords", "network"}, &o); code != 0 {
 			t.Fatal(o.String())
 		}
 	})
@@ -89,7 +89,7 @@ func bancEquipeLien(t *testing.T, bin string, couper bool) {
 	}
 	b.faire(t, func() {
 		var o bytes.Buffer
-		if reglageGH("partage", []string{b.projet, "0"}, &o) != 0 {
+		if reglageGH("share", []string{b.projet, "0"}, &o) != 0 {
 			t.Fatal(o.String())
 		}
 	})
@@ -153,7 +153,7 @@ func bancEquipeLien(t *testing.T, bin string, couper bool) {
 			defer wg.Done()
 			ctx, fin := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer fin()
-			c := exec.CommandContext(ctx, bin, "demarrer", m.projet)
+			c := exec.CommandContext(ctx, bin, "start", m.projet)
 			c.WaitDelay = 10 * time.Second
 			c.Dir = kit
 			c.Env = append(os.Environ(), "KIT="+kit, "CLAUDE_BIN="+faux, "CLAUDE_CODE_OAUTH_TOKEN=fake-token-for-test",
@@ -295,7 +295,7 @@ func TestGarderAtelierPC(t *testing.T) {
 	// A stops sharing: its commit takes .athanor/ out of git
 	a.faire(t, func() {
 		var o bytes.Buffer
-		if reglageGH("partage", []string{a.projet, "0"}, &o) != 0 {
+		if reglageGH("share", []string{a.projet, "0"}, &o) != 0 {
 			t.Fatal(o.String())
 		}
 	})

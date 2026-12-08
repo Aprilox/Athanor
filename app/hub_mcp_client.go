@@ -1,7 +1,7 @@
 package main
 
 // athanor mcp-client (ARCHITECTURE.md §Ouverture, stage 11): the stdio relay an external MCP client
-// (Claude Desktop, Claude Code) starts. "mcp-client appairer NAME" pairs it in the terminal (the 6 digits
+// (Claude Desktop, Claude Code) starts. "mcp-client pair NAME" pairs it in the terminal (the 6 digits
 // shown by Settings › Integrations › MCP clients, then the owner's consent on screen) and keeps its token in
 // UserConfigDir()/athanor-clients/NAME.jeton (0600); "mcp-client NAME" relays stdin/stdout to /api/mcp with
 // that token. Athanor closed or the token revoked: a clear tool error, never a wait without end.
@@ -25,8 +25,8 @@ import (
 
 var textesClient = textesRelais{"athanor",
 	"Athanor is not open on this computer: its tools are unavailable until you open it.",
-	"This MCP client is not paired with Athanor: run «athanor mcp-client appairer NAME» in a terminal first.",
-	"Athanor refused this client's token (revoked, or Athanor is in emergency stop). Pair it again: «athanor mcp-client appairer NAME»."}
+	"This MCP client is not paired with Athanor: run «athanor mcp-client pair NAME» in a terminal first.",
+	"Athanor refused this client's token (revoked, or Athanor is in emergency stop). Pair it again: «athanor mcp-client pair NAME»."}
 
 // nomClientValide: the name is also a file name.
 var nomClientValide = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$`)
@@ -43,14 +43,14 @@ func fichierJetonClient(nom string) string {
 var pauseStatutClient = 2 * time.Second
 
 func init() {
-	enregistrerCommande("mcp-client", "mcp-client NAME | mcp-client appairer NAME [--sorte desktop|code]: Athanor's MCP for Claude Desktop or Claude Code (stdio relayed to the running Athanor)", func(args []string) int {
+	enregistrerCommande("mcp-client", "mcp-client NAME | mcp-client pair NAME [--kind desktop|code]: Athanor's MCP for Claude Desktop or Claude Code (stdio relayed to the running Athanor)", func(args []string) int {
 		usage := func() int {
-			fmt.Fprintln(os.Stderr, "usage: athanor mcp-client appairer NAME [--sorte desktop|code]\n       athanor mcp-client NAME")
+			fmt.Fprintln(os.Stderr, "usage: athanor mcp-client pair NAME [--kind desktop|code]\n       athanor mcp-client NAME")
 			return 2
 		}
-		if len(args) >= 2 && args[0] == "appairer" {
+		if len(args) >= 2 && args[0] == "pair" {
 			sorte := "code"
-			if len(args) == 4 && args[2] == "--sorte" {
+			if len(args) == 4 && args[2] == "--kind" {
 				sorte = args[3]
 			} else if len(args) != 2 {
 				return usage()
@@ -84,7 +84,7 @@ func appairerClientTerminal(in io.Reader, out io.Writer, nom, sorte, fichierInst
 		return errors.New("the name: letters, digits, dot, dash or underscore (60 at most)")
 	}
 	if !slices.Contains([]string{"desktop", "code"}, sorte) {
-		return errors.New("--sorte: desktop or code")
+		return errors.New("--kind: desktop or code")
 	}
 	port := portInstance(fichierInst)
 	if port <= 0 {

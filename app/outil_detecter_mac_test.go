@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// athanor detecter on a fake Mac: the applications in their usual places, the lines Claude reads.
+// athanor detect on a fake Mac: the applications in their usual places, the lines Claude reads.
 func TestDetecterMac(t *testing.T) {
 	r := t.TempDir()
 	maison := filepath.Join(r, "Users", "moi")

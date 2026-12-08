@@ -4,7 +4,7 @@ package main
 // editor, a game to try, a site's server for remote access). The cycle's Windows job no longer lets anything leave
 // it: Git Bash took every background process out of a job that allowed it, and a check left running in the
 // background outlived its stopped pilot (a Minecraft server started again and again). So the pilot, out of that
-// job, starts such a program when the cycle asks (Athanor.exe --isole --detache), and says its PID: the cycle
+// job, starts such a program when the cycle asks (Athanor.exe isolate --detach), and says its PID: the cycle
 // stops it when it wants (taskkill /PID … /T). Requests: <private>/detaches/<id>.json, answered by <id>.ok (the
 // PID) or <id>.err (why not).
 

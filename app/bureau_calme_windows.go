@@ -2,7 +2,7 @@
 
 package main
 
-// Claude's desktop, quiet: while a pilot runs (Athanor.exe --eveil, the application open or not), the
+// Claude's desktop, quiet: while a pilot runs (Athanor.exe keep-awake, the application open or not), the
 // programs on Claude's desktop are not heard (their mouse: garde_souris_windows.go).
 //   - Sound: the audio of the programs with a window on Claude's desktop (and of what they started) is
 //     muted, unless the user chose to hear Claude's desktop (Settings › “Claude” desktop) or is looking at

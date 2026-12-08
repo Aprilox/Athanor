@@ -69,7 +69,7 @@ func refusBus(raison string) MessageHub { return MessageHub{Etat: "refuse", Rais
 
 func (s *Serveur) traiterBus(m MessageHub) MessageHub {
 	var de, vers Module
-	for _, x := range s.modulesTous() {
+	for _, x := range modulesHub() {
 		if x.ID() == m.De {
 			de = x
 		}
@@ -77,12 +77,7 @@ func (s *Serveur) traiterBus(m MessageHub) MessageHub {
 			vers = x
 		}
 	}
-	switch {
-	case strings.HasPrefix(m.De, "client:"): // a paired hub (envoyer_bus): the Servers actions only, I6 below
-		if m.Vers != "servers" {
-			return refusBus("action not allowed to a client")
-		}
-	case de == nil:
+	if de == nil {
 		return refusBus("unknown sender")
 	}
 	if vers == nil {
@@ -92,13 +87,7 @@ func (s *Serveur) traiterBus(m MessageHub) MessageHub {
 	if !ok || !slices.Contains(r.Actions(), m.Action) {
 		return refusBus("action not declared")
 	}
-	if md, distant := vers.(moduleDistant); distant { // a remote Athanor: its own scope checks the project
-		if md.etat != "en_ligne" {
-			return refusBus("remote Athanor unreachable")
-		}
-	} else if strings.HasPrefix(m.De, "client:") {
-		// a server is no project: the client's grant of envoyer_bus is its access
-	} else if raison := s.accesBus(m); raison != "" {
+	if raison := s.accesBus(m); raison != "" {
 		return refusBus(raison)
 	}
 	if rep, attend := s.accordBus(m, vers); attend {

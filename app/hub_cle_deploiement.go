@@ -2,7 +2,7 @@ package main
 
 // Stage 7: a project's GitHub deployment key. Athanor makes an ed25519 key, keeps its private half in the
 // vault (infra, source deploiement:<project>) and registers the public half READ-ONLY on the project's
-// repository with this computer's access to GitHub (athanor github cle-deploiement, on the pilot's side,
+// repository with this computer's access to GitHub (athanor github deploy-key, on the pilot's side,
 // where the GitHub link lives). Unlinking or deleting the project takes it off the repository (delierGH)
 // and out of the vault (oublierCleDeploiement). Stage 8 installs it on the server for git fetch.
 
@@ -29,17 +29,17 @@ var (
 	errCleDeploiementGH     = "GitHub refused the deployment key: {0}"
 )
 
-// cleDeploiementGH: athanor github cle-deploiement PROJECT ajouter PUBLIC-KEY → {"id","depot"} on its
+// cleDeploiementGH: athanor github deploy-key PROJECT add PUBLIC-KEY → {"id","depot"} on its
 // last line. The repository's previous deployment key made by Athanor, if any, is removed first.
 func cleDeploiementGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("deploy-key", argGH(args, 0))
 	}
 	pub := strings.TrimSpace(argGH(args, 2))
 	champs := strings.Fields(pub)
-	if argGH(args, 1) != "ajouter" || len(champs) < 2 || !reCleSSHGH.MatchString(champs[0]+" "+champs[1]) || champs[0] != "ssh-ed25519" {
-		fmt.Fprintln(w, "Usage: athanor github cle-deploiement PROJECT ajouter 'ssh-ed25519 KEY'")
+	if argGH(args, 1) != "add" || len(champs) < 2 || !reCleSSHGH.MatchString(champs[0]+" "+champs[1]) || champs[0] != "ssh-ed25519" {
+		fmt.Fprintln(w, "Usage: athanor github deploy-key PROJECT add 'ssh-ed25519 KEY'")
 		return 2
 	}
 	d := dossierGH(projet)
@@ -109,7 +109,7 @@ func retirerCleDeploiementGH(d, depot string, w io.Writer) {
 
 // executerCleDeploiement: the pilot's side (a variable: the tests run it in this process).
 var executerCleDeploiement = func(s *Serveur, p Projet, args ...string) (string, error) {
-	return s.executerGitHub(p, 2*time.Minute, "cle-deploiement", args...)
+	return s.executerGitHub(p, 2*time.Minute, "deploy-key", args...)
 }
 
 // apiCleDeploiement: POST /api/projets/{nom}/cle-deploiement: the key made once; already there = nothing.
@@ -142,7 +142,7 @@ func (s *Serveur) apiCleDeploiement(w http.ResponseWriter, r *http.Request) {
 		s.erreurCoffre(w, err)
 		return
 	}
-	out, err := executerCleDeploiement(s, p, "ajouter", public)
+	out, err := executerCleDeploiement(s, p, "add", public)
 	var v struct{ ID, Depot string }
 	if err == nil {
 		err = lireJSONFinal(out, &v)

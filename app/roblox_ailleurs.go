@@ -6,7 +6,7 @@ package main
 // StudioMCP inside it); on Linux through Vinegar (https://vinegarhq.org), which runs the Windows Studio in
 // a Wine prefix of its own, installed natively or as the Flatpak org.vinegarhq.Vinegar. Nothing is
 // written in: every path is found on the computer.
-//   athanor passerelle roblox-mcp [COMMAND]   Studio's MCP server on stdio (the catalog's "hote" variant);
+//   athanor gateway roblox-mcp [COMMAND]   Studio's MCP server on stdio (the catalog's "hote" variant);
 //                                             COMMAND: the setting ROBLOX_STUDIO_MCP, empty = found here
 //   roblox-studio [--wait|--rebuild|--screen] [PLACE]   as on Windows (outil_passerelle.go)
 
@@ -153,7 +153,7 @@ func commandeRobloxMCP(sys, reglage string) ([]string, string) {
 	return nil, "Windows: the catalog's configuration runs mcp.bat itself"
 }
 
-// robloxMCP: athanor passerelle roblox-mcp [COMMAND]: becomes Studio's MCP server (its stdin and stdout).
+// robloxMCP: athanor gateway roblox-mcp [COMMAND]: becomes Studio's MCP server (its stdin and stdout).
 func (p *passerelle) robloxMCP(args []string) int {
 	c, raison := commandeRobloxMCP(systemeMCP(), argGH(args, 0))
 	if c == nil {

@@ -1,6 +1,6 @@
 package main
 
-// athanor detecter on macOS: the applications Claude can use (Unreal, Blender, Roblox Studio, Xcode, Godot)
+// athanor detect on macOS: the applications Claude can use (Unreal, Blender, Roblox Studio, Xcode, Godot)
 // and the Android SDK, in their usual places. Written without a build constraint: tested everywhere on a
 // fake root (ATHANOR_TEST_MAC, ATHANOR_RACINE_MAC).
 

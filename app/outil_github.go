@@ -2,12 +2,12 @@ package main
 
 // athanor github …: a project's GitHub link (outil_github_cmd.go, outil_github_lier.go), and the helpers
 // below (the former system/github.sh's Python: same outputs, same files):
-//   athanor github scanner messages|diff     (stdin: git log) the secrets of the commits about to be
+//   athanor github scan messages|diff     (stdin: git log) the secrets of the commits about to be
 //                                            pushed: "place<TAB>kind" lines, never a value, then #FIN#;
 //                                            exit 3 when the diff cannot be read to the end
-//   athanor github atelier PROJECT NAME ecrire|effacer   a file of the project's workshop written (stdin)
+//   athanor github workshop PROJECT NAME write|erase   a file of the project's workshop written (stdin)
 //                                            or deleted without following a link Claude could have put there
-//   athanor github crochet PROJECT 0|1      the commit-msg hook that removes Claude's co-author lines
+//   athanor github hook PROJECT 0|1      the commit-msg hook that removes Claude's co-author lines
 
 import (
 	"bufio"
@@ -252,34 +252,37 @@ func crochetAthanor(actuel []byte) bool { return bytes.Contains(actuel, []byte(m
 
 func lancerGitHub(args []string) int {
 	args = cheminsOutil(args)
-	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: athanor github etat|pousser|publie|tester|enregistrer|auto|branche|delier|suivre|identite|regler-identite|identite-pilote|lier PROJECT … | scanner messages|diff | atelier PROJECT NAME ecrire|effacer | crochet PROJECT 0|1")
+	usage := func() int {
+		fmt.Fprintln(os.Stderr, "Usage: athanor github status|push|published|test|save|auto|branch|share|unlink|move|identity|set-identity|pilot-identity|pull|link PROJECT … | connect|disconnect|keep-access|forget-access|sign|stop-signing|connection | scan messages|diff | workshop PROJECT NAME write|erase | hook PROJECT 0|1")
 		return 2
+	}
+	if len(args) < 1 {
+		return usage()
 	}
 	if code, ok := commandeGitHub(args, os.Stdout); ok {
 		return code
 	}
 	switch args[0] {
-	case "scanner":
+	case "scan":
 		if len(args) < 2 {
-			return 2
+			return usage()
 		}
 		w := bufio.NewWriter(os.Stdout)
 		code := scannerSecrets(args[1], os.Stdin, w)
 		w.Flush()
 		return code
-	case "atelier":
+	case "workshop":
 		if len(args) < 4 {
-			return 2
+			return usage()
 		}
-		if err := fichierAtelier(args[1], args[2], args[3] == "effacer", os.Stdin); err != nil {
+		if err := fichierAtelier(args[1], args[2], args[3] == "erase", os.Stdin); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
-	case "crochet":
+	case "hook":
 		if len(args) < 2 {
-			return 2
+			return usage()
 		}
 		actif := len(args) > 2 && args[2] == "1"
 		if err := crochetCommit(args[1], actif); err != nil {
@@ -288,5 +291,6 @@ func lancerGitHub(args []string) int {
 		}
 		return 0
 	}
-	return 2
+	fmt.Fprintf(os.Stderr, "athanor github: unknown sub-command %q.\n", args[0])
+	return usage()
 }

@@ -169,7 +169,7 @@ type EtatVue struct {
 	Automatisation    bool               `json:"automatisation,omitempty"` // the automation kind (.athanor/.env AUTOMATION=1)
 	Gains             *GainsVue          `json:"gains,omitempty"`          // the savings measured on the project's cycles (gains.go)
 	// a stop asked for the end of the current cycle: "arret" (Stop after cycle), "relance" (restart to
-	// apply settings); the buttons say so
+	// apply settings); "maintenant": a stop now under way; the buttons say so
 	ArretDemande string `json:"arret_demande,omitempty"`
 	// what the user changed that the running pilot has not taken yet (reglages_pris.go): "modes" (taken at
 	// its next cycle), "reglages" (taken when it restarts, asked by itself for the end of its cycle)
@@ -258,6 +258,11 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 			}
 			s.mu.Unlock()
 		}
+		s.mu.Lock()
+		if vue.Actif && s.arrets[p.Nom] > 0 {
+			vue.ArretDemande = "maintenant"
+		}
+		s.mu.Unlock()
 	}
 	if verrou {
 		// locked: only "running / phase / cycle", no text from the project
@@ -860,7 +865,7 @@ func (s *Serveur) demarrerPilote(p Projet) (string, error) {
 	if err := s.creerJetonPilote(p); err != nil {
 		fmt.Fprintln(os.Stderr, "hub token:", p.Nom+":", err)
 	}
-	if err := demarrerKitDetache(s.kitCourant(), "demarrer", optionFond(), p.Dossier); err != nil {
+	if err := demarrerKitDetache(s.kitCourant(), "start", optionFond(), p.Dossier); err != nil {
 		s.revoquerJetonProjet(p, "démarrage échoué")
 		return "", err
 	}
@@ -879,7 +884,7 @@ func (s *Serveur) demarrerPiloteAuto(p Projet) (string, error) {
 
 // arreterPiloteProjet: stops the project's pilot now (the current cycle is interrupted).
 func (s *Serveur) arreterPiloteProjet(p Projet) (string, error) {
-	m, err := executerKitArgs(s.kitCourant(), 2*time.Minute, "arreter", p.Dossier)
+	m, err := executerKitArgs(s.kitCourant(), 2*time.Minute, "stop", p.Dossier)
 	s.revoquerJetonProjet(p, "pilote arrêté")
 	return m, err
 }
@@ -905,7 +910,7 @@ func (s *Serveur) demanderArretApresCycle(p Projet) (string, error) {
 
 // arreterApresCycle: the pilot stops at the end of its current cycle.
 func (s *Serveur) arreterApresCycle(p Projet) (string, error) {
-	return executerKitArgs(s.kitCourant(), time.Minute, "arreter", "--apres-cycle", p.Dossier)
+	return executerKitArgs(s.kitCourant(), time.Minute, "stop", "--after-cycle", p.Dossier)
 }
 
 // ----------------------------------------------------------------------------- working mode of the project

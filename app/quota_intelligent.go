@@ -234,7 +234,7 @@ func (p *pilote) sonderQuotas() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sortie, code := sortieDe(2*time.Minute, exe, "quota", "sonde", c.ID)
+			sortie, code := sortieDe(2*time.Minute, exe, "quota", "probe", c.ID)
 			mu.Lock()
 			defer mu.Unlock()
 			if code == 0 {

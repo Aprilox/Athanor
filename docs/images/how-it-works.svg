@@ -37,7 +37,7 @@
   <!-- pilot -->
   <rect class="acc" x="330" y="70" width="250" height="120" rx="14"/>
   <text class="k" x="350" y="100">THE PILOT · LOOP</text>
-  <text class="t" x="350" y="128">athanor demarrer</text>
+  <text class="t" x="350" y="128">athanor start</text>
   <text class="s" x="350" y="152">one milestone per cycle,</text>
   <text class="s" x="350" y="172">watchdog, quota, recovery</text>
 

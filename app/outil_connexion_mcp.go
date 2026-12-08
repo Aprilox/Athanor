@@ -1,6 +1,6 @@
 package main
 
-// athanor connexion-mcp KIT ID LINE…: the window where the user signs in once to a remote MCP server (its
+// athanor mcp-login KIT ID LINE…: the window where the user signs in once to a remote MCP server (its
 // OAuth): the lines of explanation, then Claude Code with that server only.
 
 import (
@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("connexion-mcp", "connexion-mcp KIT ID LINE…: signing in once to a remote MCP server of the library, in Claude Code (the app's window)", lancerConnexionMCP)
+	enregistrerCommande("mcp-login", "mcp-login KIT ID LINE…: signing in once to a remote MCP server of the library, in Claude Code (the app's window)", lancerConnexionMCP)
 }
 
 // chargerEnvKit: the tool's .env into this process (KEY=VALUE lines, never executed; what is already set
@@ -43,7 +43,7 @@ func chargerEnvKit(kit, dossier string) {
 func lancerConnexionMCP(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor connexion-mcp KIT ID [LINE…]")
+		fmt.Fprintln(os.Stderr, "usage: athanor mcp-login KIT ID [LINE…]")
 		return 2
 	}
 	kit := abspathOS(args[0])
@@ -56,7 +56,7 @@ func lancerConnexionMCP(args []string) int {
 	}
 	f.Close()
 	defer os.Remove(f.Name())
-	if lancerExtensions([]string{"connexion", kit, args[1], f.Name()}) != 0 {
+	if lancerExtensions([]string{"connection", kit, args[1], f.Name()}) != 0 {
 		time.Sleep(8 * time.Second)
 		return 1
 	}

@@ -131,29 +131,29 @@ func plusGrandeImagePassee(journal string) int {
 }
 
 func lancerImages(args []string) int {
-	if len(args) == 2 && args[0] != "consigne" {
+	if len(args) == 2 && args[0] != "instructions" {
 		args = cheminsOutil(args)
 	}
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor images gel|passee JOURNAL | consigne KB")
+		fmt.Fprintln(os.Stderr, "usage: athanor images frozen|passed LOG | instructions KB")
 		return 2
 	}
 	switch args[0] {
-	case "gel":
+	case "frozen":
 		if kb, ok := imageGelee(args[1]); ok {
 			fmt.Println(kb)
 			return 0
 		}
 		return 1
-	case "passee":
+	case "passed":
 		fmt.Println(plusGrandeImagePassee(args[1]))
 		return 0
-	case "consigne":
+	case "instructions":
 		kb, _ := strconv.Atoi(args[1])
 		fmt.Print(consigneImages(kb))
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor images gel|passee JOURNAL | consigne KB")
+	fmt.Fprintln(os.Stderr, "usage: athanor images frozen|passed LOG | instructions KB")
 	return 2
 }
 

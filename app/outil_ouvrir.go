@@ -12,7 +12,7 @@ package main
 //     "delai":       60                    seconds to wait for the port
 //   }
 // athanor extensions preparer writes the servers' openings of the cycle into PRIVATE_DIR/ouvrir.json;
-// athanor mcp-ouvrir KIT PROJECT FILE opens them (the pilot, before each cycle).
+// athanor mcp-open KIT PROJECT FILE opens them (the pilot, before each cycle).
 
 import (
 	"encoding/json"
@@ -309,12 +309,12 @@ func ouvrirServeurs(kit, projet, fichier string, attente func(time.Duration)) []
 			}
 			continue
 		}
-		// a gateway by its name, else the Windows program through athanor passerelle ouvrir-windows
+		// a gateway by its name, else the Windows program through athanor gateway windows-open
 		var c *exec.Cmd
 		if passerellesOuverture[o.Programme] {
 			c = commandePasserelleKit(kit, projet, o.Programme, args...)
 		} else {
-			c = commandePasserelleKit(kit, projet, "athanor", append([]string{"passerelle", "ouvrir-windows", o.Programme}, args...)...)
+			c = commandePasserelleKit(kit, projet, "athanor", append([]string{"gateway", "windows-open", o.Programme}, args...)...)
 		}
 		minuteur := time.AfterFunc(time.Duration(o.Delai+60)*time.Second, func() {
 			if c.Process != nil {
@@ -403,7 +403,7 @@ func ouvrirMac(o ouvertureCycle, f string) (string, bool) {
 func lancerMCPOuvrir(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: athanor mcp-ouvrir KIT PROJECT OPENINGS.json")
+		fmt.Fprintln(os.Stderr, "usage: athanor mcp-open KIT PROJECT OPENINGS.json")
 		return 2
 	}
 	for _, l := range ouvrirServeurs(args[0], args[1], args[2], time.Sleep) {

@@ -16,7 +16,7 @@ import (
 )
 
 // TestArretUrgence: each effect of the emergency stop (tokens, pilots, approvals, vault, lock, audit),
-// the resume paths (password; Resume without one), and athanor arret-urgence through instance.json.
+// the resume paths (password; Resume without one), and athanor emergency-stop through instance.json.
 func TestArretUrgence(t *testing.T) {
 	s := serveurCoffreTest(t)
 	// the password first: no pilot runs yet (preuveAbsence)
@@ -192,7 +192,7 @@ func TestArretUrgence(t *testing.T) {
 		t.Error("resume not in the audit log")
 	}
 
-	// athanor arret-urgence: through the running instance's secret only
+	// athanor emergency-stop: through the running instance's secret only
 	mux := http.NewServeMux()
 	s.routes(mux)
 	srv := httptest.NewServer(mux)
@@ -216,7 +216,7 @@ func TestArretUrgence(t *testing.T) {
 	_ = os.WriteFile(fichierInstance(), b, 0o600)
 	arretes = nil
 	if code := lancerArretUrgence(nil); code != 0 || s.coffre.Urgence() == "" || !slices.Contains(arretes, "demo") {
-		t.Errorf("arret-urgence: %d, vault %q, stopped %v", code, s.coffre.Urgence(), arretes)
+		t.Errorf("emergency-stop: %d, vault %q, stopped %v", code, s.coffre.Urgence(), arretes)
 	}
 	if strings.Count(auditTexte(t), "coffre verrouillé") != 3 {
 		t.Error("CLI stop not in the audit log")

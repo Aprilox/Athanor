@@ -2,7 +2,7 @@
 
 package main
 
-// athanor github lier with a fake gh: the sign-in in a temporary folder deleted after, the repository
+// athanor github link with a fake gh: the sign-in in a temporary folder deleted after, the repository
 // created or checked, the deploy key, GitHub's SSH keys, the settings, the previous key removed.
 
 import (
@@ -89,14 +89,14 @@ func TestLierGitHub(t *testing.T) {
 		return b.String(), code
 	}
 	d := dossierGH(projet)
-	if out, code := lier("", projet, "creer", "a b"); code != 2 || !strings.Contains(out, "Invalid repository name") {
+	if out, code := lier("", projet, "create", "a b"); code != 2 || !strings.Contains(out, "Invalid repository name") {
 		t.Fatalf("invalid name: %d %q", code, out)
 	}
-	if out, code := lier("", projet, "creer", "site", "1", "a..b"); code != 2 || !strings.Contains(out, "Invalid branch name: a..b") {
+	if out, code := lier("", projet, "create", "site", "1", "a..b"); code != 2 || !strings.Contains(out, "Invalid branch name: a..b") {
 		t.Fatalf("invalid branch: %d %q", code, out)
 	}
 	// no project is linked without this computer's connection (never a key for one repository)
-	for _, a := range [][]string{{projet, "creer", "site"}, {projet, "existant", "moi/vieux"}} {
+	for _, a := range [][]string{{projet, "create", "site"}, {projet, "existing", "moi/vieux"}} {
 		if out, code := lier("", a...); code != 1 || !strings.Contains(out, "not connected to GitHub") {
 			t.Fatalf("not connected %v: %d %q", a, code, out)
 		}
@@ -110,7 +110,7 @@ func TestLierGitHub(t *testing.T) {
 	}
 	_ = os.Truncate(trace, 0)
 	// a new repository: one sign-in for GitHub's API, then the connection pushes to it
-	out, code := lier("", projet, "creer", "site")
+	out, code := lier("", projet, "create", "site")
 	if code != 0 {
 		t.Fatalf("creer: %d\n%s", code, out)
 	}
@@ -146,24 +146,24 @@ func TestLierGitHub(t *testing.T) {
 		{"interdit", "GitHub refused to create the repository: Repository creation failed. name is reserved"}} {
 		p := filepath.Join(t.TempDir(), c.nom)
 		_ = os.MkdirAll(filepath.Join(p, ".athanor"), 0o755)
-		if out, code := lier("", p, "creer", c.nom); code != 1 || !strings.Contains(out, c.attendu) {
+		if out, code := lier("", p, "create", c.nom); code != 1 || !strings.Contains(out, c.attendu) {
 			t.Errorf("%s: %d %q", c.nom, code, out)
 		}
 	}
 	pv := filepath.Join(t.TempDir(), "vide")
 	_ = os.MkdirAll(filepath.Join(pv, ".athanor"), 0o755)
-	if out, code := lier("", pv, "creer", "vide"); code != 0 || !strings.Contains(out, "The repository moi/vide exists already and is empty (an earlier try created it): linked to it.") {
+	if out, code := lier("", pv, "create", "vide"); code != 0 || !strings.Contains(out, "The repository moi/vide exists already and is empty (an earlier try created it): linked to it.") {
 		t.Errorf("vide: %d %q", code, out)
 	}
 	if r, lie := lireReglagesGH(dossierGH(pv)); !lie || r.Depot != "moi/vide" || !r.Connexion {
 		t.Errorf("vide not linked: %+v", r)
 	}
-	if out, code := lier("", projet, "creer", "existe"); code != 1 || !strings.Contains(out, `You already have a repository named existe: choose "Use one of my repositories" (moi/existe), or another name.`) {
+	if out, code := lier("", projet, "create", "existe"); code != 1 || !strings.Contains(out, `You already have a repository named existe: choose "Use one of my repositories" (moi/existe), or another name.`) {
 		t.Errorf("existe: %d %q", code, out)
 	}
 	// an existing repository: no sign-in at all (lier-compte); GitHub unreachable here, said so
 	_ = os.Truncate(trace, 0)
-	if out, code := lier("", projet, "existant", "moi/vieux"); code != 1 || !strings.Contains(out, "GitHub cannot be reached") {
+	if out, code := lier("", projet, "existing", "moi/vieux"); code != 1 || !strings.Contains(out, "GitHub cannot be reached") {
 		t.Errorf("existant: %d %q", code, out)
 	}
 	if tr, _ := os.ReadFile(trace); strings.Contains(string(tr), "auth login") {

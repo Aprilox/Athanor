@@ -151,6 +151,12 @@ html.cadre .dialogue, html.cadre .verrou, html.cadre .assistant { top: var(--bar
 .element-distant { cursor: default; }
 .element-distant.hors-ligne { opacity: .55; }
 .element-distant .ligne { margin-top: 6px; gap: 6px; }
+/* a linked Athanor's project brought in: its name opens it there; the pill names that Athanor, in the accent */
+.element-distant a.cp-tete { color: inherit; text-decoration: none; cursor: pointer; }
+.element-distant a.cp-tete:hover .cp-nom { text-decoration: underline; }
+.pastille-module.pastille-athanor { color: var(--accent); border-color: var(--accent); max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.badge.badge-integre { color: var(--accent); border-color: var(--accent); }
+.mesa-qui { margin-top: 4px; }
 /* Home of the hub */
 .accueil { display: flex; flex-direction: column; gap: 16px; }
 .accueil > .bloc + .bloc { margin-top: 0; }

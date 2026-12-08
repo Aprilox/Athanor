@@ -230,9 +230,9 @@ func (b *Bureau) Voir() error        { return errors.New("Windows only") }
 func (b *Bureau) Revenir() error     { return errors.New("Windows only") }
 func (b *Bureau) RamenerTout() error { return errors.New("Windows only") }
 
-// LancerIsole (Athanor.exe --isole): Claude's isolated desktop exists on Windows only.
+// LancerIsole (Athanor.exe isolate): Claude's isolated desktop exists on Windows only.
 func LancerIsole(args []string) int {
-	fmt.Fprintln(os.Stderr, "--isole: Windows only")
+	fmt.Fprintln(os.Stderr, "isolate: Windows only")
 	return 2
 }
 

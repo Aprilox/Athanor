@@ -8,7 +8,7 @@ package main
 // a full-screen game keeps running undisturbed. The user can look at it at any time ("View Claude's
 // desktop"), with a bar at the top of the screen to come back.
 //
-// The gateways of the kit start these programs through "Athanor.exe --isole [--detache] -- PROGRAM
+// The gateways of the kit start these programs through "Athanor.exe isolate [--detach] -- PROGRAM
 // ARGUMENTS", which works even when the application window is closed.
 
 import (
@@ -99,7 +99,7 @@ func nomBureauActif() string {
 	return syscall.UTF16ToString(buf)
 }
 
-// -------------------------------------------------------------------- Athanor.exe --isole (gateways)
+// -------------------------------------------------------------------- Athanor.exe isolate (gateways)
 
 type limitesJob struct { // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (64-bit layout)
 	tempsProcessus, tempsJob int64
@@ -114,18 +114,18 @@ type limitesJob struct { // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (64-bit layout)
 }
 
 // LancerIsole runs a program on Claude's desktop and returns its exit code. Its output goes to the
-// standard output of Athanor.exe (the gateway shows it live). Without --detache, Athanor.exe waits for
+// standard output of Athanor.exe (the gateway shows it live). Without --detach, Athanor.exe waits for
 // the program, and stopping Athanor.exe (a cancelled command) stops the program and everything it started.
 // If the desktop cannot be created, the program runs on the current desktop: the work goes on.
 func LancerIsole(args []string) int {
 	detache, ici, finTout, fichierPID := false, false, false, ""
 	for len(args) > 0 && args[0] != "--" {
 		switch {
-		case args[0] == "--detache":
+		case args[0] == "--detach":
 			detache = true
-		case args[0] == "--ici": // on the current desktop (a Windows MCP server when Claude's desktop is off)
+		case args[0] == "--here": // on the current desktop (a Windows MCP server when Claude's desktop is off)
 			ici = true
-		case args[0] == "--fin-tout": // native Windows pilot: whatever the program left running stops with it
+		case args[0] == "--stop-all": // native Windows pilot: whatever the program left running stops with it
 			finTout = true
 		case args[0] == "--pid" && len(args) > 1: // the gateway stops this process tree (taskkill /T) on cancel
 			fichierPID = args[1]
@@ -140,7 +140,7 @@ func LancerIsole(args []string) int {
 		args = args[1:]
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage: Athanor.exe --isole [--detache] [--ici] [--fin-tout] [--pid FILE] -- PROGRAM [ARGUMENTS...]")
+		fmt.Fprintln(os.Stderr, "Usage: Athanor.exe isolate [--detach] [--here] [--stop-all] [--pid FILE] -- PROGRAM [ARGUMENTS...]")
 		return 2
 	}
 	if estScriptShellPilote(args[0]) {
@@ -245,7 +245,7 @@ func LancerIsole(args []string) int {
 	// stop too. Lifted once the program ends normally: what it started on purpose keeps running. A native
 	// pilot's cycle (finTout) never allows a breakaway: Git Bash takes every process it starts out of a job
 	// that allows one, and a background check outlived its stopped pilot; what must stay open goes through
-	// the pilot (--detache, detache_pilote.go).
+	// the pilot (--detach, detache_pilote.go).
 	job, _, _ := pCreateJobObjectW.Call(0, 0)
 	if job != 0 {
 		l := limitesJob{drapeaux: 0x2000} // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -446,7 +446,7 @@ func remettreBureau() {
 
 var gardienLance sync.Once
 
-// lancerGardien starts, once, "Athanor.exe --retour PID": if the application disappears (crash, task
+// lancerGardien starts, once, "Athanor.exe desktop-guard PID": if the application disappears (crash, task
 // manager) while Claude's desktop is on the screen, it brings the user back to their desktop.
 func lancerGardien() {
 	gardienLance.Do(func() {
@@ -454,10 +454,10 @@ func lancerGardien() {
 		if err != nil {
 			return
 		}
-		c := commande(exe, "--retour", strconv.Itoa(os.Getpid()))
+		c := commande(exe, "desktop-guard", strconv.Itoa(os.Getpid()))
 		c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | createNewProcessGroup | createBreakawayFromJob}
 		if c.Start() != nil {
-			c = commande(exe, "--retour", strconv.Itoa(os.Getpid()))
+			c = commande(exe, "desktop-guard", strconv.Itoa(os.Getpid()))
 			c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | createNewProcessGroup}
 			_ = c.Start()
 		}
@@ -467,7 +467,7 @@ func lancerGardien() {
 	})
 }
 
-// GardienRetour (Athanor.exe --retour PID): waits for the application to end, then shows the user's
+// GardienRetour (Athanor.exe desktop-guard PID): waits for the application to end, then shows the user's
 // desktop again if Claude's is still on the screen.
 func GardienRetour(args []string) int {
 	if len(args) == 0 {

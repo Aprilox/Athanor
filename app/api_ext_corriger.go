@@ -68,9 +68,9 @@ func (s *Serveur) apiExtCorriger(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		args = []string{"extensions", "corriger", k.Racine, p.Dossier, c.ID}
+		args = []string{"extensions", "fix", k.Racine, p.Dossier, c.ID}
 	} else {
-		args = []string{"extensions", "corriger-skill", k.Racine, c.ID}
+		args = []string{"extensions", "fix-skill", k.Racine, c.ID}
 	}
 	cle := c.Type + "|" + c.ID
 	correctionsMu.Lock()
@@ -169,7 +169,7 @@ func (s *Serveur) apiExtCorrectionAppliquer(w http.ResponseWriter, r *http.Reque
 		s.erreur(w, http.StatusBadRequest, "Unknown")
 		return
 	}
-	s.kitJSON(w, 2*time.Minute, "extensions", "appliquer-skill", s.kitCourant().Racine, c.ID)
+	s.kitJSON(w, 2*time.Minute, "extensions", "apply-skill", s.kitCourant().Racine, c.ID)
 }
 
 func (s *Serveur) apiExtCorrectionAnnuler(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +183,7 @@ func (s *Serveur) apiExtCorrectionAnnuler(w http.ResponseWriter, r *http.Request
 	}
 	k := s.kitCourant()
 	if c.Type == "skill" {
-		s.kitJSON(w, 2*time.Minute, "extensions", "annuler-skill", k.Racine, c.ID)
+		s.kitJSON(w, 2*time.Minute, "extensions", "undo-skill", k.Racine, c.ID)
 		return
 	}
 	extMu.Lock()
@@ -204,7 +204,7 @@ func (s *Serveur) apiExtTesterSkill(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusBadRequest, "Unknown")
 		return
 	}
-	s.kitJSON(w, 5*time.Minute, "extensions", "tester-skill", s.kitCourant().Racine, c.ID)
+	s.kitJSON(w, 5*time.Minute, "extensions", "test-skill", s.kitCourant().Racine, c.ID)
 }
 
 // kitJSON: a kit command whose last line is JSON, answered as it is.
@@ -233,7 +233,7 @@ func (s *Serveur) apiExtCorrectionsAppliquer(w http.ResponseWriter, r *http.Requ
 		s.erreur(w, http.StatusBadRequest, "Choose the folder of your copy of Athanor's code")
 		return
 	}
-	sortie, err := executerKitArgs(s.kitCourant(), 2*time.Minute, "extensions", "appliquer-corrections", s.kitCourant().Racine, strings.TrimSpace(c.Dossier))
+	sortie, err := executerKitArgs(s.kitCourant(), 2*time.Minute, "extensions", "apply-fixes", s.kitCourant().Racine, strings.TrimSpace(c.Dossier))
 	if err != nil {
 		s.erreur(w, http.StatusBadRequest, court(derniereLigneTexte(sortie), 400))
 		return

@@ -1,6 +1,6 @@
 package main
 
-// athanor configurer: the configuration assistant (commands/configure.sh hands over to it). A few questions,
+// athanor configure: the configuration assistant (commands/configure.sh hands over to it). A few questions,
 // written into the tool's .env (settings shared by all projects); the current answers are offered as
 // defaults (Enter). The app does the same from its Settings page.
 
@@ -157,6 +157,9 @@ func (a *assistantEnv) secret() (string, bool) {
 }
 
 func lancerConfigurer(args []string) int {
+	if !argsValides("configure", args, 1) {
+		return 2
+	}
 	kit := ""
 	if len(args) > 0 {
 		kit = args[0]
@@ -164,7 +167,7 @@ func lancerConfigurer(args []string) int {
 		kit = filepath.Dir(exe)
 	}
 	if err := os.Chdir(kit); err != nil {
-		fmt.Fprintln(os.Stderr, "athanor configurer: "+err.Error())
+		fmt.Fprintln(os.Stderr, "athanor configure: "+err.Error())
 		return 1
 	}
 	if h, err := os.UserHomeDir(); err == nil {
@@ -333,7 +336,7 @@ func lancerConfigurer(args []string) int {
 	tz := a.reponse
 
 	// 8. Unreal Engine
-	a.titre("8. Driving the Unreal editor (MCP)", `Unreal Engine 5.8: enable the "Unreal MCP" and "All Toolsets" plugins, and the server's automatic start (Editor Preferences > Model Context Protocol). On Windows in WSL mode, run Athanor.exe reseau-unreal once ("mirrored" network or local relay).`)
+	a.titre("8. Driving the Unreal editor (MCP)", `Unreal Engine 5.8: enable the "Unreal MCP" and "All Toolsets" plugins, and the server's automatic start (Editor Preferences > Model Context Protocol). On Windows in WSL mode, run Athanor.exe unreal-network once ("mirrored" network or local relay).`)
 	wd, _ := os.Getwd()
 	os.Setenv("PROJECT", filepath.Join(wd, "logs", "detection"))
 	_ = detecterSilencieux(wd)
@@ -370,7 +373,7 @@ func lancerConfigurer(args []string) int {
 	}
 	var b strings.Builder
 	w := func(s string) { b.WriteString(s + "\n") }
-	w("# Written by athanor configurer on " + time.Now().Format("2006-01-02 15:04") + ". Run it again to change these settings.")
+	w("# Written by athanor configure on " + time.Now().Format("2006-01-02 15:04") + ". Run it again to change these settings.")
 	w("# Never share this file: the token gives access to your Claude subscription.")
 	w("")
 	w("# How Athanor connects to Claude: subscription (the token below) or api (an API key, each run billed)")
@@ -450,7 +453,7 @@ func lancerConfigurer(args []string) int {
 		fmt.Fprint(a.err, "To test the sandbox first (recommended the first time): Setup & health → Test the sandbox.\n")
 	} else if a.ouiNon("Start the pilot now, in the background?", "o") {
 		exe, _ := os.Executable()
-		c := commande(exe, "demarrer", "--background")
+		c := commande(exe, "start", "--background")
 		// the tool's own project folder (KIT/projet), never the detection's one set above
 		c.Env = []string{}
 		for _, e := range os.Environ() {
@@ -466,7 +469,7 @@ func lancerConfigurer(args []string) int {
 			return 127
 		}
 	} else {
-		fmt.Fprint(a.err, "To start later: the app (./athanor), or ./athanor demarrer [--background] PROJECT\n")
+		fmt.Fprint(a.err, "To start later: the app (./athanor), or ./athanor start [--background] PROJECT\n")
 	}
 	return 0
 }
@@ -491,7 +494,7 @@ func fuseauSysteme() string {
 	return ""
 }
 
-// detecterSilencieux: athanor detecter without its output.
+// detecterSilencieux: athanor detect without its output.
 func detecterSilencieux(kit string) error {
 	ancien := os.Stdout
 	if n, err := os.Open(os.DevNull); err == nil {

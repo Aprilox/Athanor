@@ -30,10 +30,10 @@
   <text class="s" x="450" y="121">drive Athanor with a scope:</text>
   <text class="s" x="450" y="141">these projects, these tools</text>
   <rect class="box" x="820" y="40" width="340" height="120" rx="14"/>
-  <text class="k" x="840" y="70">REMOTE ATHANORS</text>
+  <text class="k" x="840" y="70">MY ATHANORS</text>
   <text class="t" x="840" y="97">A laptop, a VPS</text>
-  <text class="s" x="840" y="121">another Athanor joins yours</text>
-  <text class="s" x="840" y="141">and offers its modules</text>
+  <text class="s" x="840" y="121">opened from yours, as a device;</text>
+  <text class="s" x="840" y="141">its projects among yours</text>
   <path class="la bota" d="M210 166 V226"/>
   <path class="la bota" d="M600 166 V226"/>
   <path class="la bota" d="M990 166 V226"/>

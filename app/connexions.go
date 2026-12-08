@@ -440,7 +440,7 @@ func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := executerKitArgs(k, 2*time.Minute, "quota", "sonde", c.ID); err != nil {
+				if _, err := executerKitArgs(k, 2*time.Minute, "quota", "probe", c.ID); err != nil {
 					mu.Lock()
 					echecs = append(echecs, cmp.Or(c.Nom, c.ID)+": "+court(err.Error(), 200))
 					mu.Unlock()

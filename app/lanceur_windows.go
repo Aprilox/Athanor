@@ -97,15 +97,15 @@ func lancerDetacheExe(exe string, args ...string) error {
 // its own, which stays open until Enter.
 func fenetreKit(k Kit, titre string, args ...string) error {
 	if modeNatif.Load() {
-		return demarrerFenetre(titre, append([]string{exeKit(k), "--fenetre", titre}, argsKit(args)...)...)
+		return demarrerFenetre(titre, append([]string{exeKit(k), "--window", titre}, argsKit(args)...)...)
 	}
-	return demarrerFenetre(titre, append([]string{"wsl.exe", "-d", k.Distro(), "--cd", k.Racine, "--exec", "./athanor", "--fenetre", titre}, argsKit(args)...)...)
+	return demarrerFenetre(titre, append([]string{"wsl.exe", "-d", k.Distro(), "--cd", k.Racine, "--exec", "./athanor", "--window", titre}, argsKit(args)...)...)
 }
 
 // fenetreWindows: a step of the Windows side itself (an installation with winget, the administrator task,
 // the network for Unreal), run by Athanor.exe in a console window of its own, whatever the mode.
 func fenetreWindows(k Kit, titre string, args ...string) error {
-	return demarrerFenetre(titre, append([]string{exeKit(k), "--fenetre", titre}, args...)...)
+	return demarrerFenetre(titre, append([]string{exeKit(k), "--window", titre}, args...)...)
 }
 
 // optionFond: how the application starts a pilot: in WSL, the wsl.exe that started it stays as long as it
@@ -123,5 +123,5 @@ func garderWSLVivant(k Kit, p Projet) error {
 	if modeNatif.Load() {
 		return nil
 	}
-	return demarrerKitDetache(k, "demarrer", "--attach", p.Dossier)
+	return demarrerKitDetache(k, "start", "--attach", p.Dossier)
 }

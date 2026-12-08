@@ -22,7 +22,7 @@ func VerificationsNatives() []*Verif {
 	v := func(id, titre, explication string, facultatif bool, rep Reparation) *Verif {
 		return nouvelleVerif("natif-", id, titre, explication, facultatif, rep)
 	}
-	installer := Reparation{Genre: "windows", Titre: "Installation", Args: []string{"installer-natif"}, Explication: "Opens a window that installs what is missing with winget (Git for Windows, jq, Python, Node.js, GitHub CLI) and Claude Code for Windows. Windows may ask for your consent."}
+	installer := Reparation{Genre: "windows", Titre: "Installation", Args: []string{"install-native"}, Explication: "Opens a window that installs what is missing with winget (Git for Windows, jq, Python, Node.js, GitHub CLI) and Claude Code for Windows. Windows may ask for your consent."}
 	return []*Verif{
 		v("git_bash", "Git for Windows", "git, for the milestones' commits and the parallel workers; Claude Code also runs its commands in its Git Bash (without it, in PowerShell).", false, installer),
 		v("outils", "Programs the pilot needs", "git and curl for Windows; jq, Python and Node.js for the projects that use them, GitHub CLI to link a project to GitHub, uv for the MCP servers written in Python.", false, installer),

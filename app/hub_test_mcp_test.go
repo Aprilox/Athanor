@@ -151,7 +151,7 @@ func TestTesterMCPReel(t *testing.T) {
 	modeNatif.Store(runtime.GOOS == "windows" && os.Getenv("ATHANOR_TEST_MCP_NATIF") == "1")
 	t.Cleanup(func() { modeNatif.Store(ancien) })
 	ok := s.testerMCP(Kit{Racine: kit}, func(l string) { t.Log(l) }, func(projet string) error {
-		c := commandeKit(Kit{Racine: kit}, "tester-mcp", ".", "logs/"+dossierTestMCP, fInst)
+		c := commandeKit(Kit{Racine: kit}, "test-mcp", ".", "logs/"+dossierTestMCP, fInst)
 		if modeNatif.Load() || runtime.GOOS != "windows" {
 			c.Env = os.Environ()
 		}

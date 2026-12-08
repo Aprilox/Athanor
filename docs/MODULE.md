@@ -5,17 +5,17 @@
 ## English
 
 On a server, Athanor can run as its **Servers** module only: no window, no terminal interface, its API on
-`127.0.0.1` alone, and the remote access tunnel started so that your hub (the Athanor on your computer) can pair with it.
+`127.0.0.1` alone, and the remote access tunnel started so that the Athanor on your computer adds it to *My Athanors*.
 
 ```sh
-athanor module servers --nom vps-paris     # runs until stopped (Ctrl+C, or systemd)
-athanor module appairer                    # in a second terminal: shows the 6-digit code
+athanor module servers --name vps-paris     # runs until stopped (Ctrl+C, or systemd)
+athanor module pair                    # in a second terminal: the pairing link and the code
 ```
 
-On your hub: *Settings › Remote Athanors › Add*, with the module's remote access address and the code. The
-module's terminal then asks `Accept? [y/N]`: type `y`. The hub sees the module's servers, their tasks, and can
-ask the Servers module for a server's sheet or its refresh. A refresh on a server that carries an older project's **production** site waits for an approval
-of the module's owner (a phone paired with the module), never decided by the hub.
+On your Athanor: *My Athanors › Add an Athanor*, with the pairing link and the code the module's terminal shows (the
+code changes every 20 seconds: it prints the new one). The module's terminal then asks `Allow? [y/N]`: type `y`.
+*Open* on its card shows the module's Servers, their tasks and their terminals, as one of its trusted devices; a
+production action still waits for an approval the module's own rules require, never decided by a device.
 
 ### Example systemd unit
 
@@ -29,7 +29,7 @@ Wants=network-online.target
 
 [Service]
 User=deploy
-ExecStart=/home/deploy/athanor/athanor module servers --nom %H
+ExecStart=/home/deploy/athanor/athanor module servers --name %H
 Restart=on-failure
 RestartSec=10
 
@@ -39,24 +39,25 @@ WantedBy=multi-user.target
 
 ```sh
 sudo systemctl daemon-reload && sudo systemctl enable --now athanor-module
-sudo -u deploy /home/deploy/athanor/athanor module appairer   # once, to pair your hub
+sudo -u deploy /home/deploy/athanor/athanor module pair   # once, to add it to My Athanors
 ```
 
 ## Français
 
 Sur un serveur, Athanor peut tourner comme son seul module **Serveurs** : pas de fenêtre, pas d'interface en
-terminal, son API sur `127.0.0.1` seulement, et le tunnel d'accès à distance démarré pour que votre hub (l'Athanor de
-votre ordinateur) puisse s'appairer avec lui.
+terminal, son API sur `127.0.0.1` seulement, et le tunnel d'accès à distance démarré pour que l'Athanor de votre
+ordinateur l'ajoute à *Mes Athanor*.
 
 ```sh
-athanor module servers --nom vps-paris     # tourne jusqu'à l'arrêt (Ctrl+C, ou systemd)
-athanor module appairer                    # dans un second terminal : affiche le code à 6 chiffres
+athanor module servers --name vps-paris     # tourne jusqu'à l'arrêt (Ctrl+C, ou systemd)
+athanor module pair                    # dans un second terminal : le lien d'appairage et le code
 ```
 
-Sur votre hub : *Réglages › Athanor distants › Ajouter*, avec l'adresse d'accès à distance du module et le code. Le
-terminal du module demande alors `Accept? [y/N]` : tapez `y`. Le hub voit les serveurs du module et leurs tâches, et
-peut demander au module Serveurs la fiche d'un serveur ou sa mise à jour. Une mise à jour d'un serveur qui porte le site de **production** d'un ancien projet
-attend l'accord du propriétaire du module (un téléphone appairé au module), jamais décidé par le hub.
+Sur votre Athanor : *Mes Athanor › Ajouter un Athanor*, avec le lien d'appairage et le code que montre le terminal du
+module (le code change toutes les 20 secondes : il affiche le nouveau). Le terminal du module demande alors
+`Allow? [y/N]` : tapez `y`. *Ouvrir* sur sa carte montre les Serveurs du module, leurs tâches et leurs terminaux, comme
+l'un de ses appareils de confiance ; une action en production attend toujours l'accord que demandent les règles du
+module, jamais décidé par un appareil.
 
 ### Exemple d'unité systemd
 
@@ -70,7 +71,7 @@ Wants=network-online.target
 
 [Service]
 User=deploy
-ExecStart=/home/deploy/athanor/athanor module servers --nom %H
+ExecStart=/home/deploy/athanor/athanor module servers --name %H
 Restart=on-failure
 RestartSec=10
 
@@ -80,5 +81,5 @@ WantedBy=multi-user.target
 
 ```sh
 sudo systemctl daemon-reload && sudo systemctl enable --now athanor-module
-sudo -u deploy /home/deploy/athanor/athanor module appairer   # une fois, pour appairer votre hub
+sudo -u deploy /home/deploy/athanor/athanor module pair   # une fois, pour l'ajouter à Mes Athanor
 ```

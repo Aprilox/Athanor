@@ -129,10 +129,10 @@ func (s *Serveur) apiInstance(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("action") {
 	case "montrer":
 		demanderFenetre()
-	case "module-code", "module-demandes", "module-decider": // athanor module appairer (module_sans_fenetre.go)
+	case "module-code", "module-demandes", "module-decider": // athanor module pair (module_sans_fenetre.go)
 		s.apiInstanceModule(w, r)
 		return
-	case "urgence": // athanor arret-urgence
+	case "urgence": // athanor emergency-stop
 		s.ecrireJSON(w, s.arretUrgence("terminal"))
 		return
 	case "terminal":

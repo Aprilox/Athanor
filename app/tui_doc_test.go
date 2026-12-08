@@ -42,11 +42,21 @@ func TestTUIImageDoc(t *testing.T) {
 	// Remote beside it (…-distance.html): what the terminal is for on a server, a phone paired by its QR code
 	taper(a, "2")
 	a.dist = &DistanceVue{Actif: true, Etat: "pret", Adresse: "https://quiet-river-moon.trycloudflare.com", Lien: "https://quiet-river-moon.trycloudflare.com/appairer?c=4f2a9c1e8b7d60a3f5c2e9d14b8a7f60",
-		Expire: 540, Chiffres: "482915", ChiffresExpire: 15000, Appareils: []AppareilVue{{ID: "x1", Nom: "Pixel 9", EnLigne: true, Lieu: "Lyon, FR"}}}
+		Expire: 540, Chiffres: "482915", ChiffresExpire: 15000, Appareils: []AppareilVue{{ID: "x1", Nom: "Pixel 9", EnLigne: true, Lieu: "Paris, FR", MesAthanor: true, Athanors: []string{"l1"}}}}
 	a.derniere["distance"] = time.Now() // the drawing below keeps this view
 	e = nouvelEcran(120, 32)
 	a.dessiner(e)
 	if err := os.WriteFile(strings.TrimSuffix(sortie, ".html")+"-distance.html", []byte(ecranHTML(e)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// the device's access to My Athanors, key p (…-acces.html): the checklist as the window's Access button
+	a.accesAppareilTUI(a.dist.Appareils[0], [][2]string{{"l1", "Studio PC"}, {"l2", "Laptop"}, {"l3", "vps-paris"}}, true, []string{"l1"}, 2)
+	e = nouvelEcran(120, 32)
+	a.dessiner(e)
+	if !strings.Contains(e.texteEcran(), "[x] Studio PC") {
+		t.Fatalf("no checklist on the screen:\n%s", e.texteEcran())
+	}
+	if err := os.WriteFile(strings.TrimSuffix(sortie, ".html")+"-acces.html", []byte(ecranHTML(e)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

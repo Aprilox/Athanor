@@ -150,7 +150,7 @@ func TestPartagerAtelier(t *testing.T) {
 
 	m.faire(t, func() {
 		var o bytes.Buffer
-		if code, _ := commandeGitHub([]string{"partage", m.projet, "1"}, &o); code != 0 {
+		if code, _ := commandeGitHub([]string{"share", m.projet, "1"}, &o); code != 0 {
 			t.Fatalf("partage: %d %s", code, o.String())
 		}
 		if !surGitHub(".athanor/REQUEST.md") || !surGitHub(".athanor/PLAN.md") {
@@ -224,7 +224,7 @@ func TestEquipeAtelierPartage(t *testing.T) {
 			t.Fatalf("first push: %s", o.String())
 		}
 		o.Reset()
-		if code, _ := commandeGitHub([]string{"pcs-activer", a.projet, "1"}, &o); code != 0 {
+		if code, _ := commandeGitHub([]string{"pcs-enable", a.projet, "1"}, &o); code != 0 {
 			t.Fatalf("A works with others: %d %s", code, o.String())
 		}
 	})

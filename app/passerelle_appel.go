@@ -5,8 +5,8 @@ package main
 // link of Athanor.exe, NAME.exe, in native Windows). Called by one of these names, the executable is that
 // gateway:
 //   - adb, blender, install-windows, pc-exec, roblox-studio, tool, unreal-cmd, unreal-editor, unreal-uat,
-//     windows-var: the PC side (athanor passerelle) when it runs outside Claude's sandbox (PONT_DIRECT=1,
-//     native Windows), else the request handed to the pilot's bridge (athanor pont), whose output is shown
+//     windows-var: the PC side (athanor gateway) when it runs outside Claude's sandbox (PONT_DIRECT=1,
+//     native Windows), else the request handed to the pilot's bridge (athanor bridge), whose output is shown
 //     live and whose exit code is returned;
 //   - athanor: Claude's AI-free tools only (screenshots, map, archive, todo).
 
@@ -109,7 +109,7 @@ func lancerParNom() (int, bool) {
 	return passerParLePont(nom, os.Args[1:]), true
 }
 
-// chargerPcTools: system/pc_tools.env (UE_DIR='…' lines, written by athanor detecter) into the environment.
+// chargerPcTools: system/pc_tools.env (UE_DIR='…' lines, written by athanor detect) into the environment.
 func chargerPcTools(kit string) {
 	b, err := os.ReadFile(filepath.Join(kit, "system", "pc_tools.env"))
 	if err != nil {
@@ -124,7 +124,7 @@ func chargerPcTools(kit string) {
 			val = strings.ReplaceAll(val[1:len(val)-1], `'\''`, "'")
 		}
 		// over what the caller's environment says (as the former scripts sourced it): the PC's programs
-		// are those athanor detecter found, never ones a command line names
+		// are those athanor detect found, never ones a command line names
 		_ = os.Setenv(cle, cheminOutil(val))
 	}
 }

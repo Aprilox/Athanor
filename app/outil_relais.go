@@ -1,6 +1,6 @@
 package main
 
-// athanor relais contexte LOG | sur LOG | resume LOG [HANDOFF]: what a fresh session needs to take over a
+// athanor handoff context LOG | idle LOG | summary LOG [HANDOFF]: what a fresh session needs to take over a
 // milestone when the previous one's context was full (replaces system/relais.py, same outputs).
 //   contexte  the size of the lead's context at its latest turn (tokens)
 //   sur       exit 0 when the session is between two steps (no tool call of the lead waits), 1 otherwise
@@ -232,15 +232,15 @@ func relaisResume(journal, handoff string) string {
 func lancerRelais(args []string) int {
 	if len(args) >= 2 {
 		switch args[0] {
-		case "contexte":
+		case "context":
 			fmt.Println(relaisContexte(args[1]))
 			return 0
-		case "sur":
+		case "idle":
 			if relaisSur(args[1]) {
 				return 0
 			}
 			return 1
-		case "resume":
+		case "summary":
 			h := ""
 			if len(args) > 2 {
 				h = args[2]
@@ -249,6 +249,6 @@ func lancerRelais(args []string) int {
 			return 0
 		}
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor relais contexte LOG | sur LOG | resume LOG [HANDOFF]")
+	fmt.Fprintln(os.Stderr, "usage: athanor handoff context LOG | idle LOG | summary LOG [HANDOFF]")
 	return 2
 }

@@ -85,18 +85,15 @@ func main() {
 	s.fermerTachesInterrompues() // M312c: a Servers task cut by Athanor's stop is closed, its first deployment waits again
 	s.refuserLancementsMission() // M302: what an old mission still asked the owner is refused, with its reason
 	s.surveillerVerrouAuto()     // the window locks itself after the owner's inactivity (verrou_auto.go)
-	if config.MDNS {
-		_ = s.demarrerMDNS() // the owner turned the local network discovery on (hub_mdns.go)
-	}
-	go s.surveillerDistants()   // the paired remote Athanors, every 15 s (hub_distants.go)
-	go s.surveillerTaches()     // system notifications for the tasks of the user (api_pourvous.go)
-	go s.surveillerJalonsPush() // milestones done, projects delivered: on the paired devices (distance_push.go)
-	go s.verifierMajFond()      // a new version of Athanor (maj.go)
-	go s.battementsPCs()        // several computers on a project: this one says it is there (api_pcs.go)
-	go s.battementsDirects()    // the direct link between them: the masters open, the nodes beat (equipe_directe.go)
-	go s.fichesServeursFond()   // the servers' sheets, every 6 hours while their keys can be opened (serveurs_fiche.go)
-	go s.santeEnvsFond()        // the deployed sites' health and their incidents (sante_envs.go)
-	go s.reexaminerBlocagesGH() // a push held for workflow lines, checked again with this version's rule (api_github.go)
+	go s.oublierDistants()       // the remote Athanors of the versions before 3.6.0, removed (distants_retires.go)
+	go s.surveillerTaches()      // system notifications for the tasks of the user (api_pourvous.go)
+	go s.surveillerJalonsPush()  // milestones done, projects delivered: on the paired devices (distance_push.go)
+	go s.verifierMajFond()       // a new version of Athanor (maj.go)
+	go s.battementsPCs()         // several computers on a project: this one says it is there (api_pcs.go)
+	go s.battementsDirects()     // the direct link between them: the masters open, the nodes beat (equipe_directe.go)
+	go s.fichesServeursFond()    // the servers' sheets, every 6 hours while their keys can be opened (serveurs_fiche.go)
+	go s.santeEnvsFond()         // the deployed sites' health and their incidents (sante_envs.go)
+	go s.reexaminerBlocagesGH()  // a push held for workflow lines, checked again with this version's rule (api_github.go)
 	// logs/ of the projects removed long ago, and the old team tunnels (nettoyage_journaux.go)
 	go nettoyerJournaux(s.kitCourant().Racine, config.Projets)
 

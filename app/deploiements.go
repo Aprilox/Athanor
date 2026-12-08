@@ -611,12 +611,12 @@ func (s *Serveur) deployerVersion(ctx context.Context, p Projet, e Environnement
 // environment); in native Windows mode, only for a project forced on its Access page (logged).
 func (s *Serveur) construireArchive(ctx context.Context, p Projet, commit string, cfg ConfigDeploiement, archive string) error {
 	k := s.kitCourant()
-	args := []string{"construire-deploiement", k.Racine, p.Dossier, commit, cfg.Dossier, archive}
+	args := []string{"build-deployment", k.Racine, p.Dossier, commit, cfg.Dossier, archive}
 	if modeNatif.Load() {
 		if s.acces == nil || !s.acces.Projet(p.Nom).ForcerInfraNatif {
 			return errConstruireSansBarriere
 		}
-		args = append(args, "--sans-barriere")
+		args = append(args, "--no-barrier")
 		s.ecrireAudit(LigneAudit{Type: "evenement", De: "hub", Vers: "hub", Projet: p.Nom, Action: "construction sans barrière",
 			Resultat: "commit " + commit + " (projet forcé en mode Windows natif)"})
 	}

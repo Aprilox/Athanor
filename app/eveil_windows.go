@@ -2,7 +2,7 @@
 
 package main
 
-// Athanor.exe --eveil FILE: keeps Windows awake while a pilot runs (native Windows and WSL, the application
+// Athanor.exe keep-awake FILE: keeps Windows awake while a pilot runs (native Windows and WSL, the application
 // window closed or not). The pilot touches FILE every 20 s and writes in it what must stay on: "system"
 // (no sleep) or "screen" (no sleep, and the screen stays on, so the session is not locked by the screen
 // timeout: Roblox Studio and Unreal only draw on an unlocked session). Ends once FILE is gone or has not
@@ -46,7 +46,7 @@ func modeEveil(fichier string) string {
 
 func GarderEveille(args []string) int {
 	if len(args) != 1 || args[0] == "" {
-		os.Stderr.WriteString("Usage: Athanor.exe --eveil FILE\n")
+		os.Stderr.WriteString("Usage: Athanor.exe keep-awake FILE\n")
 		return 2
 	}
 	runtime.LockOSThread() // the request belongs to the thread that makes it

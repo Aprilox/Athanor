@@ -79,14 +79,14 @@ func TestIntegrerBrancheSansLien(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(d, "dernier.json")); !strings.Contains(string(b), "replace GitHub's branch with this project there") {
 		t.Fatalf("the refusal says what to do: %s", b)
 	}
-	v := recupererEssai(t, p, "--verifier")
+	v := recupererEssai(t, p, "--check")
 	if v.Resultat != "verifie" || !v.SansLien || v.Derriere != 1 || v.Devant != 1 || v.Sha != sha || v.Sujet != "Initial commit" {
 		t.Fatalf("verifier: %+v", v)
 	}
 	if e := recupererEssai(t, p, ""); e.Resultat != recuBloque || !e.SansLien {
 		t.Fatalf("recuperer: %+v", e)
 	}
-	if e := recupererEssai(t, p, "--integrer"); e.Resultat != recuFusion {
+	if e := recupererEssai(t, p, "--merge"); e.Resultat != recuFusion {
 		t.Fatalf("integrer: %+v", e)
 	}
 	for _, f := range []string{"LICENSE", ".gitignore", "app.txt", "README.md"} {
@@ -106,7 +106,7 @@ func TestIntegrerBrancheSansLien(t *testing.T) {
 		r.Equipe = true
 		_ = ecrireReglagesGH(dossierGH(p.projet), r)
 	})
-	if e := recupererEssai(t, p, "--integrer"); e.Resultat != recuBloque || !strings.Contains(e.Detail, "several computers") {
+	if e := recupererEssai(t, p, "--merge"); e.Resultat != recuBloque || !strings.Contains(e.Detail, "several computers") {
 		t.Fatalf("a team: %+v", e)
 	}
 }
@@ -115,7 +115,7 @@ func TestIntegrerBrancheSansLien(t *testing.T) {
 func TestIntegrerBrancheSansLienConflit(t *testing.T) {
 	_, p, _ := projetSansLienEssai(t, map[string]string{"README.md": "# repo\n\nMade on GitHub.\n"})
 	avant := gitEssai(t, p.projet, "rev-parse", "HEAD")
-	if e := recupererEssai(t, p, "--integrer"); e.Resultat != recuConflit {
+	if e := recupererEssai(t, p, "--merge"); e.Resultat != recuConflit {
 		t.Fatalf("integrer: %+v", e)
 	}
 	if apres := gitEssai(t, p.projet, "rev-parse", "HEAD"); apres != avant || gitEssai(t, p.projet, "status", "--porcelain", "--untracked-files=no") != "" {
@@ -137,7 +137,7 @@ func TestIntegrerBrancheSansLienConflit(t *testing.T) {
 // by the automatic push; the secret check still runs.
 func TestRemplacerBrancheGitHub(t *testing.T) {
 	depot, p, sha := projetSansLienEssai(t, map[string]string{"README.md": "# repo\n"})
-	if code, out := pousserEssai(t, p, "--remplacer="+strings.Repeat("a", 40)); code != 5 {
+	if code, out := pousserEssai(t, p, "--replace="+strings.Repeat("a", 40)); code != 5 {
 		t.Fatalf("replace with another commit than GitHub's: %d %s", code, out)
 	}
 	d := ""
@@ -148,10 +148,10 @@ func TestRemplacerBrancheGitHub(t *testing.T) {
 	if gitEssai(t, depot, "rev-parse", "main") != sha {
 		t.Fatal("GitHub's branch changed")
 	}
-	if code, _ := pousserEssai(t, p, "--auto", "--remplacer="+sha); code != 2 {
+	if code, _ := pousserEssai(t, p, "--auto", "--replace="+sha); code != 2 {
 		t.Fatal("the automatic push replaced the branch")
 	}
-	if code, out := pousserEssai(t, p, "--remplacer="+sha); code != 0 {
+	if code, out := pousserEssai(t, p, "--replace="+sha); code != 0 {
 		t.Fatalf("replace: %d %s", code, out)
 	}
 	if gitEssai(t, depot, "rev-parse", "main") != gitEssai(t, p.projet, "rev-parse", "HEAD") {
@@ -161,7 +161,7 @@ func TestRemplacerBrancheGitHub(t *testing.T) {
 	ecrireEssai(t, filepath.Join(p.projet, ".env"), "API_KEY=sk-ant-api03-"+strings.Repeat("x", 90)+"\n")
 	gitEssai(t, p.projet, "add", "-f", ".env")
 	gitEssai(t, p.projet, "commit", "-q", "-m", "oops")
-	if code, _ := pousserEssai(t, p, "--remplacer="+gitEssai(t, depot, "rev-parse", "main")); code != 4 {
+	if code, _ := pousserEssai(t, p, "--replace="+gitEssai(t, depot, "rev-parse", "main")); code != 4 {
 		t.Fatalf("a secret replaced GitHub's branch: %d", code)
 	}
 	p.faire(t, func() {
@@ -169,7 +169,7 @@ func TestRemplacerBrancheGitHub(t *testing.T) {
 		r.Equipe = true
 		_ = ecrireReglagesGH(dossierGH(p.projet), r)
 	})
-	if code, out := pousserEssai(t, p, "--remplacer="+gitEssai(t, depot, "rev-parse", "main")); code != 2 || !strings.Contains(out, "Several computers") {
+	if code, out := pousserEssai(t, p, "--replace="+gitEssai(t, depot, "rev-parse", "main")); code != 2 || !strings.Contains(out, "Several computers") {
 		t.Fatalf("a team: %d %s", code, out)
 	}
 }

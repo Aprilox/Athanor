@@ -98,7 +98,7 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 		return errors.New("This computer is not connected to GitHub: Settings › Integrations › GitHub.")
 	}
 	if mode == "lier" {
-		out, _ := s.executerGitHub(p, 15*time.Minute, "lier-compte", depot, auto, "", atelier, "0", "0")
+		out, _ := s.executerGitHub(p, 15*time.Minute, "link-account", depot, auto, "", atelier, "0", "0")
 		var res ResultatLierCompte
 		if lireJSONFinal(out, &res) != nil {
 			return errors.New(raisonPoussee(out))
@@ -111,7 +111,7 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 	if !v.ConnexionPC.AccesGarde { // no sign-in window in a launch
 		return errors.New("Creating a repository from a card needs this computer's connection to GitHub completed: Settings › Integrations › GitHub.")
 	}
-	out, err := s.executerGitHub(p, 15*time.Minute, "lier", "creer", depot, auto, "", atelier)
+	out, err := s.executerGitHub(p, 15*time.Minute, "link", "create", depot, auto, "", atelier)
 	if gh, _ := s.etatGitHub(p); err != nil || !gh.Lie {
 		return errors.New(firstNonEmpty(derniereLigneTexte(out), "GitHub: unreadable answer from WSL"))
 	}

@@ -1554,7 +1554,7 @@ func (s *Serveur) apiExtTester(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k := s.kitCourant()
-	sortie, _ := executerKitArgs(k, 20*time.Minute, "extensions", "tester", k.Racine, p.Dossier, c.ID)
+	sortie, _ := executerKitArgs(k, 20*time.Minute, "extensions", "test", k.Racine, p.Dossier, c.ID)
 	var res map[string]any
 	for _, l := range strings.Split(sortie, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(l), "{") && json.Unmarshal([]byte(strings.TrimSpace(l)), &res) == nil {

@@ -1,11 +1,11 @@
 package main
 
-// athanor construire-deploiement KIT DEPOT COMMIT DOSSIER ARCHIVE [--sans-barriere] -- COMMAND (C68): a
+// athanor build-deployment KIT REPO COMMIT FOLDER ARCHIVE [--no-barrier] -- COMMAND (C68): a
 // deployment's build command, run on the pilot's side and inside the pilot's barrier (athanor mcp-cage:
 // bubblewrap in WSL and Linux, Seatbelt on macOS), in a temporary folder outside Athanor's: the commit's
 // tree is written there, the command builds it, and only then is the release archived from a git index and
 // object folder created after the build (a build cannot plant a configuration, a filter or a hook in them).
-// Native Windows has no barrier: the command runs there only with --sans-barriere, which the application
+// Native Windows has no barrier: the command runs there only with --no-barrier, which the application
 // passes when the project is forced (Access page, logged).
 
 import (
@@ -33,14 +33,14 @@ func lancerConstruireDeploiement(args []string) int {
 	sans, i := false, 0
 	var pos []string
 	for ; i < len(args) && args[i] != "--"; i++ {
-		if args[i] == "--sans-barriere" {
+		if args[i] == "--no-barrier" {
 			sans = true
 		} else {
 			pos = append(pos, args[i])
 		}
 	}
 	if len(pos) != 5 || i != len(args)-2 {
-		fmt.Fprintln(os.Stderr, "usage: construire-deploiement KIT DEPOT COMMIT DOSSIER ARCHIVE [--sans-barriere] -- COMMAND")
+		fmt.Fprintln(os.Stderr, "Usage: athanor build-deployment KIT REPO COMMIT FOLDER ARCHIVE [--no-barrier] -- COMMAND")
 		return 2
 	}
 	kit, commandeBuild := cheminOutil(pos[0]), args[i+1]
@@ -69,7 +69,7 @@ func lancerConstruireDeploiement(args []string) int {
 			return 1
 		}
 		cage = func(src string) (*exec.Cmd, error) {
-			return commande(exe, "mcp-cage", "construire", filepath.Join(kit, "tools"), "--rw", src, "--", "sh", "-c", commandeBuild), nil
+			return commande(exe, "mcp-cage", "build", filepath.Join(kit, "tools"), "--rw", src, "--", "sh", "-c", commandeBuild), nil
 		}
 	}
 	if err := construireDeploiement(cheminOutil(pos[1]), pos[2], pos[3], cheminOutil(pos[4]), cage, os.Stderr); err != nil {

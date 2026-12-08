@@ -1,11 +1,11 @@
 package main
 
-// athanor hook fichiers ALLOWED... [--lecture=DIR...] [--sans-secrets] | hook bash: the PreToolUse hooks of Claude's tools
+// athanor hook files ALLOWED... [--read=DIR...] [--no-secrets] | hook bash: the PreToolUse hooks of Claude's tools
 // (replace system/guard.py and system/bash_guard.py, same decisions and messages). Exit code 2 = the
 // action is refused and Claude reads why on stderr; any unreadable input lets the call through, as the
 // scripts did (a hook never blocks Claude by accident).
 //   fichiers  Claude's file tools (Read, Edit, Write, Glob, Grep…) only inside the allowed folders; the
-//             --lecture folders are readable only; no writing inside .git, Claude Code's settings, .mcp.json
+//             --read folders are readable only; no writing inside .git, Claude Code's settings, .mcp.json
 //   bash      no wait of more than 120 s, no closing Roblox Studio or Unreal by program name
 
 import (
@@ -280,10 +280,10 @@ func gardeFichiers(args []string, entree []byte) string {
 	var racines, lecture []string
 	sansSecrets := false // the chat: never a secrets file (.env, .env.*, secrets.env), even to read it
 	for _, r := range args {
-		if r == "--sans-secrets" {
+		if r == "--no-secrets" {
 			sansSecrets = true
-		} else if strings.HasPrefix(r, "--lecture=") {
-			lecture = append(lecture, propreGarde(windowsGarde(strings.TrimPrefix(r, "--lecture="))))
+		} else if strings.HasPrefix(r, "--read=") {
+			lecture = append(lecture, propreGarde(windowsGarde(strings.TrimPrefix(r, "--read="))))
 		} else {
 			racines = append(racines, propreGarde(windowsGarde(r)))
 		}
@@ -455,8 +455,8 @@ func gardeBash(entree []byte) string {
 }
 
 func lancerHook(args []string) int {
-	if len(args) == 0 || (args[0] != "fichiers" && args[0] != "bash") {
-		fmt.Fprintln(os.Stderr, "usage: athanor hook fichiers ALLOWED... [--lecture=DIR...] [--sans-secrets] | hook bash  (PreToolUse input on stdin)")
+	if len(args) == 0 || (args[0] != "files" && args[0] != "bash") {
+		fmt.Fprintln(os.Stderr, "usage: athanor hook files ALLOWED... [--read=DIR...] [--no-secrets] | hook bash  (PreToolUse input on stdin)")
 		return 2
 	}
 	entree, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<20))
@@ -464,7 +464,7 @@ func lancerHook(args []string) int {
 		return 0
 	}
 	var raison string
-	if args[0] == "fichiers" {
+	if args[0] == "files" {
 		raison = gardeFichiers(args[1:], entree)
 	} else {
 		raison = gardeBash(entree)

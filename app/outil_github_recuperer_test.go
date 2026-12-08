@@ -78,7 +78,7 @@ func TestRecupererGitHub(t *testing.T) {
 	gitEssai(t, a.projet, "commit", "-q", "-m", "start")
 	pousser(a)
 	b := nouveau("B", true)
-	if e := recuperer(b, "--verifier"); e.Resultat != "verifie" || e.Derriere != 0 || e.Devant != 0 {
+	if e := recuperer(b, "--check"); e.Resultat != "verifie" || e.Derriere != 0 || e.Devant != 0 {
 		t.Fatalf("B, just cloned: %+v", e)
 	}
 
@@ -87,7 +87,7 @@ func TestRecupererGitHub(t *testing.T) {
 	gitEssai(t, a.projet, "add", "-A")
 	gitEssai(t, a.projet, "commit", "-q", "-m", "M1: level one")
 	pousser(a)
-	if e := recuperer(b, "--verifier"); e.Derriere != 1 || e.Devant != 0 || e.Sujet != "M1: level one" || e.Auteur != "A" || e.Quand == "" {
+	if e := recuperer(b, "--check"); e.Derriere != 1 || e.Devant != 0 || e.Sujet != "M1: level one" || e.Auteur != "A" || e.Quand == "" {
 		t.Fatalf("B behind: %+v", e)
 	}
 	avant := gitEssai(t, b.projet, "rev-parse", "HEAD")
@@ -118,7 +118,7 @@ func TestRecupererGitHub(t *testing.T) {
 	// committed: the same line on both sides, a conflict left to Claude, nothing changed
 	gitEssai(t, b.projet, "commit", "-q", "-am", "B changes jeu")
 	tete := gitEssai(t, b.projet, "rev-parse", "HEAD")
-	if e := recuperer(b, "--verifier"); e.Derriere != 1 || e.Devant != 1 {
+	if e := recuperer(b, "--check"); e.Derriere != 1 || e.Devant != 1 {
 		t.Fatalf("B diverged: %+v", e)
 	}
 	if e := recuperer(b); e.Resultat != recuConflit {
@@ -133,7 +133,7 @@ func TestRecupererGitHub(t *testing.T) {
 
 	// a project not linked: said so, nothing else
 	c := pcEssai{nom: "C", donnees: t.TempDir(), projet: t.TempDir()}
-	if e := recuperer(c, "--verifier"); e.Resultat != recuErreur {
+	if e := recuperer(c, "--check"); e.Resultat != recuErreur {
 		t.Fatalf("not linked: %+v", e)
 	}
 }

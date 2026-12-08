@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Every check of each system's list has its work in athanor sante, and every automatic repair names a
+// Every check of each system's list has its work in athanor health, and every automatic repair names a
 // sub-command that exists (fork A's Windows ones excepted when they are not built yet).
 func TestSanteListesCompletes(t *testing.T) {
 	for _, x := range []struct {
@@ -18,11 +18,11 @@ func TestSanteListesCompletes(t *testing.T) {
 	}{{"linux", Verifications()}, {"linux", VerificationsLinux()}, {"windows", VerificationsNatives()}, {"darwin", VerificationsMac()}} {
 		goos, liste := x.goos, x.liste
 		for _, v := range liste {
-			if len(v.Args) != 2 || v.Args[0] != "sante" || v.Args[1] != v.ID {
+			if len(v.Args) != 2 || v.Args[0] != "health" || v.Args[1] != v.ID {
 				t.Fatalf("%s %s: args %q", goos, v.ID, v.Args)
 			}
 			if verifSante(goos, v.ID) == nil {
-				t.Fatalf("%s: no athanor sante %s", goos, v.ID)
+				t.Fatalf("%s: no athanor health %s", goos, v.ID)
 			}
 			r := v.Reparation
 			switch r.Genre {
@@ -31,7 +31,7 @@ func TestSanteListesCompletes(t *testing.T) {
 				if len(r.Args) == 0 {
 					t.Fatalf("%s %s: repair without a command", goos, v.ID)
 				}
-				if r.Genre == "kit" && r.Args[0] == "sante" && (len(r.Args) != 3 || r.Args[1] != "--reparer") {
+				if r.Genre == "kit" && r.Args[0] == "health" && (len(r.Args) != 3 || r.Args[1] != "--repair") {
 					t.Fatalf("%s %s: %q", goos, v.ID, r.Args)
 				}
 				if _, ok := sousCommandes[r.Args[0]]; !ok && r.Genre != "windows" {

@@ -2,7 +2,7 @@
 
 package main
 
-// athanor pont KIT [PROJECT]: the bridge between Claude's sandbox and the PC tools (replaces
+// athanor bridge KIT [PROJECT]: the bridge between Claude's sandbox and the PC tools (replaces
 // system/bridge.py, same files). Inside the sandbox, the gateways (unreal-cmd, blender, tool…) drop a
 // request in PROJECT/.athanor/pont/; this service, started by the pilot outside the sandbox, runs it and
 // streams its output back live. Only the listed gateways, only from the project or tools/.
@@ -245,7 +245,7 @@ func jsonPythonValide(b []byte, v *any) bool {
 
 func lancerPont(args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: athanor pont KIT [PROJECT]")
+		fmt.Fprintln(os.Stderr, "usage: athanor bridge KIT [PROJECT]")
 		return 2
 	}
 	kit := realpathPython(args[0])

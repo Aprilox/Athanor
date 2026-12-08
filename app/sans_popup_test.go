@@ -35,8 +35,7 @@ func TestSansPopup(t *testing.T) {
 	ecoute := regexp.MustCompile(`\bnet\.Listen\w*\(|ListenAndServe\w*\(|\.ListenPacket\(|\.Listen\(ctx|ListenConfig\{|httptest\.NewUnstartedServer\(|listenaddress=`)
 	// the explicit exceptions: file -> what its line holds
 	exceptions := map[string]string{
-		"hub_mdns.go":                 "net.ListenMulticastUDP(", // mDNS, off by default, the owner turns it on
-		"outil_win_unreal_windows.go": "listenaddress=0.0.0.0",   // the WSL relay for Unreal, run and elevated by the owner
+		"outil_win_unreal_windows.go": "listenaddress=0.0.0.0", // the WSL relay for Unreal, run and elevated by the owner
 	}
 	eleve := regexp.MustCompile(`executerEleve\(|relancerEleveJournal\(|"runas"|"autoriser-admin"|"relais-unreal"|"reseau-unreal"|"pkexec"|"apt(-get)?"|"--privileged"|"netsh(\.exe)?"|exec\.Command\("sudo"|"security", "(add|find)`)
 	sudoPermis := map[string]bool{"deploiements_k3s_test.go": true} // TestK3sReel: the k3s workflow only (ATHANOR_TEST_K3S=1), sudo -n never asks

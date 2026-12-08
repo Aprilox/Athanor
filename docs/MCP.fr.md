@@ -5,7 +5,7 @@
 Athanor a un seul serveur MCP. Claude Desktop ou Claude Code, **sur ce PC**, peut s'en servir pour suivre vos projets : lire leur plan et leurs demandes, ajouter une demande, démarrer ou mettre en pause un pilote. Seulement les projets et les outils que vous autorisez, jamais plus. Dans l'application, *Guide › Brancher Claude Desktop* reprend les mêmes étapes ; un autre Athanor relié à celui-ci est dans [REMOTE.fr.md](REMOTE.fr.md).
 
 <p align="center">
-  <img src="images/integrations.png" alt="Réglages › Intégrations : à droite, la carte Clients MCP avec Brancher un client, Claude Code (code) appairé avec un projet et les outils etat, projets, plan, demandes et ajouter_demande, Claude Desktop (desktop) avec Tous les projets et les outils de lecture, chacun avec sa dernière utilisation et Révoquer, et la Configuration prête à copier repliée ; GitHub et Athanor distants à gauche" width="100%">
+  <img src="images/integrations.png" alt="Réglages › Intégrations : à droite, la carte Clients MCP avec Brancher un client, Claude Code (code) appairé avec un projet et les outils etat, projets, plan, demandes et ajouter_demande, Claude Desktop (desktop) avec Tous les projets et les outils de lecture, chacun avec sa dernière utilisation et Révoquer, et la Configuration prête à copier repliée ; GitHub à gauche" width="100%">
 </p>
 
 ## Pas à pas
@@ -13,7 +13,7 @@ Athanor a un seul serveur MCP. Claude Desktop ou Claude Code, **sur ce PC**, peu
 1. **Ouvrir un code.** *Réglages › Intégrations › Clients MCP › Brancher un client* affiche un code à 6 chiffres. Il ne sert qu'une fois, pendant 10 minutes (5 essais faux le ferment) ; *Fermer* le retire.
 2. **Appairer dans un terminal.** Dans un terminal sur ce PC, lancez la commande affichée sous le code, puis tapez le code :
    ```sh
-   Athanor mcp-client appairer claude-desktop --sorte desktop
+   Athanor mcp-client pair claude-desktop --kind desktop
    ```
    (sous Windows, le chemin complet d'`Athanor.exe` est dans *Configuration prête à copier*). Le terminal répond `Code accepted` et attend votre accord.
 3. **Accepter avec un périmètre.** « claude-desktop veut utiliser le MCP d'Athanor » arrive dans *Clients MCP*. Cochez les projets qu'il peut voir (ou *Tous les projets*) et les outils qu'il peut utiliser, puis *Accepter*. Les outils de lecture sont cochés ; `ajouter_demande`, `pilote` et `proposer_mission` ne le sont pas. Le terminal reçoit le jeton **une seule fois** et le garde dans votre dossier utilisateur (`athanor-clients/claude-desktop.jeton` dans votre dossier de configuration, lisible par vous seul). Athanor n'en garde que l'empreinte.
@@ -26,7 +26,7 @@ Athanor a un seul serveur MCP. Claude Desktop ou Claude Code, **sur ce PC**, peu
    }
    ```
    Redémarrez Claude Desktop : *athanor* apparaît dans ses outils.
-5. **Claude Code.** Appairez sous le nom `claude-code` avec `--sorte code`, puis :
+5. **Claude Code.** Appairez sous le nom `claude-code` avec `--kind code`, puis :
    ```sh
    claude mcp add athanor -- "C:\Chemin\Vers\Athanor.exe" mcp-client claude-code
    ```

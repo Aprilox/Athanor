@@ -2,13 +2,13 @@
 
 package main
 
-// Athanor.exe autoriser-admin [--retirer]: allows (or removes) Claude's Windows installations with
+// Athanor.exe allow-admin [--remove]: allows (or removes) Claude's Windows installations with
 // administrator rights (was system\windows\allow-admin.ps1 and commands\allow-admin.cmd). Windows asks for
 // the user's consent once: Athanor.exe is copied to C:\ProgramData\Athanor (editable only by an
 // administrator) and the scheduled task "Athanor - installations" runs that copy, elevated, in the user's
 // session; the user can run the task, not change it.
 //
-// Athanor.exe admin-tache --dossier KIT\tools\windows\admin-requests: the task's worker (was
+// Athanor.exe admin-task --dir KIT\tools\windows\admin-requests: the task's worker (was
 // system\windows\admin-installer.ps1). It allows in the Windows firewall (local network only) Unreal and the
 // project's programs, so that Windows never shows the "Allow access" window, then reads the requests
 // dropped by Claude (one per file), validates them, runs them and writes the result. It executes nothing else.
@@ -26,8 +26,8 @@ import (
 )
 
 func init() {
-	enregistrerCommande("autoriser-admin", "autoriser-admin [--retirer]: allows (or removes) Claude's Windows installations with administrator rights (the task \"Athanor - installations\"; Windows asks once)", lancerAutoriserAdmin)
-	enregistrerCommande("admin-tache", "admin-tache --dossier KIT\\tools\\windows\\admin-requests: the administrator task's worker (firewall rules, winget installations, elevated runs Claude asked for)", lancerAdminTache)
+	enregistrerCommande("allow-admin", "allow-admin [--remove]: allows (or removes) Claude's Windows installations with administrator rights (the task \"Athanor - installations\"; Windows asks once)", lancerAutoriserAdmin)
+	enregistrerCommande("admin-task", "admin-task --dir KIT\\tools\\windows\\admin-requests: the administrator task's worker (firewall rules, winget installations, elevated runs Claude asked for)", lancerAdminTache)
 }
 
 const groupePareFeu = "Athanor"
@@ -40,15 +40,17 @@ func lancerAutoriserAdmin(args []string) int {
 	retirer, eleve, utilisateur := false, false, ""
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
-		case "--retirer", "remove":
+		case "--remove", "remove":
 			retirer = true
-		case "--eleve":
+		case "--elevated":
 			eleve = true
-		case "--utilisateur":
+		case "--user":
 			if i+1 < len(args) {
 				utilisateur = args[i+1]
 				i++
 			}
+		default:
+			return argInconnu("allow-admin", args[i])
 		}
 	}
 	if utilisateur == "" {
@@ -60,9 +62,9 @@ func lancerAutoriserAdmin(args []string) int {
 			return 1
 		}
 		// the elevated run, without a window: what it says comes back here
-		a := []string{"autoriser-admin", "--eleve", "--kit", kit, "--utilisateur", utilisateur}
+		a := []string{"allow-admin", "--elevated", "--kit", kit, "--user", utilisateur}
 		if retirer {
-			a = append(a, "--retirer")
+			a = append(a, "--remove")
 		}
 		code, err := relancerEleveJournal(e, a)
 		if err != nil {
@@ -114,7 +116,7 @@ func autoriserAdmin(e *etapeWin, kit, utilisateur string, retirer bool) int {
 		e.alerte("Unknown user " + utilisateur + ": " + err.Error())
 		return 1
 	}
-	xml := xmlTacheAdmin(utilisateur, sid.String(), programme, `admin-tache --dossier "`+demandes+`"`)
+	xml := xmlTacheAdmin(utilisateur, sid.String(), programme, `admin-task --dir "`+demandes+`"`)
 	fx, err := os.CreateTemp("", "athanor-tache-*.xml")
 	if err != nil {
 		e.alerte(err.Error())
@@ -171,13 +173,13 @@ func copierFichierWin(src, dst string) error {
 func lancerAdminTache(args []string) int {
 	dossier := ""
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--dossier" && i+1 < len(args) {
+		if args[i] == "--dir" && i+1 < len(args) {
 			dossier = args[i+1]
 			i++
 		}
 	}
 	if dossier == "" {
-		fmt.Fprintln(os.Stderr, "Usage: admin-tache --dossier KIT\\tools\\windows\\admin-requests")
+		fmt.Fprintln(os.Stderr, "Usage: admin-task --dir KIT\\tools\\windows\\admin-requests")
 		return 2
 	}
 	adminTache(dossier)

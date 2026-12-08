@@ -63,7 +63,7 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 		}
 		out = append(out, e)
 	}
-	return append(out, s.elementsDevDistants()...)
+	return append(out, s.elementsAthanorsIntegres()...)
 }
 
 // activiteChef: what the lead of p's running pilot does now. Its log is read forward first (only the new
@@ -116,12 +116,10 @@ func (moduleDev) Resume(s *Serveur) ResumeModule {
 		}
 	}
 	distants := 0
-	for _, x := range s.devDistants() {
-		distants += len(x.projets)
-		for _, p := range x.projets {
-			enCours += boolInt(x.enLigne && p.PiloteActif)
-			besoins += boolInt(x.enLigne && p.Besoin != "")
-		}
+	for _, x := range s.projetsIntegres() { // a linked Athanor's projects brought in (athanors_integres.go)
+		distants++
+		enCours += boolInt(x.enLigne && x.p.Actif)
+		besoins += boolInt(x.enLigne && x.p.Besoin != "")
 	}
 	r := ResumeModule{Stats: []StatModule{
 		{Cle: "Projects running", Valeur: enCours, Page: "#global"},

@@ -1,7 +1,7 @@
 package main
 
 // The single executable (since 2.26): a release is one file per system. What a kit folder needs besides
-// the executable travels inside it, as a tar.gz built by "athanor construire" (app/embarque/kit.tar.gz):
+// the executable travels inside it, as a tar.gz built by "athanor build" (app/embarque/kit.tar.gz):
 // the texts for Claude (template/), the settings model (env.example), the licence, and the Go sources of
 // app/, written into the folder only when a repair needs them ("Rebuild Athanor", Claude's repairs). The Windows executable also carries the Linux one of the
 // WSL mode (embarque/athanor-linux.gz). A plain "go build" carries none of it and behaves as before
@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-// kitEmbarque: this executable carries the kit's files (a build of "athanor construire" or a release).
+// kitEmbarque: this executable carries the kit's files (a build of "athanor build" or a release).
 func kitEmbarque() bool { return len(archiveKitGz) > 0 }
 
 // exeDuKit: the executable of Athanor's folder d (Athanor.exe in Windows, athanor elsewhere).
@@ -193,7 +193,7 @@ type ResultatDeploiement struct {
 func deployerKit(d string) (ResultatDeploiement, error) {
 	var r ResultatDeploiement
 	if !kitEmbarque() {
-		return r, errors.New("this executable carries no kit files (built without athanor construire)")
+		return r, errors.New("this executable carries no kit files (built without athanor build)")
 	}
 	for _, s := range []string{"system", "logs"} {
 		if err := os.MkdirAll(filepath.Join(d, s), 0o755); err != nil {
@@ -334,8 +334,9 @@ func executerSurPlace(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
-	switch args[0] {
-	case "aide", "help", "--help", "-h", "version", "--version", "construire", "mise-a-jour":
+	// update: started by the version it replaces, which may call it by its French name (anciens_noms.go)
+	switch traduireAnciens(args[:1])[0] {
+	case "help", "--help", "-h", "version", "--version", "build", "update":
 		return true
 	}
 	return false
@@ -345,7 +346,7 @@ func executerSurPlace(args []string) bool {
 // executable installs or updates Athanor's folder, then runs the copy kept there with the same arguments.
 // False: started from a kit folder, or a build that carries no kit (everything goes on as before).
 func lancerDepuisTelechargement(args []string) (int, bool) {
-	// ATHANOR_SUR_PLACE=1: a new executable checked before it is put in place (athanor reparer)
+	// ATHANOR_SUR_PLACE=1: a new executable checked before it is put in place (athanor rebuild)
 	if !kitEmbarque() || executerSurPlace(args) || os.Getenv("ATHANOR_SUR_PLACE") == "1" {
 		return 0, false
 	}
@@ -356,7 +357,7 @@ func lancerDepuisTelechargement(args []string) (int, bool) {
 	accepte := false
 	reste := []string{}
 	for _, a := range args {
-		if a == "--oui" || a == "--yes" {
+		if a == "--yes" || a == "--oui" { // --oui: its name before 3.6.0
 			accepte = true
 			continue
 		}

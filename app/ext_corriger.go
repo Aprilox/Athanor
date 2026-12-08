@@ -11,8 +11,8 @@ package main
 // Every fix, and every fault of Athanor's that Claude finds, is also written for everyone in
 // logs/corrections/ (ext_corrections.go): the verified catalog is corrected from it.
 //
-//   athanor extensions corriger KIT PROJECT ID [--appliquer]
-//     prints "ETAPE claude N" / "ETAPE test N" while it works, then one line of JSON; --appliquer writes
+//   athanor extensions fix KIT PROJECT ID [--apply]
+//     prints "ETAPE claude N" / "ETAPE test N" while it works, then one line of JSON; --apply writes
 //     the fix into the library (the application writes it itself, under its own lock)
 
 import (
@@ -469,11 +469,11 @@ func corrigerServeurMCP(kit, projet, sid string, etape func(string, int)) Result
 	return res
 }
 
-// lancerCorrigerExt: athanor extensions corriger KIT PROJECT ID [--appliquer].
+// lancerCorrigerExt: athanor extensions fix KIT PROJECT ID [--apply].
 func lancerCorrigerExt(kit, projet string, args []string, w io.Writer) int {
 	sid, appliquer := "", false
 	for _, a := range args {
-		if a == "--appliquer" {
+		if a == "--apply" {
 			appliquer = true
 		} else if sid == "" {
 			sid = a

@@ -23,7 +23,7 @@ type Verif struct {
 	ID          string   `json:"id"`
 	Titre       string   `json:"titre"`
 	Explication string   `json:"explication"`
-	Args        []string `json:"-"` // athanor sante ID: the check, run on the pilot's side
+	Args        []string `json:"-"` // athanor health ID: the check, run on the pilot's side
 	Facultatif  bool     `json:"facultatif"`
 	Reparation  Reparation
 
@@ -52,30 +52,30 @@ type VerifVue struct {
 }
 
 // reparationJeton: Claude Code's sign-in in a window, which shows the subscription's token.
-var reparationJeton = Reparation{Genre: "fenetre", Titre: "Get a token", Args: []string{"jeton-claude"}, Explication: "Opens a window: sign in in the browser, then paste the token shown into Settings → CLAUDE_CODE_OAUTH_TOKEN."}
+var reparationJeton = Reparation{Genre: "fenetre", Titre: "Get a token", Args: []string{"claude-token"}, Explication: "Opens a window: sign in in the browser, then paste the token shown into Settings → CLAUDE_CODE_OAUTH_TOKEN."}
 
-// nouvelleVerif: a check whose work is athanor sante ID (outil_sante.go) on the pilot's side.
+// nouvelleVerif: a check whose work is athanor health ID (outil_sante.go) on the pilot's side.
 func nouvelleVerif(prefixe, id, titre, explication string, facultatif bool, rep Reparation) *Verif {
-	return &Verif{ID: id, Titre: titre, Explication: explication, Args: []string{"sante", id}, Facultatif: facultatif, Reparation: rep, tache: NouvelleTache(prefixe+id, titre)}
+	return &Verif{ID: id, Titre: titre, Explication: explication, Args: []string{"health", id}, Facultatif: facultatif, Reparation: rep, tache: NouvelleTache(prefixe+id, titre)}
 }
 
-// reparationKit: the automatic repair athanor sante --reparer ID, then the check again.
+// reparationKit: the automatic repair athanor health --repair ID, then the check again.
 func reparationKit(id string) Reparation {
-	return Reparation{Genre: "kit", Args: []string{"sante", "--reparer", id}}
+	return Reparation{Genre: "kit", Args: []string{"health", "--repair", id}}
 }
 
 func Verifications() []*Verif {
 	v := func(id, titre, explication string, facultatif bool, rep Reparation) *Verif {
 		return nouvelleVerif("verif-", id, titre, explication, facultatif, rep)
 	}
-	installer := Reparation{Genre: "windows", Titre: "Installation", Args: []string{"installer-windows"}, Explication: "Opens the full installer in a window (WSL2, network, packages, Claude Code). May require a PC restart."}
-	paquets := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"installer"}, Explication: "Opens a window: Linux asks for your password (sudo) to install the packages."}
+	installer := Reparation{Genre: "windows", Titre: "Installation", Args: []string{"install-wsl"}, Explication: "Opens the full installer in a window (WSL2, network, packages, Claude Code). May require a PC restart."}
+	paquets := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"install"}, Explication: "Opens a window: Linux asks for your password (sudo) to install the packages."}
 	return []*Verif{
 		v("wsl", "WSL and the Linux distribution", "The pilot runs in WSL2, the Linux built into Windows.", false, installer),
 		v("internet", "Internet from WSL", "Claude must reach claude.ai from Linux.", false, installer),
 		v("paquets", "Basic Linux packages", "git, jq, curl, node, npm, bubblewrap, socat, ripgrep, ImageMagick, ffmpeg, zip, Xvfb (Claude's screen), ssh and the GitHub CLI (GitHub push).", false, paquets),
 		v("barriere", "System sandbox", "The sandbox (bubblewrap + seccomp filter) that keeps Claude inside the project. Without it, the pilot refuses to start.", false,
-			Reparation{Genre: "fenetre", Titre: "System sandbox", Args: []string{"installer"}, Explication: "Reinstalls bubblewrap, the AppArmor profile and the seccomp filter (sudo password asked)."}),
+			Reparation{Genre: "fenetre", Titre: "System sandbox", Args: []string{"install"}, Explication: "Reinstalls bubblewrap, the AppArmor profile and the seccomp filter (sudo password asked)."}),
 		v("claude", "Claude Code", "The claude program in WSL (~/.local/bin).", false, reparationKit("claude")),
 		v("jeton", "Token and model access", "The token of your subscription (CLAUDE_CODE_OAUTH_TOKEN in .env) is accepted: a tiny Haiku session answers.", false, reparationJeton),
 		v("rtk", "RTK, output compression", "Optional: reduces what Claude reads for git, ls, grep…", true, reparationKit("rtk")),
@@ -83,7 +83,7 @@ func Verifications() []*Verif {
 		v("outils_pc", "PC software detected", "Unreal, Blender, Android SDK, Docker… found on this PC and made available to Claude (read-only).", true, Reparation{Genre: "aucune"}),
 		v("docker", "Docker", "Optional: disposable images for Claude (tool IMAGE COMMAND). Docker Desktop → Settings → Resources → WSL integration.", true, Reparation{Genre: "aucune"}),
 		v("admin", "Administrator rights for installations", "Scheduled task that lets Claude install winget software and set the firewall without bothering you.", true,
-			Reparation{Genre: "windows", Titre: "Administrator rights", Args: []string{"autoriser-admin"}, Explication: "Windows will ask for your consent once (UAC) to create the installation task. Afterwards Claude installs and runs anything it needs with administrator rights, without ever prompting you."}),
+			Reparation{Genre: "windows", Titre: "Administrator rights", Args: []string{"allow-admin"}, Explication: "Windows will ask for your consent once (UAC) to create the installation task. Afterwards Claude installs and runs anything it needs with administrator rights, without ever prompting you."}),
 		v("outils_kit", "Athanor's files", "Athanor's executable passes its self-test, its texts for Claude (template/) are in place, and the commands Claude calls (pc-exec, unreal-cmd, blender, tool…) lead to it.", false, reparationKit("outils_kit")),
 	}
 }
@@ -93,13 +93,13 @@ func VerificationsLinux() []*Verif {
 	v := func(id, titre, explication string, facultatif bool, rep Reparation) *Verif {
 		return nouvelleVerif("verif-", id, titre, explication, facultatif, rep)
 	}
-	paquets := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"installer"}, Explication: "Opens a window: Linux asks for your password (sudo) to install the packages."}
+	paquets := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"install"}, Explication: "Opens a window: Linux asks for your password (sudo) to install the packages."}
 	return []*Verif{
 		v("linux", "Linux", "The pilot runs on this computer, Claude in its sandbox.", false, Reparation{Genre: "aucune"}),
 		v("internet", "Internet", "Claude must reach claude.ai.", false, Reparation{Genre: "aucune"}),
 		v("paquets", "Basic Linux packages", "git, jq, curl, node, npm, bubblewrap, socat, ripgrep, ImageMagick, ffmpeg, zip, Xvfb (Claude's screen), ssh and the GitHub CLI (GitHub push).", false, paquets),
 		v("barriere", "System sandbox", "The sandbox (bubblewrap + seccomp filter) that keeps Claude inside the project. Without it, the pilot refuses to start.", false,
-			Reparation{Genre: "fenetre", Titre: "System sandbox", Args: []string{"installer"}, Explication: "Reinstalls bubblewrap, the AppArmor profile and the seccomp filter (sudo password asked)."}),
+			Reparation{Genre: "fenetre", Titre: "System sandbox", Args: []string{"install"}, Explication: "Reinstalls bubblewrap, the AppArmor profile and the seccomp filter (sudo password asked)."}),
 		v("claude", "Claude Code", "The claude program (~/.local/bin).", false, reparationKit("claude")),
 		v("jeton", "Token and model access", "The token of your subscription (CLAUDE_CODE_OAUTH_TOKEN in .env) is accepted: a tiny Haiku session answers.", false, reparationJeton),
 		v("rtk", "RTK, output compression", "Optional: reduces what Claude reads for git, ls, grep…", true, reparationKit("rtk")),
@@ -201,7 +201,7 @@ You are in the Athanor kit folder (WSL). A health check failed; diagnose and rep
 %s
 ## Rules
 - You may read and edit the kit files (system/, commands/, template/, .env except the token), install what is missing in ~/.local, $PWD/tools or with npm/pip/curl, and run the command again to verify.
-- The app and the athanor sub-commands are Go (app/). If you change app/, rebuild with `+"`./athanor reparer --recompiler`"+` (WSL and Linux; `+"`./Athanor.exe reparer --recompiler`"+` in native Windows): it shows your change, checks it, builds, runs the autotest and only then replaces the executable (the previous one is kept, `+"`reparer --annuler`"+` puts it back). Never replace Athanor.exe or athanor by hand.
+- The app and the athanor sub-commands are Go (app/). If you change app/, rebuild with `+"`./athanor rebuild --compile`"+` (WSL and Linux; `+"`./Athanor.exe rebuild --compile`"+` in native Windows): it shows your change, checks it, builds, runs the autotest and only then replaces the executable (the previous one is kept, `+"`rebuild --undo`"+` puts it back). Never replace Athanor.exe or athanor by hand.
 - sudo is not available in this session. If a step requires sudo or a Windows action (installer, UAC, restart), write the exact commands in logs/TODO_FOR_YOU.md and explain in two lines.
 - Never read the value of the token and never print it.
 - End with a summary of 5 lines at most: what was broken, what you did, what remains to be done. Answer in the user's language (code: %s).
@@ -221,7 +221,7 @@ func lancerClaude(k Kit, id, nom, fichier, consigne string, fin func(bool), enre
 	if enregistrer != nil {
 		enregistrer(t)
 	}
-	t.Lancer(commandeKit(k, "reparation", "logs/"+fichier), fin)
+	t.Lancer(commandeKit(k, "repair", "logs/"+fichier), fin)
 	return t, nil
 }
 
@@ -233,7 +233,7 @@ You are in the Athanor kit folder (WSL), outside the sandbox. The user asks:
 
 %s
 
-Rules: act without asking questions; after a change of the Go sources in app/, rebuild with `+"`./athanor reparer --recompiler`"+` (`+"`./Athanor.exe reparer --recompiler`"+` in native Windows), never by hand; install what is missing in ~/.local, $PWD/tools (portable) or with npm/pip/curl; for Windows software, use system/bin/install-windows ID (winget) when available, otherwise write the steps in logs/TODO_FOR_YOU.md; sudo is not available (write the commands to run in that same file); never read or print the token; end with a summary of 5 lines at most, in the user's language (code: %s).
+Rules: act without asking questions; after a change of the Go sources in app/, rebuild with `+"`./athanor rebuild --compile`"+` (`+"`./Athanor.exe rebuild --compile`"+` in native Windows), never by hand; install what is missing in ~/.local, $PWD/tools (portable) or with npm/pip/curl; for Windows software, use system/bin/install-windows ID (winget) when available, otherwise write the steps in logs/TODO_FOR_YOU.md; sudo is not available (write the commands to run in that same file); never read or print the token; end with a summary of 5 lines at most, in the user's language (code: %s).
 `, strings.TrimSpace(texte), langueDe(k))
 	id := fmt.Sprintf("libre-%d", time.Now().UnixNano())
 	return lancerClaude(k, id, "Claude: "+court(texte, 60), id+".md", consigne, nil, nil)
@@ -251,7 +251,7 @@ func langueDe(k Kit) string {
 
 func TestBarriere(k Kit) *Tache {
 	t := NouvelleTache("barriere-test", "Real sandbox test")
-	t.Lancer(commandeKit(k, "tester-cage"), nil)
+	t.Lancer(commandeKit(k, "test-sandbox"), nil)
 	return t
 }
 

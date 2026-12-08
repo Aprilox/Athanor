@@ -1,26 +1,22 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
 
 // TestModuleSansFenetre: the real executable as a module without a window (athanor module servers): only
-// 127.0.0.1, no Dev page, paired from its terminal (athanor module appairer), then a hub relays a servers
-// request and an envoyer_bus to it, logged on both sides, I6 checked at the module for a prod server.
+// 127.0.0.1, no Dev page, and its terminal pairing (athanor module pair) needs its remote access.
 func TestModuleSansFenetre(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the executable")
@@ -59,7 +55,7 @@ func TestModuleSansFenetre(t *testing.T) {
 	}
 	env := append(os.Environ(), "ATHANOR_TEST=1", "LocalAppData="+local, "LOCALAPPDATA="+local, "APPDATA="+config,
 		"HOME="+filepath.Join(kit, "home"), "XDG_CACHE_HOME="+filepath.Join(kit, "cache"), "XDG_CONFIG_HOME="+config)
-	module := exec.Command(exe, "module", "servers", "--nom", "vps-test")
+	module := exec.Command(exe, "module", "servers", "--name", "vps-test")
 	module.Dir, module.Env = kit, env
 	if err := module.Start(); err != nil {
 		sautSiDefender(t, err.Error())
@@ -101,127 +97,60 @@ func TestModuleSansFenetre(t *testing.T) {
 		}
 	}
 
-	// the terminal pairing: the code, then the owner's yes typed in the same terminal
-	appairer := exec.Command(exe, "module", "appairer")
+	// the terminal pairing (athanor module pair): My Athanors' link and code need the module's tunnel, which the tests
+	// never open (ATHANOR_TEST): it says so, and stops (TestModuleMesAthanor pairs one with a tunnel of its own)
+	appairer := exec.Command(exe, "module", "pair")
 	appairer.Dir, appairer.Env = kit, env
-	entree, _ := appairer.StdinPipe()
-	sortie, _ := appairer.StdoutPipe()
-	if err := appairer.Start(); err != nil {
-		t.Fatal(err)
+	sortie, err := appairer.CombinedOutput()
+	if err == nil || !strings.Contains(string(sortie), "Remote access is off on this module") {
+		t.Fatalf("athanor module pair without a tunnel: %v\n%s", err, sortie)
 	}
-	t.Cleanup(func() { _ = appairer.Process.Kill() })
-	var mu sync.Mutex
-	var lu bytes.Buffer
-	go func() {
-		tampon := make([]byte, 512)
-		for {
-			n, err := sortie.Read(tampon)
-			mu.Lock()
-			lu.Write(tampon[:n])
-			mu.Unlock()
-			if err != nil {
-				return
-			}
-		}
-	}()
-	attendreTexte := func(motif *regexp.Regexp) []string {
-		t.Helper()
-		for i := 0; i < 300; i++ {
-			mu.Lock()
-			m := motif.FindStringSubmatch(lu.String())
-			mu.Unlock()
-			if m != nil {
-				return m
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		t.Fatalf("terminal never showed %s; it shows:\n%s", motif, lu.String())
-		return nil
-	}
-	code := attendreTexte(regexp.MustCompile(`Pairing code: (\d{6})`))[1]
+}
 
-	// the hub (in this process): it adds the module by its address and that code
-	t.Setenv("APPDATA", filepath.Join(t.TempDir(), "appdata"))
-	hub := serveurCoffreTest(t)
-	ancien := pauseStatutDistant
-	pauseStatutDistant = 20 * time.Millisecond
-	t.Cleanup(func() { pauseStatutDistant = ancien })
-	for _, f := range []string{cheminClients(), cheminDistants()} {
-		_ = os.Remove(f)
-		t.Cleanup(func() { _ = os.Remove(f) })
+// TestModuleMesAthanor: a module without a window joins My Athanors from its terminal: the link and the code it shows
+// (module-code), the request of the Athanor that typed them, the owner's yes typed there (module-decider); then that
+// Athanor opens the module's Servers through the relay, as its device.
+func TestModuleMesAthanor(t *testing.T) {
+	isolerDonnees(t)
+	module, srvModule := athanorTest(t, "vps")
+	hub, _ := athanorTest(t, "PC")
+	clientsTest(t, srvModule)
+	v := module.vueDistance()
+	if v.Lien == "" || len(v.Chiffres) != 6 {
+		t.Fatalf("the module shows no link or code: %+v", v)
 	}
-	if err := hub.coffre.ChangerMotDePasse("", "mdp-test"); err != nil {
+	if a, err := hub.lierAthanor(v.Lien, chiffresLisiblesTest(v.Chiffres), ""); err != nil || a.Etat != "attente" {
+		t.Fatalf("pairing: %+v %v", a, err)
+	}
+	l := module.demandesEnAttente()
+	if len(l) != 1 || !l[0].Athanor {
+		t.Fatalf("the module's requests: %+v", l)
+	}
+	if err := module.repondreDemande(l[0].ID, true, "", false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := hub.coffre.Deverrouiller("mdp-test"); err != nil {
-		t.Fatal(err)
+	if err := module.repondreDemande(l[0].ID, true, "", false, nil); err == nil {
+		t.Error("a request answered twice")
 	}
-	if err := hub.ajouterDistant("http://127.0.0.1:"+strconv.Itoa(a.Port), code); err != nil {
-		t.Fatal(err)
-	}
-	attendreTexte(regexp.MustCompile(`asks to pair with this module\. Accept\? \[y/N\]`))
-	_, _ = io.WriteString(entree, "y\n")
-	if err := appairer.Wait(); err != nil {
-		t.Fatalf("athanor module appairer: %v\n%s", err, lu.String())
-	}
-	var d Distant
-	for i := 0; i < 300 && d.ID == ""; i++ {
-		m := hub.dst()
-		m.mu.Lock()
-		if len(m.liste) == 1 {
-			d = m.liste[0]
+	var lien AthanorLie
+	for i := 0; i < 3000 && lien.ID == ""; i++ {
+		hub.mu.Lock()
+		if len(hub.config.MesAthanor) == 1 {
+			lien = hub.config.MesAthanor[0]
 		}
-		m.mu.Unlock()
-		time.Sleep(20 * time.Millisecond)
+		hub.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
 	}
-	if d.ID == "" {
-		t.Fatal("the hub never kept the module")
+	if lien.ID == "" {
+		t.Fatal("the Athanor never kept the module")
 	}
-	hub.rafraichirDistant(d.ID)
-	m := hub.dst()
-	m.mu.Lock()
-	d, etat := m.liste[0], m.etats[d.ID]
-	m.mu.Unlock()
-	if etat != "en_ligne" || !slices.Contains(d.Modules, "servers") || slices.Contains(d.Modules, "dev") || !slices.Contains(d.Outils, "envoyer_bus") {
-		t.Fatalf("remote seen as %s, modules %v, tools %v", etat, d.Modules, d.Outils)
+	module.mu.Lock()
+	appareils := append([]Appareil{}, module.config.Distance.Appareils...)
+	module.mu.Unlock()
+	if len(appareils) != 1 || !appareils[0].Athanor || appareils[0].MesAthanor {
+		t.Fatalf("the module's devices: %+v", appareils)
 	}
-
-	// the hub's bus relays to the module: its servers, a sheet, then a refresh that waits for the module's owner (I6)
-	vers := "distant-" + d.ID
-	rep := hub.envoyerBus(MessageHub{De: "dev", Vers: vers, Action: "serveurs"})
-	if rep.Etat != "ok" || !strings.Contains(rep.Donnees["texte"].(string), "vps-prod") {
-		t.Fatalf("servers through the bus = %+v", rep)
-	}
-	rep = hub.envoyerBus(MessageHub{De: "dev", Vers: vers, Action: "envoyer_bus", Donnees: map[string]any{"action": "fiche", "donnees": map[string]any{"serveur": "abc123"}}})
-	if rep.Etat != "ok" || !strings.Contains(rep.Donnees["texte"].(string), `"etat": "ok"`) {
-		t.Fatalf("fiche through the bus = %+v", rep)
-	}
-	rep = hub.envoyerBus(MessageHub{De: "dev", Vers: vers, Action: "envoyer_bus", Donnees: map[string]any{"action": "rafraichir_fiche", "donnees": map[string]any{"serveur": "abc123"}}})
-	if rep.Etat != "ok" || !strings.Contains(rep.Donnees["texte"].(string), `"etat": "attente"`) {
-		t.Fatalf("a prod refresh must wait for the module's owner, got %+v", rep)
-	}
-
-	// logged on both sides
-	journal := func(dossier string) string {
-		var tout strings.Builder
-		_ = filepath.WalkDir(dossier, func(p string, e os.DirEntry, err error) error {
-			if err == nil && !e.IsDir() && strings.Contains(filepath.ToSlash(p), "hub/journal/") {
-				c, _ := os.ReadFile(p)
-				tout.Write(c)
-			}
-			return nil
-		})
-		return tout.String()
-	}
-	if j := journal(dossierAthanor()); !strings.Contains(j, "envoyer_bus") || !strings.Contains(j, vers) {
-		t.Error("the hub's audit log misses the bus request")
-	}
-	jm := journal(kit)
-	for _, x := range []string{"client:", "rafraichir_fiche", "module-decider"} {
-		if !strings.Contains(jm, x) {
-			t.Errorf("the module's audit log misses %q", x)
-		}
+	if w := fenetreTest(hub, "GET", "/athanors/"+lien.ID+"/api/serveurs", "", "X-Athanor", module.csrf); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"serveurs"`) {
+		t.Fatalf("the module's Servers through My Athanors: %d %s", w.Code, w.Body.String())
 	}
 }

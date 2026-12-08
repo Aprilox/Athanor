@@ -143,7 +143,7 @@ func baseEssais() string {
 	return base
 }
 
-// supprimerEssaiPilote: the programs run from the folder first (the pilot's "Athanor.exe --eveil" outlives it by
+// supprimerEssaiPilote: the programs run from the folder first (the pilot's "Athanor.exe keep-awake" outlives it by
 // up to 25 s and holds the kit's exe and the project folder), then a few tries: Windows frees a file late.
 func supprimerEssaiPilote(d string) error {
 	var err error
@@ -617,7 +617,7 @@ func executerPilote(t *testing.T, bin, kit, projet, fakeClaude string, extraEnv 
 	// (never longer than 5 minutes: a pilot that would hang says what it did instead)
 	ctx, fin := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer fin()
-	cmd := exec.CommandContext(ctx, bin, "demarrer", projet)
+	cmd := exec.CommandContext(ctx, bin, "start", projet)
 	cmd.WaitDelay = 10 * time.Second
 	cmd.Dir = kit
 	env := append(os.Environ(),

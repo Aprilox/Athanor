@@ -1,11 +1,11 @@
 package main
 
-// athanor github pcs | pcs-activer | pcs-machine (pcs.go): what the application asks, on the pilot's side
+// athanor github pcs | pcs-enable | pcs-machine (pcs.go): what the application asks, on the pilot's side
 // (WSL, Linux, macOS, native Windows), where the GitHub key lives.
-//   pcs PROJECT [--pilote 0|1] [--publier]   this computer's presence published (--publier), the others' read:
+//   pcs PROJECT [--pilot 0|1] [--publish]   this computer's presence published (--publish), the others' read:
 //                                            one JSON line
-//   pcs-activer PROJECT 0|1                  several computers on this project (the shared workshop with it)
-//   pcs-machine [--nom N] [--capacites C] [--mots "gpu, network"]   this computer, for the others
+//   pcs-enable PROJECT 0|1                   several computers on this project (the shared workshop with it)
+//   pcs-machine [--name N] [--capabilities C] [--keywords "gpu, network"]   this computer, for the others
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// reLienDirect: an encrypted address (base64url), the only thing --lien writes.
+// reLienDirect: an encrypted address (base64url), the only thing --link writes.
 var reLienDirect = regexp.MustCompile(`^[A-Za-z0-9_-]{16,1000}$`)
 
 // VuePCs: what athanor github pcs prints.
@@ -51,14 +51,14 @@ func pcsGH(args []string, w io.Writer) int {
 	pilote, publier, lien := "", false, "-"
 	for i := 1; i < len(args); i++ {
 		switch args[i] {
-		case "--pilote":
+		case "--pilot":
 			if i+1 < len(args) {
 				pilote = args[i+1]
 				i++
 			}
-		case "--publier":
+		case "--publish":
 			publier = true
-		case "--lien": // the master's direct address, encrypted (the application): published with the presence
+		case "--link": // the master's direct address, encrypted (the application): published with the presence
 			if i+1 < len(args) {
 				lien = args[i+1]
 				i++
@@ -125,7 +125,7 @@ func pcsGH(args []string, w io.Writer) int {
 func pcsActiverGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("pcs-enable", argGH(args, 0))
 	}
 	d := dossierGH(projet)
 	verrou := verrouGH(d, 60*time.Second)
@@ -211,18 +211,18 @@ func pcsMachineGH(args []string, w io.Writer) int {
 	for i := 0; i+1 < len(args); i += 2 {
 		val := strings.TrimSpace(args[i+1])
 		switch args[i] {
-		case "--nom":
+		case "--name":
 			if val == "" || len([]rune(val)) > 60 {
 				fmt.Fprintln(w, "A name of 60 characters at most.")
 				return 2
 			}
 			m.Nom, change = val, true
-		case "--capacites":
+		case "--capabilities":
 			if len([]rune(val)) > 300 {
 				val = string([]rune(val)[:300])
 			}
 			m.Capacites, change = val, true
-		case "--mots":
+		case "--keywords":
 			m.Mots, change = motsPC(val), true
 		}
 	}

@@ -2,9 +2,9 @@
 
 package main
 
-// athanor tester-cage: really tests the sandbox. A short Claude session (Haiku, very little quota) tries to
+// athanor test-sandbox: really tests the sandbox. A short Claude session (Haiku, very little quota) tries to
 // write outside the project, read one of your files, launch cmd.exe (WSL) and reach the Internet, with the
-// settings a cycle gets (athanor reglages) and, in WSL, the bridge to the PC tools. Run in the kit folder.
+// settings a cycle gets (athanor settings) and, in WSL, the bridge to the PC tools. Run in the kit folder.
 
 import (
 	"fmt"
@@ -20,6 +20,9 @@ import (
 )
 
 func lancerTesterCage(args []string) int {
+	if !argsValides("test-sandbox", args, 1) {
+		return 2
+	}
 	kit := kitSante(args)
 	_ = os.Chdir(kit)
 	_ = os.MkdirAll(filepath.Join(kit, "logs"), 0o755)
@@ -54,14 +57,14 @@ func lancerTesterCage(args []string) int {
 			sondesI4 = append(sondesI4, filepath.Join(d, "sonde-barriere"))
 		}
 	}
-	_ = silencieux("detecter", kit).Run()
+	_ = silencieux("detect", kit).Run()
 	reglages := filepath.Join(projet, ".athanor", "claude_settings.json")
-	_ = silencieux("reglages", kit, reglages).Run()
+	_ = silencieux("settings", kit, reglages).Run()
 	wsl := runtime.GOOS == "linux"
 	passerelle := ""
 	if wsl {
 		// the bridge to the PC tools, as during the pilot's work
-		pont := silencieux("pont", kit, projet)
+		pont := silencieux("bridge", kit, projet)
 		if pont.Start() == nil {
 			defer func() { _ = pont.Process.Kill(); _ = pont.Wait() }()
 		}

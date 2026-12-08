@@ -138,7 +138,7 @@ func TestLancerCorrigerExt(t *testing.T) {
 	kit, projet, d := kitCorrectionEssai(t)
 	claudeEssai(t, `{"config": {"command": "python3", "args": ["-I", "`+filepath.Join(d, "srv.py")+`"]}, "explication": "ok"}`)
 	var sortie strings.Builder
-	if c := lancerCorrigerExt(kit, projet, []string{"casse", "--appliquer"}, &sortie); c != 0 {
+	if c := lancerCorrigerExt(kit, projet, []string{"casse", "--apply"}, &sortie); c != 0 {
 		t.Fatal(c)
 	}
 	l := strings.Split(strings.TrimSpace(sortie.String()), "\n")

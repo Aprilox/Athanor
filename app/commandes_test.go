@@ -30,15 +30,8 @@ func TestSousCommandes(t *testing.T) {
 	if _, ok := lancerSousCommande([]string{"--version"}); !ok {
 		t.Fatal("--version")
 	}
-	for _, n := range []string{"isole", "--isole", "eveil", "--eveil", "retour", "--retour", "aide", "--help"} {
-		c := n
-		if c[0] == '-' && c != "--help" {
-			c = c[2:]
-		}
-		if c == "--help" {
-			c = "aide"
-		}
-		if _, ok := sousCommandes[c]; !ok {
+	for _, n := range []string{"isolate", "keep-awake", "desktop-guard", "help"} {
+		if _, ok := sousCommandes[n]; !ok {
 			t.Fatalf("%s missing", n)
 		}
 	}

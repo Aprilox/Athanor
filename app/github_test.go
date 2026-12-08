@@ -9,26 +9,25 @@ import (
 
 func TestArgsGitHub(t *testing.T) {
 	// no shell anywhere: each argument goes as it is, a quote or a $ included
-	a := argsGitHub(Projet{Dossier: `C:\Users\R&D\jeu`}, "lier", "creer", "x'; rm -rf ~; '")
-	if strings.Join(a, "|") != `github|lier|C:\Users\R&D\jeu|creer|x'; rm -rf ~; '` {
+	a := argsGitHub(Projet{Dossier: `C:\Users\R&D\jeu`}, "link", "create", "x'; rm -rf ~; '")
+	if strings.Join(a, "|") != `github|link|C:\Users\R&D\jeu|create|x'; rm -rf ~; '` {
 		t.Errorf("%q", a)
 	}
 }
 
 func TestLierGitHubRefuse(t *testing.T) {
-	s := nouveauServeur(Config{Kit: t.TempDir()})
 	p := Projet{Nom: "a", Dossier: t.TempDir()}
 	for _, c := range [][3]string{{"creer", "..", ""}, {"creer", "a b", ""}, {"creer", "x;y", ""}, {"existant", "seul", ""},
 		{"existant", "a/b/c", ""}, {"existant", "-a/b", ""}, {"creer", "ok", "../x"}, {"creer", "ok", "a b"}, {"autre", "ok", ""}} {
-		err := s.lierGitHub(p, c[0], c[1], true, c[2], false, false)
+		_, err := argsLierGitHub(p, c[0], c[1], true, c[2], false, false)
 		if err == nil || !strings.Contains(err.Error(), "Invalid") && err.Error() != "Unknown" {
 			t.Errorf("%v accepted (%v)", c, err)
 		}
 	}
 	// an existing repository can be pasted as its address
-	err := s.lierGitHub(p, "existant", "https://github.com/octocat/hello.git", true, "", false, false)
-	if err != nil && strings.Contains(err.Error(), "Invalid") {
-		t.Errorf("address refused: %v", err)
+	a, err := argsLierGitHub(p, "existant", "https://github.com/octocat/hello.git", true, "", false, false)
+	if err != nil || strings.Join(a[3:5], " ") != "existing octocat/hello" {
+		t.Errorf("address refused: %q %v", a, err)
 	}
 }
 

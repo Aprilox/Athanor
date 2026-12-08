@@ -1,6 +1,6 @@
 package main
 
-// athanor cout apprendre TARIFS LOG | estimer TARIFS LOG [CONFIG]: the cost of a cycle whose log has no
+// athanor cost learn PRICES LOG | estimate PRICES LOG [CONFIG]: the cost of a cycle whose log has no
 // "result" line (the pilot closed it after its milestone, or the watchdog stopped it): Claude Code only
 // writes the cost in that last line (replaces system/cout.py, same files and outputs).
 //   apprendre  learns the price of each model from the "result" line of LOG (its modelUsage)
@@ -415,8 +415,8 @@ func coutEstimer(tarifs, journal, config string) string {
 }
 
 func lancerCout(args []string) int {
-	if (len(args) == 3 || len(args) == 4) && (args[0] == "apprendre" || args[0] == "estimer") {
-		if args[0] == "apprendre" {
+	if (len(args) == 3 || len(args) == 4) && (args[0] == "learn" || args[0] == "estimate") {
+		if args[0] == "learn" {
 			coutApprendre(args[1], args[2])
 			return 0
 		}
@@ -427,6 +427,6 @@ func lancerCout(args []string) int {
 		fmt.Println(coutEstimer(args[1], args[2], config))
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor cout apprendre TARIFS LOG | estimer TARIFS LOG [CONFIG]")
+	fmt.Fprintln(os.Stderr, "usage: athanor cost learn PRICES LOG | estimate PRICES LOG [CONFIG]")
 	return 2
 }

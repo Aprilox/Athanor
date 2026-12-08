@@ -1,6 +1,6 @@
 package main
 
-// Athanor.app, built anywhere (athanor construire --all): the bundle around one executable for both Mac
+// Athanor.app, built anywhere (athanor build --all): the bundle around one executable for both Mac
 // processors (Apple Silicon and Intel). The release signs it on a Mac (an ad-hoc signature: macOS then
 // asks once to allow it, see the README).
 

@@ -1,14 +1,14 @@
 package main
 
-// athanor reparer: the self-repair of the executable itself (plan 1.6). Claude (or the user) changes the
+// athanor rebuild: the self-repair of the executable itself (plan 1.6). Claude (or the user) changes the
 // Go sources of <kit>/app; then
-//   athanor reparer --diff [KIT]              what changed in app/ since this executable was built
-//   athanor reparer --recompiler [--tests] [--forcer] [KIT]
+//   athanor rebuild --diff [KIT]              what changed in app/ since this executable was built
+//   athanor rebuild --compile [--tests] [--force] [KIT]
 //       shows that change, finds Go (installs a portable copy outside Claude's reach when it is missing or
 //       too old), checks the code (go vet, and go test with --tests), builds the kit's executables for
 //       this PC, runs the new one's autotest, and only then puts it in place; the previous one is kept
 //       (Athanor.ancien.exe, athanor.ancien). Nothing is replaced when any step fails.
-//   athanor reparer --annuler [KIT]           puts the previous executables back
+//   athanor rebuild --undo [KIT]           puts the previous executables back
 // The executable carries the sources it was built from (sources_integrees.go): the change is always
 // shown against what is running, offline.
 
@@ -656,9 +656,9 @@ func recompiler(kit string, tests, forcer bool, journal func(string)) error {
 			continue
 		}
 		journal("Autotest of the new " + c.nom + "…")
-		cmd := commande(exe, "autotest", kit)
+		cmd := commande(exe, "self-test", kit)
 		if c.goos == "windows" && runtime.GOOS == "linux" {
-			cmd = commande(exe, "autotest", cheminWindowsWSL(kit))
+			cmd = commande(exe, "self-test", cheminWindowsWSL(kit))
 		}
 		cmd.Env = append(os.Environ(), "ATHANOR_SUR_PLACE=1") // checked where it was built, never installed from there
 		if c.goos == "windows" && runtime.GOOS == "linux" {
@@ -684,7 +684,7 @@ func recompiler(kit string, tests, forcer bool, journal func(string)) error {
 		}
 		remplaces = append(remplaces, c.nom)
 	}
-	journal("Done: " + strings.Join(remplaces, ", ") + " replaced (the previous ones: " + ancienDe(cibles[0].nom) + "…; `athanor reparer --annuler` puts them back).")
+	journal("Done: " + strings.Join(remplaces, ", ") + " replaced (the previous ones: " + ancienDe(cibles[0].nom) + "…; `athanor rebuild --undo` puts them back).")
 	journal("The pilot uses the new one from its next step; restart the app to use the new interface.")
 	return nil
 }
@@ -756,13 +756,16 @@ func lancerReparer(args []string) int {
 	tests, forcer := false, false
 	for _, a := range args {
 		switch a {
-		case "--recompiler", "--annuler", "--diff":
+		case "--compile", "--undo", "--diff":
 			action = a
 		case "--tests":
 			tests = true
-		case "--forcer":
+		case "--force":
 			forcer = true
 		default:
+			if len(a) > 1 && a[0] == '-' || kit != "" {
+				return argInconnu("rebuild", a)
+			}
 			kit = a
 		}
 	}
@@ -774,7 +777,7 @@ func lancerReparer(args []string) int {
 		}
 	}
 	if kit == "" || action == "" {
-		fmt.Fprintln(os.Stderr, "usage: athanor reparer --diff | --recompiler [--tests] [--forcer] | --annuler [KIT]")
+		fmt.Fprintln(os.Stderr, "usage: athanor rebuild --diff | --compile [--tests] [--force] | --undo [KIT]")
 		return 2
 	}
 	kit = abspathOS(kit)
@@ -793,9 +796,9 @@ func lancerReparer(args []string) int {
 		}
 		fmt.Print(d)
 		return 0
-	case "--recompiler":
+	case "--compile":
 		err = recompiler(kit, tests, forcer, journal)
-	case "--annuler":
+	case "--undo":
 		err = annulerReparation(kit, journal)
 	}
 	if err != nil {

@@ -6,8 +6,8 @@ package main
 //   athanor plan chevauchement PLAN LINE [RUNNING...]   the first running worker sharing a file with LINE
 //   athanor plan documentation                  (stdin: milestone lines) exit 0 when they are all docs
 //   athanor plan cocher PLAN ID                 ticks the milestone ID (a worker merged)
-//   athanor solutions ranger FILE WHAT | fusionner MAIN COPY   .athanor/SOLUTIONS.md kept short, merged
-//   athanor reglages-ouvrier SETTINGS GIT       a worker's settings: the project's .git readable, writable
+//   athanor solutions tidy FILE WHAT | merge MAIN COPY   .athanor/SOLUTIONS.md kept short, merged
+//   athanor worker-settings SETTINGS GIT       a worker's settings: the project's .git readable, writable
 
 import (
 	"bytes"
@@ -289,11 +289,11 @@ func cocherJalon(plan, ident string) error {
 func lancerPlan(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: athanor plan lister PLAN | chevauchement PLAN LINE [RUNNING...] | documentation | cocher PLAN ID")
+		fmt.Fprintln(os.Stderr, "usage: athanor plan list PLAN | overlap PLAN LINE [RUNNING...] | documentation | tick PLAN ID")
 		return 2
 	}
 	switch args[0] {
-	case "lister":
+	case "list":
 		if len(args) < 2 {
 			return 2
 		}
@@ -306,7 +306,7 @@ func lancerPlan(args []string) int {
 			fmt.Println(x)
 		}
 		return 0
-	case "chevauchement":
+	case "overlap":
 		if len(args) < 3 {
 			return 2
 		}
@@ -320,7 +320,7 @@ func lancerPlan(args []string) int {
 			return 0
 		}
 		return 1
-	case "cocher":
+	case "tick":
 		if len(args) < 3 {
 			return 2
 		}
@@ -404,12 +404,12 @@ func pointsSolutions(lignes []string) []string {
 func lancerSolutions(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor solutions ranger FILE WHAT | fusionner MAIN COPY")
+		fmt.Fprintln(os.Stderr, "usage: athanor solutions tidy FILE WHAT | merge MAIN COPY")
 		return 2
 	}
 	action, f := args[0], args[1]
 	lignes := lireSolutions(f)
-	if action == "ranger" {
+	if action == "tidy" {
 		if lignes == nil {
 			if _, err := os.Lstat(f); os.IsNotExist(err) {
 				quoi := ""
@@ -438,7 +438,7 @@ func lancerSolutions(args []string) int {
 		}
 		return 0
 	}
-	if len(args) < 3 { // fusionner MAIN COPY: the first 200 lines of the copy that MAIN does not have yet
+	if len(args) < 3 { // merge MAIN COPY: the first 200 lines of the copy that MAIN does not have yet
 		return 2
 	}
 	copie := lireSolutions(args[2])
@@ -468,7 +468,7 @@ func lancerSolutions(args []string) int {
 func lancerReglagesOuvrier(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor reglages-ouvrier SETTINGS DIR...")
+		fmt.Fprintln(os.Stderr, "usage: athanor worker-settings SETTINGS DIR...")
 		return 2
 	}
 	f, dossiers := args[0], args[1:]

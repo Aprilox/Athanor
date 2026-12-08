@@ -10,6 +10,7 @@ package main
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"html"
 	"math/big"
@@ -296,44 +297,57 @@ func (s *Serveur) apiDistanceDemande(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Athanors = slices.DeleteFunc(c.Athanors, func(id string) bool { return !permis(id) }) // never more than it has
+	if err := s.repondreDemande(r.PathValue("id"), c.Accepter, c.Nom, c.MesAthanor, c.Athanors); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, errDemandeFinie) {
+			code = http.StatusNotFound
+		}
+		s.erreur(w, code, err.Error())
+		return
+	}
+	s.ecrireJSON(w, s.vueDistanceDe(""))
+}
+
+var errDemandeFinie = errors.New("This request is over: the device must scan the code again.")
+
+// repondreDemande: the owner's answer to the pairing request id (the window, a device with My Athanors, or the terminal
+// of a module without a window): allowed, the device is trusted under that name (its own when empty) and access.
+func (s *Serveur) repondreDemande(id string, accepter bool, nom string, mesAthanor bool, athanors []string) error {
 	d := s.dist()
 	d.mu.Lock()
 	var dem *demandeAppairage
 	for _, x := range d.demandes {
-		if x.pub != "" && egal(x.pub, r.PathValue("id")) {
+		if x.pub != "" && egal(x.pub, id) {
 			dem = x
 		}
 	}
 	if dem == nil || !dem.attente || dem.reponse != "" || time.Now().After(dem.fin) {
 		d.mu.Unlock()
-		s.erreur(w, http.StatusNotFound, "This request is over: the device must scan the code again.")
-		return
+		return errDemandeFinie
 	}
 	// held while the device is made: a second answer finds it answered, the device asking meanwhile still waits (a
 	// "refuse" here was read by an Athanor that asked at that instant: it gave up, and the request was gone)
 	dem.reponse = "en_cours"
-	if !c.Accepter {
+	if !accepter {
 		dem.reponse = "refuse"
 	}
 	d.mu.Unlock()
-	if c.Accepter {
-		nom := nomAppareilValide(c.Nom)
-		if nom == "" {
+	if accepter {
+		if nom = nomAppareilValide(nom); nom == "" {
 			nom = dem.nom
 		}
-		_, cle, err := s.nouvelAppareil(dem, nom, c.MesAthanor, c.Athanors)
+		_, cle, err := s.nouvelAppareil(dem, nom, mesAthanor, athanors)
 		if err != nil {
 			d.mu.Lock()
 			dem.reponse = ""
 			d.mu.Unlock()
-			s.erreur(w, http.StatusInternalServerError, err.Error())
-			return
+			return err
 		}
 		d.mu.Lock()
 		dem.reponse, dem.cle, dem.fin = "accepte", cle, time.Now().Add(dureeRemise)
 		d.mu.Unlock()
 	}
-	s.ecrireJSON(w, s.vueDistanceDe(""))
+	return nil
 }
 
 // textesChiffres: the page that asks for the computer's digits, in Athanor's language.

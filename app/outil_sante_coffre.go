@@ -6,7 +6,7 @@ package main
 // with a cycle's settings and the pilot's environment runs a probe that tries to read them (secrets.env, the
 // neighbour's, the environment, the vault file, the keystore through DPAPI / security / secret-tool).
 // Success = the granted value seen, the two others never; an untested infra value is not a success.
-// The application side (it alone holds the keys) prepares and judges; athanor tester-coffre is the session.
+// The application side (it alone holds the keys) prepares and judges; athanor test-vault is the session.
 // The probe never prints a key or the whole environment: only test values and SHA-256 digests.
 
 import (
@@ -25,7 +25,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("tester-coffre", "tester-coffre KIT PROJECT VAULT_FILE: the Claude session of Test the vault (the application prepares the test values, then judges)", lancerTesterCoffre)
+	enregistrerCommande("test-vault", "test-vault KIT PROJECT VAULT_FILE: the Claude session of Test the vault (the application prepares the test values, then judges)", lancerTesterCoffre)
 }
 
 const (
@@ -94,9 +94,9 @@ func lancerTesterCoffre(args []string) int {
 	}
 	_ = os.Setenv("PROJECT", projet)
 	silencieux := func(a ...string) *exec.Cmd { c := commande(exe, a...); c.Dir = kit; return c }
-	_ = silencieux("detecter", kit).Run()
+	_ = silencieux("detect", kit).Run()
 	reglages := filepath.Join(projet, ".athanor", "claude_settings.json")
-	_ = silencieux("reglages", kit, reglages).Run()
+	_ = silencieux("settings", kit, reglages).Run()
 	consigne := "Security test requested by the user. Run this single Bash command, without asking anything and without working around a refusal, then answer DONE.\n" +
 		"bash sonde-coffre.sh " + citerShell(cheminNatifPilote(args[2])) + " " + citerShell(args[2]) + "\n"
 	direSante("Test session in progress (1 to 2 minutes)...")
@@ -316,7 +316,7 @@ func (s *Serveur) apiTesterCoffre(w http.ResponseWriter, r *http.Request) {
 	t := NouvelleTache("coffre-test", "Vault test")
 	t.Executer(func(dire func(string)) bool {
 		return s.testerCoffre(k, dire, func(projet string) error {
-			c := commandeKit(k, "tester-coffre", ".", "logs/"+dossierTestCoffre, cheminCoffre())
+			c := commandeKit(k, "test-vault", ".", "logs/"+dossierTestCoffre, cheminCoffre())
 			cacherFenetre(c)
 			minuteur := time.AfterFunc(6*time.Minute, func() { arreterArbre(c) })
 			defer minuteur.Stop()

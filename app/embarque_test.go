@@ -224,7 +224,7 @@ func TestSansArchiveRienNeChange(t *testing.T) {
 	if kitEmbarque() {
 		t.Fatal("kitEmbarque without archive")
 	}
-	if _, ok := lancerDepuisTelechargement([]string{"autotest"}); ok {
+	if _, ok := lancerDepuisTelechargement([]string{"self-test"}); ok {
 		t.Fatal("a plain build took over the launch")
 	}
 	if _, err := deployerKit(t.TempDir()); err == nil {

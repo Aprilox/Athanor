@@ -2,17 +2,17 @@ package main
 
 // The pilot's start and stop (the former commands/start.sh, stop.sh, stop-after-cycle.sh and follow.sh):
 //
-//   athanor demarrer [--background | --keep | --attach] [PROJECT]
+//   athanor start [--background | --keep | --attach] [PROJECT]
 //       starts the pilot on PROJECT (default KIT/projet). --background: in the background, returns at once.
 //       --keep (the Windows app, WSL mode): like --background, then stays as long as the pilot runs, so that
 //       Windows keeps WSL alive; if it is killed, the pilot goes on. --attach: only keeps an already running
 //       pilot alive, never starts one. Without an option: in the foreground, its output also in output.log.
-//   athanor arreter [--apres-cycle] [PROJECT]
+//   athanor stop [--after-cycle] [PROJECT]
 //       stops the pilot now (the current cycle is interrupted), or at the end of the current cycle.
-//   athanor suivre [PROJECT]
+//   athanor follow [PROJECT]
 //       what the pilot does, live (its status, then its output; Ctrl+C to quit, the pilot goes on).
 //
-// The pilot runs under a supervisor (demarrer --surveiller): a pilot that hits an internal error of its own
+// The pilot runs under a supervisor (start --watch): a pilot that hits an internal error of its own
 // (a Go panic: exit 70, after it stopped its sessions; a fatal error: exit 2 with a crash report) is
 // started again after 30 s, three times an hour at most; the report stays in the pilot's private folder.
 
@@ -27,9 +27,9 @@ import (
 )
 
 func init() {
-	enregistrerCommande("demarrer", "demarrer [--background|--keep|--attach] [PROJECT]: starts the pilot on a project (the application, or a terminal)", lancerDemarrer)
-	enregistrerCommande("arreter", "arreter [--apres-cycle] [PROJECT]: stops a project's pilot now, or at the end of the current cycle", lancerArreter)
-	enregistrerCommande("suivre", "suivre [PROJECT]: what the pilot does on a project, live (Ctrl+C to quit; the pilot goes on)", lancerSuivre)
+	enregistrerCommande("start", "start [--background|--keep|--attach] [PROJECT]: starts the pilot on a project (the application, or a terminal)", lancerDemarrer)
+	enregistrerCommande("stop", "stop [--after-cycle] [PROJECT]: stops a project's pilot now, or at the end of the current cycle", lancerArreter)
+	enregistrerCommande("follow", "follow [PROJECT]: what the pilot does on a project, live (Ctrl+C to quit; the pilot goes on)", lancerSuivre)
 }
 
 // kitDuProgramme: the tool folder: KIT when given, else the executable's folder (else the current one).
@@ -89,9 +89,12 @@ func lancerDemarrer(args []string) int {
 			fond, garderVivant = true, true
 		case "--attach":
 			garderVivant, attacher = true, true
-		case "--surveiller":
+		case "--watch":
 			surveiller = true
 		default:
+			if len(a) > 1 && a[0] == '-' || arg != "" {
+				return argInconnu("start", a)
+			}
 			arg = a
 		}
 	}
@@ -162,7 +165,7 @@ func lancerDemarrer(args []string) int {
 			return 1
 		}
 		_, _ = f.Seek(0, io.SeekEnd)
-		c := commande(exe, "demarrer", "--surveiller", projet)
+		c := commande(exe, "start", "--watch", projet)
 		c.Dir = projet
 		c.Env = append(os.Environ(), "KIT="+kit)
 		c.Stdout, c.Stderr = f, f
@@ -207,7 +210,7 @@ func surveillerPilote(kit, projet string, ecran io.Writer) int {
 		} else {
 			_ = os.Remove(crash)
 		}
-		c := commande(exe, "pilote", projet)
+		c := commande(exe, "pilot", projet)
 		c.Dir = projet
 		c.Env = append(os.Environ(), "KIT="+kit)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, ecran, ecran
@@ -263,8 +266,11 @@ func surveillerPilote(kit, projet string, ecran io.Writer) int {
 func lancerArreter(args []string) int {
 	apresCycle := false
 	arg := ""
+	if !argsValides("stop", args, 1, "--after-cycle") {
+		return 2
+	}
 	for _, a := range args {
-		if a == "--apres-cycle" {
+		if a == "--after-cycle" {
 			apresCycle = true
 		} else {
 			arg = a
@@ -273,11 +279,7 @@ func lancerArreter(args []string) int {
 	kit := kitDuProgramme()
 	projet := projetArgument(kit, arg)
 	if st, err := os.Stat(projet); err != nil || !st.IsDir() {
-		if apresCycle {
-			fmt.Fprintf(os.Stderr, "Project folder not found: %s. Nothing was changed.\n", projet)
-		} else {
-			fmt.Println("Project folder not found.")
-		}
+		fmt.Fprintf(os.Stderr, "Project folder not found: %s. Nothing was changed.\n", projet)
 		return 1
 	}
 	if apresCycle {
@@ -310,8 +312,8 @@ func lancerArreter(args []string) int {
 	// the pilot sees this file within a second (every system), and a signal where there are signals
 	_ = os.WriteFile(filepath.Join(priveDePilote(kit, projet, estWindows), "arreter"), nil, 0o644)
 	signalerArret(pid)
-	for i := 0; i < 15 && processusVivantPilote(pid); i++ {
-		time.Sleep(time.Second)
+	for i := 0; i < 75 && processusVivantPilote(pid); i++ { // 15 s at most, its end seen within 200 ms (the app waits on it)
+		time.Sleep(200 * time.Millisecond)
 	}
 	if processusVivantPilote(pid) {
 		terminerProcessus(pid)
@@ -322,6 +324,9 @@ func lancerArreter(args []string) int {
 }
 
 func lancerSuivre(args []string) int {
+	if !argsValides("follow", args, 1) {
+		return 2
+	}
 	arg := ""
 	if len(args) > 0 {
 		arg = args[0]
@@ -329,7 +334,7 @@ func lancerSuivre(args []string) int {
 	kit := kitDuProgramme()
 	projet := projetArgument(kit, arg)
 	if st, err := os.Stat(projet); err != nil || !st.IsDir() {
-		fmt.Println("Project folder not found.")
+		fmt.Fprintln(os.Stderr, "Project folder not found: "+projet)
 		return 1
 	}
 	prive := priveDePilote(kit, projet, estWindows)

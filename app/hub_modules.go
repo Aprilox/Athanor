@@ -94,9 +94,11 @@ type ElementHub struct {
 	Reprise    string          `json:"reprise,omitempty"`
 	Lien       string          `json:"lien"`             // the page that opens it
 	Projet     string          `json:"projet,omitempty"` // the Dev project to select before opening Lien
-	// a project of a remote Athanor (hub_dev_distants.go): the remote's id, the project's name there, greyed offline
+	// a project of a linked Athanor brought in (athanors_integres.go): the link's id, the project's name there, that
+	// Athanor's name, greyed while it is out of reach
 	Distant    string `json:"distant,omitempty"`
 	NomDistant string `json:"nom_distant,omitempty"`
+	NomAthanor string `json:"nom_athanor,omitempty"`
 	HorsLigne  bool   `json:"hors_ligne,omitempty"`
 }
 
@@ -209,13 +211,14 @@ func (s *Serveur) apiHub(w http.ResponseWriter, r *http.Request) {
 			return p.Hash == "#athanors" && !acces || p.Hash == "#telephone" && appareilDe(r) == ""
 		})
 	}
+	el = s.sansIntegresInterdits(r, el)
 	actives, cachees := s.alertesHub(el)
 	s.ecrireJSON(w, map[string]any{"modules": v, "elements": el, "alertes": actives, "ignorees": cachees})
 }
 
 func (s *Serveur) vueHub() ([]ModuleVue, []ElementHub) {
 	v, el := []ModuleVue{}, []ElementHub{}
-	for _, m := range s.modulesTous() {
+	for _, m := range modulesHub() {
 		_, projet := m.(moduleAProjet)
 		v = append(v, ModuleVue{ID: m.ID(), Nom: m.Nom(), Pages: pagesModule(m), Resume: m.Resume(s), Tutoriel: m.Tutoriel(), Projet: projet})
 		for _, e := range m.Elements(s) {

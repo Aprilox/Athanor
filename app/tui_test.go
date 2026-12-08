@@ -952,3 +952,45 @@ func TestTUIQuitterFond(t *testing.T) {
 		t.Fatal("the Athanor in the background was not asked to stop")
 	}
 }
+
+// TestTUIAccesAppareil: Remote › a trusted device › p, as the window's Access button: My Athanors and each linked
+// Athanor ticked in a list (an Athanor ticked brings the page with it), saved at once.
+func TestTUIAccesAppareil(t *testing.T) {
+	s, c, _ := essaiServeurTUI(t)
+	s.mu.Lock()
+	s.config.Distance.Appareils = []Appareil{{ID: "tel", Nom: "Téléphone"}}
+	s.config.MesAthanor = []AthanorLie{{ID: "l1", Nom: "Atelier", URL: "https://atelier.test"}, {ID: "l2", Nom: "Bureau", URL: "https://bureau.test"}}
+	s.mu.Unlock()
+	a := nouvelleAppTUI(c, true)
+	a.tic()
+	attendreTUI(t, a, func() bool { return a.vue != nil })
+	a.allerPage(pDistance)
+	attendreTUI(t, a, func() bool { return a.dist != nil && len(a.dist.Appareils) == 1 })
+	choisir := func(id string) {
+		t.Helper()
+		for i, x := range a.dialogue.choix {
+			if x.id == id {
+				a.dialogue.sel = i
+				a.choisirDialogue()
+				return
+			}
+		}
+		t.Fatalf("no choice %q in %+v", id, a.dialogue.choix)
+	}
+	taper(a, "p")
+	attendreTUI(t, a, func() bool { return a.dialogue != nil })
+	if l := a.dialogue.choix; len(l) != 6 || l[0].texte != "[ ] Accès à Mes Athanor" || l[2].texte != "[ ] Bureau" {
+		t.Fatalf("the list: %+v", l)
+	}
+	choisir("a:l2")
+	if l := a.dialogue.choix; l[0].texte != "[x] Accès à Mes Athanor" || l[2].texte != "[x] Bureau" || l[1].texte != "[ ] Atelier" || a.dialogue.sel != 2 {
+		t.Fatalf("after Bureau ticked: %+v (on %d)", l, a.dialogue.sel)
+	}
+	choisir("ok")
+	attendreTUI(t, a, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		x := s.config.Distance.Appareils[0]
+		return x.MesAthanor && len(x.Athanors) == 1 && x.Athanors[0] == "l2"
+	})
+}

@@ -298,13 +298,13 @@ func (p *pilote) progClaude(fWin string) []string {
 	if p.natif {
 		exeAthanor := filepath.Join(p.kit, "Athanor.exe")
 		if st, err := os.Stat(exeAthanor); err == nil && !st.IsDir() {
-			prog := []string{exeAthanor, "--isole", "--fin-tout"}
+			prog := []string{exeAthanor, "isolate", "--stop-all"}
 			if fWin != "" {
 				_ = os.Remove(fWin)
 				prog = append(prog, "--pid", cheminWindowsPilote(fWin))
 			}
 			if _, err := os.Stat(filepath.Join(p.kit, "logs", "bureau-isole")); err != nil {
-				prog = append(prog, "--ici")
+				prog = append(prog, "--here")
 			}
 			prog = append(prog, "--")
 			prog = append(prog, cibles...)
@@ -709,7 +709,7 @@ func tailleFichierPilote(chemin string) int64 {
 }
 
 func (p *pilote) rangerSolutions(fichier, quoi string) {
-	_ = lancerSolutions([]string{"ranger", fichier, quoi})
+	_ = lancerSolutions([]string{"tidy", fichier, quoi})
 }
 
 // prendreReglagesProjet: the models of the cycle that starts, the project's own (Manage › Working mode › Models,
@@ -841,7 +841,7 @@ func (p *pilote) demarrerEveil() {
 	if p.keepAwake == "0" && !windows {
 		return
 	}
-	// Windows: Athanor.exe --eveil also guards the mouse against the programs of Claude's desktop
+	// Windows: Athanor.exe keep-awake also guards the mouse against the programs of Claude's desktop
 	// (garde_souris_windows.go), even with KEEP_AWAKE=0 ("aucun": nothing else)
 	mode := "system"
 	if p.keepAwake == "0" {
@@ -855,7 +855,7 @@ func (p *pilote) demarrerEveil() {
 				argEveil = w
 			}
 		}
-		cmd := commande(exeAthanor, "--eveil", argEveil)
+		cmd := commande(exeAthanor, "keep-awake", argEveil)
 		// never the project's folder: it outlives the pilot by up to 25 s and would hold it (no rename, no removal)
 		cmd.Dir = p.kit
 		if !p.natif && dossierExistePilote("/mnt/c") {
@@ -1248,7 +1248,7 @@ func (p *pilote) preparerCycle() {
 			p.robloxSyncDemarrer()
 			place = p.robloxPlaceStudio(rojoF)
 			if !studioRobloxOuvert() {
-				c := p.commandePasserelleInterne("rojo-construire", rojoF, place)
+				c := p.commandePasserelleInterne("rojo-build", rojoF, place)
 				fLog, _ := os.OpenFile(filepath.Join(p.prive, "pilot.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 				if fLog != nil {
 					c.Stderr = fLog
@@ -1337,10 +1337,10 @@ func (p *pilote) commandePasserelle(nom string, args ...string) *exec.Cmd {
 	return commandePasserelleKit(p.kit, p.projet, nom, args...)
 }
 
-// commandePasserelleInterne: a PC-side step of the pilot's own (athanor passerelle rojo-construire…), never
+// commandePasserelleInterne: a PC-side step of the pilot's own (athanor gateway rojo-build…), never
 // one of Claude's commands.
 func (p *pilote) commandePasserelleInterne(etape string, args ...string) *exec.Cmd {
-	c := commandePasserelleKit(p.kit, p.projet, "athanor", append([]string{"passerelle", etape}, args...)...)
+	c := commandePasserelleKit(p.kit, p.projet, "athanor", append([]string{"gateway", etape}, args...)...)
 	return c
 }
 
@@ -1362,7 +1362,7 @@ func (p *pilote) ecrireReglages() bool {
 }
 
 func (p *pilote) appliquerIdentite() {
-	// the author chosen in the GitHub block: "name\temail\t0|1" (athanor github identite-pilote, here)
+	// the author chosen in the GitHub block: "name\temail\t0|1" (athanor github pilot-identity, here)
 	var buf bytes.Buffer
 	identitePiloteGH([]string{p.projet}, &buf)
 	l := strings.TrimRight(buf.String(), "\r\n")
@@ -1419,7 +1419,7 @@ func (p *pilote) appliquerIdentite() {
 	}
 }
 
-// githubPousser: the automatic push after a milestone (athanor github pousser --auto, here); its exit
+// githubPousser: the automatic push after a milestone (athanor github push --auto, here); its exit
 // code: 0 pushed or up to date, 3 nothing to do, 4 blocked (a secret), 5 refused by GitHub, 1 an error.
 func (p *pilote) githubPousser() (code int) {
 	defer func() { p.souciGitHub(code) }()     // a failed push never stops the pilot: the page shows it, in yellow
@@ -2261,7 +2261,7 @@ func lancerPilote(args []string) int {
 	// a Go error from here on: the sessions stopped, the report kept, and pilot.sh carries on in bash
 	defer p.recupererPanique()
 	if f, err := os.OpenFile(filepath.Join(p.prive, "pilote-go.crash"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
-		_ = debug.SetCrashOutput(f, debug.CrashOptions{}) // the fatal errors no recover catches (athanor demarrer removes it empty)
+		_ = debug.SetCrashOutput(f, debug.CrashOptions{}) // the fatal errors no recover catches (athanor start removes it empty)
 		f.Close()
 	}
 
@@ -2532,7 +2532,7 @@ func lancerPilote(args []string) int {
 		var cmdPont *exec.Cmd
 
 		if exe, err := os.Executable(); err == nil {
-			cmdPont = commande(exe, "pont", p.kit, p.projet)
+			cmdPont = commande(exe, "bridge", p.kit, p.projet)
 		}
 		if cmdPont != nil {
 			if fPont != nil {

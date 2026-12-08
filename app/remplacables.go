@@ -3,7 +3,7 @@ package main
 // remplacables.go: the kit's replaceable texts. What is text stays text: the verified catalog (and, read by the pilot, the
 // instructions, guides and sub-agents of template/) can be repaired on a PC without recompiling: a file of
 // <kit>/local/ takes the place of the same one (local/app/catalogue.json, local/template/CLAUDE.md…).
-// An update of the kit never writes into local/, so a repair made here is never lost; `athanor autotest`
+// An update of the kit never writes into local/, so a repair made here is never lost; `athanor self-test`
 // lists what local/ replaces.
 
 import (

@@ -1,7 +1,7 @@
 package main
 
-// athanor pilote [PROJECT] (or athanor pilot [PROJECT]): the autonomous work loop, parallel workers
-// included, started by athanor demarrer (which starts it again after an internal error of its own). Its
+// athanor pilot [PROJECT]: the autonomous work loop, parallel workers
+// included, started by athanor start (which starts it again after an internal error of its own). Its
 // files: the workshop (.athanor/STATUS.txt, STATE.json, stats.tsv, pilot.log, pilot.pid, logs/cycle-*.jsonl)
 // and the pilot's private folder (logs/pilotes/<id>/).
 

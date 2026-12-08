@@ -1,7 +1,7 @@
 package main
 
 // Blender on native Linux (not WSL, which drives the Windows Blender): the program found on this computer,
-// never a path written in: BLENDER_EXE (pc_tools.env, athanor detecter), else on the PATH (not the kit's own
+// never a path written in: BLENDER_EXE (pc_tools.env, athanor detect), else on the PATH (not the kit's own
 // "blender" gateway), the Snap (/snap/bin/blender), the Flatpak org.blender.Blender (its exported launcher,
 // system-wide or the user's). passerelle blender (blender_natif.go) runs it. (Not blender_linux.go: that name builds for Linux only.)
 

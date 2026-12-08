@@ -223,7 +223,7 @@ func TestEnveloppeMCPWindows(t *testing.T) {
 	exe := filepath.Join(kit, "Athanor.exe")
 	_ = os.WriteFile(exe, []byte("MZ"), 0o755)
 	c, a := enveloppeMCPWindows(kit, "cmd", []string{"/c", "npx", "x"})
-	if c != exe || strings.Join(a, " ") != "--isole --ici --fin-tout -- cmd /c npx x" {
+	if c != exe || strings.Join(a, " ") != "isolate --here --stop-all -- cmd /c npx x" {
 		t.Fatalf("%s %v", c, a)
 	}
 	if c, a := enveloppeMCPWindows(kit, exe, []string{"blender-mcp"}); c != exe || len(a) != 1 {

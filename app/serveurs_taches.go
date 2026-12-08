@@ -146,7 +146,7 @@ const prefixeVerifEchouee = "the external verification failed: "
 // sessionTacheServeurs runs one Claude session of a task in dossier (consigne.txt, reprise, hub-jeton and mcp.json
 // are there; the session works in dossier/travail and writes its stream to session.jsonl). Tests replace it.
 var sessionTacheServeurs = func(s *Serveur, ctx context.Context, dossier string) error {
-	return executerSessionKit(ctx, commandeSessionKit(s, "session-serveurs", dossier), delaiSessionTache+time.Minute)
+	return executerSessionKit(ctx, commandeSessionKit(s, "servers-session", dossier), delaiSessionTache+time.Minute)
 }
 
 // commandeSessionKit: the kit's command of a hub session (COMMAND FOLDER), without any secret in its environment.
@@ -1026,7 +1026,7 @@ func (s *Serveur) apiArreterTacheServeur(w http.ResponseWriter, r *http.Request)
 // ----------------------------------------------------------------------------- the kit's side
 
 func init() {
-	enregistrerCommande("session-serveurs", "session-serveurs FOLDER [INSTANCE_FILE]: one Claude session of a Servers task (launched by the application)",
+	enregistrerCommande("servers-session", "servers-session FOLDER [INSTANCE_FILE]: one Claude session of a Servers task (launched by the application)",
 		func(args []string) int { return lancerSessionHub(args, delaiSessionTache) })
 }
 
@@ -1057,7 +1057,7 @@ func lancerSessionHub(args []string, delai time.Duration) int {
 		fmt.Fprintln(os.Stderr, "The task's folder is incomplete (instructions or token missing).")
 		return 1
 	}
-	if len(args) == 2 { // the real test names the Athanor that runs it (INSTANCE_FILE, like tester-mcp)
+	if len(args) == 2 { // the real test names the Athanor that runs it (INSTANCE_FILE, like test-mcp)
 		var a []string
 		_ = json.Unmarshal(h.valeur["args"], &a)
 		h.mettre("args", append(a, args[1]))

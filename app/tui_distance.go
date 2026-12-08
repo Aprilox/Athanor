@@ -7,6 +7,8 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +79,7 @@ func (a *appTUI) raccourcisDistance() []raccourci {
 		r = append(r, raccourci{"l", t("The link alone, to copy it")})
 	}
 	if len(a.dist.Appareils) > 0 {
-		r = append(r, raccourci{"r", t("Rename")}, raccourci{"d", t("Remove")})
+		r = append(r, raccourci{"p", t("Access to My Athanors")}, raccourci{"r", t("Rename")}, raccourci{"d", t("Remove")})
 	}
 	switch {
 	case a.dist.Domaine != "":
@@ -265,6 +267,9 @@ func (a *appTUI) pageDistance(e *ecranT, x, y, l, h int) {
 		if ap.Notifs {
 			etat += " · 🔔 " + a.t("notifications on")
 		}
+		if ap.MesAthanor {
+			etat += " · " + a.t("My Athanors") + " (" + strconv.Itoa(len(ap.Athanors)) + ")"
+		}
 		lignes = append(lignes, segTUI{marque + ap.Nom, st}, segTUI{"    " + etat, a.st(cEtat, fond)})
 	}
 	// the devices kept in view: the lines above them scroll away first
@@ -385,6 +390,24 @@ func (a *appTUI) toucheDistance(k string, defiler func(*int, int)) {
 		}
 	case "a":
 		a.proposerAppairage(true)
+	case "p":
+		if a.selApp < 0 || a.selApp >= len(d.Appareils) {
+			return
+		}
+		ap := d.Appareils[a.selApp]
+		a.agirAvec("GET", "athanors?cartes=0", nil, func(rep map[string]any) {
+			var liens [][2]string // id, name: the linked Athanors this device may be given
+			l, _ := rep["liste"].([]any)
+			for _, x := range l {
+				if m, ok := x.(map[string]any); ok {
+					if id, _ := m["id"].(string); id != "" {
+						nom, _ := m["nom"].(string)
+						liens = append(liens, [2]string{id, nom})
+					}
+				}
+			}
+			a.accesAppareilTUI(ap, liens, ap.MesAthanor, slices.Clone(ap.Athanors), 0)
+		}, func(err error) { a.annoncer(a.texteErreur(err), true) })
 	case "r", "d":
 		if a.selApp < 0 || a.selApp >= len(d.Appareils) {
 			return
@@ -410,6 +433,56 @@ func (a *appTUI) toucheDistance(k string, defiler func(*int, int)) {
 	default:
 		defiler(&a.selApp, -1)
 	}
+}
+
+// accesAppareilTUI: a trusted device's access to My Athanors, as the window's Access button: the page itself, then
+// each linked Athanor it may open (none by default). Each line ticks or unticks; Save sends it all at once.
+func (a *appTUI) accesAppareilTUI(ap AppareilVue, liens [][2]string, mesa bool, choisis []string, sel int) {
+	coche := func(oui bool, texte string) string {
+		if oui {
+			return "[x] " + texte
+		}
+		return "[ ] " + texte
+	}
+	choix := []choixTUI{{id: "mesa", texte: coche(mesa, a.t("Access to My Athanors"))}}
+	for _, l := range liens {
+		choix = append(choix, choixTUI{id: "a:" + l[0], texte: coche(slices.Contains(choisis, l[0]), firstNonEmpty(l[1], l[0]))})
+	}
+	if len(liens) > 1 {
+		choix = append(choix, choixTUI{id: "tous", texte: a.t("Tick all")})
+	}
+	choix = append(choix, choixTUI{id: "ok", texte: a.t("Save")}, choixTUI{id: "", texte: a.t("Cancel")})
+	texte := a.t("It opens only the ones ticked; an Athanor added later is given by hand (Remote › its Access button).")
+	if len(liens) == 0 {
+		texte = a.t("No Athanor in My Athanors yet: it will be able to add some.")
+	}
+	a.demander(ap.Nom, texte, choix, func(id string) {
+		i := slices.IndexFunc(choix, func(c choixTUI) bool { return c.id == id })
+		switch {
+		case id == "":
+			return
+		case id == "ok":
+			a.agir("POST", "distance/appareils/"+url.PathEscape(ap.ID), map[string]any{"mes_athanor": mesa, "athanors": choisis},
+				func(map[string]any) { a.derniere["distance"] = time.Time{} })
+			return
+		case id == "mesa":
+			mesa = !mesa
+		case id == "tous":
+			choisis, mesa = nil, true
+			for _, l := range liens {
+				choisis = append(choisis, l[0])
+			}
+		default:
+			lien := strings.TrimPrefix(id, "a:")
+			if j := slices.Index(choisis, lien); j >= 0 {
+				choisis = slices.Delete(choisis, j, j+1)
+			} else {
+				choisis, mesa = append(choisis, lien), true // an Athanor ticked: the page comes with it, as in the window
+			}
+		}
+		a.accesAppareilTUI(ap, liens, mesa, choisis, i)
+	})
+	a.dialogue.sel = min(max(0, sel), len(choix)-1)
 }
 
 // segTUI: a piece of a line in its own style.

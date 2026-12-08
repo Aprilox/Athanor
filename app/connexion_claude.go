@@ -342,10 +342,10 @@ func reglagesConnexionEnregistres(kit string, valeurs map[string]string) {
 }
 
 func init() {
-	enregistrerCommande("depense", "depense [KIT] [zero | arret DOLLARS | arret off]: the connection to Claude (subscription or API key) and, in API mode, the spend against the budget; zero counts it again from now, arret sets the automatic stop after the cycle", lancerDepense)
+	enregistrerCommande("spend", "spend [KIT] [zero | stop DOLLARS | stop off]: the connection to Claude (subscription or API key) and, in API mode, the spend against the budget; zero counts it again from now, stop sets the automatic stop after the cycle", lancerDepense)
 }
 
-// lancerDepense: athanor depense [KIT] [zero | arret DOLLARS | arret off] (the terminal's Overview › API
+// lancerDepense: athanor spend [KIT] [zero | stop DOLLARS | stop off] (the terminal's Overview › API
 // spend).
 func lancerDepense(args []string) int {
 	zero := false
@@ -355,14 +355,16 @@ func lancerDepense(args []string) int {
 		switch {
 		case a == "zero" || a == "--zero":
 			zero = true
-		case a == "arret" || a == "--arret":
+		case a == "stop" || a == "--stop":
 			if i+1 >= len(args) {
-				fmt.Fprintln(os.Stderr, "usage: athanor depense [KIT] arret DOLLARS|off")
+				fmt.Fprintln(os.Stderr, "usage: athanor spend [KIT] stop DOLLARS|off")
 				return 2
 			}
 			i++
 			arret = args[i]
-		case kit == "":
+		case len(a) > 1 && a[0] == '-' || kit != "":
+			return argInconnu("spend", a)
+		default:
 			kit = a
 		}
 	}
@@ -373,7 +375,7 @@ func lancerDepense(args []string) int {
 	}
 	kit = abspathOS(cheminNatifPilote(kit))
 	if !existeP(filepath.Join(kit, ".env")) {
-		fmt.Fprintln(os.Stderr, "No settings in "+kit+" (.env): athanor configurer, or Settings in the app.")
+		fmt.Fprintln(os.Stderr, "No settings in "+kit+" (.env): athanor configure, or Settings in the app.")
 		return 1
 	}
 	if zero {
@@ -387,7 +389,7 @@ func lancerDepense(args []string) int {
 		v := ""
 		if arret != "off" && arret != "0" {
 			if lireMontant(arret) <= 0 {
-				fmt.Fprintln(os.Stderr, "athanor depense arret: an amount in dollars (80, 80.50), or off")
+				fmt.Fprintln(os.Stderr, "athanor spend stop: an amount in dollars (80, 80.50), or off")
 				return 2
 			}
 			v = strconv.FormatFloat(lireMontant(arret), 'f', -1, 64)
@@ -424,7 +426,7 @@ func lancerDepense(args []string) int {
 	if c.Budget > 0 {
 		fmt.Printf("Spent: %.2f $ of %.2f $ (%.0f %%), %.2f $ left, %s, %d runs of Claude.\n", d, c.Budget, math.Min(100, d/c.Budget*100), math.Max(0, c.Budget-d), depuis, n)
 		if d >= c.Budget {
-			fmt.Println("Budget spent: the pilot waits (raise API_BUDGET_USD, count again with: athanor depense zero, or put another key).")
+			fmt.Println("Budget spent: the pilot waits (raise API_BUDGET_USD, count again with: athanor spend zero, or put another key).")
 		}
 	} else {
 		fmt.Printf("Spent: %.2f $, %s, %d runs of Claude (no budget: API_BUDGET_USD).\n", d, depuis, n)

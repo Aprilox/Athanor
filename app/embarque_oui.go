@@ -4,7 +4,7 @@ package main
 
 import _ "embed"
 
-// archiveKitGz: the kit's files (template/, env.example, LICENSE, app/), made by athanor construire just
+// archiveKitGz: the kit's files (template/, env.example, LICENSE, app/), made by athanor build just
 // before this build.
 //
 //go:embed embarque/kit.tar.gz

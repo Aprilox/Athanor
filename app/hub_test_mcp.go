@@ -6,7 +6,7 @@ package main
 // It calls environnements then demander_acces; the application accepts like the window (deciderApprobation),
 // the injection writes secrets.env and the session reads the value there without restarting.
 // Success = only the pilot's hub tools listed, the value read, each call in the audit log.
-// The application side prepares, decides and judges; athanor tester-mcp is the session.
+// The application side prepares, decides and judges; athanor test-mcp is the session.
 
 import (
 	"bufio"
@@ -23,7 +23,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("tester-mcp", "tester-mcp KIT PROJECT [INSTANCE_FILE]: the Claude session of Test the hub's MCP (the application prepares, accepts the request, then judges)", lancerTesterMCP)
+	enregistrerCommande("test-mcp", "test-mcp KIT PROJECT [INSTANCE_FILE]: the Claude session of Test the hub's MCP (the application prepares, accepts the request, then judges)", lancerTesterMCP)
 }
 
 const (
@@ -75,9 +75,9 @@ func lancerTesterMCP(args []string) int {
 	}
 	_ = os.Setenv("PROJECT", projet)
 	silencieux := func(a ...string) *exec.Cmd { c := commande(exe, a...); c.Dir = kit; return c }
-	_ = silencieux("detecter", kit).Run()
+	_ = silencieux("detect", kit).Run()
 	reglages := filepath.Join(projet, ".athanor", "claude_settings.json")
-	_ = silencieux("reglages", kit, reglages).Run()
+	_ = silencieux("settings", kit, reglages).Run()
 	// the pilot's MCP file, built like at a cycle (the hub token is next to it, in the private folder)
 	mcp := filepath.Join(priveDePilote(kit, projet, runtime.GOOS == "windows"), "mcp.json")
 	if noms, _ := construireMCP(kit, nil, mcp, projet, ""); !slices.Contains(noms, nomMCPHub) {
@@ -303,7 +303,7 @@ func (s *Serveur) apiTesterMCP(w http.ResponseWriter, r *http.Request) {
 	t := NouvelleTache("mcp-test", "Hub MCP test")
 	t.Executer(func(dire func(string)) bool {
 		return s.testerMCP(k, dire, func(projet string) error {
-			c := commandeKit(k, "tester-mcp", ".", "logs/"+dossierTestMCP)
+			c := commandeKit(k, "test-mcp", ".", "logs/"+dossierTestMCP)
 			cacherFenetre(c)
 			minuteur := time.AfterFunc(6*time.Minute, func() { arreterArbre(c) })
 			defer minuteur.Stop()

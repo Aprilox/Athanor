@@ -307,7 +307,7 @@ func TestEquipeDirecte(t *testing.T) {
 
 func base64Cle32() string { return "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" }
 
-// The encrypted address goes with the presence on GitHub (athanor github pcs --lien).
+// The encrypted address goes with the presence on GitHub (athanor github pcs --link).
 func TestPresenceLien(t *testing.T) {
 	d := t.TempDir()
 	if p := presenceLocalePC(t.TempDir(), d); p.Lien != "" {

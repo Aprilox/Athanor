@@ -2,7 +2,7 @@
 
 package main
 
-// athanor passerelle TOOL ARGUMENTS...: the PC side of the gateways of system/bin (adb, blender, install-windows,
+// athanor gateway TOOL ARGUMENTS...: the PC side of the gateways of system/bin (adb, blender, install-windows,
 // pc-exec, roblox-studio, tool, unreal-cmd, unreal-editor, unreal-uat, windows-var) in WSL, run outside
 // Claude's sandbox (by the bridge, or by the pilot). The gateway keeps its name on Claude's PATH: inside the
 // sandbox it hands the command to the bridge; outside, it runs this, with the same checks, messages and
@@ -153,12 +153,12 @@ func (p *passerelle) lancerWindows(detache bool, prog string, args ...string) in
 		if strings.HasPrefix(prog, "/") || estWindows {
 			prog = versWindowsP(prog)
 		}
-		isole := []string{"--isole"}
+		isole := []string{"isolate"}
 		if ici {
-			isole = append(isole, "--ici") // native Windows: a detached program goes through Athanor.exe too, out of the cycle's job
+			isole = append(isole, "--here") // native Windows: a detached program goes through Athanor.exe too, out of the cycle's job
 		}
 		if detache {
-			return p.lancer(exe, append(append(isole, "--detache", "--"), append([]string{prog}, args...)...)...)
+			return p.lancer(exe, append(append(isole, "--detach", "--"), append([]string{prog}, args...)...)...)
 		}
 		// A cancelled command (the bridge stops this process group) only stops the Linux side of WSL
 		// interop: the Windows process tree is stopped explicitly, from the PID Athanor.exe writes.
@@ -169,7 +169,7 @@ func (p *passerelle) lancerWindows(detache bool, prog string, args ...string) in
 		f.Close()
 		pidF := f.Name()
 		defer os.Remove(pidF)
-		c := commande(exe, append([]string{"--isole", "--pid", versWindowsP(pidF), "--", prog}, args...)...)
+		c := commande(exe, append([]string{"isolate", "--pid", versWindowsP(pidF), "--", prog}, args...)...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, p.sortie, p.erreur
 		if err := c.Start(); err != nil {
 			return codeCommande(err, c)
@@ -289,11 +289,12 @@ func (p *passerelle) windowsVar(args []string) int {
 }
 
 func (p *passerelle) pcExec(args []string) int {
-	// --garder: kept open on purpose, out of the cycle (its pilot starts it, detache_pilote.go), its PID said to stop
-	// it later; anything else a cycle starts stops with it
+	// --keep: kept open on purpose, out of the cycle (its pilot starts it, detache_pilote.go), its PID said to stop
+	// it later; anything else a cycle starts stops with it. --garder: its name before 3.6.0, in the guides of the
+	// projects an older version set up (Claude calls the gateway by its name: anciens_noms.go never sees it).
 	admin, garder := false, false
-	for len(args) > 0 && (args[0] == "--admin" || args[0] == "--garder") {
-		admin, garder = admin || args[0] == "--admin", garder || args[0] == "--garder"
+	for len(args) > 0 && (args[0] == "--admin" || args[0] == "--keep" || args[0] == "--garder") {
+		admin, garder = admin || args[0] == "--admin", garder || args[0] != "--admin"
 		args = args[1:]
 	}
 	prog := argGH(args, 0)
@@ -301,7 +302,7 @@ func (p *passerelle) pcExec(args []string) int {
 		args = args[1:]
 	}
 	if prog == "" || !fichierP(prog) {
-		p.refus(2, "Usage: pc-exec [--admin | --garder] PATH/program.exe [arguments...]")
+		p.refus(2, "Usage: pc-exec [--admin | --keep] PATH/program.exe [arguments...]")
 	}
 	reel := realpathP(prog)
 	if !prefixeP(reel, p.kit+"/tools/windows/") && !prefixeP(reel, p.projet+"/") &&
@@ -716,7 +717,7 @@ func (p *passerelle) robloxStudio(args []string) int {
 }
 
 // ouvrirWindows: the Windows program an MCP server drives (the "ouvrir" of the catalog or of the library,
-// athanor mcp-ouvrir, before each cycle), opened without blocking, on Claude's desktop when that option is
+// athanor mcp-open, before each cycle), opened without blocking, on Claude's desktop when that option is
 // on. PROGRAM: C:\...\name.exe; the project's files among the arguments are converted.
 func (p *passerelle) ouvrirWindows(args []string) int {
 	prog := argGH(args, 0)
@@ -855,21 +856,21 @@ var attenteAdmin = 5 * time.Second
 var passerellesGo = map[string]bool{"adb": true, "blender": true, "install-windows": true, "pc-exec": true, "roblox-studio": true,
 	"tool": true, "unreal-cmd": true, "unreal-editor": true, "unreal-uat": true, "windows-var": true,
 	// the pilot's own steps (never one of Claude's commands, never through the bridge)
-	"rojo-construire": true, "ouvrir-windows": true,
+	"rojo-build": true, "windows-open": true,
 	// Roblox Studio's MCP server on macOS and Linux (roblox_ailleurs.go), started by Claude Code
 	"roblox-mcp": true}
 
 // passerellesMac: what macOS runs of them (its applications run directly; Roblox Studio is opened, and its
 // MCP server started, by the pilot and by Claude Code).
-var passerellesMac = map[string]bool{"roblox-studio": true, "roblox-mcp": true, "rojo-construire": true}
+var passerellesMac = map[string]bool{"roblox-studio": true, "roblox-mcp": true, "rojo-build": true}
 
 func lancerPasserelle(args []string) (code int) {
 	if runtime.GOOS == "darwin" && (len(args) < 1 || !passerellesMac[args[0]]) {
-		fmt.Fprintln(os.Stderr, "athanor passerelle: WSL and native Windows only (on macOS: roblox-studio, roblox-mcp)")
+		fmt.Fprintln(os.Stderr, "athanor gateway: WSL and native Windows only (on macOS: roblox-studio, roblox-mcp)")
 		return 2
 	}
 	if len(args) < 1 || !passerellesGo[args[0]] {
-		fmt.Fprintln(os.Stderr, "usage: athanor passerelle adb|blender|install-windows|pc-exec|roblox-studio|tool|unreal-cmd|unreal-editor|unreal-uat|windows-var ARGUMENTS...")
+		fmt.Fprintln(os.Stderr, "usage: athanor gateway adb|blender|install-windows|pc-exec|roblox-studio|tool|unreal-cmd|unreal-editor|unreal-uat|windows-var ARGUMENTS...")
 		return 2
 	}
 	kit := os.Getenv("KIT")
@@ -910,12 +911,12 @@ func lancerPasserelle(args []string) (code int) {
 		return p.tool(reste)
 	case "windows-var":
 		return p.windowsVar(reste)
-	case "rojo-construire":
+	case "rojo-build":
 		if len(reste) != 2 {
 			return 2
 		}
 		return p.construireRojo(cheminOutil(reste[0]), cheminOutil(reste[1]))
-	case "ouvrir-windows":
+	case "windows-open":
 		return p.ouvrirWindows(reste)
 	case "roblox-mcp":
 		return p.robloxMCP(reste)

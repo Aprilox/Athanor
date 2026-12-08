@@ -1,7 +1,7 @@
 package main
 
-// athanor github etat | pousser | publie | auto | branche | delier | suivre | identite | regler-identite |
-// identite-pilote | tester | enregistrer | lier: what system/github.sh did, in Go on every system (WSL,
+// athanor github status | push | published | auto | branch | unlink | move | identity | set-identity |
+// pilot-identity | test | save | link: what system/github.sh did, in Go on every system (WSL,
 // Linux, macOS, native Windows), the same files in the same place (~/.local/share/athanor/github, the
 // user profile's in native Windows, as Git Bash named it), the same messages and exit codes.
 //
@@ -49,6 +49,16 @@ func donneesGitHub() string {
 }
 
 // cheminProjetGH: the logical path the pilot uses (cd + pwd), as given when the folder is gone.
+// projetIntrouvableGH: a github sub-command's PROJECT that names no folder, said on the error output (exit code 2).
+func projetIntrouvableGH(sous, p string) int {
+	if p == "" {
+		fmt.Fprintf(os.Stderr, "athanor github %s: the project's folder is missing.\n", sous)
+	} else {
+		fmt.Fprintf(os.Stderr, "athanor github %s: project folder not found: %s\n", sous, p)
+	}
+	return 2
+}
+
 func cheminProjetGH(p string) (string, bool) {
 	p = strings.TrimSuffix(p, "/")
 	if p == "" {
@@ -546,18 +556,18 @@ func pousserGH(args []string, w io.Writer) int {
 		switch {
 		case a == "--auto":
 			auto = true
-		case strings.HasPrefix(a, "--malgre="):
-			malgre = strings.TrimPrefix(a, "--malgre=")
-		case strings.HasPrefix(a, "--remplacer="):
+		case strings.HasPrefix(a, "--anyway="):
+			malgre = strings.TrimPrefix(a, "--anyway=")
+		case strings.HasPrefix(a, "--replace="):
 			// the user chose to replace GitHub's branch, as it was when they saw it (that commit, no newer)
-			remplacer = strings.TrimPrefix(a, "--remplacer=")
+			remplacer = strings.TrimPrefix(a, "--replace=")
 		default:
 			projet = a
 		}
 	}
 	projet, ok := cheminProjetGH(projet)
 	if !ok {
-		fmt.Fprintln(w, "Usage: athanor github pousser PROJECT")
+		fmt.Fprintln(w, "Usage: athanor github push PROJECT")
 		return 1
 	}
 	defer publierSuiviGH(projet)
@@ -785,10 +795,12 @@ func secoursSSHGH() string {
 // publieGH: one of these files is in a commit already pushed to GitHub (0), else 1.
 func publieGH(args []string) int {
 	if len(args) < 2 {
-		return 1
+		fmt.Fprintln(os.Stderr, "Usage: athanor github published PROJECT COMMIT")
+		return 2
 	}
 	projet, ok := cheminProjetGH(args[0])
 	if !ok {
+		projetIntrouvableGH("published", args[0])
 		return 1
 	}
 	d := dossierGH(projet)
@@ -829,7 +841,7 @@ func atelierPartageGH(projet string) bool {
 func reglageGH(cle string, args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH(cle, argGH(args, 0))
 	}
 	d := dossierGH(projet)
 	if !existeGH(d + "/reglages") {
@@ -849,7 +861,7 @@ func reglageGH(cle string, args []string, w io.Writer) int {
 	switch cle {
 	case "auto":
 		r.Auto = valeur != "0"
-	case "partage":
+	case "share":
 		// at once in .git/info/exclude (Claude's next commit already follows it); switched off, what was
 		// shared leaves the index (the files stay in the folder; the next push removes them from GitHub)
 		avant := r.Atelier
@@ -861,7 +873,7 @@ func reglageGH(cle string, args []string, w io.Writer) int {
 		if avant && !r.Atelier {
 			_ = gitP(projet, nil, "rm", "-r", "--cached", "-q", "--ignore-unmatch", "--", ".athanor").Run()
 		}
-	case "branche":
+	case "branch":
 		r.Branche = valeur
 		if valeur == "" {
 			r.Branche = "main"
@@ -889,7 +901,7 @@ func argGH(a []string, i int) string {
 func delierGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("unlink", argGH(args, 0))
 	}
 	d := dossierGH(projet)
 	if !estDossierGH(d) {
@@ -927,8 +939,11 @@ func delierGH(args []string, w io.Writer) int {
 func suivreGH(args []string, w io.Writer) int {
 	ancien, ok1 := cheminProjetGH(argGH(args, 0))
 	nouveau, ok2 := cheminProjetGH(argGH(args, 1))
-	if !ok1 || !ok2 {
-		return 2
+	if !ok1 {
+		return projetIntrouvableGH("move", argGH(args, 0))
+	}
+	if !ok2 {
+		return projetIntrouvableGH("move", argGH(args, 1))
 	}
 	a, n := dossierGH(ancien), dossierGH(nouveau)
 	if a == n || !estDossierGH(a) {
@@ -1141,7 +1156,7 @@ func sortStable[T any](l []T, moins func(a, b T) bool) {
 func reglerIdentiteGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("set-identity", argGH(args, 0))
 	}
 	if !nomAuteurValideGH(argGH(args, 1)) {
 		fmt.Fprintln(w, "Invalid name.")
@@ -1171,7 +1186,7 @@ func reglerIdentiteGH(args []string, w io.Writer) int {
 func identitePiloteGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("pilot-identity", argGH(args, 0))
 	}
 	id := lireIdentiteGH(dossierGH(projet))
 	if id.nom == "" || id.email == "" {
@@ -1244,13 +1259,13 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 	reste := append([]string{}, args[1:]...)
 	// the project folders as this system names them (the application gives them as Windows does)
 	switch args[0] {
-	case "pousser":
+	case "push":
 		for i, a := range reste {
 			if !strings.HasPrefix(a, "--") {
 				reste[i] = cheminNatifPilote(a)
 			}
 		}
-	case "suivre":
+	case "move":
 		for i := 0; i < len(reste) && i < 2; i++ {
 			reste[i] = cheminNatifPilote(reste[i])
 		}
@@ -1259,21 +1274,21 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 			reste[0] = cheminNatifPilote(reste[0])
 		}
 	}
-	// what the Overview shows of GitHub, after what changes it (pousser writes it itself)
+	// what the Overview shows of GitHub, after what changes it (push writes it itself)
 	switch args[0] {
-	case "lier", "etat", "auto", "branche", "partage", "delier", "recuperer", "enregistrer", "pcs-activer":
+	case "link", "status", "auto", "branch", "share", "unlink", "pull", "save", "pcs-enable":
 		if len(reste) > 0 {
 			defer publierSuiviGH(reste[0])
 		}
 	}
 	switch args[0] {
-	case "lier":
+	case "link":
 		return lierGH(reste, w), true
-	case "etat":
+	case "status":
 		return etatGH(reste, w), true
 	case "pcs":
 		return pcsGH(reste, w), true
-	case "pcs-activer":
+	case "pcs-enable":
 		code := pcsActiverGH(reste, w)
 		if code == 0 && argGH(reste, 1) == "1" {
 			partagerEtPousserGH(reste[0], w) // the others get the request and the plan at once
@@ -1281,49 +1296,49 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 		return code, true
 	case "pcs-machine":
 		return pcsMachineGH(args[1:], w), true
-	case "pousser":
+	case "push":
 		return pousserGH(reste, w), true
-	case "publie":
+	case "published":
 		return publieGH(reste), true
-	case "auto", "branche", "partage":
+	case "auto", "branch", "share":
 		code := reglageGH(args[0], reste, w)
-		if code == 0 && args[0] == "partage" && argGH(reste, 1) == "1" {
+		if code == 0 && args[0] == "share" && argGH(reste, 1) == "1" {
 			partagerEtPousserGH(reste[0], w) // after reglageGH: it holds the lock the push takes
 		}
 		return code, true
-	case "delier":
+	case "unlink":
 		return delierGH(reste, w), true
-	case "cle-deploiement":
+	case "deploy-key":
 		return cleDeploiementGH(reste, w), true
-	case "suivre":
+	case "move":
 		return suivreGH(reste, w), true
-	case "identite":
+	case "identity":
 		return identiteGHCommande(reste, w), true
-	case "regler-identite":
+	case "set-identity":
 		return reglerIdentiteGH(reste, w), true
-	case "identite-pilote":
+	case "pilot-identity":
 		return identitePiloteGH(reste, w), true
-	case "recuperer":
+	case "pull":
 		return recupererGH(reste, w), true
-	case "connecter":
+	case "connect":
 		return connecterGH(args[1:], w), true
-	case "deconnecter":
+	case "disconnect":
 		return deconnecterGH(args[1:], w), true
-	case "garder-acces":
+	case "keep-access":
 		return garderAccesGH(args[1:], w), true
-	case "oublier-acces":
+	case "forget-access":
 		return oublierAccesGH(args[1:], w), true
-	case "signer":
+	case "sign":
 		return signerGH(args[1:], w), true
-	case "ne-plus-signer":
+	case "stop-signing":
 		return nePlusSignerGH(args[1:], w), true
-	case "connexion":
+	case "connection":
 		return connexionGHCommande(args[1:], w), true
-	case "lier-compte":
+	case "link-account":
 		return lierCompteGH(reste, w), true
-	case "tester":
+	case "test":
 		return testerGH(reste, w), true
-	case "enregistrer":
+	case "save":
 		return enregistrerGH(reste, w), true
 	}
 	return 0, false
@@ -1359,7 +1374,7 @@ func reponseTestDetail(w io.Writer, ok bool, detail, modele string, args ...stri
 func testerGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("test", argGH(args, 0))
 	}
 	d := dossierGH(projet)
 	r, lie := lireReglagesGH(d)
@@ -1521,7 +1536,7 @@ func partagerEtPousserGH(projet string, w io.Writer) {
 func enregistrerGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
-		return 2
+		return projetIntrouvableGH("save", argGH(args, 0))
 	}
 	if _, _, raison := lireProjetGH(projet); raison == "detourne" {
 		fmt.Fprintln(w, "GitHub: not pushed, the project's .git folder points elsewhere.")

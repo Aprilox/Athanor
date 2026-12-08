@@ -26,19 +26,19 @@ var (
 
 // lirePCsProjet: athanor github pcs for the project (published too when publier), kept for the pages.
 func (s *Serveur) lirePCsProjet(p Projet, publier bool) (VuePCs, error) {
-	args := []string{"--pilote", "0"}
+	args := []string{"--pilot", "0"}
 	if p.PiloteActif() {
 		args[1] = "1"
 	}
 	if publier {
-		args = append(args, "--publier")
+		args = append(args, "--publish")
 	}
 	// the master's direct address, encrypted, goes with its presence (equipe_directe.go); "aucun" removes it
 	lien := "aucun"
 	if s.lireDirect(p).Role == "maitre" {
 		lien = firstNonEmpty(s.lienMaitre(p), "aucun")
 	}
-	args = append(args, "--lien", lien)
+	args = append(args, "--link", lien)
 	out, err := s.executerGitHub(p, 60*time.Second, "pcs", args...)
 	var v VuePCs
 	if err == nil {
@@ -201,7 +201,7 @@ func (s *Serveur) apiPCsActiver(w http.ResponseWriter, r *http.Request) {
 	if c.Actif {
 		val = "1"
 	}
-	out, err := s.executerGitHub(p, 90*time.Second, "pcs-activer", val)
+	out, err := s.executerGitHub(p, 90*time.Second, "pcs-enable", val)
 	if err != nil {
 		s.erreur(w, http.StatusBadGateway, firstNonEmpty(derniereLigneTexte(out), err.Error()))
 		return
@@ -232,7 +232,7 @@ func (s *Serveur) apiPCsMachine(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusBadRequest, "A name")
 			return
 		}
-		args = append(args, "--nom", c.Nom, "--capacites", c.Capacites, "--mots", c.Mots)
+		args = append(args, "--name", c.Nom, "--capabilities", c.Capacites, "--keywords", c.Mots)
 	}
 	out, err := executerKitArgs(s.kitCourant(), 45*time.Second, args...)
 	var m MachinePC

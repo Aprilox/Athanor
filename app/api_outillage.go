@@ -229,6 +229,9 @@ func (s *Serveur) apiReparer(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusNotFound, "Unknown check")
 		return
 	}
+	if g := v.Reparation.Genre; (g == "fenetre" || g == "windows") && s.fenetreAilleurs(w, r, g == "windows", v.Reparation.Args...) {
+		return
+	}
 	msg, err := v.Reparer(s.kitCourant())
 	if err != nil {
 		s.erreur(w, http.StatusBadRequest, err.Error())
@@ -278,7 +281,7 @@ func (s *Serveur) apiBarriere(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"message_key": "Sandbox test started (1 to 2 minutes).", "tache": t.ID})
 }
 
-// apiRecompiler: athanor reparer --recompiler, by this very executable, its output in the task.
+// apiRecompiler: athanor rebuild --compile, by this very executable, its output in the task.
 func (s *Serveur) apiRecompiler(w http.ResponseWriter, r *http.Request) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -286,7 +289,7 @@ func (s *Serveur) apiRecompiler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := NouvelleTache("recompiler", "Rebuild Athanor")
-	t.Lancer(commande(exe, "reparer", "--recompiler", s.kitCourant().Racine), nil)
+	t.Lancer(commande(exe, "rebuild", "--compile", s.kitCourant().Racine), nil)
 	s.ecrireJSON(w, map[string]any{"message_key": "Rebuild started: the output is below; restart the app when it is done.", "tache": t.ID})
 }
 
@@ -309,16 +312,22 @@ func (s *Serveur) apiInstaller(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if runtime.GOOS != "windows" { // Linux, macOS: the installer runs in a terminal (it asks for the password once)
-		if err := fenetreKit(s.kitCourant(), "Athanor", "installer"); err != nil {
+		if s.fenetreAilleurs(w, r, false, "install") {
+			return
+		}
+		if err := fenetreKit(s.kitCourant(), "Athanor", "install"); err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		s.msg(w, "Installer opened in a window. When it is done, come back here and run “Check everything”.")
 		return
 	}
-	commande := "installer-windows" // WSL2, its network, then athanor installer in WSL, administrator rights
+	commande := "install-wsl" // WSL2, its network, then athanor install in WSL, administrator rights
 	if modeNatif.Load() {
-		commande = "installer-natif" // native Windows: Git for Windows, jq, Python, Claude Code for Windows
+		commande = "install-native" // native Windows: Git for Windows, jq, Python, Claude Code for Windows
+	}
+	if s.fenetreAilleurs(w, r, true, commande) {
+		return
 	}
 	if err := fenetreWindows(s.kitCourant(), "Athanor - installation", commande); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
@@ -493,7 +502,7 @@ func (s *Serveur) apiEcran(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c := commandeKit(s.kitCourant(), "ecran", "capture", p.Dossier)
+	c := commandeKit(s.kitCourant(), "screen", "capture", p.Dossier)
 	cacherFenetre(c)
 	png, err := c.Output()
 	if err != nil || len(png) < 8 || string(png[1:4]) != "PNG" {
@@ -602,13 +611,13 @@ func (s *Serveur) apiEtapeTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	k := s.kitCourant()
 	id := r.URL.Query().Get("id")
-	titre, args := "Install everything", []string{"installer"}
+	titre, args := "Install everything", []string{"install"}
 	switch id {
 	case "installer":
 	case "github-connecter": // gh's sign-in: a code and an address to open on any device
-		titre, args = "Connect to GitHub", []string{"github", "connecter"}
+		titre, args = "Connect to GitHub", []string{"github", "connect"}
 	case "github-garder-acces": // the connection completed: one sign-in kept (repositories created, checks read)
-		titre, args = "Complete the connection to GitHub", []string{"github", "garder-acces"}
+		titre, args = "Complete the connection to GitHub", []string{"github", "keep-access"}
 	case "github-creer": // a new private repository: one sign-in to create it, then the computer's connection
 		p, ok := s.projetRequis(w, r)
 		if !ok {
@@ -627,7 +636,7 @@ func (s *Serveur) apiEtapeTerminal(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("auto") == "0" {
 			auto = "0"
 		}
-		titre, args = "Create a private repository", argsGitHub(p, "lier", "creer", nom, auto, branche, "0")
+		titre, args = "Create a private repository", argsGitHub(p, "link", "create", nom, auto, branche, "0")
 	default:
 		v := s.trouverVerif(id)
 		if v == nil {

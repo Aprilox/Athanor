@@ -6,6 +6,7 @@ package main
 // flashed on the screen. Started from the application (no console to share), nothing changes.
 
 import (
+	"fmt"
 	"os"
 	"syscall"
 	"unsafe"
@@ -16,10 +17,41 @@ var pAttachConsole = kernel32.NewProc("AttachConsole")
 // partagerConsoleParent: attached to the parent's console. Standard handles that were already given (pipes:
 // an MCP server's, a gateway's output read by Claude) stay those: the console only fills in the missing ones.
 func partagerConsoleParent() bool {
-	return garderHandles(func() bool {
+	var sortie, erreur bool // given no output (error output) by the program that started this one
+	for _, x := range []struct {
+		n       int
+		manquer *bool
+	}{{syscall.STD_OUTPUT_HANDLE, &sortie}, {syscall.STD_ERROR_HANDLE, &erreur}} {
+		h, _ := syscall.GetStdHandle(x.n)
+		*x.manquer = h == 0 || h == syscall.InvalidHandle
+	}
+	if !garderHandles(func() bool {
 		r, _, _ := pAttachConsole.Call(uintptr(^uint32(0))) // ATTACH_PARENT_PROCESS
 		return r != 0
-	})
+	}) {
+		return false
+	}
+	// A terminal (cmd, PowerShell, an SSH session) gives a Windows-subsystem program no standard handles, and
+	// os.Stdout keeps the missing one it had at the start: a command typed there said nothing, not even an error.
+	// The missing ones write to the shared console. Its input stays as it was: the terminal does not wait for a
+	// windowed program, its prompt is back and reads the keyboard; the messages start on a line of their own.
+	for _, x := range []struct {
+		n       int
+		manque  bool
+		fichier **os.File
+	}{{syscall.STD_OUTPUT_HANDLE, sortie, &os.Stdout}, {syscall.STD_ERROR_HANDLE, erreur, &os.Stderr}} {
+		if !x.manque {
+			continue
+		}
+		if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
+			*x.fichier = f
+			pSetStdHandle.Call(uintptr(uint32(x.n)), f.Fd())
+		}
+	}
+	if sortie {
+		fmt.Fprintln(os.Stdout)
+	}
+	return true
 }
 
 // garderHandles: runs attacher (a call that gives the process a console); the standard handles already

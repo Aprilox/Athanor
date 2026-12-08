@@ -1,9 +1,9 @@
 package main
 
-// athanor sante ID [KIT]: one check of Setup & health, on the pilot's side (WSL or Linux, native Windows,
+// athanor health ID [KIT]: one check of Setup & health, on the pilot's side (WSL or Linux, native Windows,
 // macOS), with the lines and exit codes the application reads (its summary picks the lines that say
-// MISSING, FAIL, ERROR, NOT FOUND, ABSENT, UNREACHABLE…). athanor sante --reparer ID [KIT]: the automatic
-// repair of that check. athanor jeton-claude: Claude Code's own sign-in (claude setup-token), in a window.
+// MISSING, FAIL, ERROR, NOT FOUND, ABSENT, UNREACHABLE…). athanor health --repair ID [KIT]: the automatic
+// repair of that check. athanor claude-token: Claude Code's own sign-in (claude setup-token), in a window.
 // The commands run in the kit folder (the application starts them there), with the kit's .env loaded
 // (KEY=VALUE lines, never executed) and ~/.local/bin and system/bin first in the PATH.
 
@@ -25,10 +25,10 @@ import (
 )
 
 func init() {
-	enregistrerCommande("sante", "sante ID [KIT] | sante --reparer ID [KIT]: one check of Setup & health and its automatic repair (the application)", lancerSante)
-	enregistrerCommande("jeton-claude", "jeton-claude [KIT]: Claude Code's sign-in, which shows the subscription's token (claude setup-token; the application, in a window)", lancerJetonClaude)
-	enregistrerCommande("reparation", "reparation INSTRUCTION_FILE: a Claude session that repairs the kit, outside the sandbox (the application's Setup & health)", lancerReparation)
-	enregistrerCommande("tester-cage", "tester-cage: a short Claude session really tries to leave the sandbox (the application's Setup & health)", lancerTesterCage)
+	enregistrerCommande("health", "health ID [KIT] | health --repair ID [KIT]: one check of Setup & health and its automatic repair (the application)", lancerSante)
+	enregistrerCommande("claude-token", "claude-token [KIT]: Claude Code's sign-in, which shows the subscription's token (claude setup-token; the application, in a window)", lancerJetonClaude)
+	enregistrerCommande("repair", "repair INSTRUCTION_FILE: a Claude session that repairs the kit, outside the sandbox (the application's Setup & health)", lancerReparation)
+	enregistrerCommande("test-sandbox", "test-sandbox [KIT]: a short Claude session really tries to leave the sandbox (the application's Setup & health)", lancerTesterCage)
 }
 
 // kitSante: the kit folder of a check (its argument, else the current folder), with its .env loaded and
@@ -137,11 +137,14 @@ func premiereLigneSante(s string) string {
 
 func lancerSante(args []string) int {
 	reparer := false
-	if len(args) > 0 && args[0] == "--reparer" {
+	if len(args) > 0 && args[0] == "--repair" {
 		reparer, args = true, args[1:]
 	}
+	if !argsValides("health", args, 2) {
+		return 2
+	}
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: athanor sante [--reparer] ID [KIT]")
+		fmt.Fprintln(os.Stderr, "usage: athanor health [--repair] ID [KIT]")
 		return 2
 	}
 	id := args[0]
@@ -155,7 +158,7 @@ func lancerSante(args []string) int {
 	}
 	f := verifSante(runtime.GOOS, id)
 	if f == nil {
-		fmt.Fprintf(os.Stderr, "athanor sante: unknown check %q\n", id)
+		fmt.Fprintf(os.Stderr, "athanor health: unknown check %q\n", id)
 		return 2
 	}
 	return f(kit)
@@ -390,14 +393,14 @@ func santeAdmin(string) int {
 	return 0
 }
 
-// santeOutilsPC: the PC tools detected (athanor detecter, into logs/detection), the head of PC_TOOLS.md.
+// santeOutilsPC: the PC tools detected (athanor detect, into logs/detection), the head of PC_TOOLS.md.
 func santeOutilsPC(kit string) int {
 	projet := filepath.Join(kit, "logs", "detection")
 	_ = os.MkdirAll(projet, 0o755)
 	_ = os.MkdirAll(filepath.Join(kit, "tools"), 0o755)
 	_ = os.Setenv("PROJECT", projet)
 	if exe, err := os.Executable(); err == nil {
-		c := commande(exe, "detecter", kit)
+		c := commande(exe, "detect", kit)
 		c.Dir = kit
 		_ = c.Run()
 	}
@@ -433,7 +436,7 @@ func santeOutilsKit(kit string) int {
 		direSante("%s ERROR: its autotest fails (Rebuild Athanor)", nom)
 		return 1
 	}
-	c := commande(exe, "autotest", kit)
+	c := commande(exe, "self-test", kit)
 	c.Dir = kit
 	if c.Run() != nil {
 		direSante("%s ERROR: its autotest fails (Rebuild Athanor)", nom)
@@ -612,7 +615,7 @@ func reparerSante(id, kit string) int {
 	case "outils_kit":
 		return reparerOutilsKit(kit)
 	}
-	fmt.Fprintf(os.Stderr, "athanor sante: no automatic repair for %q\n", id)
+	fmt.Fprintf(os.Stderr, "athanor health: no automatic repair for %q\n", id)
 	return 2
 }
 
@@ -702,6 +705,9 @@ func reparerOutilsKit(kit string) int {
 
 // lancerJetonClaude: claude setup-token in this window (sign in in the browser, the token is shown).
 func lancerJetonClaude(args []string) int {
+	if !argsValides("claude-token", args, 1) {
+		return 2
+	}
 	kitSante(args)
 	chemin, err := exec.LookPath("claude")
 	if err != nil {

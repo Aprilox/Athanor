@@ -435,13 +435,13 @@ func appliquerAuCode(kit, code string) (appliques, aVoir []string, err error) {
 
 func lancerCorrectionsExt(action, kit string, args []string, w io.Writer) int {
 	switch action {
-	case "corrections":
+	case "fixes":
 		b, _ := json.Marshal(lireRapports(kit))
 		fmt.Fprintln(w, string(b))
 		return 0
-	case "appliquer-corrections":
+	case "apply-fixes":
 		if len(args) < 1 {
-			fmt.Fprintln(w, "usage: athanor extensions appliquer-corrections KIT FOLDER_OF_ATHANORS_CODE")
+			fmt.Fprintln(w, "usage: athanor extensions apply-fixes KIT FOLDER_OF_ATHANORS_CODE")
 			return 2
 		}
 		a, v, err := appliquerAuCode(kit, abspathOS(args[0]))

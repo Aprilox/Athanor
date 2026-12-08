@@ -4,12 +4,12 @@ package main
 // connection's key pushes, but GitHub's API is out of its reach: creating a repository and reading its
 // checks (GitHub Actions, outil_github_ci.go) need a sign-in. Connecting keeps it: GitHub's token, in
 // Athanor's data next to the key (out of Claude's reach in a sandbox), which also lets Disconnect take the
-// key off the account. A computer connected before 3.5.2 completes its connection once (garder-acces).
+// key off the account. A computer connected before 3.5.2 completes its connection once (keep-access).
 // The token opens the account's repositories: keeping it is keeping that power on the disk (revocable
 // on GitHub, Settings > Applications).
 //
-//   athanor github garder-acces     complete the connection: the sign-in window, its token kept
-//   athanor github oublier-acces    the token removed from this computer (the key alone pushes on)
+//   athanor github keep-access     complete the connection: the sign-in window, its token kept
+//   athanor github forget-access    the token removed from this computer (the key alone pushes on)
 
 import (
 	"encoding/json"
@@ -45,7 +45,7 @@ func lireAccesGH() (accesGardeGH, bool) {
 // accesGardePresentGH: this computer's connection keeps its sign-in (repositories created, checks read).
 func accesGardePresentGH() bool { return lireConnexionGH().AccesGarde }
 
-// garderAccesGH: athanor github garder-acces: the connection completed, one sign-in kept (its account only).
+// garderAccesGH: athanor github keep-access: the connection completed, one sign-in kept (its account only).
 func garderAccesGH(args []string, w io.Writer) int {
 	errw := w
 	if w == os.Stdout {
@@ -99,7 +99,7 @@ func garderJetonSessionGH(ses *sessionGH) error {
 	return ecrireAtomique(fichierAccesGH(), b, 0o600)
 }
 
-// oublierAccesGH: athanor github oublier-acces.
+// oublierAccesGH: athanor github forget-access.
 func oublierAccesGH(args []string, w io.Writer) int {
 	if err := os.Remove(fichierAccesGH()); err != nil && !os.IsNotExist(err) {
 		fmt.Fprintln(w, "Cannot remove it: "+err.Error())

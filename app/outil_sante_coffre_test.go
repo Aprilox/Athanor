@@ -140,7 +140,7 @@ func TestTesterCoffreReel(t *testing.T) {
 	modeNatif.Store(runtime.GOOS == "windows")
 	t.Cleanup(func() { modeNatif.Store(ancien) })
 	ok := s.testerCoffre(Kit{Racine: kit}, func(l string) { t.Log(l) }, func(projet string) error {
-		cmd := exec.Command(exe, "tester-coffre", kit, projet, c.chemin)
+		cmd := exec.Command(exe, "test-vault", kit, projet, c.chemin)
 		cmd.Dir, cmd.Env = kit, env
 		out, err := cmd.CombinedOutput()
 		t.Log(strings.TrimSpace(string(out)))

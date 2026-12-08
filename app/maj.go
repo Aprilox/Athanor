@@ -6,7 +6,7 @@ package main
 // executable waits for this one to close, brings the tool folder to its version (embarque.go: settings,
 // token, projects, logs/ and tools/ kept) and opens Athanor again. Running pilots go on.
 //
-// Only for an executable that carries the kit's files (a release, or athanor construire), never for a copy
+// Only for an executable that carries the kit's files (a release, or athanor build), never for a copy
 // of the source code (git pull there).
 
 import (
@@ -32,7 +32,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("mise-a-jour", "mise-a-jour KIT PID: run by the new executable an update downloaded: waits for the application PID to close, brings the tool folder KIT to its version and opens Athanor again", lancerMiseAJour)
+	enregistrerCommande("update", "update KIT PID: run by the new executable an update downloaded: waits for the application PID to close, brings the tool folder KIT to its version and opens Athanor again", lancerMiseAJour)
 }
 
 // apiDerniereVersion: GitHub's latest release of Athanor (ATHANOR_MAJ_API: the test harness's stand-in,
@@ -452,7 +452,7 @@ func installerMaj(k Kit, fin func()) error {
 	go func() {
 		f, err := preparerMaj(k)
 		if err == nil {
-			err = lancerDetacheExe(f, "mise-a-jour", k.Racine, strconv.Itoa(os.Getpid()))
+			err = lancerDetacheExe(f, "update", k.Racine, strconv.Itoa(os.Getpid()))
 		}
 		majMu.Lock()
 		if err != nil {
@@ -468,16 +468,16 @@ func installerMaj(k Kit, fin func()) error {
 	return nil
 }
 
-// lancerMiseAJour: athanor mise-a-jour KIT PID, by the new executable.
+// lancerMiseAJour: athanor update KIT PID, by the new executable.
 func lancerMiseAJour(args []string) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor mise-a-jour KIT PID")
+		fmt.Fprintln(os.Stderr, "usage: athanor update KIT PID")
 		return 2
 	}
 	kit := args[0]
 	pid, _ := strconv.Atoi(args[1])
 	if !estDossierKit(kit) {
-		fmt.Fprintln(os.Stderr, "athanor mise-a-jour: not a tool folder:", kit)
+		fmt.Fprintln(os.Stderr, "athanor update: not a tool folder:", kit)
 		return 2
 	}
 	tx := textesProgresMaj(langueDuKit(kit))

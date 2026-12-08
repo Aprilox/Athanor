@@ -1,6 +1,6 @@
 # Guide de test — Athanor Hub
 
-Ce guide sert à essayer à la main ce qu'Athanor Hub (3.x) ajoute à Athanor : le hub (accueil, *Projets*, cloche, Guide), le coffre et les accès, Serveurs, le déploiement des projets et les approbations, E-mail, MCP et Athanor distants. La version est 3.0.0 : elle est prête, mais rien n'est poussé ni publié avant la relecture du propriétaire.
+Ce guide sert à essayer à la main ce qu'Athanor Hub (3.x) ajoute à Athanor : le hub (accueil, *Projets*, cloche, Guide), le coffre et les accès, Serveurs, le déploiement des projets et les approbations, E-mail, MCP et Mes Athanor. La version est 3.0.0 : elle est prête, mais rien n'est poussé ni publié avant la relecture du propriétaire.
 
 ## 1. Lancer
 
@@ -29,7 +29,7 @@ Au premier lancement avec des données à part, Athanor dit où il va ranger ses
 cd app
 go run .                 # l'application
 go run . tui             # la même dans le terminal
-go run . construire      # Athanor.exe et athanor dans le dossier Athanor
+go run . build      # Athanor.exe et athanor dans le dossier Athanor
 ```
 
 Lancez vos essais avec `LOCALAPPDATA` (Windows) ou `HOME` et `XDG_*` (Linux, macOS) pointés vers un dossier temporaire, pour la même raison qu'au-dessus.
@@ -54,7 +54,7 @@ La CI (`.github/workflows/ci.yml`) refait tout cela sur Windows, Linux et macOS,
 | Coffre et accès | *Coffre*, *Studio › Accès* | Clés chiffrées, reconnues au collage, testées auprès de leur service, rangées par catégorie, données projet par projet |
 | Serveurs | *Serveurs* | Fiche du serveur en une minute, plans de l'agent à accepter, DNS et HTTPS Cloudflare, déploiements et retour arrière, santé toutes les 15 minutes |
 | Déploiement et approbations | *Accueil*, *Studio › Déploiement*, *Pour vous*, *Journal d'audit* | Une phrase → une carte projet ou serveur → *Lancer* ; le serveur préparé, le site en ligne, les approbations, le bouton rouge |
-| MCP et distants | *Réglages › Athanor distants*, *Réglages › Clients MCP* | Appairage par code **et** accord à l'écran |
+| MCP et Mes Athanor | *Mes Athanor*, *Réglages › Clients MCP* | Appairage par code **et** accord à l'écran |
 
 Chaque partie a sa page dans *Guide* et un tutoriel dans *Guide › Tutoriels* ; le « ? » en haut à droite ouvre l'aide de la page.
 
@@ -115,9 +115,10 @@ Cochez au fur et à mesure. En clair puis en sombre, sur ordinateur puis sur té
 - [ ] *Modifier* : changer le serveur sans retaper le mot de passe est refusé (« Les réglages ont changé : retapez la valeur… ») ; avec le mot de passe, c'est enregistré.
 - [ ] Donner la clé à un projet (*Studio › Accès*) : son pilote reçoit `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_FROM` et `SMTP_PASSWORD`.
 
-### MCP et Athanor distants
+### MCP et Mes Athanor
 
-- [ ] Relier un second Athanor (un autre PC, ou un second lancement avec d'autres données à part) : code affiché, accord à l'écran ; ses projets arrivent sous la forme `nom@instance`.
+- [ ] Ajouter un second Athanor dans *Mes Athanor* (un autre PC, ou un VPS avec `athanor module pair`) : lien et code, accord à l'écran ; *Réglages* › *Ses projets avec les miens* les fait apparaître dans *Projets*, marqués de son nom, et *Démarrer* agit là-bas.
+- [ ] Dans la TUI, *À distance*, un appareil choisi, touche `p` : cocher *Accès à Mes Athanor* et un Athanor, puis *Enregistrer*.
 - [ ] Un client MCP (Claude Desktop ou Claude Code) pilote Athanor après appairage, et rien avant.
 
 ### Sécurité, en passant

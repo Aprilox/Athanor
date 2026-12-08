@@ -1,6 +1,6 @@
 package main
 
-// athanor reparation INSTRUCTION_FILE: the Claude session Setup & health starts to repair the kit (a check
+// athanor repair INSTRUCTION_FILE: the Claude session Setup & health starts to repair the kit (a check
 // that fails, a free request). It works in the kit folder OUTSIDE the sandbox, without sudo, for 30 minutes
 // at most; its stream-json output goes to the application and into logs/reparations.jsonl.
 
@@ -16,7 +16,7 @@ import (
 
 func lancerReparation(args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: athanor reparation INSTRUCTION_FILE")
+		fmt.Fprintln(os.Stderr, "usage: athanor repair INSTRUCTION_FILE")
 		return 2
 	}
 	kit := kitSante(nil)

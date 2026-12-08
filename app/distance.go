@@ -333,7 +333,7 @@ func interditDistance(r *http.Request) bool {
 		return false
 	case strings.HasPrefix(p, "/api/distance"), strings.HasPrefix(p, "/api/instance"),
 		p == "/api/ouvrir", p == "/api/quitter", strings.HasPrefix(p, "/api/mcp"), // the hub's MCP and its pairing: local only
-		p == "/api/clients", p == "/api/annonce", p == "/api/instances", p == "/api/distants", // MCP clients, the instances of this PC: the computer only
+		p == "/api/clients", p == "/api/annonce", // MCP clients, this PC's announcement: the computer only
 		strings.HasPrefix(p, "/api/athanors/") && (r.Method != http.MethodPost || strings.HasPrefix(p, "/api/athanors/attentes/")): // My Athanors: a linked one removed (who may open it: apiAthanorModifier)
 		return true
 	case p == "/api/secrets": // Show secrets: the window of the computer only
@@ -399,10 +399,6 @@ func (s *Serveur) gestionDistance(mux http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
-		if r.Method == http.MethodPost && r.URL.Path == "/api/mcp" && s.clientAthanor(r) { // a paired remote hub (hub_distants.go)
-			mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), cleContexte(cleTunnel), true)))
-			return
-		}
 		id := s.appareilValide(r)
 		if id == "" { // without a key: counted per address (distance_limite.go)
 			if ok, attente := s.autoriserSansCle(r); !ok {
@@ -414,11 +410,6 @@ func (s *Serveur) gestionDistance(mux http.Handler) http.Handler {
 			// its form names where it comes from (with "no-referrer", browsers send "Origin: null")
 			w.Header().Set("Referrer-Policy", "same-origin")
 			s.appairer(w, r)
-			return
-		}
-		if r.Method == http.MethodPost && (r.URL.Path == "/api/mcp/appairer" || r.URL.Path == "/api/mcp/appairer/statut") {
-			// another Athanor pairs with this one through its tunnel (sorte athanor only: apiAppairerClient)
-			mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), cleContexte(cleTunnel), true)))
 			return
 		}
 		if id == "" && fichiersPublicsDistance[r.URL.Path] {

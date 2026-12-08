@@ -1,13 +1,13 @@
 package main
 
-// athanor extensions preparer | mcp | tester | connexion: the skills, plugins and MCP servers chosen in the
+// athanor extensions prepare | mcp | test | connection: the skills, plugins and MCP servers chosen in the
 // app for one Claude session (replaces system/extensions.py, same files and outputs).
-//   preparer KIT PROJECT PRIVATE_DIR [--mcp FILE] [--dossier-mcp DIR] [--principal DIR]
+//   prepare KIT PROJECT PRIVATE_DIR [--mcp FILE] [--mcp-dir DIR] [--main DIR]
 //       PRIVATE_DIR/plugin (the project's skills), PRIVATE_DIR/plugins/ (the plugins switched on) and the
 //       MCP file (default PRIVATE_DIR/mcp.json); one summary line
-//   mcp KIT PROJECT FILE [--dossier-mcp DIR] [--principal DIR]   only the MCP file (a parallel worker)
-//   tester KIT PROJECT ID      starts the server in its cage, lists its tools (JSON: the app's Test button)
-//   connexion KIT ID FILE      FILE: the remote server ID alone, as the pilot gives it (the sign-in window)
+//   mcp KIT PROJECT FILE [--mcp-dir DIR] [--main DIR]   only the MCP file (a parallel worker)
+//   test KIT PROJECT ID        starts the server in its cage, lists its tools (JSON: the app's Test button)
+//   connection KIT ID FILE     FILE: the remote server ID alone, as the pilot gives it (the sign-in window)
 // Local servers (stdio) run through athanor mcp-cage (their cage), Windows programs through athanor
 // mcp-windows (WSL interop); in native Windows, both run as they are.
 
@@ -324,7 +324,7 @@ func ajouterCommandeWindows(kit string, s *objetJSON, cmd string, args []string)
 	s.mettre("args", args)
 }
 
-// enveloppeMCPWindows: native Windows, an MCP server started by Athanor.exe (--isole --ici: on the desktop
+// enveloppeMCPWindows: native Windows, an MCP server started by Athanor.exe (isolate --here: on the desktop
 // Claude runs on, no other), its console hidden (CREATE_NO_WINDOW). Claude Code starts its servers without
 // a console of their own: each console program then opened a window of its own (cmd, node, PowerShell, a
 // Windows Terminal), on the user's screen, at every start and end of a session. Athanor.exe has no console
@@ -334,7 +334,7 @@ func enveloppeMCPWindows(kit, cmd string, args []string) (string, []string) {
 	if st, err := os.Stat(exe); err != nil || st.IsDir() || strings.EqualFold(filepath.Clean(cmd), exe) {
 		return cmd, args
 	}
-	return exe, append([]string{"--isole", "--ici", "--fin-tout", "--", cmd}, args...)
+	return exe, append([]string{"isolate", "--here", "--stop-all", "--", cmd}, args...)
 }
 
 func interopWindows() bool {
@@ -854,26 +854,28 @@ func lancerExtensions(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) >= 2 {
 		switch args[0] {
-		case "corrections", "appliquer-corrections": // ext_corrections.go
+		case "fixes", "apply-fixes": // ext_corrections.go
 			return lancerCorrectionsExt(args[0], abspathOS(args[1]), args[2:], os.Stdout)
-		case "tester-skill", "corriger-skill", "appliquer-skill", "annuler-skill": // ext_skill.go
+		case "test-skill", "fix-skill", "apply-skill", "undo-skill": // ext_skill.go
 			if len(args) < 3 || !reIdSur.MatchString(args[2]) {
 				fmt.Fprintln(os.Stderr, "usage: athanor extensions "+args[0]+" KIT ID")
 				return 2
 			}
 			return lancerSkillExt(args[0], abspathOS(args[1]), args[2], os.Stdout)
-		case "mode-blender": // blender_apercu.go: athanor extensions mode-blender KIT ID apercu|arriere-plan|direct
-			if len(args) < 4 || !reIdSur.MatchString(args[2]) || (args[3] != modeBlenderApercu && args[3] != modeBlenderArrierePlan && args[3] != modeBlenderDirect) {
-				fmt.Fprintln(os.Stderr, "usage: athanor extensions mode-blender KIT ID apercu|arriere-plan|direct")
+		case "blender-mode": // blender_apercu.go: athanor extensions blender-mode KIT ID preview|background|direct
+			// the modes' own names (kept in the library) stay as they were
+			mode := map[string]string{"preview": modeBlenderApercu, "background": modeBlenderArrierePlan, "direct": modeBlenderDirect}[argGH(args, 3)]
+			if len(args) < 4 || !reIdSur.MatchString(args[2]) || mode == "" {
+				fmt.Fprintln(os.Stderr, "usage: athanor extensions blender-mode KIT ID preview|background|direct")
 				return 2
 			}
-			if err := ecrireModeBlender(Kit{Racine: abspathOS(args[1])}, args[2], args[3]); err != nil {
+			if err := ecrireModeBlender(Kit{Racine: abspathOS(args[1])}, args[2], mode); err != nil {
 				fmt.Fprintln(os.Stderr, err.Error())
 				return 1
 			}
 			fmt.Println("Saved: it applies from the next cycle.")
 			return 0
-		case "annuler-correction":
+		case "undo-fix":
 			if len(args) < 3 || !reIdSur.MatchString(args[2]) {
 				return 2
 			}
@@ -886,14 +888,14 @@ func lancerExtensions(args []string) int {
 		}
 	}
 	if len(args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: athanor extensions preparer KIT PROJECT PRIVATE_DIR [--mcp FILE] [--dossier-mcp DIR] [--principal DIR] | mcp KIT PROJECT FILE [...] | tester KIT PROJECT ID | corriger KIT PROJECT ID [--appliquer] | annuler-correction KIT ID | corrections KIT | appliquer-corrections KIT CODE | tester-skill KIT ID | corriger-skill KIT ID | connexion KIT ID FILE")
+		fmt.Fprintln(os.Stderr, "usage: athanor extensions prepare KIT PROJECT PRIVATE_DIR [--mcp FILE] [--mcp-dir DIR] [--main DIR] | mcp KIT PROJECT FILE [...] | test KIT PROJECT ID | fix KIT PROJECT ID [--apply] | undo-fix KIT ID | fixes KIT | apply-fixes KIT CODE | test-skill KIT ID | fix-skill KIT ID | apply-skill KIT ID | undo-skill KIT ID | blender-mode KIT ID MODE | connection KIT ID FILE")
 		return 2
 	}
 	action, kit, projet := args[0], abspathOS(args[1]), args[2]
 	switch action {
-	case "corriger": // ext_corriger.go
+	case "fix": // ext_corriger.go
 		return lancerCorrigerExt(kit, projet, args[3:], os.Stdout)
-	case "tester":
+	case "test":
 		sid := ""
 		if len(args) > 3 {
 			sid = args[3]
@@ -907,7 +909,7 @@ func lancerExtensions(args []string) int {
 		b, _ := json.Marshal(r)
 		fmt.Println(string(b))
 		return 0
-	case "connexion":
+	case "connection":
 		sid, fichier := "", ""
 		if len(args) > 3 {
 			sid, fichier = args[2], args[3]
@@ -939,7 +941,7 @@ func lancerExtensions(args []string) int {
 	}
 	choix := choixDuProjetKit(kit, projet)
 	switch action {
-	case "preparer":
+	case "prepare":
 		if len(args) < 4 {
 			return 2
 		}
@@ -947,8 +949,8 @@ func lancerExtensions(args []string) int {
 		_ = os.MkdirAll(prive, 0o755)
 		skills := construirePlugin(kit, choix, prive)
 		plugins := construirePlugins(kit, choix, prive)
-		mcp, notes := construireMCP(kit, choix, firstNonEmpty(o["mcp"], filepath.Join(prive, "mcp.json")), firstNonEmpty(o["dossier-mcp"], projet), o["principal"])
-		notes = append(notes, construireOuvertures(kit, mcp, filepath.Join(prive, "ouvrir.json"), firstNonEmpty(o["dossier-mcp"], projet))...)
+		mcp, notes := construireMCP(kit, choix, firstNonEmpty(o["mcp"], filepath.Join(prive, "mcp.json")), firstNonEmpty(o["mcp-dir"], projet), o["main"])
+		notes = append(notes, construireOuvertures(kit, mcp, filepath.Join(prive, "ouvrir.json"), firstNonEmpty(o["mcp-dir"], projet))...)
 		aucun := func(l []string) string {
 			if len(l) == 0 {
 				return "none"
@@ -966,7 +968,7 @@ func lancerExtensions(args []string) int {
 			return 2
 		}
 		o := optionsExt(args[4:])
-		construireMCP(kit, choix, args[3], firstNonEmpty(o["dossier-mcp"], projet), o["principal"])
+		construireMCP(kit, choix, args[3], firstNonEmpty(o["mcp-dir"], projet), o["main"])
 		return 0
 	}
 	fmt.Fprintln(os.Stderr, "unknown action "+action)

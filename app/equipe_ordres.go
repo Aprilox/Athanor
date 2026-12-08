@@ -174,7 +174,7 @@ var atelierHorsGitFn = func(s *Serveur, p Projet, horsGit bool) error {
 	if horsGit {
 		a = "0"
 	}
-	_, err := s.executerGitHub(p, 2*time.Minute, "partage", a)
+	_, err := s.executerGitHub(p, 2*time.Minute, "share", a)
 	return err
 }
 

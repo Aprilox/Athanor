@@ -1,7 +1,7 @@
 package main
 
 // athanor todo ...: the tasks for the user, what Claude cannot do itself (replaces system/taches.py, same
-// files, same messages); athanor etat-taches PROJECT: their count for the pilot (taches.py etat).
+// files, same messages); athanor task-status PROJECT: their count for the pilot (taches.py etat).
 // .athanor/for-you/tasks.json is Claude's (written here only), replies.json and secrets.env the app's.
 
 import (
@@ -760,7 +760,7 @@ func lancerTodo(args []string) int {
 func lancerEtatTaches(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "usage: athanor etat-taches PROJECT")
+		fmt.Fprintln(os.Stderr, "usage: athanor task-status PROJECT")
 		return 2
 	}
 	fmt.Println(etatTachesJSON(abspathOS(args[0])))

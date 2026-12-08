@@ -75,7 +75,7 @@ func TestDossierChatPortee(t *testing.T) {
 func TestGardeDossiersChat(t *testing.T) {
 	racine := t.TempDir()
 	projet, lecture, ecriture := filepath.Join(racine, "accueil"), filepath.Join(racine, "docs"), filepath.Join(racine, "site")
-	args := []string{"--sans-secrets", projet, ecriture, "--lecture=" + lecture}
+	args := []string{"--no-secrets", projet, ecriture, "--read=" + lecture}
 	appel := func(outil, chemin string) string {
 		b, _ := json.Marshal(map[string]any{"tool_name": outil, "tool_input": map[string]any{"file_path": chemin}, "cwd": projet})
 		return gardeFichiers(args, b)
@@ -133,7 +133,7 @@ func TestGardeDossiersChat(t *testing.T) {
 	}
 	b, _ := os.ReadFile(sortie)
 	r := strings.ReplaceAll(string(b), `\\`, "/")
-	for _, x := range []string{"--sans-secrets", "--lecture=" + filepath.ToSlash(lecture), filepath.ToSlash(ecriture), "Read(**/.env)", "Read(**/secrets.env)", "Read(**/secrets.env.*)"} {
+	for _, x := range []string{"--no-secrets", "--read=" + filepath.ToSlash(lecture), filepath.ToSlash(ecriture), "Read(**/.env)", "Read(**/secrets.env)", "Read(**/secrets.env.*)"} {
 		if !strings.Contains(r, x) {
 			t.Errorf("settings without %q: %s", x, r)
 		}

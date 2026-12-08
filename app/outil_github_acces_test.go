@@ -65,7 +65,7 @@ func TestAccesGardeGH(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(projet, ".athanor"), 0o755)
 	_ = os.Truncate(trace, 0)
 	b.Reset()
-	if code := lierGH([]string{projet, "creer", "site"}, &b); code != 0 || !strings.Contains(b.String(), "with the sign-in kept by this computer's connection") || !strings.Contains(b.String(), "Private repository created: moi/site") {
+	if code := lierGH([]string{projet, "create", "site"}, &b); code != 0 || !strings.Contains(b.String(), "with the sign-in kept by this computer's connection") || !strings.Contains(b.String(), "Private repository created: moi/site") {
 		t.Fatalf("create: %d %s", code, b.String())
 	}
 	tr, _ := os.ReadFile(trace)
@@ -91,7 +91,7 @@ func TestAccesGardeGH(t *testing.T) {
 	projet2 := filepath.Join(t.TempDir(), "site2")
 	_ = os.MkdirAll(filepath.Join(projet2, ".athanor"), 0o755)
 	b.Reset()
-	if code := lierGH([]string{projet2, "creer", "site2"}, &b); code != 0 || !strings.Contains(b.String(), "Signed in as moi.") {
+	if code := lierGH([]string{projet2, "create", "site2"}, &b); code != 0 || !strings.Contains(b.String(), "Signed in as moi.") {
 		t.Fatalf("revoked: %d %s", code, b.String())
 	}
 	if _, err := os.Stat(fichierAccesGH()); err == nil {
@@ -145,7 +145,7 @@ func TestSignerGH(t *testing.T) {
 	t.Setenv("GH_TOKEN", "jeton-de-l-utilisateur")
 	pauseLierGH = 0
 	var b bytes.Buffer
-	if code := signerGH([]string{"--essai"}, &b); code != 1 || !strings.Contains(b.String(), "not connected") {
+	if code := signerGH([]string{"--try"}, &b); code != 1 || !strings.Contains(b.String(), "not connected") {
 		t.Fatalf("signing without a connection: %d %s", code, b.String())
 	}
 	if code := connecterGH(nil, &b); code != 0 {
@@ -154,7 +154,7 @@ func TestSignerGH(t *testing.T) {
 	// the kept sign-in may not put a signing key: the app opens the window, which asks for that right
 	t.Setenv("REFUS_SIGNATURE_GH", "1")
 	b.Reset()
-	if code := signerGH([]string{"--essai"}, &b); code != 3 || !strings.Contains(b.String(), besoinFenetreSignatureGH) || signatureActiveGH() {
+	if code := signerGH([]string{"--try"}, &b); code != 3 || !strings.Contains(b.String(), besoinFenetreSignatureGH) || signatureActiveGH() {
 		t.Fatalf("refused: %d %s", code, b.String())
 	}
 	t.Setenv("REFUS_SIGNATURE_GH", "")
@@ -194,7 +194,7 @@ func TestSignerGH(t *testing.T) {
 	}
 	_ = os.Truncate(trace, 0)
 	b.Reset()
-	if code := signerGH([]string{"--essai"}, &b); code != 0 || !signatureActiveGH() {
+	if code := signerGH([]string{"--try"}, &b); code != 0 || !signatureActiveGH() {
 		t.Fatalf("on again: %d %s", code, b.String())
 	}
 	if tr, _ := os.ReadFile(trace); strings.Contains(string(tr), "auth login") {

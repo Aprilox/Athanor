@@ -79,7 +79,7 @@ func demanderConsentement(titre, texte string) bool {
 			fmt.Fprint(os.Stderr, encore)
 		}
 	}
-	fmt.Fprintf(os.Stderr, "%s\n\n%s\n\nNo terminal to answer in: start Athanor again with --oui to accept.\n", titre, texte)
+	fmt.Fprintf(os.Stderr, "%s\n\n%s\n\nNo terminal to answer in: start Athanor again with --yes to accept.\n", titre, texte)
 	return false
 }
 

@@ -2,12 +2,12 @@
 
 package main
 
-// Athanor.exe installer-windows: the Windows installation of the WSL mode, once (was commands\install.ps1):
+// Athanor.exe install-wsl: the Windows installation of the WSL mode, once (was commands\install.ps1):
 //   1. installs or checks WSL2 (the Linux built into Windows)
 //   2. sets WSL networking to "mirrored" to reach Unreal (MCP) on this PC
-//   3. runs athanor installer in WSL (Claude Code, sandbox, tools)
+//   3. runs athanor install in WSL (Claude Code, sandbox, tools)
 //   4. offers administrator rights for Claude's software installations
-// Athanor.exe installer-natif: what the native Windows mode needs (was commands\install-natif.ps1).
+// Athanor.exe install-native: what the native Windows mode needs (was commands\install-natif.ps1).
 // Athanor.exe wsl COMMAND ARGS: the kit's athanor in its WSL distribution, in this console (was
 // system\windows\wsl-run.ps1, for the .cmd shortcuts).
 // Opened by the application in a window of their own (fenetreWindows): they ask and print there.
@@ -25,13 +25,16 @@ import (
 )
 
 func init() {
-	enregistrerCommande("installer-windows", "installer-windows [--kit DIR]: the Windows installation of the WSL mode (WSL2, its network, then athanor installer in WSL, administrator rights)", lancerInstallerWindows)
-	enregistrerCommande("installer-natif", "installer-natif [--kit DIR]: what the native Windows mode needs (winget: Git for Windows, jq, Python, Node.js, GitHub CLI, uv; Claude Code for Windows; RTK)", lancerInstallerNatif)
-	enregistrerCommande("wsl", "wsl COMMAND ARGS…: the kit's athanor in its WSL distribution, in this console (e.g. Athanor.exe wsl configurer)", lancerWSLKit)
+	enregistrerCommande("install-wsl", "install-wsl [--kit DIR]: the Windows installation of the WSL mode (WSL2, its network, then athanor install in WSL, administrator rights)", lancerInstallerWindows)
+	enregistrerCommande("install-native", "install-native [--kit DIR]: what the native Windows mode needs (winget: Git for Windows, jq, Python, Node.js, GitHub CLI, uv; Claude Code for Windows; RTK)", lancerInstallerNatif)
+	enregistrerCommande("wsl", "wsl COMMAND ARGS…: the kit's athanor in its WSL distribution, in this console (e.g. Athanor.exe wsl configure)", lancerWSLKit)
 }
 
 func lancerInstallerWindows(args []string) int {
-	kit, _ := kitWindows(args)
+	kit, reste := kitWindows(args)
+	if len(reste) > 0 {
+		return argInconnu("install-wsl", reste[0])
+	}
 	e := nouvelleEtapeWin(kit, "install-windows.log")
 	defer e.fermer()
 	_ = os.Chdir(kit)
@@ -145,9 +148,9 @@ func lancerInstallerWindows(args []string) int {
 	}
 	e.ok("WSL has Internet access")
 
-	// ---------------------------------------------------------------- 3. athanor installer in WSL
+	// ---------------------------------------------------------------- 3. athanor install in WSL
 	e.titre("3. Installation in " + distro + " (your Linux password will be asked)")
-	code := wslVisible("-d", distro, "--cd", kit, "--exec", "./athanor", "--env-connexion", "installer")
+	code := wslVisible("-d", distro, "--cd", kit, "--exec", "./athanor", "--login-env", "install")
 	e.ligne(`(details of the Linux installation: logs\install-wsl.log)`)
 	if code != 0 {
 		e.alerte(fmt.Sprintf("The Linux installation reported a problem (code %d).", code))
@@ -160,7 +163,7 @@ func lancerInstallerWindows(args []string) int {
 	e.gris(`only software from the official winget catalogue, each one recorded in tools\INSTALLS.md.`)
 	e.gris(`The same authorisation configures the firewall (Unreal and the game, local network only): no more "Allow access" window.`)
 	if e.ouiNon("Allow Claude to install software with administrator rights?", true) {
-		_, err := relancerEleveJournal(e, []string{"autoriser-admin", "--eleve", "--kit", kit, "--utilisateur", utilisateurWindows()})
+		_, err := relancerEleveJournal(e, []string{"allow-admin", "--elevated", "--kit", kit, "--user", utilisateurWindows()})
 		switch {
 		case err == erreurConsentementRefuse:
 			e.alerte("Authorisation refused: Claude will only install what does not require administrator rights.")
@@ -171,7 +174,7 @@ func lancerInstallerWindows(args []string) int {
 		}
 	} else if tacheAdminExiste() {
 		if e.ouiNon("An authorisation already exists. Remove it?", false) {
-			_, _ = relancerEleveJournal(e, []string{"autoriser-admin", "--eleve", "--retirer", "--kit", kit})
+			_, _ = relancerEleveJournal(e, []string{"allow-admin", "--elevated", "--remove", "--kit", kit})
 		}
 	}
 
@@ -200,7 +203,10 @@ func tacheAdminExiste() bool {
 }
 
 func lancerInstallerNatif(args []string) int {
-	kit, _ := kitWindows(args)
+	kit, reste := kitWindows(args)
+	if len(reste) > 0 {
+		return argInconnu("install-native", reste[0])
+	}
 	e := nouvelleEtapeWin(kit, "install-natif.log")
 	defer e.fermer()
 	winget, err := exec.LookPath("winget.exe")
@@ -276,10 +282,10 @@ func lancerWSLKit(args []string) int {
 		return 1
 	}
 	if len(reste) < 1 {
-		e.ligne("Usage: Athanor.exe wsl COMMAND [ARGUMENTS...]   (e.g. wsl configurer)")
+		e.ligne("Usage: Athanor.exe wsl COMMAND [ARGUMENTS...]   (e.g. wsl configure)")
 		return 2
 	}
-	code := wslVisible(append([]string{"-d", distro, "--cd", kit, "--exec", "./athanor", "--env-connexion"}, reste...)...)
+	code := wslVisible(append([]string{"-d", distro, "--cd", kit, "--exec", "./athanor", "--login-env"}, reste...)...)
 	if code != 0 {
 		liste := wslSortie("--list", "--quiet")
 		if !strings.Contains(liste, distro) {

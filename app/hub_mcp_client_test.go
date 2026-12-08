@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// TestRelaisClientMCP (M184): «mcp-client appairer» in the terminal (wrong code refused, the right one then
+// TestRelaisClientMCP (M184): «mcp-client pair» in the terminal (wrong code refused, the right one then
 // the owner's yes on screen, the token written 0600), then «mcp-client NAME»: initialize, tools/list (only the
 // granted tools) and tools/call (only the granted projects) through the real /api/mcp; a revoked token and
 // Athanor closed give a clear tool error, quickly, the server staying connected.

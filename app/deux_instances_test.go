@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,10 +16,10 @@ import (
 )
 
 // TestDeuxInstances (CI job two-instances): two real Athanor executables, each in its own folders, driven as
-// their owner drives them (the single-use address of instance.json, as the terminal interface does). B shows
-// a 6-digit code; A adds B by its address and that code; B's owner accepts; A reads B's state and projects,
-// then orders a pause: the fake pilot of B's project stops at the end of its cycle. A client B never paired
-// is refused.
+// their owner drives them (the single-use address of instance.json, as the terminal interface does). Both answer
+// side by side; B shows a 6-digit code, Claude Code pairs with it, B's owner accepts; Claude Code then orders a
+// pause through B's MCP: the fake pilot of B's project stops at the end of its cycle. A client B never paired is
+// refused.
 func TestDeuxInstances(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the executable")
@@ -108,8 +107,24 @@ func TestDeuxInstances(t *testing.T) {
 	a := lancer("a", nil)
 	b := lancer("b", []Projet{{Nom: "jeu", Dossier: jeu}})
 
+	// both answer side by side, each with its own id (their announcements)
+	ids := map[string]bool{}
+	for _, x := range []*clientTUI{a, b} {
+		r, err := http.Get(x.base + "/api/annonce")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v struct{ ID string }
+		_ = json.NewDecoder(r.Body).Decode(&v)
+		r.Body.Close()
+		ids[v.ID] = true
+	}
+	if len(ids) != 2 || ids[""] {
+		t.Fatalf("the two instances' ids: %v", ids)
+	}
+
 	// B opens a code (Settings › Integrations › MCP clients › Connect); the CI reads it through the test hook
-	// (ATHANOR_TEST_CODE_FICHIER); A adds B by its address and that code
+	// (ATHANOR_TEST_CODE_FICHIER); Claude Code on this computer pairs with it
 	var clients struct {
 		Code     string
 		Demandes []demandeClient
@@ -121,48 +136,57 @@ func TestDeuxInstances(t *testing.T) {
 	if len(lu) != 6 || string(lu) != clients.Code {
 		t.Fatalf("code from the hook %q, shown %q", lu, clients.Code)
 	}
-	clients.Code = string(lu)
-	var faux struct{}
-	mauvais := map[bool]string{true: "111111", false: "000000"}[clients.Code == "000000"]
-	if err := a.appel("POST", "distants", map[string]string{"action": "ajouter", "url": b.base, "code": mauvais}, &faux); err == nil {
-		t.Fatal("A added B with a wrong code")
+	poster := func(chemin string, corps any, rep any) int {
+		t.Helper()
+		j, _ := json.Marshal(corps)
+		r, err := http.Post(b.base+chemin, "application/json", bytes.NewReader(j))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		_ = json.NewDecoder(r.Body).Decode(rep)
+		return r.StatusCode
 	}
-	if err := a.appel("POST", "distants", map[string]string{"action": "ajouter", "url": b.base, "code": clients.Code}, &faux); err != nil {
-		t.Fatalf("A adds B: %v", err)
+	mauvais := map[bool]string{true: "111111", false: "000000"}[string(lu) == "000000"]
+	var dem struct{ Demande string }
+	if c := poster("/api/mcp/appairer", map[string]string{"code": mauvais, "nom": "Claude Code", "sorte": "code"}, &dem); c == http.StatusAccepted {
+		t.Fatal("a wrong code opened a pairing")
 	}
-	// B's owner accepts, with the project and the tools a hub needs to follow and drive it
+	if c := poster("/api/mcp/appairer", map[string]string{"code": string(lu), "nom": "Claude Code", "sorte": "code"}, &dem); c != http.StatusAccepted || dem.Demande == "" {
+		t.Fatalf("pairing with B's code: %d %+v", c, dem)
+	}
+	// B's owner accepts, with the project and the tools to follow and drive it
 	for i := 0; i < 100 && len(clients.Demandes) == 0; i++ {
 		time.Sleep(100 * time.Millisecond)
 		if err := b.appel("GET", "clients", nil, &clients); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(clients.Demandes) != 1 || clients.Demandes[0].Sorte != "athanor" {
-		t.Fatalf("B's requests = %+v, want one from an Athanor", clients.Demandes)
+	if len(clients.Demandes) != 1 || clients.Demandes[0].Sorte != "code" {
+		t.Fatalf("B's requests = %+v, want one from Claude Code", clients.Demandes)
 	}
+	var faux struct{}
 	if err := b.appel("POST", "clients", map[string]any{"action": "accepter", "ref": clients.Demandes[0].Ref,
 		"projets": []string{"jeu"}, "outils": []string{"etat", "projets", "pilote"}}, &faux); err != nil {
 		t.Fatalf("B accepts: %v", err)
 	}
-
-	// A reads B's state: online, with Dev, its tools, and its project
-	type distantVu struct {
-		ID, Etat        string
-		Modules, Outils []string
+	var jeton struct{ Jeton string }
+	if c := poster("/api/mcp/appairer/statut", map[string]string{"demande": dem.Demande}, &jeton); c != http.StatusOK || jeton.Jeton == "" {
+		t.Fatalf("the token after B's yes: %d", c)
 	}
-	var vu distantVu
-	for i := 0; i < 200 && vu.Etat != "en_ligne"; i++ {
-		time.Sleep(100 * time.Millisecond)
-		var inst struct{ Distants struct{ Liste []distantVu } }
-		if err := a.appel("GET", "instances", nil, &inst); err != nil {
+	outil := func(nom, args string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", b.base+"/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+nom+`","arguments":`+args+`}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+jeton.Jeton)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if len(inst.Distants.Liste) == 1 {
-			vu = inst.Distants.Liste[0]
-		}
-	}
-	if vu.Etat != "en_ligne" || !slices.Contains(vu.Modules, "dev") || !slices.Contains(vu.Outils, "pilote") || slices.Contains(vu.Outils, "ajouter_demande") {
-		t.Fatalf("A sees B as %+v", vu)
+		defer r.Body.Close()
+		var v bytes.Buffer
+		_, _ = v.ReadFrom(r.Body)
+		return r.StatusCode, v.String()
 	}
 
 	// B's fake pilot: one cycle every 50 ms, it stops at the end of the cycle once asked to
@@ -176,26 +200,17 @@ func TestDeuxInstances(t *testing.T) {
 			}
 		}
 	}()
-	// the pause ordered from A (B's project is known to A once its list was read: retried until then)
-	var err error
-	for i := 0; i < 100; i++ {
-		err = a.appel("POST", "distants", map[string]string{"action": "pilote", "id": vu.ID, "projet": "jeu", "ordre": "pause_fin_cycle"}, &faux)
-		if err == nil || err.Error() != "Unknown remote project." {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if err != nil {
-		t.Fatalf("pause from A: %v", err)
+	if c, txt := outil("pilote", `{"projet":"jeu","action":"pause_fin_cycle"}`); c != http.StatusOK || strings.Contains(txt, `"isError":true`) {
+		t.Fatalf("pause through B's MCP: %d %s", c, txt)
 	}
 	select {
 	case <-arret:
 	case <-time.After(20 * time.Second):
 		t.Fatal("B's pilot never got the stop at the end of its cycle")
 	}
-	// an order B did not grant is refused by A before reaching B
-	if err := a.appel("POST", "distants", map[string]string{"action": "pilote", "id": vu.ID, "projet": "inconnu", "ordre": "pause_fin_cycle"}, &faux); err == nil {
-		t.Error("A relayed an order for a project B does not have")
+	// a project outside what B granted: refused there
+	if _, txt := outil("pilote", `{"projet":"inconnu","action":"pause_fin_cycle"}`); !strings.Contains(txt, `"isError":true`) {
+		t.Errorf("an order for a project B did not grant: %s", txt)
 	}
 
 	// a client B never paired: refused on B's MCP, with no token, an invented one or a session of the window

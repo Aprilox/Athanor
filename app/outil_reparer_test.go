@@ -2,7 +2,7 @@
 
 package main
 
-// athanor reparer: the diff applies (patch gives the new file back), and a real rebuild in a copy of the
+// athanor rebuild: the diff applies (patch gives the new file back), and a real rebuild in a copy of the
 // kit replaces the executable only when everything passes, keeps the previous one, and puts it back.
 
 import (
@@ -92,7 +92,7 @@ func TestReparerRecompiler(t *testing.T) {
 	b, _ := os.ReadFile(bin)
 	_ = os.WriteFile(exe, b, 0o755)
 	lancer := func(args ...string) (string, int) {
-		c := exec.Command(exe, append([]string{"reparer"}, append(args, kit)...)...)
+		c := exec.Command(exe, append([]string{"rebuild"}, append(args, kit)...)...)
 		out, err := c.CombinedOutput()
 		code := 0
 		if e, ok := err.(*exec.ExitError); ok {
@@ -107,7 +107,7 @@ func TestReparerRecompiler(t *testing.T) {
 	f := filepath.Join(kit, "app", "commandes.go")
 	orig, _ := os.ReadFile(f)
 	_ = os.WriteFile(f, append(append([]byte(nil), orig...), []byte("\nfunc casse( {\n")...), 0o644)
-	out, code := lancer("--recompiler")
+	out, code := lancer("--compile")
 	if code == 0 || !strings.Contains(out, "nothing replaced") || !strings.Contains(out, "+func casse( {") || estFichier(filepath.Join(kit, "athanor.ancien")) {
 		t.Fatalf("a broken change: %d %s", code, out)
 	}
@@ -116,11 +116,11 @@ func TestReparerRecompiler(t *testing.T) {
 	}
 	// a good change: built, autotested, put in place, the previous one kept
 	_ = os.WriteFile(f, []byte(strings.Replace(string(orig), "prints the version of Athanor", "prints the version of Athanor (rebuilt)", 1)), 0o644)
-	out, code = lancer("--recompiler")
+	out, code = lancer("--compile")
 	if code != 0 || !strings.Contains(out, "Done: athanor replaced") || !strings.Contains(out, "(rebuilt)") {
 		t.Fatalf("a good change: %d %s", code, out)
 	}
-	aide, _ := exec.Command(exe, "aide").Output()
+	aide, _ := exec.Command(exe, "help").Output()
 	if !strings.Contains(string(aide), "(rebuilt)") || !estFichier(filepath.Join(kit, "athanor.ancien")) {
 		t.Fatalf("the new executable is not in place: %s", aide)
 	}
@@ -128,14 +128,14 @@ func TestReparerRecompiler(t *testing.T) {
 		t.Fatalf("the new executable carries its own sources: %s", out)
 	}
 	// it carries the kit's files too, like a release: it can still update itself
-	if at, _ := exec.Command(exe, "autotest", kit).CombinedOutput(); !strings.Contains(string(at), "built-in kit files") {
+	if at, _ := exec.Command(exe, "self-test", kit).CombinedOutput(); !strings.Contains(string(at), "built-in kit files") {
 		t.Fatalf("the rebuilt executable lost the kit's files (no more updates): %s", at)
 	}
 	// back to the previous one
-	if out, code := lancer("--annuler"); code != 0 || !strings.Contains(out, "the previous one is back") {
+	if out, code := lancer("--undo"); code != 0 || !strings.Contains(out, "the previous one is back") {
 		t.Fatalf("annuler: %d %s", code, out)
 	}
-	if aide, _ := exec.Command(exe, "aide").Output(); strings.Contains(string(aide), "(rebuilt)") {
+	if aide, _ := exec.Command(exe, "help").Output(); strings.Contains(string(aide), "(rebuilt)") {
 		t.Fatal("annuler did not put the previous executable back")
 	}
 }

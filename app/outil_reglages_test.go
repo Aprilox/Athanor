@@ -211,7 +211,7 @@ func TestReglagesContenu(t *testing.T) {
 	b, _ := os.ReadFile(out)
 	attendus := []string{`"enableAllProjectMcpServers": true`, `"mcp__unreal"`, `"includeCoAuthoredBy": false`}
 	if runtime.GOOS != "windows" { // native Windows: no sandbox, and the paths written Windows' way
-		attendus = append(attendus, `hook fichiers `+p, `"failIfUnavailable": true`)
+		attendus = append(attendus, `hook files `+p, `"failIfUnavailable": true`)
 		if runtime.GOOS == "darwin" { // TLS checks inside Seatbelt (curl, git): the trust agent only
 			attendus = append(attendus, `"allowMachLookup"`, `"com.apple.TrustEvaluationAgent"`)
 		}

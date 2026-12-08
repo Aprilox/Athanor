@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("arret-urgence", "arret-urgence: the emergency stop of the running Athanor (tokens revoked, pilots stopped, approvals refused, vault locked)", lancerArretUrgence)
+	enregistrerCommande("emergency-stop", "emergency-stop: the emergency stop of the running Athanor (tokens revoked, pilots stopped, approvals refused, vault locked)", lancerArretUrgence)
 }
 
 // ResultatUrgence: what the emergency stop did.
@@ -174,10 +174,13 @@ func (s *Serveur) alerteUrgence() []AlerteHub {
 	return []AlerteHub{a}
 }
 
-// lancerArretUrgence: athanor arret-urgence, through the running instance (instance.json's secret).
+// lancerArretUrgence: athanor emergency-stop, through the running instance (instance.json's secret).
 // shortcut: with Athanor closed nothing is revoked or locked (no token is valid then, the vault is closed)
 // and the pilots are not stopped here; upgrade if a closed-Athanor stop is needed.
-func lancerArretUrgence([]string) int {
+func lancerArretUrgence(args []string) int {
+	if !argsValides("emergency-stop", args, 0) {
+		return 2
+	}
 	b, err := os.ReadFile(fichierInstance())
 	var i infoInstance
 	if err != nil || json.Unmarshal(b, &i) != nil || i.Port <= 0 || i.Jeton == "" {

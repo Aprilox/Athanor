@@ -500,6 +500,18 @@ func (s *Serveur) apiModifierMission(w http.ResponseWriter, r *http.Request) {
 // arreterProjet (M250, M298, M315): p's pilot paused or stopped now (sorte pause | arreter); its deployment waits
 // for Start, and a stop also cancels its Servers tasks.
 func (s *Serveur) arreterProjet(p Projet, sorte string) error {
+	// the pilot takes a few seconds to end its Claude session: meanwhile every page shows it stopping, its
+	// Stop greyed (a button seen active again led to clicks that seemed lost)
+	s.mu.Lock()
+	s.arrets[p.Nom]++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		if s.arrets[p.Nom]--; s.arrets[p.Nom] <= 0 {
+			delete(s.arrets, p.Nom)
+		}
+		s.mu.Unlock()
+	}()
 	marqueAuto(p, false)
 	pauserProjet(p.Nom, true)
 	noterArret(p.Nom, map[string]string{"arreter": "arret", "pause": "pause"}[sorte])

@@ -88,7 +88,7 @@ echo "unexpected goal: $but" >> "$ETAT/fake-unexpected.txt"
 fin "Nothing to do"
 `
 
-// TestBancEquipe: two real pilots (athanor demarrer) build one project together through a local "GitHub":
+// TestBancEquipe: two real pilots (athanor start) build one project together through a local "GitHub":
 // the framing once, the milestones shared out by what each computer has, the delivery once, both stop.
 func TestBancEquipe(t *testing.T) {
 	if runtime.GOOS == "windows" && trouverBashNatifPilote() == "" {
@@ -145,7 +145,7 @@ func bancEquipe(t *testing.T, bin string) {
 	b := pcVideEssai(t, "PC-Fibre", nil)
 	b.faire(t, func() {
 		var o strings.Builder
-		if code := pcsMachineGH([]string{"--mots", "network"}, &o); code != 0 {
+		if code := pcsMachineGH([]string{"--keywords", "network"}, &o); code != 0 {
 			t.Fatal(o.String())
 		}
 	})
@@ -169,7 +169,7 @@ func bancEquipe(t *testing.T, bin string) {
 			defer wg.Done()
 			ctx, fin := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer fin()
-			c := exec.CommandContext(ctx, bin, "demarrer", m.projet)
+			c := exec.CommandContext(ctx, bin, "start", m.projet)
 			c.WaitDelay = 10 * time.Second
 			c.Dir = kit
 			c.Env = append(os.Environ(), "KIT="+kit, "CLAUDE_BIN="+faux, "CLAUDE_CODE_OAUTH_TOKEN=fake-token-for-test",

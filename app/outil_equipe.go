@@ -1,11 +1,11 @@
 package main
 
-// athanor equipe importer KIT PROJECT | json KIT PROJECT AGENTS_DIR [--ouvrier] | fiche KIT PROJECT AGENTS_DIR:
+// athanor team import KIT PROJECT | json KIT PROJECT AGENTS_DIR [--worker] | sheet KIT PROJECT AGENTS_DIR:
 // the team of sub-agents (replaces system/equipe.py, same files and outputs): Athanor's own (template copies
 // in AGENTS_DIR), and those of the library (extensions/agents.json) switched on in the project: the ones
 // the user creates in the app, the ones the lead proposes in .athanor/agents/.
 //   importer  imports the lead's proposals (validated) into extensions/agents.json, one line each
-//   json      the --agents JSON (Athanor's agents + the project's own); --ouvrier: executor + the project's
+//   json      the --agents JSON (Athanor's agents + the project's own); --worker: executor + the project's
 //   fiche     writes PROJECT/.athanor/TEAM.md (the team, the refused proposals)
 // The proposals are data written by Claude: names, sizes and fields are validated, links never followed.
 
@@ -595,7 +595,7 @@ func equipeFiche(kit, projet, dossier string) error {
 func lancerEquipe(args []string) int {
 	args = cheminsOutil(args)
 	switch {
-	case len(args) >= 3 && args[0] == "importer":
+	case len(args) >= 3 && args[0] == "import":
 		for _, l := range equipeImporter(args[1], abspathOS(args[2])) {
 			fmt.Println(l)
 		}
@@ -603,17 +603,17 @@ func lancerEquipe(args []string) int {
 	case len(args) >= 4 && args[0] == "json":
 		ouvrier := false
 		for _, a := range args {
-			ouvrier = ouvrier || a == "--ouvrier"
+			ouvrier = ouvrier || a == "--worker"
 		}
 		fmt.Println(equipeJSON(args[1], abspathOS(args[2]), args[3], ouvrier))
 		return 0
-	case len(args) >= 4 && args[0] == "fiche":
+	case len(args) >= 4 && args[0] == "sheet":
 		if err := equipeFiche(args[1], abspathOS(args[2]), args[3]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor equipe importer KIT PROJECT | json KIT PROJECT AGENTS_DIR [--ouvrier] | fiche KIT PROJECT AGENTS_DIR")
+	fmt.Fprintln(os.Stderr, "usage: athanor team import KIT PROJECT | json KIT PROJECT AGENTS_DIR [--worker] | sheet KIT PROJECT AGENTS_DIR")
 	return 2
 }

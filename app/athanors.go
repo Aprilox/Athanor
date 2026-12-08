@@ -48,6 +48,8 @@ type AthanorLie struct {
 	URL    string `json:"url"` // its remote access address (https://…)
 	Coffre string `json:"coffre,omitempty"`
 	Ajoute string `json:"ajoute"`
+	// its projects among this Athanor's (athanors_integres.go): My Athanors › its Settings
+	Integre bool `json:"integre,omitempty"`
 }
 
 // AttenteLien: a pairing this Athanor started, waiting for the other one's owner to answer.
@@ -76,6 +78,7 @@ type CarteAthanor struct {
 	Detail    []ProjetAthanor `json:"liste_projets,omitempty"` // its projects, from 3.3.1 on (the card's fold-out)
 	Enfants   []EnfantAthanor `json:"enfants"`
 	Appareils []AccesAppareil `json:"appareils,omitempty"` // the window only: this Athanor's devices, and which may open it
+	Integre   bool            `json:"integre,omitempty"`   // its projects shown among this Athanor's (athanors_integres.go)
 }
 
 // ProjetAthanor: one project of a linked Athanor, as its card shows it (ProjetVue's names, no folder).
@@ -631,6 +634,7 @@ func (s *Serveur) cartesAthanor(appareil string, permis func(string) bool, frais
 		}
 		m.mu.Unlock()
 		c.EnLigne = c.EnLigne && time.Since(time.Unix(c.Lu, 0)) < enLigneCarte
+		c.Integre = l.Integre
 		if appareil == "" {
 			c.URL = l.URL
 		}
@@ -751,6 +755,7 @@ func (s *Serveur) apiAthanorModifier(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		URL       *string   `json:"url"`
 		Appareils *[]string `json:"appareils"`
+		Integre   *bool     `json:"integre"`
 	}
 	if err := lireCorps(r, &c); err != nil {
 		s.erreur(w, http.StatusBadRequest, err.Error())
@@ -773,6 +778,9 @@ func (s *Serveur) apiAthanorModifier(w http.ResponseWriter, r *http.Request) {
 	for i := range s.config.MesAthanor {
 		if s.config.MesAthanor[i].ID == l.ID && adresse != "" {
 			s.config.MesAthanor[i].URL = adresse
+		}
+		if s.config.MesAthanor[i].ID == l.ID && c.Integre != nil {
+			s.config.MesAthanor[i].Integre = *c.Integre
 		}
 	}
 	if c.Appareils != nil {

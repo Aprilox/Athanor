@@ -1,17 +1,17 @@
 package main
 
-// athanor github recuperer PROJECT [--verifier]: working on one repository in turns (each one on their own
+// athanor github pull PROJECT [--check | --merge]: working on one repository in turns (each one on their own
 // computer, one after the other, without the switch of Several computers): before taking over, the work
 // GitHub has (the other's last push) is brought into the project, as git pull would, with the project's
 // automatic commands off.
 //
-//   - --verifier: GitHub read, nothing changed: how many commits GitHub has that the project has not
+//   - --check: GitHub read, nothing changed: how many commits GitHub has that the project has not
 //     (derriere) and the other way round (devant), and GitHub's last one. The app asks before starting a
 //     pilot that is behind. sans_lien: GitHub's branch has a history of its own, nothing in common with the
 //     project's (typically the README or licence GitHub adds when it creates the repository).
-//   - --integrer: such a branch's files brought into the project all the same (a merge of the two
+//   - --merge: such a branch's files brought into the project all the same (a merge of the two
 //     histories, asked by the user; never for several computers, whose projects must share one): the
-//     same as below otherwise. To replace GitHub's branch instead: athanor github pousser --remplacer=SHA.
+//     same as below otherwise. To replace GitHub's branch instead: athanor github push --replace=SHA.
 //   - otherwise, with no pilot running and the files committed: GitHub's commits merged in (a fast-forward
 //     when the project has nothing of its own since). Changes on both sides that git cannot merge by itself
 //     are never left half done: the merge is undone and .athanor/MERGE_NEEDED.md tells Claude to make it at
@@ -32,8 +32,8 @@ import (
 type EtatRecuperer struct {
 	Resultat string `json:"resultat"`         // a-jour, fusion, conflit, sale, rejoint, bloque, erreur, aucun, pilote, verifie
 	Detail   string `json:"detail,omitempty"` // fusion: the commits brought in; bloque, erreur: why
-	Derriere int    `json:"derriere"`         // --verifier: GitHub's commits the project has not
-	Devant   int    `json:"devant"`           // --verifier: the project's commits GitHub has not
+	Derriere int    `json:"derriere"`         // --check: GitHub's commits the project has not
+	Devant   int    `json:"devant"`           // --check: the project's commits GitHub has not
 	Sujet    string `json:"sujet,omitempty"`  // GitHub's last commit: its subject, author and date
 	Auteur   string `json:"auteur,omitempty"`
 	Quand    string `json:"quand,omitempty"`
@@ -46,7 +46,7 @@ type EtatRecuperer struct {
 
 func recupererGH(args []string, w io.Writer) int {
 	projet, ok := cheminProjetGH(argGH(args, 0))
-	verifier, integrer := argGH(args, 1) == "--verifier", argGH(args, 1) == "--integrer"
+	verifier, integrer := argGH(args, 1) == "--check", argGH(args, 1) == "--merge"
 	fin := func(e EtatRecuperer, code int) int {
 		b, _ := json.Marshal(e)
 		fmt.Fprintln(w, string(b))

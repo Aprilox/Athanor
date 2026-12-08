@@ -1,6 +1,6 @@
 package main
 
-// athanor affichage JOURNAL FIN: the live display of a Claude session that writes its stream into its log
+// athanor display LOG END: the live display of a Claude session that writes its stream into its log
 // file (pilot.sh in native Windows: no pipe between Claude and the pilot, whose Git Bash pipes stall on
 // the long lines of an image): the log read as it grows, each line shown as afficher_en_direct shows it,
 // until the FIN file exists and the end of the log is reached.
@@ -17,7 +17,7 @@ import (
 func lancerAffichage(args []string) int {
 	args = cheminsOutil(args)
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: athanor affichage JOURNAL FIN")
+		fmt.Fprintln(os.Stderr, "usage: athanor display LOG END")
 		return 2
 	}
 	suivreJournal(args[0], args[1], os.Stdout, 250*time.Millisecond, 6*time.Hour)

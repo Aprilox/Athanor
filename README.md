@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#security-in-short"><b>Security</b></a> ·
   <a href="docs/FAQ.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.5.11.md"><b>What's new</b></a> ·
+  <a href="docs/releases/3.6.0.md"><b>What's new</b></a> ·
   <a href="README.fr.md"><b>Français</b></a>
 </p>
 
@@ -83,14 +83,14 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 | **[Servers](docs/SERVERS.md#servers)** | Your VPS and home servers: a sheet read in a minute, an ops agent that proposes plans you accept, Cloudflare DNS and HTTPS, deployments with a one-click rollback, health checks every 15 minutes. | *Servers* |
 | **[Missions](docs/HUB.md#missions)** | One form links a Studio project, its servers and API keys (or servers only): what to do, the project, the server with one of three choices (*Needs me*, *Autonomous with the AI* or *Full autonomy*), the key; *Launch*. Each mission has its frame: the project and its milestones, the server and its state (terminal, stop, launch again), the key; pause, stop, resume, edit and delete in any state. | *Missions* |
 | **[Deployment and approvals](docs/SERVERS.md#deployment-and-approvals)** | Each project has one *Deployment* tab: a server, an address, a plan in your words and when to deploy; Athanor prepares the server and puts the project online. Every agent request comes to you as an approval; everything is written to a chained audit log; one red button stops it all. | *Studio › Deployment*, *Studio › More › For you*, *Audit log* |
-| **[MCP and remote Athanors](docs/HUB.md#mcp-and-remote-athanors)** | Claude Desktop or Claude Code drive Athanor through its MCP; another Athanor (a laptop, a VPS running Servers alone) joins yours; *My Athanors* opens your other Athanors' whole interface from this one. Always paired by a code **and** your yes on screen. | *Settings › Integrations*, *My Athanors* |
+| **[My Athanors and MCP](docs/REMOTE.md)** | *My Athanors* opens your other Athanors (a laptop, a VPS running Servers alone) from this one and can bring their projects among yours; Claude Desktop or Claude Code drive Athanor through its MCP. Always paired by a code **and** your yes on screen. | *My Athanors*, *Settings › Integrations* |
 
 Each module keeps its own data (`modules/<name>/` in Athanor's folder) and talks to the others only through the hub, which checks, logs, and asks you when it matters. *Guide › Finding your way* walks through it, in the window and in the [terminal](docs/HUB.md#in-a-terminal).
 
 ---
 
 <p align="center">
-  <img src="docs/images/modules.svg" alt="The modules: you, MCP clients and remote Athanors reach the hub, always paired; the hub holds the vault and checks every link; Studio and Servers each keep their own folder and never talk to each other directly" width="100%">
+  <img src="docs/images/modules.svg" alt="The modules: you, MCP clients and your other Athanors reach the hub, always paired; the hub holds the vault and checks every link; Studio and Servers each keep their own folder and never talk to each other directly" width="100%">
 </p>
 
 ## Quick start
@@ -179,10 +179,10 @@ With [Go](https://go.dev/dl/) 1.27.4 or later (Go 1.21 or later downloads 1.27.4
 ```bash
 git clone https://github.com/Aprilox/Athanor.git
 cd Athanor/app
-go run . construire
+go run . build
 ```
 
-The same on Windows (PowerShell), Linux and macOS: it builds `Athanor.exe` and `athanor` into the `Athanor` folder, each carrying everything a release carries. Run there, a copy of the source code is its own tool folder (its `template/` is used as it is); update it with `git pull` and `go run . construire` again. `go run . construire --all` builds every system into `dist/`, the files a release publishes, and `dist/Athanor.app` (both Mac executables in one). The app only uses Go's standard library plus four vendored packages (the WebView2 window on Windows, the Dock icon on the Mac), so building needs no network access once the source is on your disk.
+The same on Windows (PowerShell), Linux and macOS: it builds `Athanor.exe` and `athanor` into the `Athanor` folder, each carrying everything a release carries. Run there, a copy of the source code is its own tool folder (its `template/` is used as it is); update it with `git pull` and `go run . build` again. `go run . build --all` builds every system into `dist/`, the files a release publishes, and `dist/Athanor.app` (both Mac executables in one). The app only uses Go's standard library plus four vendored packages (the WebView2 window on Windows, the Dock icon on the Mac), so building needs no network access once the source is on your disk.
 </details>
 
 ---
@@ -191,7 +191,7 @@ The same on Windows (PowerShell), Linux and macOS: it builds `Athanor.exe` and `
 
 | Guide | What you find there |
 |---|---|
-| [The hub](docs/HUB.md) | Home and *Projects*, finding your way, missions, the home assistant, remote access from a phone, MCP clients, remote Athanors and *My Athanors*, the terminal interface |
+| [The hub](docs/HUB.md) | Home and *Projects*, finding your way, missions, the home assistant, remote access from a phone, MCP clients and *My Athanors*, the terminal interface |
 | [Studio](docs/STUDIO.md) | How the pilot builds a project milestone by milestone: parallel, eco and fast modes, saving the quota, several computers, the team, the pages (*The code*, the milestones' proofs, *Delivery*), GitHub, what Claude can and cannot do |
 | [Vault and access](docs/VAULT.md) | The encrypted vault and the keys each project receives |
 | [Servers and deployment](docs/SERVERS.md) | Adding a server, the ops agent and its plans, a project's deployment, approvals, the audit log and the emergency stop |

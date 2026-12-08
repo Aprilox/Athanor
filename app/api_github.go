@@ -23,7 +23,7 @@ var (
 	reEmailAuteur   = regexp.MustCompile(`^[^\s<>@"]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$`)
 )
 
-// GitHubVue: what athanor github etat prints.
+// GitHubVue: what athanor github status prints.
 type GitHubVue struct {
 	Gh          bool            `json:"gh"`
 	Ssh         bool            `json:"ssh"`
@@ -85,7 +85,7 @@ func nomDepotPropose(nom string) string {
 
 func (s *Serveur) etatGitHub(p Projet) (GitHubVue, error) {
 	var v GitHubVue
-	out, err := s.executerGitHub(p, 45*time.Second, "etat")
+	out, err := s.executerGitHub(p, 45*time.Second, "status")
 	if err != nil {
 		if strings.Contains(err.Error(), "no answer after") {
 			return v, errors.New("GitHub: no answer from WSL after 45 s (still starting?). Try Refresh in a moment.")
@@ -115,31 +115,37 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 		}
 		switch c.Action {
 		case "connecter":
-			if err := fenetreKit(k, "GitHub", "github", "connecter"); err != nil {
+			if s.fenetreAilleurs(w, r, false, "github", "connect") {
+				return
+			}
+			if err := fenetreKit(k, "GitHub", "github", "connect"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 			s.msg(w, "A window opens: sign in to GitHub there, once. This computer then pushes, creates your repositories and reads their checks without signing in.")
 			return
 		case "deconnecter":
-			if _, err := executerKitArgs(k, 2*time.Minute, "github", "deconnecter"); err != nil {
+			if _, err := executerKitArgs(k, 2*time.Minute, "github", "disconnect"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		case "garder-acces": // the connection completed (made before 3.5.2): one sign-in, kept
-			if err := fenetreKit(k, "GitHub", "github", "garder-acces"); err != nil {
+			if s.fenetreAilleurs(w, r, false, "github", "keep-access") {
+				return
+			}
+			if err := fenetreKit(k, "GitHub", "github", "keep-access"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 			s.msg(w, "A window opens: sign in to GitHub there, once, to complete this computer's connection.")
 			return
 		case "oublier-acces":
-			if _, err := executerKitArgs(k, time.Minute, "github", "oublier-acces"); err != nil {
+			if _, err := executerKitArgs(k, time.Minute, "github", "forget-access"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		case "signer": // the commits signed (3.5.9): with the kept sign-in when it may, else a window asks GitHub for that right
-			out, err := executerKitArgs(k, 2*time.Minute, "github", "signer", "--essai")
+			out, err := executerKitArgs(k, 2*time.Minute, "github", "sign", "--try")
 			if err == nil {
 				s.msg(w, "The commits of the projects linked with this connection are now signed: GitHub marks them Verified.")
 				return
@@ -148,14 +154,17 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadGateway, derniereLigneSortie(out))
 				return
 			}
-			if err := fenetreKit(k, "GitHub", "github", "signer"); err != nil {
+			if s.fenetreAilleurs(w, r, false, "github", "sign") {
+				return
+			}
+			if err := fenetreKit(k, "GitHub", "github", "sign"); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 			s.msg(w, "A window opens: sign in to GitHub there, once, to put the signing key on your account.")
 			return
 		case "ne-plus-signer":
-			out, err := executerKitArgs(k, time.Minute, "github", "ne-plus-signer")
+			out, err := executerKitArgs(k, time.Minute, "github", "stop-signing")
 			switch {
 			case err != nil:
 				s.erreur(w, http.StatusInternalServerError, err.Error())
@@ -172,7 +181,7 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out, err := executerKitArgs(k, 45*time.Second, "github", "connexion")
+	out, err := executerKitArgs(k, 45*time.Second, "github", "connection")
 	var c ConnexionGH
 	if err != nil || lireJSONFinal(out, &c) != nil {
 		s.erreur(w, http.StatusBadGateway, "GitHub: unreadable answer from WSL")
@@ -197,23 +206,24 @@ func (s *Serveur) apiGitHubVoir(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"github": v, "nom_propose": nomDepotPropose(p.Nom)})
 }
 
-// lierGitHub opens the window where the user signs in to GitHub once and the repository gets its key.
-func (s *Serveur) lierGitHub(p Projet, mode, cible string, auto bool, branche string, atelier, equipe bool) error {
+// argsLierGitHub: the checked command of the window where the user signs in to GitHub once and the repository
+// gets its key.
+func argsLierGitHub(p Projet, mode, cible string, auto bool, branche string, atelier, equipe bool) ([]string, error) {
 	switch mode {
 	case "creer":
 		if !reNomGitHub.MatchString(cible) || cible == "." || cible == ".." {
-			return errors.New("Invalid repository name: letters, digits, dots, dashes and underscores only.")
+			return nil, errors.New("Invalid repository name: letters, digits, dots, dashes and underscores only.")
 		}
 	case "existant":
 		cible = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(cible), "https://github.com/"), ".git")
 		if !reDepotGitHub.MatchString(cible) {
-			return errors.New("Invalid repository: write it as OWNER/NAME (e.g. octocat/my-site).")
+			return nil, errors.New("Invalid repository: write it as OWNER/NAME (e.g. octocat/my-site).")
 		}
 	default:
-		return errors.New("Unknown")
+		return nil, errors.New("Unknown")
 	}
 	if branche != "" && (!reBrancheGitHub.MatchString(branche) || strings.Contains(branche, "..")) {
-		return errors.New("Invalid branch name.")
+		return nil, errors.New("Invalid branch name.")
 	}
 	a := "1"
 	if !auto {
@@ -223,11 +233,11 @@ func (s *Serveur) lierGitHub(p Projet, mode, cible string, auto bool, branche st
 	if atelier {
 		partage = "1"
 	}
-	args := []string{mode, cible, a, branche, partage}
+	args := []string{map[string]string{"creer": "create", "existant": "existing"}[mode], cible, a, branche, partage}
 	if equipe && mode == "existant" {
 		args = append(args, "1") // joining the computers of a project (pcs.go): linked, then the team's work comes in
 	}
-	return fenetreKit(s.kitCourant(), "GitHub", argsGitHub(p, "lier", args...)...)
+	return argsGitHub(p, "link", args...), nil
 }
 
 // ouvrirLien: the address in the default browser (a variable: the tests replace it, they never open one).
@@ -285,7 +295,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				}
 				return "0"
 			}
-			out, _ := s.executerGitHub(p, 15*time.Minute, "lier-compte", depot, un(c.Auto), b, un(c.Atelier || c.Equipe), un(c.Equipe), un(c.WorkflowsOK))
+			out, _ := s.executerGitHub(p, 15*time.Minute, "link-account", depot, un(c.Auto), b, un(c.Atelier || c.Equipe), un(c.Equipe), un(c.WorkflowsOK))
 			var res ResultatLierCompte
 			if lireJSONFinal(out, &res) != nil {
 				s.erreur(w, http.StatusBadGateway, raisonPoussee(out))
@@ -313,7 +323,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			un := map[bool]string{true: "1", false: "0"}
-			out, err := s.executerGitHub(p, 15*time.Minute, "lier", "creer", nom, un[c.Auto], b, un[c.Atelier || c.Equipe])
+			out, err := s.executerGitHub(p, 15*time.Minute, "link", "create", nom, un[c.Auto], b, un[c.Atelier || c.Equipe])
 			gh, _ := s.etatGitHub(p)
 			if err != nil || !gh.Lie {
 				s.erreur(w, http.StatusBadGateway, firstNonEmpty(derniereLigneTexte(out), "GitHub: unreadable answer from WSL"))
@@ -322,8 +332,16 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			s.ecrireJSON(w, map[string]any{"cree": gh.Depot, "github": gh})
 			return
 		}
-		if err := s.lierGitHub(p, c.Mode, strings.TrimSpace(c.Valeur), c.Auto, strings.TrimSpace(c.Branche), c.Atelier || c.Equipe, c.Equipe); err != nil {
+		lier, err := argsLierGitHub(p, c.Mode, strings.TrimSpace(c.Valeur), c.Auto, strings.TrimSpace(c.Branche), c.Atelier || c.Equipe, c.Equipe)
+		if err != nil {
 			s.erreur(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if s.fenetreAilleurs(w, r, false, lier...) {
+			return
+		}
+		if err := fenetreKit(s.kitCourant(), "GitHub", lier...); err != nil {
+			s.erreur(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		s.msg(w, "A window opens: sign in to GitHub there to create the repository (nothing of that sign-in is kept). The project then pushes with this computer's connection.")
@@ -335,7 +353,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadRequest, "Invalid request")
 				return
 			}
-			args = append(args, "--remplacer="+c.Valeur)
+			args = append(args, "--replace="+c.Valeur)
 		}
 		if c.Action == "malgre" {
 			// exactly the commit the user reviewed (athanor github refuses any other)
@@ -343,10 +361,10 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadRequest, "Invalid request")
 				return
 			}
-			args = append(args, "--malgre="+c.Valeur)
+			args = append(args, "--anyway="+c.Valeur)
 		}
 		avant, _ := s.etatGitHub(p)
-		out, _ := s.executerGitHub(p, 20*time.Minute, "pousser", args...)
+		out, _ := s.executerGitHub(p, 20*time.Minute, "push", args...)
 		v, err := s.etatGitHub(p)
 		if err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
@@ -361,12 +379,12 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		args := []string{}
 		delai := 10 * time.Minute
 		if c.Action == "verifier" {
-			args, delai = append(args, "--verifier"), 40*time.Second
+			args, delai = append(args, "--check"), 40*time.Second
 		}
 		if c.Action == "integrer" { // a GitHub branch with a history of its own: its files brought in all the same
-			args = append(args, "--integrer")
+			args = append(args, "--merge")
 		}
-		out, _ := s.executerGitHub(p, delai, "recuperer", args...)
+		out, _ := s.executerGitHub(p, delai, "pull", args...)
 		var e EtatRecuperer
 		if lireJSONFinal(out, &e) != nil {
 			s.erreur(w, http.StatusBadGateway, raisonPoussee(out))
@@ -374,7 +392,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		}
 		s.ecrireJSON(w, e)
 	case "tester": // GitHub accepts the key, a push would go through (nothing is sent)
-		out, _ := s.executerGitHub(p, 2*time.Minute, "tester")
+		out, _ := s.executerGitHub(p, 2*time.Minute, "test")
 		var t struct {
 			Ok     bool     `json:"ok"`
 			Modele string   `json:"modele"`
@@ -391,7 +409,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusConflict, "Claude is working on the project right now: use “Stop after cycle”, or wait for the end of the cycle, then save the work in progress.")
 			return
 		}
-		out, err := s.executerGitHub(p, 2*time.Minute, "enregistrer")
+		out, err := s.executerGitHub(p, 2*time.Minute, "save")
 		if err != nil {
 			s.erreur(w, http.StatusConflict, raisonPoussee(out))
 			return
@@ -403,7 +421,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		avant, _ := s.etatGitHub(p)
-		sortie, _ := s.executerGitHub(p, 20*time.Minute, "pousser")
+		sortie, _ := s.executerGitHub(p, 20*time.Minute, "push")
 		v, err := s.etatGitHub(p)
 		if err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
@@ -433,7 +451,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if _, err := s.executerGitHub(p, 2*time.Minute, "partage", a); err != nil {
+		if _, err := s.executerGitHub(p, 2*time.Minute, "share", a); err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -444,7 +462,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusBadRequest, "Invalid branch name.")
 			return
 		}
-		if _, err := s.executerGitHub(p, 2*time.Minute, "branche", b); err != nil {
+		if _, err := s.executerGitHub(p, 2*time.Minute, "branch", b); err != nil {
 			if strings.Contains(err.Error(), "Not linked") {
 				s.erreur(w, http.StatusBadRequest, "Not linked to GitHub.")
 			} else {
@@ -488,14 +506,14 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		if c.SansCo {
 			sans = "1"
 		}
-		if _, err := s.executerGitHub(p, 2*time.Minute, "regler-identite", nom, email, sans); err != nil {
+		if _, err := s.executerGitHub(p, 2*time.Minute, "set-identity", nom, email, sans); err != nil {
 			s.erreur(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		s.msg(w, "Saved: the next commits are signed this way (from the next cycle).")
 	case "delier":
 		avant, _ := s.etatGitHub(p)
-		if _, err := s.executerGitHub(p, 5*time.Minute, "delier"); err != nil {
+		if _, err := s.executerGitHub(p, 5*time.Minute, "unlink"); err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -533,7 +551,7 @@ func quandDernier(v GitHubVue) string {
 	return d.Quand
 }
 
-// raisonPoussee: why athanor github pousser recorded nothing (a key translated by the interface).
+// raisonPoussee: why athanor github push recorded nothing (a key translated by the interface).
 func raisonPoussee(out string) string {
 	for _, c := range []string{"Another push is under way.", "Not linked to GitHub.", "This push is no longer the one that was blocked: refresh.", "Cannot prepare the push folder."} {
 		if strings.Contains(out, c) {
@@ -551,12 +569,12 @@ func raisonPoussee(out string) string {
 
 // suivreGitHub: the project's folder changed, its GitHub link follows (best effort).
 func (s *Serveur) suivreGitHub(ancien, nouveau string) {
-	_, _ = executerKitArgs(s.kitCourant(), 2*time.Minute, "github", "suivre", ancien, nouveau)
+	_, _ = executerKitArgs(s.kitCourant(), 2*time.Minute, "github", "move", ancien, nouveau)
 }
 
 // oublierGitHub: the project's folder went to the recycle bin, its key is deleted (best effort).
 func (s *Serveur) oublierGitHub(p Projet) {
-	_, _ = s.executerGitHub(p, 5*time.Minute, "delier")
+	_, _ = s.executerGitHub(p, 5*time.Minute, "unlink")
 }
 
 // reexaminerBlocagesGH: a push held only for GitHub Actions workflows is checked again once, a while after Athanor
@@ -573,7 +591,7 @@ func (s *Serveur) reexaminerBlocagesGH() {
 	}
 	for _, p := range projets {
 		if v, err := s.etatGitHub(p); err == nil && v.Lie && v.Auto && !v.Equipe && blocageWorkflowsSeul(v.Dernier) {
-			_, _ = s.executerGitHub(p, 20*time.Minute, "pousser", "--auto")
+			_, _ = s.executerGitHub(p, 20*time.Minute, "push", "--auto")
 		}
 	}
 }

@@ -20,7 +20,7 @@ func VerificationsMac() []*Verif {
 	v := func(id, titre, explication string, facultatif bool, rep Reparation) *Verif {
 		return nouvelleVerif("verif-", id, titre, explication, facultatif, rep)
 	}
-	installer := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"installer"}, Explication: "Opens a Terminal window: Homebrew installs the packages and Claude Code (your password may be asked once)."}
+	installer := Reparation{Genre: "fenetre", Titre: "Package installation", Args: []string{"install"}, Explication: "Opens a Terminal window: Homebrew installs the packages and Claude Code (your password may be asked once)."}
 	return []*Verif{
 		v("macos", "macOS", "The pilot runs on this Mac, Claude in its sandbox (Seatbelt).", false, Reparation{Genre: "aucune"}),
 		v("internet", "Internet", "Claude must reach claude.ai.", false, Reparation{Genre: "aucune"}),

@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestAnnonceInstances (M185): two test servers announce themselves in one folder and see each other; an
@@ -75,41 +74,5 @@ func TestAnnonceInstances(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dossier, id+".json")); err == nil {
 			t.Errorf("dead entry %s not deleted", id)
 		}
-	}
-
-	// no link without the code: no code, a wrong code, an unknown instance
-	for _, c := range []struct{ id, code string }{{"bbbbbbbbbbbb", ""}, {"bbbbbbbbbbbb", "12ab56"}, {"bbbbbbbbbbbb", "000000"}, {"ffffffffffff", "123456"}} {
-		if err := s.appairerInstance(dossier, c.id, c.code); err == nil {
-			t.Errorf("pairing %s with %q accepted", c.id, c.code)
-		}
-	}
-	nb := func() (int, int, string) {
-		v := s.vueClients()
-		d, c := v["demandes"].([]demandeClient), v["clients"].([]ClientMCP)
-		if len(d) == 1 {
-			return len(d), len(c), d[0].Sorte
-		}
-		return len(d), len(c), ""
-	}
-	if d, c, _ := nb(); d != 0 || c != 0 {
-		t.Fatalf("%d requests, %d clients without the code", d, c)
-	}
-	// with the code the other one shows: a request waiting for its owner's yes (still no client, no token)
-	m := s.cli()
-	m.mu.Lock()
-	m.code, m.codeFin, m.essais = "482913", time.Now().Add(dureeCodeDirect), 0
-	code := m.code
-	m.mu.Unlock()
-	if err := s.appairerInstance(dossier, "bbbbbbbbbbbb", code); err != nil {
-		t.Fatal(err)
-	}
-	if d, c, sorte := nb(); d != 1 || sorte != "athanor" || c != 0 {
-		t.Errorf("after the code: %d requests (%s), %d clients; want one athanor request and no client", d, sorte, c)
-	}
-	demandesInstances.Lock()
-	_, ok := demandesInstances.m["bbbbbbbbbbbb"]
-	demandesInstances.Unlock()
-	if !ok {
-		t.Error("the request is not kept for the remote Athanors (M187)")
 	}
 }

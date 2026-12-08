@@ -96,7 +96,7 @@ const etat = {
   pvForm: {}, // answers being written on the For you page (text and secret values, per task; memory only)
   apprForm: {}, // choices being made on an approval of For you (vault entry, variable; never the password)
   // page: none until naviguer() reads the address (no flash of another page at load)
-  page: "", projet: "", vue: null, verrouille: false, langue: "en", theme: document.documentElement.dataset.theme || "", accent: document.documentElement.dataset.accent || "", assistant: -1, visite: -1, demarrage: {},
+  page: "", projet: "", vue: null, verrouille: false, langue: "en", theme: document.documentElement.dataset.theme || "", accent: document.documentElement.dataset.accent || "", assistant: -1, visite: -1, demarrage: {}, arret: {},
   dernierJournal: 0, evenements: [], ouverts: new Set(),
   filtres: { pilote: true, texte: true, outil: true, resultat: false, sous_agent: true, brut: false }, recherche: "",
   tacheChoisie: null, verifChoisie: null, envSecrets: false, secretsVus: null, defilAuto: lireDefilAuto(), srvTic: 0, explorateur: "", selecteurOuvert: false, rechercheProjet: "",
@@ -122,8 +122,16 @@ async function api(chemin, methode = "GET", corps, projet = etat.projet) {
   if (r.status === 403 && data.erreur_key === "Request refused (origin)") rechargerApresRedemarrage();
   if (r.status === 401 && data.erreur_key === "Not paired") { afficherNonAppaire(); throw new Error(t("Not paired")); }
   if (r.status === 401 && data.erreur_key === "Locked") { etat.verrouille = true; afficherVerrou(); throw new Error(t("Locked")); }
+  if (!r.ok && data.terminal) { etapeAilleurs(data); throw Object.assign(new Error(t(data.erreur_key, data.args || [])), { data, montre: true }); }
   if (!r.ok) throw Object.assign(new Error(data.erreur_key ? t(data.erreur_key, data.args || []) : (data.erreur || t("Error {0}", [r.status]))), { data });
   return data;
+}
+// a step that opens a window (an installer, a sign-in, a token) clicked from a paired device: nothing opened on
+// the computer Athanor runs on; the popup names it and the command to type in its terminal, with Copy
+async function etapeAilleurs(d) {
+  const c = await choisir(t(d.erreur_key, d.args || []), [{ id: "copier", texte: t("Copy the command"), primaire: true }, { id: "", texte: t("Close") }],
+    { titre: t("To do on {0}", [(d.args || [])[0] || ""]), large: true });
+  if (c === "copier") navigator.clipboard.writeText(d.terminal).then(() => toast(t("Copied."), "ok"), () => toast(d.terminal, "", 20000));
 }
 // Athanor restarted (an update, a stop then a start): a new secret header, this page's is refused. The page again, with
 // the new one (a paired device goes on as before). Once in 30 s: a page refused for another reason never reloads in a
@@ -155,7 +163,7 @@ async function supprimerAvecBloquants(corps) {
 }
 async function action(promesse, genreOk = "ok") {
   try { const r = await promesse; const m = messageDe(r); if (m) toast(m, genreOk); return r; }
-  catch (e) { if (e.message !== t("Locked")) toast(e.message, "erreur"); return null; }
+  catch (e) { if (e.message !== t("Locked") && !e.montre) toast(e.message, "erreur"); return null; }
 }
 
 // choisir(message, [{ id, texte, primaire, danger }], { titre, case }) → Promise<id | null> (Escape: null);
@@ -678,6 +686,7 @@ function depuis(iso) {
 function phraseEtat(v) {
   const p = phraseEtatSeule(v);
   if (v.actif && v.arret_demande === "arret") p.sous = [t("Stops at the end of the milestone."), p.sous].filter(Boolean).join(" · ");
+  if (v.actif && arretEnCours(v)) p.sous = [t("Stopping: Claude's session is being closed."), p.sous].filter(Boolean).join(" · ");
   return p;
 }
 const TITRES_ARRET = { pause: "Paused", arret: "Project stopped", jalon: "Stopped at the end of the milestone" };
@@ -1164,8 +1173,10 @@ function rendreBandeau(v) {
       if (attente.includes("modes")) boutons.push(`<span class="btn btn-attente inerte" title="${h(t("The pilot reads the working mode when a cycle starts: the cycle under way keeps the one it started with."))}">${t("New working mode: taken at the end of this cycle")}</span>`);
       if (attente.includes("reglages") && !v.arret_demande) boutons.push(`<button class="btn btn-attente" data-act="redemarrer-apres-cycle" title="${h(t("The pilot runs with the settings it started with. Click to restart it at the end of this cycle."))}">${ic("actualiser")} ${t("New settings: restart after cycle")}</button>`);
       // a stop asked for the end of the cycle: the button says it, and a click withdraws it
-      if (v.arret_demande) boutons.push(`<button class="btn btn-attente" data-arret="annuler" title="${h(t("Click to cancel: the pilot then goes on after this cycle."))}">${v.arret_demande === "relance" ? t(attente.includes("reglages") ? "Restart at the end of the cycle: new settings" : "Restart requested: end of cycle") : t("Stop requested: end of cycle")}</button>`);
-      boutons.push(`<button class="btn${v.arret_demande ? " btn-danger" : ""}" data-act="arreter">${t(v.arret_demande ? "Stop now" : "Stop")}</button>`);
+      const arrete = arretEnCours(v), apres = v.arret_demande === "arret" || v.arret_demande === "relance";
+      if (apres && !arrete) boutons.push(`<button class="btn btn-attente" data-arret="annuler" title="${h(t("Click to cancel: the pilot then goes on after this cycle."))}">${v.arret_demande === "relance" ? t(attente.includes("reglages") ? "Restart at the end of the cycle: new settings" : "Restart requested: end of cycle") : t("Stop requested: end of cycle")}</button>`);
+      boutons.push(arrete ? `<button class="btn" data-act="arreter" disabled>${t("Stopping…")}</button>`
+        : `<button class="btn${apres ? " btn-danger" : ""}" data-act="arreter">${t(apres ? "Stop now" : "Stop")}</button>`);
     } else {
       // right after a click, the pilot takes a few seconds to show up: no second start
       const enDemarrage = (etat.demarrage[v.projet.nom] || 0) > Date.now();
@@ -1227,12 +1238,22 @@ function rendreSelecteur(v) {
 
 // Stop now cuts the cycle: asked first, with Stop after cycle offered instead. A stop asked for the end of
 // the cycle shows on its button at once (then from the state), and can be withdrawn from it.
+// a stop now under way: from the server (every page, every device), or this page's click before its answer
+function arretEnCours(v) { return v.arret_demande === "maintenant" || (etat.arret[(v.projet || {}).nom] || 0) > Date.now(); }
+async function arreterMaintenant(b, chemin) {
+  const nom = ((etat.vue || {}).projet || {}).nom;
+  b.disabled = true; b.textContent = t("Stopping…");
+  if (nom) etat.arret[nom] = Date.now() + 30000; // the page rebuilt meanwhile keeps it greyed
+  try { await action(api(chemin, "POST")); } finally { if (nom) delete etat.arret[nom]; }
+  rafraichir();
+}
 async function arreterPilote(b) {
+  if (arretEnCours(etat.vue || {})) return;
   if ((etat.vue || {}).arret_demande) {
     const c = await choisir(t("The current cycle is cut off: what Claude has not saved yet is lost, and will be done again at the next start.\n\nA stop at the end of this cycle is already asked: waiting for it loses nothing."), [
       { id: "", texte: t("Wait for the end of the cycle"), primaire: true }, { id: "maintenant", texte: t("Stop now"), danger: true }],
       { titre: t("Stop the pilot now?"), large: true });
-    if (c === "maintenant") { b.disabled = true; await action(api("pilote/arreter", "POST")); setTimeout(rafraichir, 800); }
+    if (c === "maintenant") await arreterMaintenant(b, "pilote/arreter");
     return;
   }
   // M298: three ways, as the request asks: the pause keeps the server tasks of the project's deployment, a stop cancels them
@@ -1240,7 +1261,7 @@ async function arreterPilote(b) {
     jalon: "Finish the current milestone: Claude completes it and saves it, then the pilot stops. Nothing is lost. A deployment set after each milestone still puts this milestone online.",
     pause: "Put on pause: the pilot stops now and the project's deployment waits. Its server tasks stay and change nothing until Start.",
     immediat: "Stop immediately: the current cycle is cut off and the server tasks of the project's deployment are cancelled. Start does again what was not saved." });
-  if (c === "immediat" || c === "pause") { b.disabled = true; await action(api(c === "pause" ? "pilote/pause" : "pilote/arreter", "POST")); setTimeout(rafraichir, 800); }
+  if (c === "immediat" || c === "pause") await arreterMaintenant(b, c === "pause" ? "pilote/pause" : "pilote/arreter");
   if (c === "jalon") return arreterApresCycle(b);
 }
 // M251: the ways to stop offered (jalon, pause, immediat), each said in one paragraph; the choice, or null
@@ -2348,18 +2369,20 @@ function activiteElement(e) {
   const quoi = [e.activite ? titreJalon(e.activite) : "", e.action ? t(e.action) : ""].filter(Boolean).join(", ");
   return j && quoi ? t("{0}: {1}", [j, quoi]) : j || quoi;
 }
-// M189: a remote Athanor's project (nom@instance): no page here, its pilot's buttons; greyed when the remote is offline
+// 3.6.0: a project of a linked Athanor brought in (My Athanors › its Settings): marked with that Athanor's name, its
+// name opens it there (relayed), its pilot's buttons act there; greyed while that Athanor is out of reach
 function boutonsDistant(e) {
   if (e.hors_ligne) return `<div class="muet petit">${t("Offline: last state known")}</div>`;
   const b = (ordre, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-pilote-distant="${h(ordre)}">${t(lib)}</button>`;
-  return `<div class="ligne m0">${e.etat === "actif" ? b("pause_fin_cycle", "Stop after cycle") + b("arreter", "Stop now", " btn-danger") : b("demarrer", "Start", " btn-primaire")}</div>`;
+  return `<div class="ligne m0">${e.etat === "actif" ? b("arreter-apres-cycle", "Stop after cycle") + b("arreter", "Stop now", " btn-danger") : b("demarrer", "Start", " btn-primaire")}</div>`;
 }
 function ligneElement(e, modules) {
   const m = modules.find((x) => x.id === e.module) || { id: e.module, nom: e.module };
   if (e.distant) {
     const [classe, libelle] = e.hors_ligne ? ["", "Offline"] : ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement, act = activiteElement(e);
-    return `<div class="bloc carte-projet ligne-element element-distant${e.attente ? " besoin" : ""}${e.hors_ligne ? " hors-ligne" : ""}" data-distant-id="${h(e.distant)}" data-distant-projet="${h(e.nom_distant)}">
-    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
+    const ou = t("A project of {0}: it opens there, through My Athanors.", [e.nom_athanor || ""]);
+    return `<div class="bloc carte-projet ligne-element element-distant${e.attente ? " besoin" : ""}${e.hors_ligne ? " hors-ligne" : ""}" data-distant-id="${h(e.distant)}" data-distant-projet="${h(e.nom_distant)}" data-distant-athanor="${h(e.nom_athanor || "")}">
+    <a class="cp-tete" href="${h(e.lien)}" title="${h(ou)}"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom">${h(e.titre)}</b><span class="pastille-module pastille-athanor"><span class="ico ico-athanors" aria-hidden="true"></span>${h(e.nom_athanor || "")}</span></a>
     <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, e.attente.args || []))}">${h(t(e.attente.raison, e.attente.args || []))}</span>` : `<span class="muet">${t(libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
@@ -2399,8 +2422,8 @@ pages.global = async () => {
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pilote-distant]"); if (!b) return;
   const c = b.closest("[data-distant-id]"); b.disabled = true;
-  const v = await action(api("distants", "POST", { action: "pilote", id: c.dataset.distantId, projet: c.dataset.distantProjet, ordre: b.dataset.piloteDistant }));
-  if (v) toast(t("Order sent to {0}.", [c.querySelector(".cp-nom").textContent]));
+  const v = await action(api("athanors/" + encodeURIComponent(c.dataset.distantId) + "/pilote", "POST", { projet: c.dataset.distantProjet, ordre: b.dataset.piloteDistant }));
+  if (v) toast(t("Order sent to {0}.", [c.dataset.distantAthanor || c.querySelector(".cp-nom").textContent]));
   rendrePage();
 });
 document.addEventListener("click", (ev) => {
@@ -3363,7 +3386,7 @@ const GUIDE = [
       ["Projects", "*Projects* lists everything under way in every module: its state, its progress, what it is doing now (“Milestone 5/14: …”) and what waits for you, with the reason. The filters show everything, only what needs you or only what is in progress; a click on a line opens its page. *New project* and *Join a project* are at the top.", "#global", "Projects"],
       ["The tabs", "At the top of a module, one line of tabs holds its pages. *Studio*: the project picker, then *Overview*, *Team*, *Requests*, *Chat*, *For you*, *Access*, *Log* and *Manage*. *Settings*: *Settings*, *Skills & MCP*, *Setup & health* and *Remote*. On a phone, the line scrolls sideways.", "#suivi", "Overview"],
       ["The bell", "The bell, at the top of the window, gathers what needs you in every module, one line each with its reason (“Studio, my-shop: …”). *View* opens the right page. *Ignore* hides a line and deletes nothing: it waits under *Ignored alerts*, where *Reopen* brings it back, and it comes back by itself when its reason changes."],
-      ["The Guide and the tutorials", "*Guide*, beside the bell, opens this page. Home, Studio and the Vault each have a short tutorial, shown on your first visit (the Vault's also opens from a project's *Access* tab). *Tutorials*, at the top of the Guide, replays any of them; *Settings › General › Startup* › *Show the first-launch guide and the tutorials again* shows them all once more."],
+      ["The Guide and the tutorials", "*Guide*, beside the bell, opens this page. Home, Studio and the Vault each have a short tutorial, shown on your first visit (the Vault's also opens from a project's *Access* tab). *Tutorials*, at the top of the Guide, replays any of them; *Settings › General › Startup* › *Replay the guide and tutorials* shows them all once more."],
       ["Only Studio?", "If you only build projects, nothing changes for you: *Studio* works on its own, as Athanor did before, and the other modules ask for nothing until you open them.", "#suivi", "Overview"],
       ["In a terminal", "`./athanor tui` opens on the same home page, to read: one block per module and what needs you. *2* pairs your phone (its QR code and 6 digits); the rest is done from the phone or the window."],
     ],
@@ -3409,7 +3432,7 @@ const GUIDE = [
       ["From your phone", "A paired phone gets a notification for each new request (“Studio, my-shop: access requested”) and can accept or refuse it on *For you*. The rest of the hub stays closed to it, and so does the agents' connection."],
       ["The audit log", "*Audit log*, in the menu: every call of an agent to the hub, every decision, every access granted or forced and the emergency stop, one line each, newest first. Filter by month, project or type, or search. A key's value never appears: the vault's values and the known key formats are masked before writing.", "#audit", "Audit log"],
       ["Check the log", "Each line carries the fingerprint (SHA-256) of the line before it. *Check the log* recomputes the whole chain: green, or the first line that was changed, removed or inserted. A paired phone can read the log and check it too."],
-      ["Emergency stop", "The red *Emergency stop* button at the foot of the menu (also on a paired phone, or `athanor arret-urgence` in a terminal), after a confirmation: every pilot stops, every agent loses its access to the hub, the pending requests are refused and the vault closes. To resume, unlock Athanor with its password (without a password: *Resume* in the bell), then *Start* the projects."],
+      ["Emergency stop", "The red *Emergency stop* button at the foot of the menu (also on a paired phone, or `athanor emergency-stop` in a terminal), after a confirmation: every pilot stops, every agent loses its access to the hub, the pending requests are refused and the vault closes. To resume, unlock Athanor with its password (without a password: *Resume* in the bell), then *Start* the projects."],
       ["An agent of this PC", "An agent runs programs as you do and can reach Athanor's window. So, in WSL mode as in native mode, deciding an approval, giving a key to a project, forcing infra entries, moving a key from infra to code or removing a server asks for Athanor's password (a paired phone unlocked with it does not ask again). Choosing the first password and *Resume* after an emergency stop wait until no pilot, chat or test runs. A line of the log changed by hand still breaks the chain."],
     ],
     note: "An agent never decides for you: every request waits for your answer in the bell, on *For you* or on your phone, and leaves a line in the audit log." },
@@ -3492,25 +3515,26 @@ const GUIDE = [
   { id: "brancher-claude", titre: "Connect Claude Desktop", intro: "Claude Desktop or Claude Code on this PC can follow your projects through Athanor's MCP: read their plan and requests, add a request, start or pause a pilot. Only the projects and tools you allow, never more.",
     etapes: [
       ["Open a code", "*Settings* › *Integrations* › *MCP clients* › *Connect a client* shows a 6-digit code. It works once, for 10 minutes; *Close* withdraws it.", "#options@bloc-clients-mcp", "MCP clients"],
-      ["Pair in a terminal", "In a terminal on this PC, run the command shown under the code (*mcp-client appairer claude-desktop --sorte desktop*) and type the code. The terminal then waits for your yes."],
+      ["Pair in a terminal", "In a terminal on this PC, run the command shown under the code (*mcp-client pair claude-desktop --kind desktop*) and type the code. The terminal then waits for your yes."],
       ["Accept with a scope", "“claude-desktop wants to use Athanor's MCP” comes into *MCP clients*: tick the projects it may see (or *All projects*) and the tools it may use (reading is ticked; *ajouter_demande*, *pilote* and *proposer_mission* are not), then *Accept*. The terminal receives the token once and keeps it in your user folder, readable by you only."],
-      ["Add it to Claude Desktop", "*Ready-to-copy configuration* gives the entry for *claude_desktop_config.json* (in Claude Desktop: *Settings* › *Developer* › *Edit Config*); restart Claude Desktop. For Claude Code: pair under the name *claude-code* with *--sorte code*, then *claude mcp add athanor -- Athanor mcp-client claude-code*."],
+      ["Add it to Claude Desktop", "*Ready-to-copy configuration* gives the entry for *claude_desktop_config.json* (in Claude Desktop: *Settings* › *Developer* › *Edit Config*); restart Claude Desktop. For Claude Code: pair under the name *claude-code* with *--kind code*, then *claude mcp add athanor -- Athanor mcp-client claude-code*."],
       ["What it can do", "Ask Claude “What are my projects doing?”: it reads the state of the modules, the projects of its scope, their plan, their requests and the approvals waiting. With the tools you ticked, it adds a request, starts a pilot, pauses it at the end of the cycle or stops it. Each call goes to the audit log under *client:claude-desktop*."],
       ["What it can never do", "No client decides an approval, deploys a project, reads a value of the vault or touches a server: those tools do not exist for it, whatever you tick. Athanor checks the token, the tool and the project at each call; a project outside its scope does not exist for it. Athanor closed: Claude gets a clear error, never a hang."],
       ["Revoke", "*Revoke* on its line in *MCP clients*: its token stops working at once, and it must pair again to come back. The emergency stop suspends every client and closes pairing until *Resume*.", "#options@bloc-clients-mcp", "MCP clients"],
     ],
     note: "Everything stays on this PC: the relay talks to Athanor on 127.0.0.1 only, with no address open on the Internet. Step by step, with troubleshooting: docs/MCP.md in the repository." },
-  { id: "athanor-distant", titre: "Add a remote Athanor", intro: "Link another Athanor to this one, on this PC, on your network or on a VPS: its projects and its Servers module come into your hub, and you drive its pilots from here. No link is made without the 6-digit code it shows and its owner's yes.",
+  { id: "athanor-distant", titre: "My Athanors", intro: "Open your other Athanors from this one, and bring their projects among yours if you wish. Each one is paired once, as one of its trusted devices: its link, the code of its screen, then its owner's yes.",
     etapes: [
-      ["There: open a code", "On the Athanor to add, *Settings* › *Integrations* › *MCP clients* › *Connect a client* shows a 6-digit code (on a VPS with no window: *athanor module appairer* in its terminal). Its remote access must be on: its address is the one of its tunnel."],
-      ["Here: add it", "*Settings* › *Integrations* › *Remote Athanors* › *Add a remote Athanor*: its remote access address (https://…) and the code, then *Add*. The line says *Waiting for the other one's yes*.", "#options@bloc-instances-pc", "Remote Athanors"],
-      ["There: accept", "Its owner accepts this Athanor on its screen (in its terminal for a module), choosing the projects and the tools it lends. The token comes once and is kept in this Athanor's vault: unlock the vault to reach the remote one."],
-      ["On this PC or the network", "The Athanors running on this computer show under *On this PC*: type the code the other one shows, then *Pair*. *Discover the Athanors of the local network* (off by default) lists those that announce their remote access address: a proposal only, linked with the code alone."],
-      ["Its projects in your hub", "A remote Athanor with Studio brings its projects into *Projects* and the home page as *name@instance*, greyed while it is offline (its last list stays). *Start*, *Stop after cycle* and *Stop now* drive its pilot from here if it lent the *pilote* tool.", "#global", "Projects"],
-      ["Servers on a VPS", "*athanor module servers* runs the Servers module alone, with no window, on a Linux VPS (a systemd unit is in docs/MODULE.md). Linked to your hub, its servers and tasks show here, and a production action still waits for your accord, checked on both sides."],
-      ["Remove a link", "*Remove* on its line deletes the link and its token here; the other Athanor can revoke it in its *MCP clients*, and the line then says *Pairing revoked*. Each pairing, call and removal goes to the audit log of both Athanors."],
+      ["There: its link and code", "On the Athanor to add, *Remote* › *Pair a device* shows its pairing link, its QR code and the code under it (it changes every 20 seconds). On a server with no window, *athanor module pair* shows them in its terminal."],
+      ["Here: add it", "*My Athanors* › *Add an Athanor*: paste the link or scan the QR code, type the code of its screen, then *Pair*.", "#athanors", "My Athanors"],
+      ["There: allow it", "Its owner allows this Athanor on its screen, in its terminal interface (key *a*) or, for a module without a window, by answering *y* in its terminal."],
+      ["Open it", "*Open* shows its whole interface here, as on its screen, with a band to come back. Its own rules for devices apply: no secrets, no remote access settings."],
+      ["Its projects among yours", "*Settings* › *Its projects among mine*: they show in *Projects* and on the home page with yours, marked with its name. Their name opens them there; *Start* and *Stop* act there.", "#athanors", "My Athanors"],
+      ["Who may open it", "*Settings* › *Who may open it from a paired device*: tick the phones and computers paired with this Athanor that may open it too. On a computer without a screen, the terminal interface does the same (*Remote*, key *p*)."],
+      ["Servers on a VPS", "*athanor module servers* runs the Servers module alone, with no window, on a Linux VPS (a systemd unit is in docs/MODULE.md): add it like any Athanor."],
+      ["Remove a link", "*Remove* on its card forgets its key here and asks it to forget this Athanor; its owner can also remove it from its trusted devices."],
     ],
-    note: "Nothing listens outside 127.0.0.1: the remote Athanor is reached through its own Cloudflare tunnel, and a client token works on the MCP only. Step by step, with troubleshooting: docs/REMOTE.md in the repository." },
+    note: "Nothing listens outside 127.0.0.1: the other Athanor is reached through its own Cloudflare tunnel, as one of its trusted devices. Step by step, with troubleshooting: docs/REMOTE.md in the repository." },
   { id: "github", titre: "GitHub", intro: "Link a project to a GitHub repository: its commits go there after each milestone. Each computer connects to GitHub once, in the settings.",
     etapes: [
       ["Connect this computer to GitHub", "Once per computer: *Settings › Integrations › GitHub › Connect to GitHub*. A window opens: sign in to GitHub and authorize. Athanor puts a key “Athanor (this computer)” on your GitHub account and keeps it, out of Claude's reach; it then links any repository your account can push to, yours or one you are a collaborator of.", "#options@bloc-connexion-gh", "Connect to GitHub"],
@@ -4447,7 +4471,7 @@ function blocGestionnaireServeurs(v) {
     <div class="muet petit">${h(t((actif || dernier).titre, (actif || dernier).args || []))} · <a href="#deploiement">${t("Servers' plan")}</a></div></div></div>`;
 }
 // The library of sub-agents (extensions/agents.json): kept in Athanor, switched on per project like the
-// skills. The lead sees its project's ones in .athanor/TEAM.md (athanor equipe).
+// skills. The lead sees its project's ones in .athanor/TEAM.md (athanor team).
 function blocBibliothequeAgents(biblio) {
   etat.agPerso = {};
   const lignes = biblio.map((a) => { etat.agPerso[a.nom] = a; return `<div class="ext-ligne ${a.actif ? "actif" : ""}" data-ag-ligne="${h(a.nom)}" ${agentCorrespond(a, etat.agRecherche) ? "" : "hidden"}>
@@ -5884,8 +5908,8 @@ const CATEGORIES_REGLAGES = [
     cartes: [["verrou", "Lock"], ["permissions", "Permissions"]], colonnes: [["verrou"], ["permissions"]], ids: ["bloc-verrou", "bloc-permissions"] },
   { id: "ordinateur", nom: "This computer", cartes: [["mode", "Execution mode"], ["bureau", "“Claude” desktop"], ["dossier", "Athanor's folder"]],
     colonnes: [["mode", "dossier"], ["bureau"]], ids: ["bloc-mode"] },
-  { id: "integrations", nom: "Integrations", cartes: [["github", "GitHub"], ["instances", "Remote Athanors"], ["clients", "MCP clients"]],
-    colonnes: [["github", "instances"], ["clients"]], ids: ["bloc-connexion-gh", "bloc-instances-pc", "bloc-clients-mcp"] },
+  { id: "integrations", nom: "Integrations", cartes: [["github", "GitHub"], ["clients", "MCP clients"]],
+    colonnes: [["github"], ["clients"]], ids: ["bloc-connexion-gh", "bloc-clients-mcp"] },
 ];
 // the category of an anchor ("#options@bloc-verrou"), else of an old tab's name
 const categorieReglages = (x) => (CATEGORIES_REGLAGES.find((c) => c.id === x || c.ids.includes(x)) || {}).id || (x === "options" ? "general" : "");
@@ -6264,7 +6288,7 @@ $("#page").addEventListener("click", async (ev) => {
 // --- My Athanors (athanors.go): the other Athanors this one opens through their remote access. Each one is paired
 // once (its link or QR code, the code of its screen, then its owner's Allow there); its card says how it is, Open
 // shows its whole interface relayed here (athanors/<id>/, relative: it works relayed itself, Athanor in Athanor).
-const mesa = { ajout: false, ouvert: "", deplies: new Set(), sig: "", tic: 0, vue: null };
+const mesa = { ajout: false, ouvert: "", deplies: new Set(), qui: new Set(), sig: "", tic: 0, vue: null };
 pages.athanors = async () => {
   const v = await api("athanors");
   mesa.vue = v; mesa.sig = JSON.stringify(v);
@@ -6308,7 +6332,7 @@ function carteMesa(c, v) {
   // its projects (3.3.1 and later): the summary unfolds them, from the card's own refresh (no request more)
   const lp = c.en_ligne && !c.erreur ? c.liste_projets || [] : [], deplie = lp.length > 0 && mesa.deplies.has(c.id);
   return `<article class="bloc mesa-carte" data-mesa-carte="${h(c.id)}">
-    <div class="ligne m0 mesa-nom"><span class="point-appareil ${c.en_ligne ? "en-ligne" : ""}" title="${h(c.en_ligne ? t("Connected now") : t("Not connected"))}"></span><h3 class="m0">${h(c.nom)}</h3></div>
+    <div class="ligne m0 mesa-nom"><span class="point-appareil ${c.en_ligne ? "en-ligne" : ""}" title="${h(c.en_ligne ? t("Connected now") : t("Not connected"))}"></span><h3 class="m0">${h(c.nom)}</h3>${c.integre ? `<span class="badge badge-integre">${t("In my projects")}</span>` : ""}</div>
     ${lp.length ? `<button type="button" class="mesa-plier petit" data-mesa="projets" data-id="${h(c.id)}" aria-expanded="${deplie}">${ic(deplie ? "bas" : "droite")}<span>${h(etatTxt)}</span></button>`
       : `<p class="petit m0 ${c.erreur ? "attention" : "muet"}">${h(etatTxt)}</p>`}
     ${deplie ? `<ul class="mesa-projets">${lp.map(projetMesa).join("")}</ul>` : ""}
@@ -6329,11 +6353,15 @@ function projetMesa(x) {
     <span class="muet petit">${x.jalons ? h(t("{0} / {1} milestones done", [x.faits || 0, x.jalons])) : ""}</span>
     <span class="petit mesa-projet-etat ${b ? "attention" : "muet"}">${h(b ? b.texte : phraseProjet(x))}${jalon ? ` · ${md(jalon)}` : ""}</span></li>`;
 }
+// its settings: its projects among this Athanor's (athanors_integres.go), then who may open it (folded: one line with
+// how many devices may, a long list only when asked), then its address (the computer only)
 function reglagesMesa(c, v) {
-  const l = c.appareils || [];
+  const l = c.appareils || [], qui = mesa.qui.has(c.id);
   return `<div class="mesa-reglages">
-    <h4 class="m0">${t("Who may open it from a paired device")}</h4>
-    ${l.length ? `<div class="mesa-appareils">${l.map((a) => `<label class="interrupteur m0"><input type="checkbox" data-mesa-appareil="${h(a.id)}" data-carte="${h(c.id)}" ${a.ok ? "checked" : ""}><span>${h(a.nom)}${a.athanor ? ' <span class="badge">Athanor</span>' : ""}</span></label>`).join("")}</div>
+    <label class="interrupteur m0"><input type="checkbox" data-mesa-integre="${h(c.id)}" ${c.integre ? "checked" : ""}><span>${t("Its projects among mine")}</span></label>
+    <p class="muet petit m0">${t("They show in Projects and on the home page with yours, marked with its name. Start and Stop act there; opening one opens it there.")}</p>
+    <button type="button" class="mesa-plier mesa-qui" data-mesa="qui" data-id="${h(c.id)}" aria-expanded="${qui}">${ic(qui ? "bas" : "droite")}<span><b>${t("Who may open it from a paired device")}</b>${l.length ? ` <span class="muet petit">${h(t("{0} of {1}", [l.filter((a) => a.ok).length, l.length]))}</span>` : ""}</span></button>
+    ${!qui ? "" : l.length ? `<div class="mesa-appareils">${l.map((a) => `<label class="interrupteur m0"><input type="checkbox" data-mesa-appareil="${h(a.id)}" data-carte="${h(c.id)}" ${a.ok ? "checked" : ""}><span>${h(a.nom)}${a.athanor ? ' <span class="badge">Athanor</span>' : ""}</span></label>`).join("")}</div>
       <p class="muet petit m0">${t("This computer's window always opens it. A device ticked here gets My Athanors too.")}</p>` : `<p class="muet petit m0">${t("No paired device yet (Remote).")}</p>`}
     ${v.gerer ? reglagesAdresseMesa(c) : ""}
   </div>`;
@@ -6364,6 +6392,7 @@ $("#page").addEventListener("click", async (ev) => {
   if (quoi === "ouvrir") { location.href = "athanors/" + encodeURIComponent(id) + "/"; return; }
   if (quoi === "reglages") { mesa.ouvert = mesa.ouvert === id ? "" : id; return majMesAthanor(true); }
   if (quoi === "projets") { if (!mesa.deplies.delete(id)) mesa.deplies.add(id); return majMesAthanor(true); }
+  if (quoi === "qui") { if (!mesa.qui.delete(id)) mesa.qui.add(id); return majMesAthanor(true); }
   if (quoi === "retirer") {
     if (!(await confirmer(t("Remove {0} from My Athanors? This Athanor forgets its key and asks it to forget this one; to open it again, pair it again.", [b.dataset.nom || ""]), { ok: t("Remove"), danger: true }))) return;
     b.disabled = true;
@@ -6392,6 +6421,12 @@ $("#page").addEventListener("submit", async (ev) => {
   mesa.ajout = false;
   toast(r.etat === "fini" ? t("Athanor added.") : t("Now allow this Athanor on {0}'s screen.", [r.hote]), "ok");
   await rendrePage();
+});
+$("#page").addEventListener("change", async (ev) => {
+  const i = ev.target; if (!i.dataset.mesaIntegre) return;
+  i.disabled = true;
+  if (!(await action(api("athanors/" + encodeURIComponent(i.dataset.mesaIntegre), "POST", { integre: i.checked })))) i.checked = !i.checked;
+  await majMesAthanor(true);
 });
 $("#page").addEventListener("change", async (ev) => {
   const i = ev.target; if (!i.dataset.mesaAppareil) return;
@@ -6732,7 +6767,7 @@ async function changerPermissionsUsage(sel) {
 }
 async function rendreOptions() {
   setTimeout(majConnexionGH, 0); // the GitHub block fills in once the page is there (WSL may be slow)
-  const [o, cl, inst] = await Promise.all([api("options"), api("clients").catch(() => null), api("instances").catch(() => null)]);
+  const [o, cl] = await Promise.all([api("options"), api("clients").catch(() => null)]);
   etat.optionsVue = o; etat.clientsVue = cl;
   const b = o.bureau || {};
   // 3.4.0: one card each, arranged in categories by pages.reglages
@@ -6753,7 +6788,7 @@ async function rendreOptions() {
         <label class="interrupteur"><input type="checkbox" id="op-lancer" data-option ${o.lancer_pilote_au_demarrage ? "checked" : ""}><span>${t("Restart the pilots that were running, when the app opens")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-animation" data-option ${o.animation ? "checked" : ""}><span>${t("Show the launch animation when Athanor Hub starts")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-windows" data-option ${o.demarrage_windows ? "checked" : ""}><span>${t(o.windows ? "Open Athanor when Windows starts" : (etat.vue || {}).systeme === "darwin" ? "Open Athanor when you log in to the Mac" : "Open Athanor when your desktop session starts")}</span></label>
-        <div class="ligne mt-1"><button class="btn btn-petit" id="op-guide">${t("Show the first-launch guide and the tutorials again")}</button></div>
+        <div class="ligne mt-1"><button class="btn btn-petit" id="op-guide">${t("Replay the guide and tutorials")}</button></div>
       </div>`,
     verrou: `<div class="bloc" id="bloc-verrou"><h2>${t("Lock")}</h2>
         <p class="intro petit">${t("With a password, the padlock locks the app: Claude keeps working, but nothing can be seen, changed or read (keys included) without the password. The app starts locked.")}</p>
@@ -6772,7 +6807,6 @@ async function rendreOptions() {
         <button type="button" class="btn" id="op-permissions" aria-expanded="false" aria-controls="perm-menu">${t("Permissions")}</button>
         <div class="perm-menu" id="perm-menu" hidden></div></div>`,
     clients: rendreClientsMCP(cl),
-    instances: rendreInstancesPC(inst),
     raccourci: `<div class="bloc" id="bloc-raccourci">${blocRaccourci(raccourciConnu(), true) || `<h2>${t("Shortcut")}</h2>${attenteRaccourci()}`}</div>`,
     mode: o.windows ? `<div class="bloc" id="bloc-mode"><h2>${t("Execution mode")}</h2>
         <label class="radio"><input type="radio" name="op-mode" id="op-natif" data-option ${o.mode_natif ? "checked" : ""}> <b>${t("Native Windows")}</b> <span class="muet">${t("(recommended to begin: nothing else to install)")}</span></label>
@@ -6817,14 +6851,14 @@ function rendreClientsMCP(c) {
   const projets = ((etat.optionsVue || {}).projets || []).filter((p) => !p.archive).map((p) => p.nom);
   const exe = c.commande || "Athanor", q = (x) => /[\s"]/.test(x) ? JSON.stringify(x) : x;
   const code = c.code ? `<div class="bloc-code mt-1"><code class="code-client" id="clients-code">${h(c.code)}</code> <button class="btn btn-petit" type="button" data-clients="fermer">${t("Close")}</button>
-      <div class="muet petit">${t("In a terminal on this PC: {0}, then type this code. It works once, for 10 minutes.", [`<code>${h(q(exe))} mcp-client appairer claude-desktop --sorte desktop</code>`])}</div></div>`
+      <div class="muet petit">${t("In a terminal on this PC: {0}, then type this code. It works once, for 10 minutes.", [`<code>${h(q(exe))} mcp-client pair claude-desktop --kind desktop</code>`])}</div></div>`
     : `<div class="ligne mt-1"><button class="btn" type="button" data-clients="code" ${c.urgence ? "disabled" : ""}>${t("Connect a client")}</button></div>`;
   const demandes = (c.demandes || []).map((d) => `<div class="demande-client mt-1" data-ref="${h(d.ref)}">
       <p class="m0">${ic("alerte")} <b>${h(t("{0} wants to use Athanor's MCP", [d.nom]))}</b> <span class="badge">${h(d.sorte)}</span> <span class="muet petit">${h(d.ip || "")}</span></p>
       <div class="muet petit mt-1">${t("Projects it may see")}</div>
       <div class="ligne cases-client"><label class="interrupteur m0"><input type="checkbox" data-cl-projet="*"><span>${t("All projects")}</span></label>${projets.map((n) => `<label class="interrupteur m0"><input type="checkbox" data-cl-projet="${h(n)}"><span>${h(n)}</span></label>`).join("")}</div>
       <div class="muet petit mt-1">${t("Tools it may use")}</div>
-      <div class="ligne cases-client">${(c.outils || []).concat(d.sorte === "athanor" ? c.outils_athanor || [] : []).map((o) => `<label class="interrupteur m0"><input type="checkbox" data-cl-outil="${h(o)}" ${OUTILS_LECTURE.includes(o) ? "checked" : ""}><span><code>${h(o)}</code></span></label>`).join("")}</div>
+      <div class="ligne cases-client">${(c.outils || []).map((o) => `<label class="interrupteur m0"><input type="checkbox" data-cl-outil="${h(o)}" ${OUTILS_LECTURE.includes(o) ? "checked" : ""}><span><code>${h(o)}</code></span></label>`).join("")}</div>
       <div class="ligne mt-1"><button class="btn btn-primaire" type="button" data-clients="accepter">${t("Accept")}</button> <button class="btn btn-petit" type="button" data-clients="refuser">${t("Refuse")}</button></div></div>`).join("");
   const liste = (c.clients || []).length ? `<table class="tab mt-1"><tbody>${c.clients.map((x) => `<tr><td><b>${h(x.nom)}</b> <span class="badge">${h(x.sorte)}</span><div class="muet petit">${x.projets.includes("*") ? t("All projects") : h(x.projets.join(", "))} · ${h(x.outils.join(", "))}</div></td>
       <td class="muet petit">${x.vu ? h(t("Used {0}", [dateLisible(x.vu)])) : t("Never used")}</td><td class="droite"><button class="btn btn-petit" type="button" data-clients="revoquer" data-id="${h(x.id)}">${t("Revoke")}</button></td></tr>`).join("")}</tbody></table>`
@@ -6836,9 +6870,9 @@ function rendreClientsMCP(c) {
     ${c.urgence ? `<p class="attention petit">${t("Emergency stop: the MCP clients are suspended and pairing is closed until Resume.")}</p>` : ""}
     ${code}${demandes}${liste}
     <details class="mt-1"><summary class="petit">${t("Ready-to-copy configuration")}</summary>
-      ${extrait("cl-appairer", t("1. Pair (in a terminal, with the code shown above)"), `${q(exe)} mcp-client appairer claude-desktop --sorte desktop`)}
+      ${extrait("cl-appairer", t("1. Pair (in a terminal, with the code shown above)"), `${q(exe)} mcp-client pair claude-desktop --kind desktop`)}
       ${extrait("cl-bureau", t("2. Claude Desktop: add to claude_desktop_config.json"), bureau)}
-      ${extrait("cl-code", t("Claude Code (paired with --sorte code under the name claude-code)"), `claude mcp add athanor -- ${q(exe)} mcp-client claude-code`)}
+      ${extrait("cl-code", t("Claude Code (paired with --kind code under the name claude-code)"), `claude mcp add athanor -- ${q(exe)} mcp-client claude-code`)}
     </details></div>`;
 }
 async function majClientsMCP(v) {
@@ -6871,52 +6905,6 @@ $("#page").addEventListener("click", async (ev) => {
   }
   const v = await action(api("clients", "POST", corps));
   if (v) majClientsMCP(v);
-});
-// Settings › Integrations › Remote Athanors › On this PC (hub_annonce.go): the other Athanors of this computer, read from
-// their announcement; Pair asks the 6 digits the other one shows, never a link without them
-function rendreInstancesPC(v) {
-  if (!v) return "";
-  const liste = (v.instances || []).map((i) => `<div class="ligne instance-pc" data-id="${h(i.id)}"><span><b>${h(i.nom)}</b> <span class="muet petit">Athanor ${h(i.version)} · ${h((i.modules || []).join(", "))}</span><br><span class="muet petit chemin-court">${h(i.dossier)}</span></span><span class="espace"></span>
-      ${i.attente ? `<span class="petit attention">${t("Waiting for the other one's yes")}</span>` : `<input type="text" class="code-instance" inputmode="numeric" maxlength="6" placeholder="${t("6-digit code")}" aria-label="${t("6-digit code")}"> <button class="btn btn-petit" data-instance="appairer">${t("Pair")}</button>`}</div>`).join("");
-  const ds = v.distants || {}, ETATS_DISTANT = { en_ligne: ["ok", "Online"], hors_ligne: ["", "Offline"], coffre: ["attention", "Vault locked"], revoque: ["attention", "Pairing revoked"] };
-  const lies = (ds.liste || []).map((d) => { const [cl, lib] = ETATS_DISTANT[d.etat] || ["", "Connecting…"]; return `<div class="ligne distant" data-id="${h(d.id)}"><span><b>${h(d.nom)}</b> <span class="petit ${cl}">${t(lib)}</span> <span class="muet petit">${h((d.modules || []).join(", "))}</span><br><span class="muet petit chemin-court">${h(d.url || t("On this PC"))}${d.vu ? " · " + h(t("Seen {0}", [dateLisible(d.vu)])) : ""}</span>
-      ${d.memoire ? `<br><span class="petit attention">${t("Unlock the vault: until then this Athanor's token is kept in memory only (lost if Athanor closes).")}</span>` : d.etat === "coffre" ? `<br><span class="petit attention">${t("The vault is locked: unlock it to reach this Athanor.")}</span>` : d.etat === "revoque" ? `<br><span class="petit attention">${t("The other Athanor revoked this link: remove it, then pair again.")}</span>` : ""}</span><span class="espace"></span>
-      <button class="btn btn-petit" data-distant="retirer">${t("Remove")}</button></div>`; }).join("")
-    + (ds.attentes || []).map((d) => `<div class="ligne distant-attente"><span><b>${h(d.nom)}</b><br><span class="muet petit chemin-court">${h(d.url || t("On this PC"))}</span></span><span class="espace"></span><span class="petit attention">${t("Waiting for the other one's yes")}</span></div>`).join("");
-  return `<div class="bloc local-seul" id="bloc-instances-pc"><h2>${t("Remote Athanors")}</h2>
-    ${ds.message ? `<p class="petit attention">${h(t(ds.message))}</p>` : ""}
-    ${lies || `<p class="muet petit">${t("No remote Athanor linked yet.")}</p>`}
-    <h3>${t("Add a remote Athanor")}</h3>
-    <p class="muet petit">${t("Its remote access address and the 6-digit code it shows (Settings › Integrations › MCP clients › Connect); its owner then accepts this Athanor on its screen. The token is kept in the vault.")}</p>
-    <div class="ligne"><input type="url" id="distant-url" placeholder="https://…" aria-label="${t("Remote access address")}"> <input type="text" id="distant-code" inputmode="numeric" maxlength="6" placeholder="${t("6-digit code")}" aria-label="${t("6-digit code")}"> <button class="btn btn-petit" data-distant="ajouter">${t("Add")}</button></div>
-    <h3>${t("On this PC")}</h3>
-    <p class="muet petit">${t("The other Athanors running on this computer. Pairing is never automatic: type the 6-digit code the other one shows (Settings › Integrations › MCP clients › Connect), then accept in its window.")}</p>
-    ${liste || `<p class="muet petit">${t("No other Athanor is running on this computer.")}</p>`}
-    <h3>${t("On the local network")}</h3>
-    <label class="ligne"><input type="checkbox" id="mdns-actif" ${v.mdns ? "checked" : ""}> ${t("Discover the Athanors of the local network (mDNS)")}</label>
-    <p class="muet petit">${t("Off by default. On: this Athanor tells the computers of your network its name and its remote access address (nothing else, and nothing without remote access), and lists the Athanors that do the same. Nothing is linked without the 6-digit code.")}</p>
-    ${v.mdns ? `${v.tunnel ? "" : `<p class="petit attention">${t("Remote access is off: this Athanor announces nothing, it only looks for the others.")}</p>`}
-    ${(v.reseau || []).map((i) => `<div class="ligne instance-reseau"><span><b>${h(i.nom || i.id)}</b><br><span class="muet petit chemin-court">${h(i.url)}</span></span></div>`).join("") || `<p class="muet petit">${t("No Athanor found on the local network yet.")}</p>`}
-    ${(v.reseau || []).length ? `<p class="muet petit">${t("A proposal only: to link one, add its address with the 6-digit code it shows.")}</p>` : ""}` : ""}</div>`;
-}
-$("#page").addEventListener("change", async (ev) => {
-  if (ev.target.id !== "mdns-actif") return;
-  await action(api("instances/mdns", "POST", { actif: ev.target.checked }));
-  const n = await api("instances").catch(() => null); const bloc = $("#bloc-instances-pc"); if (n && bloc) bloc.outerHTML = rendreInstancesPC(n);
-});
-$("#page").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-distant]"); if (!b) return;
-  const corps = { action: b.dataset.distant };
-  if (corps.action === "ajouter") { corps.url = $("#distant-url").value; corps.code = $("#distant-code").value; }
-  else { if (!await confirmer(t("Remove this remote Athanor? Its token is revoked on both sides when it answers."), { ok: t("Remove") })) return; corps.id = b.closest(".distant").dataset.id; }
-  const v = await action(api("distants", "POST", corps));
-  if (v) { if (corps.action === "ajouter") toast(t("Code accepted: accept this Athanor in the other one's window.")); const n = await api("instances").catch(() => null); const bloc = $("#bloc-instances-pc"); if (n && bloc) bloc.outerHTML = rendreInstancesPC(n); }
-});
-$("#page").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-instance]"); if (!b) return;
-  const l = b.closest(".instance-pc");
-  const v = await action(api("instances", "POST", { id: l.dataset.id, code: l.querySelector(".code-instance").value }));
-  if (v) { const n = await api("instances").catch(() => null); const bloc = $("#bloc-instances-pc"); if (n && bloc) bloc.outerHTML = rendreInstancesPC(n); }
 });
 // the updates of Athanor (maj.go): the version, the latest one published, "Update now"
 function rendreBlocMaj(o) {
@@ -9304,7 +9292,7 @@ function fermerChoix(rendre) {
   m.remove(); choixOuvert = null;
   if (rendre && !tactile()) s?.focus(); // a phone's own list would open on it
 }
-function choisir(i) {
+function choisirOption(i) { // never "choisir": that name is the app's choice window (choisir(message, boutons, options))
   let s = choixOuvert; fermerChoix(true);
   // shortcut: a page rebuilt under an open list (enSaisie holds the live ones) finds its select again by id only
   if (!s.isConnected && s.id) s = document.getElementById(s.id) || s;
@@ -9337,7 +9325,7 @@ document.addEventListener("click", (ev) => {
   }
   if (!$("#choix-menu") || recent) return;
   const it = ev.target.closest("#choix-menu [data-i]");
-  if (it) { if (it.getAttribute("aria-disabled") !== "true") choisir(Number(it.dataset.i)); return; }
+  if (it) { if (it.getAttribute("aria-disabled") !== "true") choisirOption(Number(it.dataset.i)); return; }
   if (!ev.target.closest("#choix-menu")) fermerChoix();
 }, true);
 document.addEventListener("keydown", (ev) => {

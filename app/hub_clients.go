@@ -36,10 +36,7 @@ type ClientMCP struct {
 // approval, launches a mission, reads a vault value or touches a server.
 var outilsClients = []string{"etat", "projets", "plan", "demandes", "ajouter_demande", "pilote", "missions", "proposer_mission", "approbations"}
 
-// outilsAthanor: granted to another Athanor only (a hub paired with a module, module_sans_fenetre.go).
-var outilsAthanor = []string{"serveurs", "taches_serveur", "envoyer_bus"}
-
-var sortesClients = []string{"desktop", "code", "athanor"}
+var sortesClients = []string{"desktop", "code"}
 
 // pauseRefusClient: a wrong code waits this long (a variable for the tests).
 var pauseRefusClient = time.Second
@@ -136,12 +133,8 @@ func (s *Serveur) apiAppairerClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Nom = coupeOctets(strings.TrimSpace(c.Nom), 60)
-	if depuisTunnel(r) && c.Sorte != "athanor" { // through the tunnel: another Athanor only, never Desktop or Code
-		repondreDirect(w, 403, map[string]string{"erreur": "only another Athanor pairs through remote access"})
-		return
-	}
 	if c.Nom == "" || !slices.Contains(sortesClients, c.Sorte) {
-		repondreDirect(w, 400, map[string]string{"erreur": "a name and a kind (desktop, code or athanor) are needed"})
+		repondreDirect(w, 400, map[string]string{"erreur": "a name and a kind (desktop or code) are needed"})
 		return
 	}
 	if s.urgenceClients() {
@@ -252,7 +245,7 @@ func (s *Serveur) vueClients() map[string]any {
 		}
 	}
 	slices.SortFunc(demandes, func(a, b demandeClient) int { return int(a.Quand - b.Quand) })
-	v := map[string]any{"clients": liste, "demandes": demandes, "outils": outilsClients, "outils_athanor": outilsAthanor, "urgence": s.urgenceClients()}
+	v := map[string]any{"clients": liste, "demandes": demandes, "outils": outilsClients, "urgence": s.urgenceClients()}
 	if exe, err := os.Executable(); err == nil { // the command the snippets give to Claude Desktop and Claude Code
 		v["commande"] = exe
 	}
@@ -325,7 +318,7 @@ func (s *Serveur) perimetreClient(projets, outils []string) ([]string, []string,
 		return nil, nil, errors.New("Choose at least one tool.")
 	}
 	for _, o := range outils {
-		if !slices.Contains(outilsClients, o) && !slices.Contains(outilsAthanor, o) {
+		if !slices.Contains(outilsClients, o) {
 			return nil, nil, errors.New("Unknown tool: " + o)
 		}
 	}
@@ -369,10 +362,6 @@ func (s *Serveur) deciderClient(ref string, accepter bool, projets, outils []str
 		return errors.New("This request is no longer there (over 10 minutes old).")
 	}
 	nom := d.Nom
-	if accepter && d.Sorte != "athanor" && slices.ContainsFunc(outils, func(o string) bool { return slices.Contains(outilsAthanor, o) }) {
-		m.mu.Unlock()
-		return errors.New("The servers' tools are for another Athanor only.")
-	}
 	if !accepter {
 		d.etat = "refusee"
 		m.mu.Unlock()
@@ -413,25 +402,6 @@ func (s *Serveur) revoquerClient(id string) error {
 		s.auditClient(c.Nom, "mcp révocation", "jeton révoqué")
 	}
 	return err
-}
-
-// cleTunnel: the request came through the remote access tunnel (gestionDistance), not from this computer.
-const cleTunnel = "tunnel"
-
-func depuisTunnel(r *http.Request) bool {
-	v, _ := r.Context().Value(cleContexte(cleTunnel)).(bool)
-	return v
-}
-
-// clientAthanor: the request carries the token of a paired remote Athanor (sorte athanor), the only
-// client token valid through the tunnel (Desktop, Code and the agents' session tokens stay local).
-func (s *Serveur) clientAthanor(r *http.Request) bool {
-	jeton, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok {
-		return false
-	}
-	c, ok := s.verifierClient(strings.TrimSpace(jeton))
-	return ok && c.Sorte == "athanor"
 }
 
 // fenetreEssaisIP: 20 pairing attempts from one address in this time, then it waits (every local client comes from

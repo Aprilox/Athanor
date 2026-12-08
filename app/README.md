@@ -27,7 +27,7 @@ One executable, standard library only (plus three vendored packages for the WebV
 | `sante.go` | checks, repairs, Claude repair sessions (`commands/repair.sh`), real sandbox test |
 | `textes.go` | known languages, themes and accents; per-language labels written into project files |
 | `systeme_windows.go` | WSL without a window, WebView2 window, start with Windows, window hook, "Claude" virtual desktop as a fallback ([VirtualDesktop](https://github.com/MScholtes/VirtualDesktop) by Markus Scholtes, MIT, compiled at first run with Windows' `csc.exe`) |
-| `isole_windows.go` | Claude's isolated desktop: `Athanor.exe --isole [--detache] -- PROGRAM` (used by the kit's gateways: the program and its children run on a Windows desktop of their own, in a kill-on-close job), and the switch to it with the bar that brings the user back (Ctrl + Alt + B) |
+| `isole_windows.go` | Claude's isolated desktop: `Athanor.exe isolate [--detach] -- PROGRAM` (used by the kit's gateways: the program and its children run on a Windows desktop of their own, in a kill-on-close job), and the switch to it with the bar that brings the user back (Ctrl + Alt + B) |
 | `instance.go` | one Athanor at a time: a second launch asks the running one to show its window (port and secret in `instance.json`, mode 0600) |
 | `fenetre_windows.go` | brings the open window to the front when Athanor is launched again |
 | `systeme_autre.go` | Linux/macOS equivalents (native kit, tests) |

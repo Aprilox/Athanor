@@ -2,11 +2,11 @@
 
 package main
 
-// Athanor.exe reseau-unreal: makes Unreal's MCP reachable from WSL (was system\windows\unreal-network.ps1
+// Athanor.exe unreal-network: makes Unreal's MCP reachable from WSL (was system\windows\unreal-network.ps1
 // and commands\unreal-network.cmd):
 //   1. updates WSL and retries "mirrored" networking (the most direct solution)
 //   2. if it still fails: installs a local relay reserved for WSL (administrator rights, once)
-// Athanor.exe relais-unreal [--retirer] [--port-relais N] [--port-unreal N]: that relay (was
+// Athanor.exe unreal-relay [--remove] [--relay-port N] [--unreal-port N]: that relay (was
 // system\windows\unreal-relay.ps1): Windows listens on port 8001 and forwards to Unreal (127.0.0.1:8000); the
 // firewall accepts this port only from WSL's virtual network adapter: nothing is open to the local network.
 
@@ -21,14 +21,17 @@ import (
 )
 
 func init() {
-	enregistrerCommande("reseau-unreal", "reseau-unreal [--kit DIR]: makes Unreal's MCP reachable from WSL (\"mirrored\" networking, else a local relay reserved for WSL)", lancerReseauUnreal)
-	enregistrerCommande("relais-unreal", "relais-unreal [--retirer] [--port-relais N] [--port-unreal N]: the local relay to Unreal's MCP for WSL (administrator rights)", lancerRelaisUnreal)
+	enregistrerCommande("unreal-network", "unreal-network [--kit DIR]: makes Unreal's MCP reachable from WSL (\"mirrored\" networking, else a local relay reserved for WSL)", lancerReseauUnreal)
+	enregistrerCommande("unreal-relay", "unreal-relay [--remove] [--relay-port N] [--unreal-port N]: the local relay to Unreal's MCP for WSL (administrator rights)", lancerRelaisUnreal)
 }
 
 const regleRelaisUnreal = "Athanor - Unreal MCP relay (WSL only)"
 
 func lancerReseauUnreal(args []string) int {
-	kit, _ := kitWindows(args)
+	kit, reste := kitWindows(args)
+	if len(reste) > 0 {
+		return argInconnu("unreal-network", reste[0])
+	}
 	e := nouvelleEtapeWin(kit, "")
 	distro := lireDistroKit(kit)
 	if distro == "" {
@@ -71,7 +74,7 @@ func lancerReseauUnreal(args []string) int {
 		e.ok(`"mirrored" networking active: WSL reaches Unreal directly on 127.0.0.1:8000.`)
 		_ = os.Remove(echec)
 		if fichierRegulierPilote(relais) { // relay no longer needed
-			_, _ = relancerEleveJournal(e, []string{"relais-unreal", "--retirer"})
+			_, _ = relancerEleveJournal(e, []string{"unreal-relay", "--remove"})
 			_ = os.Remove(relais)
 		}
 		return 0
@@ -88,7 +91,7 @@ func lancerReseauUnreal(args []string) int {
 	e.ligne("")
 	e.ecrire("97", "== 3. Local relay reserved for WSL (administrator rights, once)")
 	_ = commande("wsl.exe", "-d", distro, "--exec", "true").Run() // the WSL network adapter must exist
-	_, _ = relancerEleveJournal(e, []string{"relais-unreal"})
+	_, _ = relancerEleveJournal(e, []string{"unreal-relay"})
 	out, _ := sansFenetreWin(commande("netsh.exe", "interface", "portproxy", "show", "v4tov4")).CombinedOutput()
 	if strings.Contains(string(out), "8001") {
 		_ = os.WriteFile(relais, []byte("8001\r\n"), 0o644)
@@ -104,23 +107,29 @@ func lancerRelaisUnreal(args []string) int {
 	portRelais, portUnreal, retirer := 8001, 8000, false
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
-		case "--retirer":
+		case "--remove":
 			retirer = true
-		case "--port-relais", "--port-unreal":
+		case "--relay-port", "--unreal-port":
+			n := 0
 			if i+1 < len(args) {
-				if n, err := strconv.Atoi(args[i+1]); err == nil && n > 0 && n < 65536 {
-					if args[i] == "--port-relais" {
-						portRelais = n
-					} else {
-						portUnreal = n
-					}
-				}
-				i++
+				n, _ = strconv.Atoi(args[i+1])
 			}
+			if n <= 0 || n >= 65536 {
+				syntaxeFausse("unreal-relay", args[i]+" needs a port number (1-65535)")
+				return 2
+			}
+			if args[i] == "--relay-port" {
+				portRelais = n
+			} else {
+				portUnreal = n
+			}
+			i++
+		default:
+			return argInconnu("unreal-relay", args[i])
 		}
 	}
 	if !estAdministrateur() {
-		code, err := relancerEleveJournal(e, append([]string{"relais-unreal"}, args...))
+		code, err := relancerEleveJournal(e, append([]string{"unreal-relay"}, args...))
 		if err != nil {
 			e.alerte("Administrator rights refused: " + err.Error())
 			return 1

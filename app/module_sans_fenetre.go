@@ -1,9 +1,10 @@
 package main
 
-// The module without a window (ARCHITECTURE.md §Ouverture): athanor module servers [--nom NAME] runs Athanor
+// The module without a window (ARCHITECTURE.md §Ouverture): athanor module servers [--name NAME] runs Athanor
 // on a server (a VPS) as its Servers module only: no window, no terminal interface, the API on 127.0.0.1
-// and the remote access tunnel started so that a hub can pair with it. athanor module appairer opens the
-// 6-digit code in this terminal and takes the owner's yes there, since there is no window to give it.
+// and the remote access tunnel started so that your Athanor adds it to My Athanors. athanor module pair shows the
+// pairing link and the code of its "screen" in this terminal, and takes the owner's yes there, since there is no
+// window to give it.
 
 import (
 	"bufio"
@@ -29,28 +30,30 @@ var modeModule bool
 // modulesSansFenetre: what a module without a window keeps (the hub, its settings, the vault for the keys).
 var modulesSansFenetre = []string{"hub", "reglages", "coffre", "servers"}
 
-// outilsModule: what the terminal grants the hub that pairs (another Athanor only).
-var outilsModule = []string{"etat", "serveurs", "taches_serveur", "envoyer_bus"}
-
 func init() {
-	enregistrerCommande("module", "Run Athanor without a window as its Servers module (athanor module servers [--nom NAME]); pair it with a hub from this terminal (athanor module appairer)", lancerModule)
+	enregistrerCommande("module", "module servers [--name NAME] | module pair: Athanor without a window as its Servers module; add it to My Athanors on your Athanor from this terminal", lancerModule)
 }
 
 func lancerModule(args []string) int {
-	if len(args) > 0 && args[0] == "appairer" {
+	if len(args) > 0 && args[0] == "pair" {
+		if len(args) > 1 {
+			return argInconnu("module", args[1])
+		}
 		return appairerModule(os.Stdin, os.Stdout)
 	}
 	if len(args) == 0 || args[0] != "servers" {
-		fmt.Fprintln(os.Stderr, "Usage: athanor module servers [--nom NAME]   or   athanor module appairer")
+		fmt.Fprintln(os.Stderr, "Usage: athanor module servers [--name NAME]   or   athanor module pair")
 		return 2
 	}
 	for i := 1; i < len(args); i++ {
 		switch a := args[i]; {
-		case a == "--nom" && i+1 < len(args):
+		case a == "--name" && i+1 < len(args):
 			i++
 			nomInstance = args[i]
-		case strings.HasPrefix(a, "--nom="):
-			nomInstance = strings.TrimPrefix(a, "--nom=")
+		case strings.HasPrefix(a, "--name="):
+			nomInstance = strings.TrimPrefix(a, "--name=")
+		default:
+			return argInconnu("module", a)
 		}
 	}
 	if instanceExistante("ping") {
@@ -71,6 +74,7 @@ func lancerModule(args []string) int {
 		s.mu.Unlock()
 	}
 	go s.fichesServeursFond()
+	go s.oublierDistants() // the hubs linked before 3.6.0 (distants_retires.go)
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.routesInterface(mux)
@@ -82,7 +86,7 @@ func lancerModule(args []string) int {
 	}
 	port := servirLocal(ecoute, mux)
 	ecrireInstance(port)
-	fmt.Printf("Athanor (module servers) runs with no window on http://127.0.0.1:%d/. To pair it with your hub: athanor module appairer\n", port)
+	fmt.Printf("Athanor (module servers) runs with no window on http://127.0.0.1:%d/. To add it to My Athanors on your Athanor: athanor module pair\n", port)
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
@@ -90,44 +94,32 @@ func lancerModule(args []string) int {
 	return 0
 }
 
-// apiInstanceModule: the terminal pairing (POST /api/instance/module-code|module-demandes|module-decider,
-// the secret of instance.json, a file of the user's own): in a module without a window only.
+// apiInstanceModule: the terminal pairing (POST /api/instance/module-code|module-decider, the secret of instance.json,
+// a file of the user's own): in a module without a window only. module-code: remote access's state, the pairing link,
+// the code and the requests waiting, as the window's Remote shows them; module-decider {id, accepter}: the owner's
+// answer, typed in the terminal.
 func (s *Serveur) apiInstanceModule(w http.ResponseWriter, r *http.Request) {
 	if !modeModule {
-		s.erreur(w, http.StatusForbidden, "Only an Athanor module without a window pairs from its terminal: use Settings › Integrations › MCP clients.")
+		s.erreur(w, http.StatusForbidden, "Only an Athanor module without a window pairs from its terminal: use Remote › Pair a device.")
 		return
 	}
-	m := s.cli()
-	switch r.PathValue("action") {
-	case "module-code":
-		if s.urgenceClients() {
-			s.erreur(w, http.StatusForbidden, "Athanor is in emergency stop: pairing is closed until Resume.")
-			return
-		}
-		m.mu.Lock()
-		m.code, m.codeFin, m.essais = sixChiffres(), time.Now().Add(dureeCodeDirect), 0
-		code, fin := m.code, m.codeFin
-		m.mu.Unlock()
-		ecrireCodeTest(code)
-		s.ecrireJSON(w, map[string]any{"code": code, "fin": fin.Unix()})
-	case "module-demandes":
-		s.ecrireJSON(w, map[string]any{"demandes": s.vueClients()["demandes"]})
-	default: // module-decider
-		var c struct {
-			Ref      string `json:"ref"`
-			Accepter bool   `json:"accepter"`
-		}
-		if lireCorps(r, &c) != nil {
-			s.erreur(w, http.StatusBadRequest, "Invalid request.")
-			return
-		}
-		// every server, the module's tools; deciderClient refuses them to anything but another Athanor
-		if err := s.deciderClient(c.Ref, c.Accepter, []string{"*"}, outilsModule); err != nil {
-			s.erreur(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		s.ecrireJSON(w, map[string]bool{"ok": true})
+	if r.PathValue("action") != "module-decider" {
+		s.ecrireJSON(w, s.vueDistance())
+		return
 	}
+	var c struct {
+		ID       string `json:"id"`
+		Accepter bool   `json:"accepter"`
+	}
+	if lireCorps(r, &c) != nil {
+		s.erreur(w, http.StatusBadRequest, "Invalid request.")
+		return
+	}
+	if err := s.repondreDemande(c.ID, c.Accepter, "", false, nil); err != nil {
+		s.erreur(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.ecrireJSON(w, map[string]bool{"ok": true})
 }
 
 // appelInstance: one call to the running module, with the secret of instance.json.
@@ -153,35 +145,62 @@ func appelInstance(action string, corps, rep any) error {
 	return json.NewDecoder(r.Body).Decode(rep)
 }
 
-// appairerModule: shows the code, then asks the owner, in this terminal, about each request that gives it.
+// appairerModule: shows the pairing link and the code (it changes every 20 seconds), then asks the owner, in this
+// terminal, about each request that typed it: your Athanor adds the module in My Athanors › Add an Athanor.
 func appairerModule(in io.Reader, out io.Writer) int {
-	var c struct {
-		Code string `json:"code"`
-		Fin  int64  `json:"fin"`
-	}
-	if err := appelInstance("module-code", nil, &c); err != nil {
-		fmt.Fprintln(out, err)
-		return 1
-	}
-	fmt.Fprintf(out, "Pairing code: %s (valid until %s).\nOn your hub: Settings › Integrations › Remote Athanors › Add, with this module's remote access address and this code.\n",
-		c.Code, time.Unix(c.Fin, 0).Format("15:04"))
 	lecteur := bufio.NewScanner(in)
-	for time.Now().Unix() < c.Fin {
-		var v struct{ Demandes []demandeClient }
-		if err := appelInstance("module-demandes", nil, &v); err != nil {
+	lien, chiffres, attente := "", "", false
+	vues := map[string]bool{}
+	for fin := time.Now().Add(10 * time.Minute); time.Now().Before(fin); time.Sleep(time.Second) {
+		var v DistanceVue
+		if err := appelInstance("module-code", nil, &v); err != nil {
 			fmt.Fprintln(out, err)
 			return 1
 		}
-		if len(v.Demandes) > 0 {
-			d := v.Demandes[0]
-			fmt.Fprintf(out, "%q (%s, from %s) asks to pair with this module. Accept? [y/N] ", d.Nom, d.Sorte, d.IP)
+		switch {
+		case v.Etat == "arret":
+			fmt.Fprintln(out, "Remote access is off on this module: it opens by itself when the module starts (athanor module servers).")
+			return 1
+		case v.Etat == "erreur":
+			fmt.Fprintln(out, "Remote access did not start: "+firstNonEmpty(v.Message, "the tunnel did not open."))
+			return 1
+		case v.Lien == "":
+			if !attente {
+				fmt.Fprintln(out, "Waiting for remote access (its Cloudflare tunnel) to open…")
+				attente = true
+			}
+			continue
+		}
+		if lien == "" {
+			fmt.Fprintf(out, "On your Athanor: My Athanors › Add an Athanor.\nPairing link (single use, renewed by itself; never send it to anyone):\n%s\n", v.Lien)
+		} else if v.Lien != lien {
+			fmt.Fprintf(out, "New pairing link:\n%s\n", v.Lien)
+		}
+		lien = v.Lien
+		if len(v.Chiffres) == 6 && v.Chiffres != chiffres {
+			chiffres = v.Chiffres
+			fmt.Fprintf(out, "Code to type there: %s %s (it changes every 20 seconds)\n", chiffres[:3], chiffres[3:])
+		}
+		for _, d := range v.Demandes {
+			if vues[d.ID] {
+				continue
+			}
+			vues[d.ID] = true
+			qui := "a device"
+			if d.Athanor {
+				qui = "an Athanor"
+			}
+			if d.Lieu != "" {
+				qui += ", from " + d.Lieu
+			}
+			fmt.Fprintf(out, "%q (%s) asks to pair with this module. Allow it only if it is yours. Allow? [y/N] ", d.Nom, qui)
 			reponse := ""
 			if lecteur.Scan() {
 				reponse = strings.ToLower(strings.TrimSpace(lecteur.Text()))
 			}
 			oui := slices.Contains([]string{"y", "yes", "o", "oui"}, reponse)
 			var r struct{ OK bool }
-			if err := appelInstance("module-decider", map[string]any{"ref": d.Ref, "accepter": oui}, &r); err != nil {
+			if err := appelInstance("module-decider", map[string]any{"id": d.ID, "accepter": oui}, &r); err != nil {
 				fmt.Fprintln(out, err)
 				return 1
 			}
@@ -189,12 +208,11 @@ func appairerModule(in io.Reader, out io.Writer) int {
 				fmt.Fprintln(out, "Refused.")
 				return 1
 			}
-			fmt.Fprintln(out, "Paired: your hub now sees this module.")
+			fmt.Fprintln(out, "Paired: your Athanor opens this module from My Athanors.")
 			return 0
 		}
-		time.Sleep(time.Second)
 	}
-	fmt.Fprintln(out, "No request came in 10 minutes: run athanor module appairer again.")
+	fmt.Fprintln(out, "No request came in 10 minutes: run athanor module pair again.")
 	return 1
 }
 

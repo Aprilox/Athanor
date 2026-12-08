@@ -1,6 +1,6 @@
 package main
 
-// athanor construire [--all]: builds Athanor from its Go sources (app/), for a copy of the source code
+// athanor build [--all]: builds Athanor from its Go sources (app/), for a copy of the source code
 // instead of a release: Athanor.exe and athanor (this system) into the tool folder, or with --all every
 // target into dist/ (what a release publishes), Athanor.app included. Each executable carries the kit's files (embarque.go),
 // and Athanor.exe the Linux executable of the WSL mode. From the sources: cd app && go run . construire. Go 1.27.4 or later is needed (go.mod; Go 1.21+ downloads it by itself).
@@ -25,7 +25,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("construire", "construire [--all]: builds Athanor from app/ (Athanor.exe and athanor into the tool folder; --all: every system into dist/)", lancerConstruire)
+	enregistrerCommande("build", "build [--all]: builds Athanor from app/ (Athanor.exe and athanor into the tool folder; --all: every system into dist/)", lancerConstruire)
 }
 
 // dossierSourcesConstruire: app/ (the current folder, or app/ under it, or next to the executable).
@@ -48,6 +48,9 @@ func dossierSourcesConstruire() string {
 }
 
 func lancerConstruire(args []string) int {
+	if !argsValides("build", args, 0, "--all") {
+		return 2
+	}
 	src := dossierSourcesConstruire()
 	if src == "" {
 		fmt.Fprintln(os.Stderr, "The Go sources (app/go.mod) are not here: run it from the source code's app/ folder.")

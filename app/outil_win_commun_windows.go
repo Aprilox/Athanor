@@ -242,7 +242,7 @@ func relancerEleveJournal(e *etapeWin, args []string) (int, error) {
 	nom := f.Name()
 	f.Close()
 	defer os.Remove(nom)
-	code, err := executerEleve(exe, append(append([]string{}, args...), "--journal", nom), true)
+	code, err := executerEleve(exe, append(append([]string{}, args...), "--log", nom), true)
 	if b, e2 := os.ReadFile(nom); e2 == nil {
 		for _, l := range lignesFichier(string(b)) {
 			e.ligne(l)
@@ -251,13 +251,13 @@ func relancerEleveJournal(e *etapeWin, args []string) (int, error) {
 	return code, err
 }
 
-// sortieJournal: --journal FILE (an elevated run without a window writes its messages there), the other
+// sortieJournal: --log FILE (an elevated run without a window writes its messages there), the other
 // arguments; the step writes to that file, else to the console.
 func sortieJournal(args []string) (*etapeWin, []string) {
 	reste := []string{}
 	journal := ""
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--journal" && i+1 < len(args) {
+		if args[i] == "--log" && i+1 < len(args) {
 			journal = args[i+1]
 			i++
 			continue

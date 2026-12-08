@@ -1,6 +1,6 @@
 package main
 
-// athanor detecter [KIT]: the PC tools (Unreal, Blender, Android SDK, Java, Roblox Studio, winget,
+// athanor detect [KIT]: the PC tools (Unreal, Blender, Android SDK, Java, Roblox Studio, winget,
 // Docker) and the toolchain, written into system/pc_tools.env (for the gateways) and
 // PROJECT/.athanor/PC_TOOLS.md (for Claude). Replaces system/detect-tools.sh, same files; PROJECT,
 // UE_DIR, BLENDER_EXE, ANDROID_SDK_DIR, ANDROID_JDK_DIR, UNREAL_MCP and ROBLOX_MCP from the environment.
@@ -537,7 +537,7 @@ func lancerDetecter(args []string) int {
 		kit = devinerKit()
 	}
 	if kit == "" {
-		fmt.Fprintln(os.Stderr, "usage: athanor detecter KIT")
+		fmt.Fprintln(os.Stderr, "usage: athanor detect KIT")
 		return 2
 	}
 	if err := detecter(abspathOS(cheminOutil(kit))); err != nil {

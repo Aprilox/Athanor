@@ -314,12 +314,12 @@ func texteUTF16(b []byte) string {
 	return string(b)
 }
 
-// tacheAdminAJourXML: the task's definition runs Athanor's executable (admin-tache), not the former
-// PowerShell script (system\windows\admin-installer.ps1, removed): a task made by an older version must be
-// allowed again.
+// tacheAdminAJourXML: the task's definition runs Athanor's executable (admin-task, admin-tache before 3.6.0:
+// its copy of Athanor.exe still understands it, no new consent asked), not the former PowerShell script
+// (system\windows\admin-installer.ps1, removed): a task made by an older version must be allowed again.
 func tacheAdminAJourXML(xml string) bool {
 	l := strings.ToLower(xml)
-	return strings.Contains(l, "athanor.exe") && strings.Contains(l, "admin-tache")
+	return strings.Contains(l, "athanor.exe") && (strings.Contains(l, "admin-task") || strings.Contains(l, "admin-tache"))
 }
 
 // tacheAdminXML: the administrator task's definition, from Windows (schtasks.exe) or from WSL (through interop,

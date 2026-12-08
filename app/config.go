@@ -49,8 +49,6 @@ type Config struct {
 	PasVerifierMaj bool `json:"pas_verifier_maj,omitempty"`
 	// no launch animation before the home page (statique.go; on by default)
 	PasAnimation bool `json:"pas_animation,omitempty"`
-	// local network discovery (hub_mdns.go): off by default, turned on by the owner only
-	MDNS bool `json:"mdns,omitempty"`
 	// end of a pilot already announced to the user (project folder → STATE.json "maj" of that end)
 	FinsVues map[string]string `json:"fins_vues,omitempty"`
 	// remote access: on or off, its local port, the trusted devices (distance.go; hashes of keys only)

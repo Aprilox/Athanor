@@ -179,17 +179,17 @@ func TestChatMCP(t *testing.T) {
 	}
 }
 
-// kitChatPause: a fake kit whose "arreter --apres-cycle P" writes STOP, "chat session KIT P ID …" answers and
-// commits, "demarrer … P" starts the pilot (and removes STOP, as the launcher); each call goes into the trace.
+// kitChatPause: a fake kit whose "stop --after-cycle P" writes STOP, "chat session KIT P ID …" answers and
+// commits, "start … P" starts the pilot (and removes STOP, as the launcher); each call goes into the trace.
 func kitChatPause(t *testing.T, kit string) string {
 	trace := filepath.Join(kit, "trace")
 	ecrire(t, filepath.Join(kit, "athanor"), `#!/bin/sh
 shift
 echo "$*" >> `+trace+`
 case "$1" in
-arreter) touch "$3/.athanor/STOP" ;;
+stop) touch "$3/.athanor/STOP" ;;
 chat) echo '{"type":"result","result":"Fait.","total_cost_usd":0.01,"session_id":"s1"}' > "$3/logs/chat/$5.jsonl"; echo abc1234 > "$3/logs/chat/$5.commit" ;;
-demarrer) for a in "$@"; do d="$a"; done; rm -f "$d/.athanor/STOP"; touch "$d/.athanor/pilot.pid" ;;
+start) for a in "$@"; do d="$a"; done; rm -f "$d/.athanor/STOP"; touch "$d/.athanor/pilot.pid" ;;
 esac
 `)
 	_ = os.Chmod(filepath.Join(kit, "athanor"), 0o755)
@@ -260,7 +260,7 @@ func TestChatPauseApresFermeture(t *testing.T) {
 	s.demarrerProjetsAuto()
 	attendre("the change made, the pilot started again", func() bool { return reponses() == 1 && fichierExiste(pid) && !chatEnCoursPour(p) })
 	b, _ := os.ReadFile(trace)
-	if i, j := strings.Index(string(b), "chat session"), strings.Index(string(b), "demarrer"); i < 0 || j < i || strings.Count(string(b), "demarrer") != 1 {
+	if i, j := strings.Index(string(b), "chat session"), strings.Index(string(b), "start "); i < 0 || j < i || strings.Count(string(b), "start ") != 1 {
 		t.Fatalf("the change first, then a single start: %s", b)
 	}
 	if m := lireConversation(k, p).Messages[1]; m.Commit != "abc1234" || m.Pilote != "relance" {

@@ -204,14 +204,14 @@ func verifierReglesQuota(r map[string]regleSeuil, journaux []string) *depassemen
 }
 
 func lancerQuota(args []string) int {
-	if len(args) >= 2 && args[0] == "verifier" {
+	if len(args) >= 2 && args[0] == "check" {
 		fmt.Print(quotaVerifier(args[1], args[2:]))
 		return 0
 	}
-	if len(args) == 2 && args[0] == "sonde" {
+	if len(args) == 2 && args[0] == "probe" {
 		return quotaSonde(kitDuProgramme(), args[1])
 	}
-	fmt.Fprintln(os.Stderr, "usage: athanor quota verifier RULES LOG... | athanor quota sonde CONNECTION_ID")
+	fmt.Fprintln(os.Stderr, "usage: athanor quota check RULES LOG... | athanor quota probe CONNECTION_ID")
 	return 2
 }
 

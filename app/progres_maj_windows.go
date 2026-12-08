@@ -2,7 +2,7 @@
 
 package main
 
-// The update's small window: while the new executable puts itself in place (athanor mise-a-jour), a
+// The update's small window: while the new executable puts itself in place (athanor update), a
 // window in the middle of the screen says what it does, with a bar, then closes once Athanor is open again.
 
 import (

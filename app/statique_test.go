@@ -4,6 +4,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -54,5 +57,25 @@ func TestPageLancement(t *testing.T) {
 	s.config.PasAnimation = true
 	if !strings.Contains(page(), `<meta name="lancement" content="">`) {
 		t.Fatal("animation turned off but the page still carries the launch id")
+	}
+}
+
+// TestFonctionsUniques: a function declared twice in a page's script silently replaces the first. In 3.5.11 the
+// drop-down lists' choisir(i) replaced the choice window's choisir(message, boutons): every confirmation of the
+// app (Stop the pilot? among them) failed without a word.
+func TestFonctionsUniques(t *testing.T) {
+	fichiers, _ := filepath.Glob("static/*.js")
+	re := regexp.MustCompile(`(?m)^(?:async )?function\s+([A-Za-z0-9_$]+)\s*\(`)
+	for _, f := range fichiers {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vus := map[string]int{}
+		for _, m := range re.FindAllSubmatch(b, -1) {
+			if vus[string(m[1])]++; vus[string(m[1])] == 2 {
+				t.Errorf("%s: function %s declared twice", f, m[1])
+			}
+		}
 	}
 }

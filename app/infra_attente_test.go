@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -156,4 +158,17 @@ func TestVerrouAutoGardeInfra(t *testing.T) {
 	if j := lireJournalAuditTest(); !strings.Contains(j, "verrouillage automatique") || strings.Contains(j, "cle-temoin-verrou") {
 		t.Fatal("a secret in the audit")
 	}
+}
+
+// lireJournalAuditTest: the whole audit log of this test's folder.
+func lireJournalAuditTest() string {
+	journal := ""
+	_ = filepath.WalkDir(dossierJournalAudit(), func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			c, _ := os.ReadFile(p)
+			journal += string(c)
+		}
+		return nil
+	})
+	return journal
 }

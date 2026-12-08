@@ -45,7 +45,7 @@ When the quota is exhausted for every model, the pilot waits for it to reopen an
 
 **Permissions.** *Settings → Security → Permissions* sets the default mode of two uses: the *SSH and SFTP assistant* (“The assistant beside a server's terminal and files, on every server without a mode of its own.”) and *Projects* (“Every project without a mode of its own, on its servers.”); a server and a project can still choose their own (a project in *Manage → Permissions*). The four modes are those of [a project's deployment](SERVERS.md#a-projects-deployment); *Manual* by default, and *Ignore permissions* only from Athanor's window, with its password.
 
-**Subscription or API key.** *Settings → Claude → Connection*: each connection is your Claude subscription (its token) or an API key. Only the one in use reaches Claude Code (with both, Claude Code would bill the key). With an API key, the plugins and connectors of a claude.ai account (Gmail, Drive… added in the Claude app) do not work; the Skills, the MCP servers and every extension of Athanor work the same. *Setup & health* checks the key, and *Overview* shows the **API spend** in place of the subscription quota: what Claude Code reported for each run (list price) since the count started, against `API_BUDGET_USD` when set (spent, left). *Already spent* (Settings) starts the count from what the account has spent so far. An **automatic stop** in dollars (*Overview → API spend → Auto stop*, say at 80 $) stops the pilot after the cycle that reaches it: the cost of a cycle is known at its end, so it stops around that amount, never in the middle of a cycle. Once the budget is spent, or when the API says the account has no credit left, the pilot waits instead of failing cycle after cycle. *Count again from now* (credit added), a higher budget or another key, and it resumes at once. Saving a new key, or a first budget, starts the count again; a budget raised later keeps it. In a terminal: `athanor depense [zero]`.
+**Subscription or API key.** *Settings → Claude → Connection*: each connection is your Claude subscription (its token) or an API key. Only the one in use reaches Claude Code (with both, Claude Code would bill the key). With an API key, the plugins and connectors of a claude.ai account (Gmail, Drive… added in the Claude app) do not work; the Skills, the MCP servers and every extension of Athanor work the same. *Setup & health* checks the key, and *Overview* shows the **API spend** in place of the subscription quota: what Claude Code reported for each run (list price) since the count started, against `API_BUDGET_USD` when set (spent, left). *Already spent* (Settings) starts the count from what the account has spent so far. An **automatic stop** in dollars (*Overview → API spend → Auto stop*, say at 80 $) stops the pilot after the cycle that reaches it: the cost of a cycle is known at its end, so it stops around that amount, never in the middle of a cycle. Once the budget is spent, or when the API says the account has no credit left, the pilot waits instead of failing cycle after cycle. *Count again from now* (credit added), a higher budget or another key, and it resumes at once. Saving a new key, or a first budget, starts the count again; a budget raised later keeps it. In a terminal: `athanor spend [zero]`.
 
 **A new connection, at once.** The pilot reads the connection again at each cycle and every few seconds of its waits: a token or a key saved in *Settings* while it waits for a quota, a connection problem, the budget or the credit (another account, a key with credit left) is used at once, the wait cut short. The fallback model and the workers' pause of the old account are let go.
 
@@ -63,21 +63,21 @@ Everything the app does is a command of the executable (`Athanor.exe` on Windows
 
 | Command | |
 |---|---|
-| `installer` | install everything (Linux, macOS, the WSL side); Windows: `installer-windows` (WSL) or `installer-natif` |
-| `configurer` | connection (subscription token or API key, budget), models, options (the language is set in the app) |
-| `depense [zero \| arret DOLLARS \| arret off]` | the connection, and with an API key the spend against the budget; `zero` counts it again from now, `arret` sets the automatic stop after the cycle |
-| `demarrer [--background] DIR` | start the pilot on a project |
-| `suivre DIR` | follow it live |
-| `arreter --apres-cycle DIR` | stop cleanly after the current milestone |
-| `arreter DIR` | stop now |
-| `tester-cage` | prove the sandbox with a real session |
-| `autoriser-admin [--retirer]` | allow or remove administrator installations (Windows) |
-| `reseau-unreal` | WSL network for the Unreal MCP (Windows, once) |
-| `arret-urgence` | the emergency stop of the running Athanor (pilots stopped, hub tokens revoked, approvals refused, vault locked) |
-| `mcp-client appairer NAME [--sorte desktop\|code]` | pair Claude Desktop or Claude Code with Athanor's MCP (see [docs/MCP.md](MCP.md)) |
-| `module servers [--nom NAME]` / `module appairer` | run Athanor without a window as its Servers module, on a VPS, and pair it with a hub (see [docs/REMOTE.md](REMOTE.md)) |
+| `install` | install everything (Linux, macOS, the WSL side); Windows: `install-wsl` (WSL) or `install-native` |
+| `configure` | connection (subscription token or API key, budget), models, options (the language is set in the app) |
+| `spend [zero \| stop DOLLARS \| stop off]` | the connection, and with an API key the spend against the budget; `zero` counts it again from now, `stop` sets the automatic stop after the cycle |
+| `start [--background] DIR` | start the pilot on a project |
+| `follow DIR` | follow it live |
+| `stop --after-cycle DIR` | stop cleanly after the current milestone |
+| `stop DIR` | stop now |
+| `test-sandbox` | prove the sandbox with a real session |
+| `allow-admin [--remove]` | allow or remove administrator installations (Windows) |
+| `unreal-network` | WSL network for the Unreal MCP (Windows, once) |
+| `emergency-stop` | the emergency stop of the running Athanor (pilots stopped, hub tokens revoked, approvals refused, vault locked) |
+| `mcp-client pair NAME [--kind desktop\|code]` | pair Claude Desktop or Claude Code with Athanor's MCP (see [docs/MCP.md](MCP.md)) |
+| `module servers [--name NAME]` / `module pair` | run Athanor without a window as its Servers module, on a VPS, and add it to *My Athanors* from its terminal (see [docs/REMOTE.md](REMOTE.md)) |
 | `tui` / `gui` | the app in the terminal / in its window (Linux, macOS; see [In a terminal](HUB.md#in-a-terminal)) |
-| `aide` | every command |
+| `help [COMMAND]` | every command, or the usage of one. A command typed wrong says what is wrong, with its usage, and does nothing |
 
 Without a folder, the commands use `projet` in Athanor's folder. The request is read and written in `DIR/.athanor/REQUEST.md`, the next ones in `DIR/.athanor/queue/` (one file per request, taken in order).
 
@@ -111,11 +111,11 @@ app/                   the Go sources, written only when a repair needs them (Re
 
 ```
 app/                   the app's Go sources, static UI (HTML, CSS, JS without dependencies), Windows resources;
-                       go run . construire builds Athanor.exe and athanor, each carrying template/, .env.example,
+                       go run . build builds Athanor.exe and athanor, each carrying template/, .env.example,
                        LICENSE and these sources (app/embarque.go)
 template/              CLAUDE.md (Claude's instructions), guides/ (the parts only some cycles need), PC_TOOLS_GUIDE.md, .claude/agents/ (the team)
 docs/images/           screenshots of the README and the guides
-docs/*.md              the guides: Studio, the hub, servers and deployments, the vault, security, Cloudflare, MCP, remote Athanors,
+docs/*.md              the guides: Studio, the hub, servers and deployments, the vault, security, Cloudflare, MCP, My Athanors,
                        missions, a test server, a new machine
 docs/releases/         what is new in each version (shown on the release page)
 .env.example           every setting, documented
@@ -135,6 +135,6 @@ git tag v3.5.0 && git push origin v3.5.0
 
 Keep the version in [`app/winres/athanor.rc`](../app/winres/athanor.rc) and `versionAthanor` in [`app/commandes.go`](../app/commandes.go) in step with the tag (a test checks they match), and write what is new in `docs/releases/VERSION.md` (e.g. [`docs/releases/2.31.0.md`](releases/2.31.0.md)): it opens the release page.
 
-Every push is checked on Windows, Linux and macOS ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), the single executable included (nothing written before the consent, Athanor's folder installed, nothing next to the file); `cd app && go run . construire --all` builds every target into `dist/`. A release publishes `Athanor-Windows-x64.exe`, `Athanor-Windows-ARM64.exe`, `Athanor-macOS.zip` (Athanor.app, signed ad hoc on a Mac runner), `Athanor-Linux-x64`, `Athanor-Linux-ARM64` and `SHA256SUMS.txt`, under the same names at every version; Athanor's own updates download the same files. Each file comes with a signed attestation that the Release workflow built it from the tag's commit: `gh attestation verify Athanor-Windows-x64.exe -R Aprilox/Athanor` checks a download.
+Every push is checked on Windows, Linux and macOS ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), the single executable included (nothing written before the consent, Athanor's folder installed, nothing next to the file); `cd app && go run . build --all` builds every target into `dist/`. A release publishes `Athanor-Windows-x64.exe`, `Athanor-Windows-ARM64.exe`, `Athanor-macOS.zip` (Athanor.app, signed ad hoc on a Mac runner), `Athanor-Linux-x64`, `Athanor-Linux-ARM64` and `SHA256SUMS.txt`, under the same names at every version; Athanor's own updates download the same files. Each file comes with a signed attestation that the Release workflow built it from the tag's commit: `gh attestation verify Athanor-Windows-x64.exe -R Aprilox/Athanor` checks a download.
 
-After a change of `app/` on a PC (a repair by Claude, or yours: `athanor reparer --diff` first writes the sources into Athanor's folder when they are not there), `./athanor reparer --recompiler` (`.\Athanor.exe reparer --recompiler` on Windows) rebuilds the kit's executables there: it shows the change against the running executable's own sources, installs a portable Go outside the kit when none is found, runs `go vet`, builds, runs the new executable's autotest and only then puts it in place, keeping the previous one (`reparer --annuler` puts it back).
+After a change of `app/` on a PC (a repair by Claude, or yours: `athanor rebuild --diff` first writes the sources into Athanor's folder when they are not there), `./athanor rebuild --compile` (`.\Athanor.exe rebuild --compile` on Windows) rebuilds the kit's executables there: it shows the change against the running executable's own sources, installs a portable Go outside the kit when none is found, runs `go vet`, builds, runs the new executable's autotest and only then puts it in place, keeping the previous one (`rebuild --undo` puts it back).

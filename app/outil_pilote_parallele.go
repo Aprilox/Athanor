@@ -1,6 +1,6 @@
 package main
 
-// athanor pilote: the parallel mode (parallel.sh's parallele_cycle and what it calls): a scheduler keeps
+// athanor pilot: the parallel mode (parallel.sh's parallele_cycle and what it calls): a scheduler keeps
 // up to PARALLEL_MAX workers busy, each in its own git worktree and branch auto/<milestone>, merges each
 // one as soon as it finishes and starts the next milestones whose dependencies are met; then one
 // verification session by the lead. Same files, same messages, same Claude sessions as the script.
@@ -189,7 +189,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	// the worker's team: "executor" (cheap model), plus the project's own sub-agents
 	agents := ""
 	if p.agentsParJSON {
-		c := p.exeAthanor([]string{"SUBAGENT_MODEL=" + p.subagentModel, "CHEAP_MODEL=" + p.cheapModel}, "equipe", "json", p.kit, p.projet, filepath.Join(p.prive, "agents"), "--ouvrier")
+		c := p.exeAthanor([]string{"SUBAGENT_MODEL=" + p.subagentModel, "CHEAP_MODEL=" + p.cheapModel}, "team", "json", p.kit, p.projet, filepath.Join(p.prive, "agents"), "--worker")
 		out, _ := c.Output()
 		agents = avecPonytailAgents(strings.TrimRight(string(out), "\r\n"))
 		if agents == "{}" {
@@ -215,11 +215,11 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	// the worker's sandbox: its worktree (PROJECT), plus write access to the project's .git and its tools folder
 	// (PROJECT_TOOLS: what the pilot set up for this project only, not made again by each worker)
 	fReglages := filepath.Join(p.prive, "reglages-"+ident+".json")
-	if p.exeAthanor([]string{"ATHANOR_PROJET_PRINCIPAL=" + p.projet, "PROJECT=" + trav}, "reglages", p.kit, fReglages).Run() != nil {
+	if p.exeAthanor([]string{"ATHANOR_PROJET_PRINCIPAL=" + p.projet, "PROJECT=" + trav}, "settings", p.kit, fReglages).Run() != nil {
 		p.log(fmt.Sprintf("Worker %s: cannot build the settings.", ident))
 		return nil, false
 	}
-	ouvrir := []string{"reglages-ouvrier", fReglages, filepath.Join(p.projet, ".git")}
+	ouvrir := []string{"worker-settings", fReglages, filepath.Join(p.projet, ".git")}
 	outilsProjet := filepath.Join(p.etat, "tools")
 	// the sandbox opens only a folder that exists, and never a link Claude placed there
 	_ = os.MkdirAll(outilsProjet, 0o755)
@@ -234,7 +234,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	but := fmt.Sprintf("/goal The milestone %s of .athanor/PLAN.md is carried out according to your worker instructions, checked, and committed on branch auto/%s (git log shows it), with your report as the final answer. Or stop after %d turns. %s", ident, ident, p.maxTurnsPerCycle, p.phraseLangue)
 	// its MCP servers work on its worktree; the skills are the project's
 	fMCP := filepath.Join(p.prive, "mcp-"+ident+".json")
-	c = p.exeAthanor(nil, "extensions", "mcp", p.kit, p.projet, fMCP, "--dossier-mcp", trav, "--principal", p.projet)
+	c = p.exeAthanor(nil, "extensions", "mcp", p.kit, p.projet, fMCP, "--mcp-dir", trav, "--main", p.projet)
 	if j := p.journalPilote(); j != nil {
 		c.Stderr = j
 		defer j.Close()
@@ -399,7 +399,7 @@ func (p *pilote) terminerOuvrier(o *ouvrier, prefixe, modeleOuvrier string) stri
 	p.enregistrerStats(journal, etat, fmt.Sprintf("%d·%s", p.cycle, ident), "ref:auto/"+ident)
 	p.modeleCycle = ancien
 	// what the worker learned about the tools or the project: kept for everyone
-	_ = p.exeAthanor(nil, "solutions", "fusionner", filepath.Join(p.etat, "SOLUTIONS.md"), filepath.Join(trav, ".athanor", "SOLUTIONS.md")).Run()
+	_ = p.exeAthanor(nil, "solutions", "merge", filepath.Join(p.etat, "SOLUTIONS.md"), filepath.Join(trav, ".athanor", "SOLUTIONS.md")).Run()
 	commits := entierPilote(sortieGit(p.projet, "rev-list", "--count", "HEAD..auto/"+ident), 0)
 	if f, err := os.OpenFile(filepath.Join(p.prive, "rapports_ouvriers.md"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
 		fmt.Fprintf(f, "\n## %s (branch auto/%s, exit code %d, commits: %d)\n%s", ident, ident, code, commits, resultatsJournal(journal, 40))
@@ -415,7 +415,7 @@ func (p *pilote) terminerOuvrier(o *ouvrier, prefixe, modeleOuvrier string) stri
 	}
 	// automatic merge: clean = merged now (the lead verifies at the end of the cycle); conflict = for the lead
 	if gitP(p.projet, nil, "merge", "--no-ff", "--no-edit", "-q", "-m", messageFusionOuvrier(ident), "auto/"+ident).Run() == nil {
-		c := p.exeAthanor(nil, "plan", "cocher", filepath.Join(p.etat, "PLAN.md"), ident)
+		c := p.exeAthanor(nil, "plan", "tick", filepath.Join(p.etat, "PLAN.md"), ident)
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		_ = c.Run()
 		if f, err := os.OpenFile(filepath.Join(p.etat, "LOG.md"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {

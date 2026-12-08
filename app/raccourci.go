@@ -6,7 +6,7 @@ package main
 // (the desktop by default, and always the applications menu); macOS: an Athanor.app that opens the
 // installed Athanor (Applications by default).
 //
-//   athanor raccourci [FOLDER]     the shortcut made in FOLDER (default: the system's usual place)
+//   athanor shortcut [FOLDER]     the shortcut made in FOLDER (default: the system's usual place)
 //   GET/POST /api/raccourci        the same for the window: the default folder, the shortcuts made
 
 import (
@@ -20,7 +20,7 @@ import (
 )
 
 func init() {
-	enregistrerCommande("raccourci", "raccourci [FOLDER]: a shortcut to the installed Athanor in FOLDER (default: the Desktop, the Mac's Applications)", lancerRaccourci)
+	enregistrerCommande("shortcut", "shortcut [FOLDER]: a shortcut to the installed Athanor in FOLDER (default: the Desktop, the Mac's Applications)", lancerRaccourci)
 }
 
 // VueRaccourci: what the window shows of the shortcuts.
@@ -64,6 +64,9 @@ func creerRaccourci(kit, dossier string) ([]string, error) {
 }
 
 func lancerRaccourci(args []string) int {
+	if !argsValides("shortcut", args, -1) { // a folder with spaces may come in several words
+		return 2
+	}
 	kit := kitDuProgramme()
 	l, err := creerRaccourci(kit, strings.Join(args, " "))
 	if err != nil {

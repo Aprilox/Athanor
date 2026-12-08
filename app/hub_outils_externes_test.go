@@ -22,7 +22,7 @@ func TestMCPExterne(t *testing.T) {
 	_ = os.RemoveAll(dossierMissions())
 	t.Cleanup(func() { _ = os.RemoveAll(dossierMissions()) })
 
-	if !slices.Equal(slices.Sorted(maps.Keys(outilsExternes)), slices.Sorted(slices.Values(append(append([]string{}, outilsClients...), outilsAthanor...)))) {
+	if !slices.Equal(slices.Sorted(maps.Keys(outilsExternes)), slices.Sorted(slices.Values(append([]string{}, outilsClients...)))) {
 		t.Fatal("the tools offered at pairing and the client tools differ")
 	}
 

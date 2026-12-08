@@ -684,7 +684,7 @@ func (b *Bureau) boucle() {
 }
 
 // marquerIsole writes or removes logs/bureau-isole in the tool folder: the gateways read it to start
-// the programs on Claude's desktop (Athanor.exe --isole), even when the application is closed.
+// the programs on Claude's desktop (Athanor.exe isolate), even when the application is closed.
 func (b *Bureau) marquerIsole(oui bool) {
 	if b.kit.Racine == "" {
 		return
