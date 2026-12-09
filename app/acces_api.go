@@ -110,6 +110,41 @@ func (s *Serveur) apiAcces(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, s.etatAcces(projet))
 }
 
+// donnerAccesProjet: the vault entry e given to the project in env (tousEnvs: every environment), as the Access page
+// and a card of the home do it, each grant in the audit log; errAccesDeja when it already had it there. The caller
+// asked the password first (preuvePresence).
+func (s *Serveur) donnerAccesProjet(projet string, e EntreeCoffre, env, variable, qui string) error {
+	if e.Portee == "infra" && modeNatif.Load() && !s.acces.Projet(projet).ForcerInfraNatif {
+		return errAccesInfraNatif
+	}
+	donne := false
+	if env == tousEnvs && variable == "" { // M224: the same variable in every environment
+		for _, x := range s.acces.Projet(projet).Acces {
+			if x.Entree == e.ID {
+				variable = x.Variable
+			}
+		}
+	}
+	for _, x := range envsVises(env) {
+		a, err := s.acces.Ajouter(projet, e, x, variable, "")
+		if errors.Is(err, errAccesDeja) && env == tousEnvs {
+			continue
+		} else if err != nil {
+			return err
+		}
+		variable, donne = a.Variable, true
+		action := "acces_accorde"
+		if e.Portee == "infra" && modeNatif.Load() {
+			action = "acces_accorde_force" // an infra entry linked in native mode, the project forced
+		}
+		s.auditAcces(qui, projet, action, e, a.Variable, a.Env)
+	}
+	if !donne {
+		return errAccesDeja
+	}
+	return nil
+}
+
 // tousEnvs: env of ajouter|retirer|renommer meaning every environment of the project (M224: one list, no
 // environment shown); acces.json keeps one line per environment, as older versions read it.
 const tousEnvs = "*"
@@ -162,38 +197,8 @@ func (s *Serveur) apiAccesModifier(w http.ResponseWriter, r *http.Request) {
 		}
 		if e.ID == "" {
 			err = errCoffreInconnu
-			break
-		}
-		forcer := s.acces.Projet(c.Projet).ForcerInfraNatif
-		if e.Portee == "infra" && modeNatif.Load() && !forcer {
-			err = errAccesInfraNatif
-			break
-		}
-		variable, donne := c.Variable, false
-		if c.Env == tousEnvs && variable == "" { // M224: the same variable in every environment
-			for _, x := range s.acces.Projet(c.Projet).Acces {
-				if x.Entree == e.ID {
-					variable = x.Variable
-				}
-			}
-		}
-		for _, env := range envsVises(c.Env) {
-			var a AccesProjet
-			if a, err = s.acces.Ajouter(c.Projet, e, env, variable, ""); errors.Is(err, errAccesDeja) && c.Env == tousEnvs {
-				err = nil
-				continue
-			} else if err != nil {
-				break
-			}
-			variable, donne = a.Variable, true
-			action := "acces_accorde"
-			if e.Portee == "infra" && modeNatif.Load() {
-				action = "acces_accorde_force" // an infra entry linked in native mode, the project forced
-			}
-			s.auditAcces(deQui(r), c.Projet, action, e, a.Variable, a.Env)
-		}
-		if err == nil && !donne {
-			err = errAccesDeja
+		} else {
+			err = s.donnerAccesProjet(c.Projet, e, c.Env, c.Variable, deQui(r))
 		}
 	case "forcer":
 		if c.Forcer && !c.Confirme {

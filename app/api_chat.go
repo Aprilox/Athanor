@@ -45,9 +45,10 @@ type MessageChat struct {
 	// what Claude Code said the whole session cost so far: a resumed session (--resume) reports its total,
 	// this turn's cost is the difference with the turn before (coutTourChat)
 	CoutSession float64 `json:"cout_session,omitempty"`
-	Note        bool    `json:"note,omitempty"`     // the note was sent to the pilot
-	Serveurs    bool    `json:"serveurs,omitempty"` // its <serveurs> addition went to the plan for the servers
-	Agent       string  `json:"agent,omitempty"`    // the sub-agent it proposed, added to the team under this name
+	Note        bool    `json:"note,omitempty"`      // the note was sent to the pilot
+	Remplacee   bool    `json:"remplacee,omitempty"` // never sent, its note taken up by a later one (<note replaces>)
+	Serveurs    bool    `json:"serveurs,omitempty"`  // its <serveurs> addition went to the plan for the servers
+	Agent       string  `json:"agent,omitempty"`     // the sub-agent it proposed, added to the team under this name
 	// Internet: the user let Claude search and read the web for this message (when the request needs it)
 	Internet bool     `json:"internet,omitempty"`
 	Pieces   []string `json:"pieces,omitempty"` // the files attached (.athanor/attachments/chat/…)
@@ -56,6 +57,8 @@ type MessageChat struct {
 	// "relance" when it started again after it, else why not
 	Pause  bool   `json:"pause,omitempty"`
 	Pilote string `json:"pilote,omitempty"`
+	// Reessayer: Claude's safeguards stopped this answer; the model the page offers to send the same message again with
+	Reessayer string `json:"reessayer,omitempty"`
 	// Action: the home conversation's card (hub_chat_actions.go) once the user launched or refused it
 	Action *CarteActionChat `json:"action,omitempty"`
 }
@@ -208,7 +211,14 @@ change, then write the instruction for the pilot, on its own, between <note> and
 self-contained, in the user's language, naming the attached files it needs by their path): Athanor shows it
 with a button that sends it to the pilot, which reads it at its next cycle (when it starts again, if it is
 stopped). A mere question gets an answer, no note. (The user can also tick "change the files" to have you
-make the change yourself.)`
+make the change yourself.)
+Only the notes the user sends reach the pilot, each one alone; after the user's message, Athanor tells you which
+of your notes are not sent yet. When the user adds to or corrects a note not sent yet, write one complete note in
+its place, everything of it that still holds plus what they add, never the addition alone, and open it with
+<note replaces> instead of <note>: Athanor shows the earlier one as replaced. When you cannot tell whether their
+message belongs to that note or is a request of its own, ask in one short question: add it to that note, make a
+separate note, or give that note up. A note already sent stays with the pilot: a new one only adds or corrects,
+saying what changes.`
 
 const consigneModif = `The pilot is stopped and the user ticked "change the files": you may change the project's files (Edit,
 Write), but only to make a change the user explicitly asks for in this message. A question, an idea or a
@@ -217,7 +227,7 @@ cannot run commands. Keep the change small and focused, never touch .athanor/ (t
 asked, and end with the list of the files you changed. Athanor commits your changes for you.`
 
 var (
-	reNote     = regexp.MustCompile(`(?s)<note>(.*?)</note>`)
+	reNote     = regexp.MustCompile(`(?s)<note(\s[^>]*)?>(.*?)</note>`) // [1] "replaces" when it takes an earlier one up
 	reServeurs = regexp.MustCompile(`(?s)<serveurs>(.*?)</serveurs>`)
 	reAgent    = regexp.MustCompile(`(?s)<agent>(.*?)</agent>`)
 	reMCP      = regexp.MustCompile(`(?s)<mcp>(.*?)</mcp>`)
@@ -320,6 +330,9 @@ func (s *Serveur) apiChatEnvoyer(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.projetRequis(w, r)
 	if !ok {
 		return
+	}
+	if c.Mode != "modif" { // Claude cannot see which of its notes the user sent
+		c.Annexe += etatNotesChat(lireConversation(s.kitCourant(), p).Messages)
 	}
 	question, modif := consigneQuestion, consigneModif
 	if x := s.consigneServeursChat(p); x != "" { // a project with servers: a remark may be for them
@@ -687,6 +700,13 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 	case erreur != "" || (texte == "" && detail != ""):
 		m.Role = "erreur"
 		m.Texte = court(firstNonEmpty(erreur, firstNonEmpty(detail, "No answer.")), 300)
+		if strings.Contains(m.Texte, "safeguards flagged") { // seen on ordinary work (a test sub-agent); the other model answered
+			m.Reessayer = "opus"
+			if strings.Contains(m.Texte, "Opus") || strings.Contains(strings.ToLower(en.modele), "opus") {
+				m.Reessayer = "sonnet"
+			}
+			m.Texte = "Claude's safeguards stopped this answer. They sometimes stop ordinary work by mistake: try the same message again with another model."
+		}
 	case texte == "":
 		m.Role, m.Texte = "erreur", "No answer."
 	}
@@ -700,6 +720,9 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 	// stopped for this change: started again, unless the user stopped it meanwhile (its "auto" mark removed)
 	if en.pause && !en.stopAvant && !p.PiloteActif() && (lancerAuDemarrage(p) || !en.auto) {
 		m.Pilote = s.relancerApresChat(p, commit, en.sujet)
+	}
+	if n := reNote.FindStringSubmatch(m.Texte); m.Role == "claude" && n != nil && strings.Contains(n[1], "replaces") {
+		remplacerNoteChat(conv.Messages)
 	}
 	conv.Messages = append(conv.Messages, m)
 	conv.Pouvoirs = lireConversation(k, p).Pouvoirs // switched during the turn: the user's latest choice
@@ -802,17 +825,57 @@ func (s *Serveur) apiChatNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := reNote.FindStringSubmatch(conv.Messages[c.Index].Texte)
-	if m == nil || strings.TrimSpace(m[1]) == "" {
+	if m == nil || strings.TrimSpace(m[2]) == "" {
 		s.erreur(w, http.StatusBadRequest, "This message has no note for the pilot")
 		return
 	}
-	if err := p.AjouterRemarque(noteAvecPieces(strings.TrimSpace(m[1]), conv.Messages[:c.Index], s.langue()), libelle(s.langue(), "remarques"), libelle(s.langue(), "remarques_aide")); err != nil {
+	if err := p.AjouterRemarque(noteAvecPieces(strings.TrimSpace(m[2]), conv.Messages[:c.Index], s.langue()), libelle(s.langue(), "remarques"), libelle(s.langue(), "remarques_aide")); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	conv.Messages[c.Index].Note = true
 	ecrireConversation(k, p, conv)
 	s.msg(w, "Note sent: the pilot reads it at its next cycle.")
+}
+
+// etatNotesChat: what Claude reads after the user's message about its notes for the pilot: those not sent yet
+// (3 at most), then the latest one sent; "" without a note.
+func etatNotesChat(ms []MessageChat) string {
+	var attente []string
+	envoyee := ""
+	for i := len(ms) - 1; i >= 0 && len(attente) < 3 && envoyee == ""; i-- {
+		n := reNote.FindStringSubmatch(ms[i].Texte)
+		if ms[i].Role != "claude" || n == nil || ms[i].Remplacee {
+			continue
+		}
+		if extrait := "“" + court(n[2], 120) + "”"; ms[i].Note {
+			envoyee = extrait
+		} else {
+			attente = append(attente, extrait)
+		}
+	}
+	s := ""
+	if len(attente) > 0 {
+		s += " Not sent yet (the user has not clicked Send): " + strings.Join(attente, "; ") + "."
+	}
+	if envoyee != "" {
+		s += " Already sent to the pilot: " + envoyee + "."
+	}
+	if s == "" {
+		return ""
+	}
+	return "\n\n(Athanor, about your notes for the pilot in this conversation:" + s + ")"
+}
+
+// remplacerNoteChat: Claude's new note takes up its latest earlier one, if never sent.
+// shortcut: always the latest note, never an older one when two separate notes wait; name it if that happens.
+func remplacerNoteChat(ms []MessageChat) {
+	for i := len(ms) - 1; i >= 0; i-- {
+		if ms[i].Role == "claude" && !ms[i].Remplacee && reNote.MatchString(ms[i].Texte) {
+			ms[i].Remplacee = !ms[i].Note
+			return
+		}
+	}
 }
 
 // apiChatServeurs: POST /api/chat/serveurs {index}: Claude's <serveurs> of a message is added to the plan for the

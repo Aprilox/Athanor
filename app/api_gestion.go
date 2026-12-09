@@ -570,30 +570,11 @@ func (s *Serveur) apiGestion(w http.ResponseWriter, r *http.Request) {
 
 	case "archiver", "desarchiver":
 		archive := c.Action == "archiver"
-		if err := s.modifierProjet(p.Nom, func(cf *Config, x *Projet) error {
-			x.Archive = archive
-			if archive && cf.ProjetActif == p.Nom {
-				cf.ProjetActif = ""
-				for _, y := range cf.Projets {
-					if !y.Archive && y.Nom != p.Nom {
-						cf.ProjetActif = y.Nom
-						break
-					}
-				}
-			}
-			if !archive && cf.ProjetActif == "" {
-				cf.ProjetActif = p.Nom
-			}
-			return nil
-		}); err != nil {
+		if err := s.archiverProjet(p, archive); err != nil {
 			s.erreur(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if archive {
-			marqueAuto(p, false) // an archived project is never restarted when the application opens
-			s.mu.Lock()
-			delete(s.relancer, p.Nom)
-			s.mu.Unlock()
 			s.msg(w, "Project archived: find it again under “Archived projects”.")
 		} else {
 			s.msg(w, "Project brought back.")
@@ -605,6 +586,36 @@ func (s *Serveur) apiGestion(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.erreur(w, http.StatusBadRequest, "Unknown action")
 	}
+}
+
+// archiverProjet: the project archived (or brought back), as Manage and a card of the home do it; its pilot stopped
+// and the project held (occuper) by the caller.
+func (s *Serveur) archiverProjet(p Projet, archive bool) error {
+	if err := s.modifierProjet(p.Nom, func(cf *Config, x *Projet) error {
+		x.Archive = archive
+		if archive && cf.ProjetActif == p.Nom {
+			cf.ProjetActif = ""
+			for _, y := range cf.Projets {
+				if !y.Archive && y.Nom != p.Nom {
+					cf.ProjetActif = y.Nom
+					break
+				}
+			}
+		}
+		if !archive && cf.ProjetActif == "" {
+			cf.ProjetActif = p.Nom
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if archive {
+		marqueAuto(p, false) // an archived project is never restarted when the application opens
+		s.mu.Lock()
+		delete(s.relancer, p.Nom)
+		s.mu.Unlock()
+	}
+	return nil
 }
 
 // copieConfig: a copy that can be changed without touching the configuration in use.

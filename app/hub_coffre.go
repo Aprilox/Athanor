@@ -2,6 +2,12 @@ package main
 
 // The vault module: its menu page and home tile (the API is in coffre_api.go).
 
+import (
+	"cmp"
+	"fmt"
+	"strings"
+)
+
 func init() { enregistrerModule(moduleCoffre{}) }
 
 type moduleCoffre struct{}
@@ -12,6 +18,19 @@ func (moduleCoffre) Pages() []PageModule {
 	return []PageModule{{Hash: "#coffre", Ordre: 40, Icone: "coffre", Libelle: "Secrets and variables"}}
 }
 func (moduleCoffre) Elements(*Serveur) []ElementHub { return nil } // nothing at work: entries only
+
+// ContexteChat: the vault's entries by name, for the home assistant's cards (a key given to a project, a task's API),
+// never a value.
+func (moduleCoffre) ContexteChat(s *Serveur) string {
+	if s.coffre == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, e := range s.coffre.Liste() {
+		fmt.Fprintf(&b, "- [vault] %s %s (%s)\n", e.Famille, e.Nom, cmp.Or(e.Portee, "code"))
+	}
+	return b.String()
+}
 func (moduleCoffre) Resume(s *Serveur) ResumeModule {
 	e := s.etatCoffre()
 	secrets, variables := 0, 0

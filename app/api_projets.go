@@ -159,6 +159,7 @@ type EtatVue struct {
 	QuotaArret       map[string]RegleQuota `json:"quota_arret"`               // Settings' limits of the connection in use
 	QuotaArretCx     string                `json:"quota_arret_cx,omitempty"`  // its id ("": every connection's limits, no list)
 	PrevisionQuota   bool                  `json:"prevision_quota,omitempty"` // the quota cards forecast when a window is full (quota_intelligent.go)
+	QuotaContinu     bool                  `json:"quota_continu,omitempty"`   // the smart quota's Always go on: the cards' percents only
 	Maj              *EtatMaj              `json:"maj,omitempty"`             // updates of Athanor (maj.go)
 	GitHub           *SuiviGitHub          `json:"github,omitempty"`          // the Overview's GitHub line (.athanor/github.json)
 	Relais           *RelaisJalon          `json:"relais,omitempty"`          // the dev deployment after the last milestone (M136)
@@ -294,6 +295,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	vue.QuotasConnexions = s.quotasConnexions(tous, dossier, enService)
 	vue.PrevisionQuota = previsionQuota(kit.Racine)
+	vue.QuotaContinu = continuIntelligent(kit.Racine, dossier)
 	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), "", cx.ID, cx.SeuilPropre))
 	if len(lireListeConnexions(kit.Racine)) > 0 {
 		vue.QuotaArretCx = cx.ID

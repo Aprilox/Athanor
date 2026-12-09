@@ -101,6 +101,7 @@ func appliquerRegle(r map[string]regleSeuil, fenetre, v string) {
 // for Settings alone): the project's own for that connection, else the project's own for every connection, else
 // Settings' for that connection, else that connection's own limit (seuilPropre: switch at N %, any window, before
 // 3.2.3), else Settings' for every connection (fichierRegles, quota-arret.json). "No limit" at a level leaves none.
+// The smart quota's Always go on (continuIntelligent): Settings' alone, each one switching.
 func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[string]regleSeuil {
 	r := reglesSeuils(fichierRegles)
 	if seuilPropre > 0 {
@@ -112,6 +113,12 @@ func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[str
 		for f, x := range lireReglesConnexions(fichierRegles)[id] {
 			appliquerRegle(r, f, fmt.Sprintf("%d:%s", x.Seuil, x.Action))
 		}
+	}
+	if continuIntelligent(filepath.Dir(filepath.Dir(fichierRegles)), dossier) { // <kit>/logs/quota-arret.json
+		for f, x := range r {
+			r[f] = regleSeuil{x.seuil, "bascule"}
+		}
+		return r
 	}
 	if dossier == "" {
 		return r

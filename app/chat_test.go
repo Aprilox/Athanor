@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,7 @@ func TestLireTourChat(t *testing.T) {
 	if len(textes) != 1 || len(outils) != 1 || !strings.HasPrefix(outils[0], "Reads ") || session != "s-1" || cout != 0.01 || erreur != "" || !strings.Contains(final, "<note>") {
 		t.Fatalf("%q %q %q %q %v %q", textes, outils, final, session, cout, erreur)
 	}
-	if m := reNote.FindStringSubmatch(final); m == nil || m[1] != "Fais X." {
+	if m := reNote.FindStringSubmatch(final); m == nil || m[2] != "Fais X." {
 		t.Fatalf("note: %v", m)
 	}
 }
@@ -122,5 +123,61 @@ func TestConsigneSobre(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("the instruction is written %d times, once expected", n)
+	}
+}
+
+// A note not sent yet: Claude is told so with the user's next message, and its note that takes it up (<note replaces>)
+// marks the earlier one replaced, never one already sent.
+func TestNotesChatEnAttente(t *testing.T) {
+	ms := []MessageChat{
+		{Role: "vous", Texte: "Ajoute un pied de page."},
+		{Role: "claude", Texte: "Voici.\n<note>Ajouter un pied de page.</note>", Note: true},
+		{Role: "vous", Texte: "Et un menu."},
+		{Role: "claude", Texte: "<note>Ajouter un menu.</note>"},
+	}
+	e := etatNotesChat(ms)
+	if !strings.Contains(e, "Not sent yet (the user has not clicked Send): “Ajouter un menu.”") || !strings.Contains(e, "Already sent to the pilot: “Ajouter un pied de page.”") {
+		t.Fatalf("%q", e)
+	}
+	m := MessageChat{Role: "claude", Texte: "<note replaces>Ajouter un menu, avec une recherche.</note>"}
+	if n := reNote.FindStringSubmatch(m.Texte); n == nil || !strings.Contains(n[1], "replaces") || n[2] != "Ajouter un menu, avec une recherche." {
+		t.Fatalf("%q", n)
+	}
+	remplacerNoteChat(ms)
+	if !ms[3].Remplacee || ms[1].Remplacee {
+		t.Fatalf("%+v", ms)
+	}
+	ms = append(ms, m)
+	if e := etatNotesChat(ms); strings.Contains(e, "Ajouter un menu.”") || !strings.Contains(e, "avec une recherche") {
+		t.Fatalf("the replaced note is still given: %q", e)
+	}
+	ms[4].Note = true
+	remplacerNoteChat(ms) // the latest note already sent: nothing replaced
+	if ms[4].Remplacee || etatNotesChat(nil) != "" {
+		t.Fatalf("%+v", ms[4])
+	}
+}
+
+// Claude's safeguards stopping an answer: a plain message, and the other model offered to send it again (Opus after
+// Sonnet or the account's default, Sonnet after Opus).
+func TestChatGardeFous(t *testing.T) {
+	d := t.TempDir()
+	k, p := Kit{Racine: d}, Projet{Dossier: filepath.Join(d, "p")}
+	s := &Serveur{}
+	for _, c := range []struct{ modele, erreur, autre string }{
+		{"sonnet", "API Error: Sonnet 5.5's safeguards flagged this session (https://www.anthropic.com/legal/aup).", "opus"},
+		{"", "API Error: Sonnet 5.5's safeguards flagged this session.", "opus"},
+		{"opus", "API Error: Opus 5.5's safeguards flagged this session.", "sonnet"},
+		{"sonnet", "API Error: Overloaded", ""},
+	} {
+		j := filepath.Join(d, "tour.jsonl")
+		b, _ := json.Marshal(map[string]any{"type": "result", "is_error": true, "result": c.erreur})
+		_ = os.WriteFile(j, b, 0o644)
+		s.finChat(k, p, &chatEnCours{journal: j, mode: "question", modele: c.modele}, "", "")
+		ms := lireConversation(k, p).Messages
+		m := ms[len(ms)-1]
+		if m.Role != "erreur" || m.Reessayer != c.autre || (c.autre != "") != strings.HasPrefix(m.Texte, "Claude's safeguards stopped this answer.") {
+			t.Fatalf("%s: %+v", c.erreur, m)
+		}
 	}
 }

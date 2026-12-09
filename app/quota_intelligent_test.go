@@ -216,4 +216,28 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 			t.Fatalf("%s=%s: %d", c[0], c[1], code)
 		}
 	}
+
+	// Always go on: for autre (its smart quota on) Settings' limits alone, its own of Manage left aside, every one
+	// switching, Claude's refusal too; never for demo (its smart quota off) nor Settings' (off there)
+	regles := filepath.Join(kit, "logs", "quota-arret.json")
+	ecrireFichier(t, regles, `{"five_hour":{"seuil":70,"action":"apres"},"seven_day":{"seuil":100,"action":"maintenant"}}`, 0o644)
+	definir("autre", "quota_five_hour", "50:pause")
+	definir("demo", "quota_five_hour", "50:pause")
+	if q := intelligent(`{"continu":true}`, 200); !q.Continu {
+		t.Fatalf("Always go on saved: %+v", q)
+	}
+	ra, rd, rs := reglesConnexion(regles, autre.Dossier, "un", 0), reglesConnexion(regles, demo.Dossier, "un", 0), reglesConnexion(regles, "", "un", 0)
+	if ra["five_hour"] != (regleSeuil{70, "bascule"}) || ra["seven_day"] != (regleSeuil{100, "bascule"}) {
+		t.Fatalf("autre goes on: %v", ra)
+	}
+	if rd["five_hour"] != (regleSeuil{50, "pause"}) || rd["seven_day"].action != "maintenant" || rs["five_hour"].action != "apres" {
+		t.Fatalf("demo and Settings as before: %v %v", rd, rs)
+	}
+	if a := (&pilote{kit: kit, projet: autre.Dossier}).actionQuotaPlein("seven_day"); a != "bascule" {
+		t.Fatalf("autre at Claude's refusal: %q", a)
+	}
+	intelligent(`{"continu":false}`, 200)
+	if r := reglesConnexion(regles, autre.Dossier, "un", 0); r["five_hour"] != (regleSeuil{50, "pause"}) {
+		t.Fatalf("Always go on off: autre's own again: %v", r)
+	}
 }

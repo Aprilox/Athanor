@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -24,7 +25,7 @@ import (
 
 // ActionChat: what the assistant proposes (and the user may change on the card before launching it).
 type ActionChat struct {
-	Type    string `json:"type"`              // projet (a new one, or an existing one's deployment) | serveur (a task on servers, with API keys) | pilote | demande | remarque | mission
+	Type    string `json:"type"`              // projet (a new one, or an existing one's deployment) | serveur (a task on servers, with API keys) | pilote | arreter | archiver | cle (vault entries given to a project) | serveur_projet (servers added to its deployment) | demande | remarque | mission
 	Projet  string `json:"projet,omitempty"`  // the project it acts on (projet: the new project's name)
 	Dossier string `json:"dossier,omitempty"` // projet: its folder (empty: next to the latest project)
 	Titre   string `json:"titre,omitempty"`   // demande: its title
@@ -60,7 +61,7 @@ type ActionChat struct {
 	Atelier    bool              `json:"atelier,omitempty"`
 	Reglages   map[string]string `json:"reglages,omitempty"`
 	// M296, serveur: the servers and the vault's API keys of its task (by id, or by name as the assistant writes
-	// them); always the proposal's, never the request's
+	// them); always the proposal's, never the request's. cle: the vault entries given; serveur_projet: the servers added
 	Serveurs []string `json:"serveurs,omitempty"`
 	APIs     []string `json:"apis,omitempty"`
 }
@@ -90,6 +91,9 @@ type CarteActionChat struct {
 
 var reAction = regexp.MustCompile(`(?s)<action>(.*?)</action>`)
 
+// arreterProjetChat: Stop as the project's button (a test puts its own in place: no kit there).
+var arreterProjetChat = func(s *Serveur, p Projet) error { return s.arreterProjet(p, "arreter") }
+
 // verrouActionsChat: a double click launches a card once.
 var verrouActionsChat sync.Mutex
 
@@ -105,6 +109,10 @@ card the user launches or refuses. Nothing runs before the user launches it:
 - {"type": "projet", "projet": "the new project's name (letters, digits, spaces, dashes), or the exact name of an existing project", "texte": "what the mission must do, complete, in the user's words", "plan": "the steps the user gave, or empty", "dossier": "its full folder path, or empty: Athanor picks one next to the other projects", "deploiement": {"serveurs": ["the servers the project is deployed on, by their name"], "autres": ["the project's other servers the user named (a database, a worker…), by their name"], "roles": {"the name of each server of autres": "what it does there, in a few words (required for each of autres)"}, "apis": ["the API keys of the vault the user named, by their name"], "url": "the project's public address if it answers on the web, or empty", "plan": "how to deploy it and what each server does, in the user's words, or empty", "moment": "jalon" (after each milestone) or "livraison" (at delivery, the default)}, "permission": "auto" when the user wants its server handled without being asked for each change, or "ignorer" only when they ask for full autonomy with no human action at all (they confirm it with Athanor's password), else left out}: a mission: a project built by its pilot, with its servers and API keys. "deploiement" only when the request names a server, an API key or an address (a project built on this PC only has none), and never a server or a key the user did not name. With an existing project, the mission becomes its next request.
   Two plans, never mixed, nothing said in both: "texte" and "plan" are the code only, what the pilot builds (the pages, the features, the data it keeps and in which database, the look, the tests); "plan" of "deploiement" is the servers only, what runs where (the web server and its ports, the database server and who may reach it, which server does what and how they are linked, copies of the project, the domain and its certificate, the firewall, backups, monitoring, uptime checks). Each sentence of the user goes to the one it is about; a server's name never appears in "texte" nor "plan". Example: "a shop in Next.js with Stripe, nginx on port 8080 on @web, PostgreSQL on @db reachable from web only, and an uptime check" gives "texte": "A shop in Next.js with Stripe payments, its data in PostgreSQL", "deploiement": {"serveurs": ["web"], "autres": ["db"], "roles": {"db": "PostgreSQL database"}, "plan": "nginx on web, port 8080. PostgreSQL on db, reachable from web only. An uptime check of the site."};
 - {"type": "pilote", "projet": "an existing project"}: start the pilot of a project;
+- {"type": "arreter", "projet": "an existing project"}: stop the pilot of a project now, as its Stop button (Start picks it up where it stopped);
+- {"type": "archiver", "projet": "an existing project"}: archive a project: out of the lists, its folder and files kept, brought back from Projects › Archived projects. Its pilot must be stopped: when it runs, propose "arreter" first;
+- {"type": "cle", "projet": "an existing project", "apis": ["the entries of the vault the user named (secrets or variables), by their name"]}: give entries of the vault to a project, as its Access page does: its pilot gets them in its environment. Athanor asks the user's password when they launch it;
+- {"type": "serveur_projet", "projet": "an existing project", "serveurs": ["the servers the user named, by their name"]}: add servers to an existing project's deployment, keeping its other servers and keys (its Servers agent sets them up at its next deployment);
 - {"type": "demande", "projet": "an existing project", "titre": "a short title", "texte": "the request or the task, self-contained"}: add a request (a task) to a project's queue, its pilot takes it after the current one;
 - {"type": "remarque", "projet": "an existing project", "texte": "the remark, short and self-contained"}: leave a remark its pilot reads at its next cycle;
 - {"type": "serveur", "serveurs": ["the servers the user named, by their name"], "apis": ["the API keys of the vault the user named, by their name"], "texte": "what to do there, complete and self-contained, in the user's words", "permission": "auto" or "ignorer" as for a project, else left out}: a mission without a project: run a task on servers, with API keys, or both (install a program, configure and link several servers, repair, check, a DNS record), when there is nothing to develop. "serveurs" or "apis" may be empty, never both, and never a server or a key the user did not name; "permission" only when the user asks for a mode;
@@ -309,7 +317,12 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		a.Deploiement = nil
 	}
 	if a.Type != "serveur" {
-		a.Serveurs, a.APIs = nil, nil
+		if a.Type != "serveur_projet" {
+			a.Serveurs = nil
+		}
+		if a.Type != "cle" {
+			a.APIs = nil
+		}
 		if a.Type != "projet" {
 			a.Permission = ""
 		}
@@ -428,6 +441,50 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		existant()
 		c.Quoi, c.Sur = "Start the project's pilot", a.Projet
 		c.Acces = []string{"Starts the pilot: it works in this project's folder, with the accesses you gave this project."}
+	case "arreter", "archiver":
+		a.Titre, a.Texte, a.Dossier = "", "", ""
+		existant()
+		p, ok := s.projetLocalChat(a.Projet)
+		c.Quoi, c.Sur = "Stop the project's pilot", a.Projet
+		c.Acces = []string{"Stops the pilot now, as its Stop button: Start picks it up where it stopped."}
+		if a.Type == "archiver" {
+			c.Quoi, c.Acces = "Archive the project", []string{"Takes it out of your projects, its folder and files kept: Projects › Archived projects brings it back."}
+		}
+		if ok && c.Erreur == "" && p.PiloteActif() != (a.Type == "arreter") {
+			c.Erreur = map[string]string{"arreter": "This project's pilot is not running.", "archiver": "Stop its pilot first"}[a.Type]
+		}
+	case "cle", "serveur_projet":
+		a.Titre, a.Texte, a.Dossier = "", "", ""
+		existant()
+		d := DeploiementDemande{Serveurs: a.Serveurs, APIs: a.APIs}
+		noms := s.nommerDeploiement(&d)
+		a.Serveurs, a.APIs = d.Serveurs, d.APIs
+		ids := slices.Concat(a.Serveurs, a.APIs)
+		var sur []string
+		for _, id := range ids {
+			sur = append(sur, cmp.Or(noms[id], id))
+		}
+		c.Sur = strings.Join(sur, ", ") + " → " + a.Projet
+		if a.Type == "cle" {
+			c.Quoi, c.Acces = "Give vault entries to the project", []string{"Gives this project's pilot these entries of your vault, in its environment, as its Access page does: your password is asked."}
+		} else {
+			c.Quoi, c.Acces = "Add servers to the project's deployment", []string{"Adds these servers to the project's deployment, keeping its other servers and keys: its Servers agent sets them up at its next deployment."}
+		}
+		switch {
+		case c.Erreur != "":
+		case len(ids) == 0:
+			c.Erreur = map[string]string{"cle": "Choose at least one entry of your vault.", "serveur_projet": "Choose at least one server."}[a.Type]
+		case a.Type == "cle" && slices.ContainsFunc(ids, func(id string) bool { _, ok := noms[id]; return !ok }):
+			c.Erreur = errCoffreInconnu.Error()
+		case a.Type == "cle":
+			c.Erreur = s.cleCarteErr(a.Projet, a.APIs)
+		default:
+			if d, err := s.deploiementAvecServeurs(a.Projet, a.Serveurs); err != nil {
+				c.Erreur = err.Error()
+			} else if err := s.deploiementCarteErr(a.Projet, d); err != nil {
+				c.Erreur = err.Error()
+			}
+		}
 	case "demande":
 		if a.Titre == "" {
 			a.Titre, _, _ = strings.Cut(a.Texte, "\n")
@@ -538,6 +595,44 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		c.Empreinte = empreinteCarteChat(c)
 	}
 	return c
+}
+
+// cleCarteErr: why the vault entries ids cannot be given to the project ("" they can): the access file unread, an
+// infra entry in native mode (the project not forced), or every one of them given already.
+func (s *Serveur) cleCarteErr(projet string, ids []string) string {
+	if _, err := s.accesPretErr(projet); err != nil {
+		return err.Error()
+	}
+	acces, deja := s.acces.Projet(projet), true
+	for _, id := range ids {
+		if s.entreeCoffre(id).Portee == "infra" && modeNatif.Load() && !acces.ForcerInfraNatif {
+			return errAccesInfraNatif.Error()
+		}
+		deja = deja && slices.ContainsFunc(acces.Acces, func(x AccesProjet) bool { return x.Entree == id })
+	}
+	if deja {
+		return errAccesDeja.Error()
+	}
+	return ""
+}
+
+// deploiementAvecServeurs: the project's one deployment as it is, with the servers ids added (a card of the home).
+func (s *Serveur) deploiementAvecServeurs(projet string, ids []string) (DeploiementDemande, error) {
+	if _, err := s.accesPretErr(projet); err != nil {
+		return DeploiementDemande{}, err
+	}
+	e := s.acces.Environnements(projet)[s.deploiementProjet(projet)]
+	d := DeploiementDemande{Serveurs: slices.Clone(e.Serveurs), URL: e.URL, Plan: e.Plan, Moment: e.Moment, APIs: e.APIs}
+	ajoute := false
+	for _, id := range ids {
+		if !slices.Contains(d.Serveurs, id) && !slices.Contains(e.Autres, id) {
+			d.Serveurs, ajoute = append(d.Serveurs, id), true
+		}
+	}
+	if !ajoute {
+		return d, erreurEntree("These servers are already in this project's deployment.")
+	}
+	return d, nil
 }
 
 // empreinteCarteChat: the card as the page shows it (what it does, on what, with which accesses, its fields).
@@ -785,6 +880,44 @@ func (s *Serveur) executerActionChat(c CarteActionChat, qui, message string) (st
 		p, _ := s.projetLocalChat(a.Projet)
 		msg, err := demarrerPiloteProjet(s, p)
 		return msg, nil, err
+	case "arreter":
+		p, _ := s.projetLocalChat(a.Projet)
+		return "Pilot of “{0}” stopped: Start picks it up where it stopped.", []string{p.Nom}, arreterProjetChat(s, p)
+	case "archiver":
+		p, _ := s.projetLocalChat(a.Projet)
+		if !s.occuper(p.Nom) {
+			return "", nil, errors.New("Another action is under way on this project.")
+		}
+		defer s.liberer(p.Nom)
+		if p.PiloteActif() {
+			return "", nil, errors.New("Stop its pilot first")
+		}
+		return "Project archived: find it again under “Archived projects”.", nil, s.archiverProjet(p, true)
+	case "cle": // the password was checked by apiHubChatAction
+		p, _ := s.projetLocalChat(a.Projet)
+		var donnees []string
+		for _, id := range a.APIs {
+			e := s.entreeCoffre(id)
+			if err := s.donnerAccesProjet(p.Nom, e, tousEnvs, "", qui); errors.Is(err, errAccesDeja) {
+				continue
+			} else if err != nil {
+				return "", nil, err
+			}
+			donnees = append(donnees, e.Nom)
+		}
+		if _, err := s.injecterAcces(p, nil); err != nil {
+			fmt.Fprintln(os.Stderr, "access injection:", p.Nom+":", err)
+		}
+		if len(donnees) == 0 {
+			return "", nil, errAccesDeja
+		}
+		return "Given to {0}: {1}.", []string{p.Nom, strings.Join(donnees, ", ")}, nil
+	case "serveur_projet":
+		d, err := s.deploiementAvecServeurs(a.Projet, a.Serveurs)
+		if err == nil {
+			err = s.definirDeploiementProjet(a.Projet, d, qui)
+		}
+		return "Deployment of “{0}” saved.", []string{a.Projet}, err
 	case "demande":
 		p, _ := s.projetLocalChat(a.Projet)
 		ou, _, err := s.ajouterDemande(p, a.Titre, a.Texte)
@@ -859,6 +992,14 @@ func (s *Serveur) apiHubChatAction(w http.ResponseWriter, r *http.Request) {
 		if carte.Erreur != "" {
 			s.erreur(w, http.StatusBadRequest, carte.Erreur)
 			return
+		}
+		if carte.Type == "cle" { // C25: giving a key asks the password, as the Access page
+			if code, err := s.preuvePresence(r, c.MotDePasse); err != nil {
+				audit.Resultat = "refusée : " + err.Error()
+				s.ecrireAudit(audit)
+				s.erreur(w, code, err.Error())
+				return
+			}
 		}
 		if carte.Permission != "" {
 			if code, err := s.choixIgnorer(r, carte.Permission, c.Confirmer, c.MotDePasse); err != nil {

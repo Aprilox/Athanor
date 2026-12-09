@@ -1483,9 +1483,11 @@ function traduireNav() {
 function tn(n, un, plusieurs, args) { return t(Number(n) === 1 ? un : plusieurs, args); }
 // the bell's count in words, singular or plural (never "alert(s)")
 function alertesVous(n) { return n === 1 ? t("1 alert needs you") : t("{0} alerts need you", [n]); }
+// Settings › General › Startup: the page this device opens on, Home by default (an unknown one: Home, below)
+const pageDemarrage = () => { try { return localStorage.getItem("athanor.pageDemarrage") || "accueil"; } catch (e) { return "accueil"; } };
 function naviguer() {
   if (document.body.classList.contains("menu-ouvert")) menuMobile(false);
-  let page = (location.hash || "#accueil").slice(1);
+  let page = (location.hash || "#" + pageDemarrage()).slice(1);
   // "#page@block": the page, then that block of it shown (the Guide's buttons: Settings › Integrations › GitHub…)
   let ancre = "";
   if (page.includes("@")) { [page, ancre] = page.split("@", 2); history.replaceState(null, "", "#" + page); }
@@ -1850,21 +1852,22 @@ function mdChat(s, sobre) {
   }).join("");
 }
 
-function messageChat(m, i) {
+function messageChat(m, i, msgs) {
   const quand = m.quand ? new Date(m.quand).toLocaleTimeString(document.documentElement.lang || "en", { hour: "2-digit", minute: "2-digit" }) : "";
   const pieces = (m.pieces || []).length ? `<div class="petit muet">${m.pieces.map((x) => h(x.split("/").pop())).join("<br>")}</div>` : "";
   if (m.role === "vous") return `<div class="chat-msg chat-vous"><div class="chat-bulle">${mdChat(m.texte)}${pieces}</div><div class="chat-meta">${h(quand)}${m.mode === "modif" ? " · " + (m.pause ? t("changes the files after the pilot's cycle") : t("may change the files")) : ""}${m.internet ? " · " + t("Internet") : ""}</div></div>`;
   const relance = m.pilote ? `<div class="chat-meta">${m.pilote === "relance" ? `<span class="ok">${ic("lecture")} ${t("The pilot started again.")}</span>` : `<span class="attention">${t("The pilot did not start again: {0}", [h(t(m.pilote))])}</span>`}</div>` : "";
-  if (m.role === "erreur") return `<div class="chat-msg chat-claude"><div class="chat-bulle chat-erreur">${h(t(m.texte))}</div>${relance}</div>`;
-  const note = (m.texte.match(/<note>([\s\S]*?)<\/note>/) || [])[1];
+  const reessai = m.reessayer && msgs && i === msgs.length - 1 && (msgs[i - 1] || {}).role === "vous" ? `<div class="ligne m0 mt-1"><button type="button" class="btn btn-petit" data-chat-reessayer="${i}" data-modele="${h(m.reessayer)}">${t("Try again with {0}", [m.reessayer === "opus" ? "Opus" : "Sonnet"])}</button></div>` : "";
+  if (m.role === "erreur") return `<div class="chat-msg chat-claude"><div class="chat-bulle chat-erreur">${h(t(m.texte))}${reessai}</div>${relance}</div>`;
+  const note = (m.texte.match(/<note(?:\s[^>]*)?>([\s\S]*?)<\/note>/) || [])[1];
   const agent = (m.texte.match(/<agent>([\s\S]*?)<\/agent>/) || [])[1];
   const mcp = (m.texte.match(/<mcp>([\s\S]*?)<\/mcp>/) || [])[1];
   const pourServeurs = (m.texte.match(/<serveurs>([\s\S]*?)<\/serveurs>/) || [])[1];
-  const texte = m.texte.replace(/<(note|agent|mcp|serveurs)>[\s\S]*?<\/\1>/g, "").trim();
+  const texte = m.texte.replace(/<(note|agent|mcp|serveurs)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g, "").replace(/\n{3,}/g, "\n\n").trim();
   const actions = (m.outils || []).length ? `<details class="chat-actions"><summary>${t("{0} action(s)", [m.outils.length])}</summary>${m.outils.map((o) => `<div>${h(t(o))}</div>`).join("")}</details>` : "";
   return `<div class="chat-msg chat-claude"><div class="chat-bulle">${mdChat(texte, true)}
-    ${note ? `<div class="chat-note"><div class="muet petit">${t("Note for the pilot")}</div><div>${mdChat(note.trim())}</div>
-      <div class="ligne m0 mt-1">${m.note ? `<span class="ok petit">${ic("ok")} ${t("Sent to the pilot")}</span>` : `<button type="button" class="btn btn-petit btn-primaire" data-chat-note="${i}">${t("Send to the pilot")}</button>`}</div></div>` : ""}
+    ${note ? `<div class="chat-note${m.remplacee && !m.note ? " chat-note-remplacee" : ""}"><div class="muet petit">${t("Note for the pilot")}</div><div>${mdChat(note.trim())}</div>
+      <div class="ligne m0 mt-1">${m.note ? `<span class="ok petit">${ic("ok")} ${t("Sent to the pilot")}</span>` : m.remplacee ? `<span class="muet petit">${t("Replaced by a later note, which includes it")}</span>` : `<button type="button" class="btn btn-petit btn-primaire" data-chat-note="${i}">${t("Send to the pilot")}</button>`}</div></div>` : ""}
     ${pourServeurs ? `<div class="chat-note"><div class="muet petit">${t("For the servers")}</div><div>${mdChat(pourServeurs.trim())}</div>
       <div class="ligne m0 mt-1">${m.serveurs ? `<span class="ok petit">${ic("ok")} ${t("Added to the plan for the servers")}</span>` : `<button type="button" class="btn btn-petit btn-primaire" data-chat-serveurs="${i}">${t("Add to the plan for the servers")}</button>`}</div></div>` : ""}
     ${agent !== undefined ? carteAgentChat(agent, m, i) : ""}
@@ -1966,6 +1969,7 @@ let minuterieChat;
 async function majChat(force) {
   if (etat.page !== "chat") return;
   const d = await api("chat").catch(() => null); if (!d || etat.page !== "chat") return;
+  chat.messages = d.messages;
   // a turn under way is followed on its own, as the home's (majHubChat): the page's refresh loop may wait on slower calls
   clearTimeout(minuterieChat);
   if (d.en_cours) minuterieChat = setTimeout(() => majChat(false), 1500);
@@ -2119,13 +2123,15 @@ const SEUILS_QUOTA = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 85, 90, 95, 100];
 const ACTIONS_QUOTA = () => [["apres", t("stop after the cycle")], ["maintenant", t("stop now")], ["pause", t("pause until the reset")], ["bascule", t("switch to the next connection")]];
 function regleFenetre(n) { return n === "five_hour" || n === "seven_day" ? n : "modele"; }
 // cx: the connection whose limits these are (Settings' own), "" for every connection's
+// the smart quota's Always go on (quota_intelligent.go, continuIntelligent): the percent alone, the next key at it
 function arretAuto(nom, regles, cx) {
-  const cle = regleFenetre(nom), r = (regles || {})[cle] || { seuil: 0, action: "apres" };
-  const seuils = [0, ...SEUILS_QUOTA], actions = ACTIONS_QUOTA();
-  if (r.seuil && !seuils.includes(r.seuil)) seuils.push(r.seuil);
-  return `<div class="quota-arret petit" data-quota-cx="${h(cx || "")}"><span class="muet">${t("Auto stop")}</span>
-    <select data-quota-seuil="${cle}">${seuils.sort((a, b) => a - b).map((s) => `<option value="${s}" ${r.seuil === s ? "selected" : ""}>${s ? t("at {0} %", [s]) : t("off")}</option>`).join("")}</select>
-    ${r.seuil ? `<select data-quota-action="${cle}">${actions.map(([v, l]) => `<option value="${v}" ${r.action === v ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
+  const cle = regleFenetre(nom), r = (regles || {})[cle] || { seuil: 0, action: "apres" }, continu = (etat.vue || {}).quota_continu;
+  const seuils = [0, ...SEUILS_QUOTA.filter((s) => !continu || s < 100)], actions = ACTIONS_QUOTA(), choisi = continu && r.seuil >= 100 ? 0 : r.seuil;
+  if (choisi && !seuils.includes(choisi)) seuils.push(choisi);
+  const libelle = (s) => continu ? (s || 100) + " %" : s ? t("at {0} %", [s]) : t("off");
+  return `<div class="quota-arret petit" data-quota-cx="${h(cx || "")}"><span class="muet">${continu ? t("Up to") : t("Auto stop")}</span>
+    <select data-quota-seuil="${cle}">${seuils.sort((a, b) => a - b).map((s) => `<option value="${s}" ${choisi === s ? "selected" : ""}>${libelle(s)}</option>`).join("")}</select>
+    ${r.seuil && !continu ? `<select data-quota-action="${cle}">${actions.map(([v, l]) => `<option value="${v}" ${r.action === v ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
 }
 // the smart quota's forecast (quota_intelligent.go): at the window's pace so far (its share used since it opened), when
 // it would be full; nothing in its first 15 minutes (too soon to tell)
@@ -2771,7 +2777,7 @@ function videHub() {
 }
 function filHub(d) {
   const msgs = (d.messages || []).map(sansCartes), cartes = d.actions || {};
-  let html = msgs.length ? msgs.map((m, i) => messageChat(m, i) + (cartes[i] ? carteActionHub(cartes[i], i) : "")).join("") : d.en_cours ? "" : videHub();
+  let html = msgs.length ? msgs.map((m, i) => messageChat(m, i, msgs) + (cartes[i] ? carteActionHub(cartes[i], i) : "")).join("") : d.en_cours ? "" : videHub();
   if (d.en_cours) {
     const p = d.partiel || {}, textes = p.textes || [], outils = p.outils || [];
     html += `<div class="chat-msg chat-claude"><div class="chat-bulle chat-attente">${textes.length ? mdChat(textes[textes.length - 1].replace(/<(note|agent|mcp|action)>[\s\S]*$/, ""), true) : ""}
@@ -2856,7 +2862,7 @@ function carteActionHub(c, i) {
   const equipe = ["agent", "mcp", "attribuer"].includes(ty) ? champsEquipeHub(c, [...new Set([...(c.projets || []), ...projets.filter((n) => n && n !== c.projet)])]) : null;
   const titre = ty === "demande" ? `<label class="champ"><span>${t("Title")}</span><input type="text" data-cact="titre" value="${v(c.titre)}"></label>` : "";
   const permission = c.permission ? `<div class="petit${c.permission === "ignorer" ? " attention" : ""}">${t("{0}: {1}", [t("Permissions"), h(titrePermission(c.permission))])}</div>` : "";
-  const texte = ty === "pilote" || equipe ? "" : `<label class="champ"><span>${t("Text")}</span><textarea data-cact="texte" rows="5">${v(c.texte)}</textarea></label>`;
+  const texte = ["pilote", "arreter", "archiver", "cle", "serveur_projet"].includes(ty) || equipe ? "" : `<label class="champ"><span>${t("Text")}</span><textarea data-cact="texte" rows="5">${v(c.texte)}</textarea></label>`;
   // M315 (S20): a card refused with an error is to be edited first (Edit is its main button, when it has one); a decided card is folded
   const aCorriger = !!c.erreur && ty !== "attribuer" && ty !== "mission";
   const decide = c.etat ? `<div class="${c.etat === "lancee" ? "ok" : "muet"} petit" role="status">${c.etat === "lancee" ? (ic("ok") + " ") + t("Launched") : (ic("croix") + " ") + t("Refused")}${c.resultat ? " — " + h(t(c.resultat, (c.args || []).map((x) => t(x)))) : ""}${(c.args || []).includes(SANS_CLAUDE) ? ` <a href="#claude">${t("Open Settings › Claude")}</a>` : ""}</div>${tache}`
@@ -2893,6 +2899,11 @@ document.addEventListener("click", async (ev) => {
     const p = await confirmerIgnorer(t(a.type === "serveur" ? "This task will act without asking you, dangerous commands included. Choose it only for servers you can rebuild." : "This project will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild."));
     if (!p) return;
     preuve = { ...preuve, confirmer: true, ...p };
+  }
+  if (a.type === "cle" && b.dataset.cactDecision === "lancer") { // as the Access page: giving a key asks the password
+    const p = await preuveMdp(t("Giving a key to a project: retype Athanor's password."), { ok: t("Give the key") });
+    if (!p) return;
+    preuve = p;
   }
   b.disabled = true;
   const r = await action(api("hub/chat/action", "POST", { index: Number(b.dataset.index), decision: b.dataset.cactDecision, action: a, ...preuve }).then((x) => ({ ...x, args: (x.args || []).map((y) => t(y)) }))); // an argument may be a message key (the pilot's start)
@@ -3062,6 +3073,16 @@ async function envoyerPieceHub(f) {
   if (!r.ok) throw new Error(d.erreur_key ? t(d.erreur_key, d.args || []) : t("Error {0}", [r.status]));
   return d;
 }
+// Claude's safeguards stopped the last answer: the user's message sent again on the other model, for this message only
+async function reessayerChat(b, hub) {
+  const m = ((hub ? etat.hubChat : chat) || {}).messages?.[Number(b.dataset.chatReessayer) - 1];
+  if (!m || m.role !== "vous") return;
+  b.disabled = true;
+  const corps = { message: m.texte, modele: b.dataset.modele, ...(m.pieces?.length && { pieces: m.pieces }) };
+  if (!hub) Object.assign(corps, { mode: m.mode === "modif" ? "modif" : "", internet: !!m.internet });
+  await action(api(hub ? "hub/chat" : "chat", "POST", corps));
+  return hub ? majHubChat(true) : majChat(true);
+}
 async function envoyerHubChat() {
   const champ = $("#accueil-texte"); if (!champ || etat.hubChatEnvoi) return;
   const texte = champ.value.trim(), ments = etat.accueilMentions || [], fichiers = etat.pieces.hc || [];
@@ -3085,7 +3106,8 @@ document.addEventListener("keydown", (ev) => {
   entreeEnvoie(ev, envoyerHubChat);
 });
 document.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("#hub-chat-aide, #hub-chat-stop, #hub-chat-nouveau, #hub-dossier-ajouter, [data-dossier-retirer], #hub-dossiers-ouvrir, [data-exemple]"); if (!b) return;
+  const b = ev.target.closest("#hub-chat-aide, #hub-chat-stop, #hub-chat-nouveau, #hub-dossier-ajouter, [data-dossier-retirer], #hub-dossiers-ouvrir, [data-exemple], [data-chat-reessayer]"); if (!b) return;
+  if (b.dataset.chatReessayer !== undefined) return etat.page === "accueil" && reessayerChat(b, true); // a project's chat: its own handler
   if (b.id === "hub-chat-aide") return lancerTourChat();
   if (b.id === "hub-dossiers-ouvrir") { const p = $("#hub-dossiers"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", String(!p.hidden)); return; }
   if (b.dataset.exemple) { // an example fills the field (an ending @ opens the list of projects), never sends
@@ -3658,6 +3680,10 @@ function connexionsDuProjetRp() {
 }
 // the smart quota's keys and lighter model only while it is on for this project
 const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).valeur === "1";
+// Manage's quota limits; under the smart quota's Always go on none here: each key's percent on Overview's quota cards
+const limitesProjet = () => (etat.rp.intelligent || {}).continu && intelligentProjet(etat.rp.reglages)
+  ? `<p class="muet petit">${t("Always go on is on for this project (Settings › Claude › Smart quota): each key's percent is chosen on its quota card in Overview, and at it the next key takes over.")} <a href="#suivi">${t("Overview")}</a></p>`
+  : `<p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>${cartesLimites(etat.rp.limites, etat.projet)}`;
 const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
   <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`;
 // 3.4.0: the connections and the smart quota in their card, the permission in its own
@@ -3672,8 +3698,8 @@ async function cartesReglagesProjet() {
   return {
     mode: mode.replace('<div class="bloc mode-ligne">', '<div class="bloc mode-ligne" id="gerer-mode">'),
     connexions: `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("Connections to Claude")}</h2><div id="rp-liste">${lignesReglagesProjet()}</div></section>`,
-    limites: `<section class="bloc" id="gerer-limites"><h2>${t("Quota limits")}</h2><p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>
-      <div id="rp-limites">${cartesLimites(etat.rp.limites, etat.projet)}</div></section>`,
+    limites: `<section class="bloc" id="gerer-limites"><h2>${t("Quota limits")}</h2>
+      <div id="rp-limites">${limitesProjet()}</div></section>`,
     claude: env ? `<section class="bloc" id="gerer-claude"><h2>${t("Claude")}</h2>${env}</section>` : "",
     permission: `<section class="bloc" id="gerer-permission"><h2>${t("Permissions")}</h2><div id="rp-perm-zone">${lignePermissionProjet()}</div></section>`,
   };
@@ -3707,7 +3733,7 @@ async function changerReglageProjet(sel) {
   if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
   garderFocus(z, () => { z.innerHTML = lignesReglagesProjet(); }); // refused or cancelled: the value before comes back
   const zp = $("#rp-perm-zone"); if (zp) garderFocus(zp, () => { zp.innerHTML = lignePermissionProjet(); });
-  const zl = $("#rp-limites"); if (zl) zl.innerHTML = cartesLimites(etat.rp.limites, etat.projet); // the connections it may use: their cards
+  const zl = $("#rp-limites"); if (zl) zl.innerHTML = limitesProjet(); // the connections it may use: their cards
 }
 
 // Manage's cards, in its summary's order (and in Ctrl K)
@@ -5777,12 +5803,13 @@ const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
 const nomLimite = (f) => f === "modele" ? t("This week, each model") : nomFenetre(f);
 const ACTION_AUTO = () => t("automatic: next connection or wait");
 const texteRegle = (r) => `${r && r.seuil && r.seuil < 100 ? t("at {0} %", [r.seuil]) : t("No limit (the whole quota)")} → ${r && r.seuil ? (ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1] : ACTION_AUTO()}`;
-function cartesLimites(cartes, projet) {
+// continu: the smart quota's Always go on, a percent alone (the next key at it)
+function cartesLimites(cartes, projet, continu) {
   if (!(cartes || []).length) return `<p class="muet petit">${t("No subscription on: these limits are a subscription's (an API key has its budget).")}</p>`;
-  return cartes.map((c) => `<div class="carte-limites" data-cx-limites="${h(c.id)}"${projet ? ` data-projet="${h(projet)}"` : ""}><h3>${h(c.nom || (c.id ? TYPES_CONNEXION().subscription : t("Your connection to Claude")))}</h3>
-    ${FENETRES_LIMITES.map((f) => ligneLimite(c, f, projet)).join("")}</div>`).join("");
+  return cartes.map((c) => `<div class="carte-limites" data-cx-limites="${h(c.id)}"${projet ? ` data-projet="${h(projet)}"` : ""}${continu ? " data-continu" : ""}><h3>${h(c.nom || (c.id ? TYPES_CONNEXION().subscription : t("Your connection to Claude")))}</h3>
+    ${FENETRES_LIMITES.map((f) => ligneLimite(c, f, projet, continu)).join("")}</div>`).join("");
 }
-function ligneLimite(c, f, projet) {
+function ligneLimite(c, f, projet, continu) {
   const r = (c.regles || {})[f], propre = projet ? (c.propre || {})[f] || "" : "";
   const pourcents = SEUILS_QUOTA.filter((s) => s < 100).map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
   let valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
@@ -5793,15 +5820,17 @@ function ligneLimite(c, f, projet) {
   if (!choix.some(([v]) => v === valeur)) choix.push([valeur, t("at {0} %", [valeur])]);
   const nom = nomLimite(f), actions = valeur === "0" ? [["", ACTION_AUTO()], ...ACTIONS_QUOTA()] : ACTIONS_QUOTA();
   // Settings' value, next to "As in Settings" (out of the select: it made every one of them wide)
-  const suite = valeur ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${actions.map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
+  const suite = continu ? (valeur !== "0" ? `<span class="muet petit">→ ${h(t("switch to the next connection"))}</span>` : "")
+    : valeur ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${actions.map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
     : projet ? `<span class="muet petit">${h(texteRegle((c.defaut || {})[f]))}</span>` : "";
   return `<div class="limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
     <select data-limite-seuil aria-label="${h(t("{0}: {1}", [nom, t("Auto stop")]))}">${choix.map(([v, l]) => `<option value="${h(v)}" ${v === valeur ? "selected" : ""}>${h(l)}</option>`).join("")}</select>
     <span class="suite-limite">${suite}</span></div>`;
 }
-function blocLimites(cartes) {
-  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota, then does what you choose (automatic: the next connection that has some left, or the wait for the reset).")}</p>
-  ${cartesLimites(cartes)}`;
+function blocLimites(cartes, q) {
+  const continu = q && q.actif && q.continu;
+  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${continu ? t("Always go on is on (Smart quota, below): at a key's percent the next key takes over until that window starts again. The same percents are on Overview's quota cards.") : t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota, then does what you choose (automatic: the next connection that has some left, or the wait for the reset).")}</p>
+  ${cartesLimites(cartes, "", continu)}`;
 }
 // Settings › Claude › Smart quota (quota_intelligent.go): the switch, the keys that play it, its options; each change saved
 // at once, the pilots take it at their next cycle
@@ -5814,6 +5843,7 @@ function blocIntelligent(q, liste) {
   return `<h3 class="mt-2">${t("Smart quota")}</h3>
   <p class="muet petit">${t("Uses first the subscription whose weekly quota starts again the earliest, since what it has left would be lost, instead of the list's order (the list's order between equals). A project can choose otherwise in Manage.")}</p>
   ${reglage(t("Smart quota"), t("For every project, unless it chooses otherwise in Manage."), inter("actif", t("Smart quota")))}
+  ${reglage(t("Always go on"), t("The pilot never stops for the quota: a key at its percent is left until that window starts again and the next one takes over; with every key at its percent, it waits for the first one back. You only choose each key's percent, on its quota card in Overview; the projects' own limits in Manage are then not used."), inter("continu", t("Always go on")))}
   ${liste.length ? reglage(t("Keys concerned"), t("The ticked ones are used in the smart order; the others come after them, in the list's order."),
     `<div class="qi-cles">${liste.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-qi-cle="${h(c.id)}" ${cles[c.id] ? "checked" : ""}> <span>${h(c.nom || types[c.type])}${c.type === "api" ? ` <span class="muet petit">${t("paid per use: left out unless ticked")}</span>` : ""}</span></label>`).join("")}</div>`) : ""}
   ${reglage(t("Forecast when it is full"), t("On the quota cards: at the pace of the window so far, when it would be full."), inter("prevision", t("Forecast when it is full")))}
@@ -5836,13 +5866,13 @@ async function changerLimite(i) {
   const a = ligne.querySelector("[data-limite-action]"), auto = !a || !a.value;
   let seuil = ligne.querySelector("[data-limite-seuil]").value;
   if (seuil === "0" && !auto) seuil = "100"; // no limit with an action: at the quota full
-  const quoi = auto ? "apres" : a.value;
+  const quoi = auto ? (carte.dataset.continu !== undefined ? "bascule" : "apres") : a.value;
   i.disabled = true;
   if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit (automatic), "N:action"
     const r = await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST",
       { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi }));
     if (r) etat.rp.limites = r.limites || etat.rp.limites;
-    const z = $("#rp-limites"); if (z) garderFocus(z, () => { z.innerHTML = cartesLimites(etat.rp.limites, etat.projet); });
+    const z = $("#rp-limites"); if (z) garderFocus(z, () => { z.innerHTML = limitesProjet(); });
     return;
   }
   const r = await action(api("quota/arret", "POST", { fenetre: f, seuil: Number(seuil), action: quoi, connexion: id }));
@@ -5970,7 +6000,7 @@ async function cartesClaude() {
   const avertAPI = `<div class="avert-connexion petit" data-connexion="api" ${mode !== "api" ? "hidden" : ""}><b>${t("With an API key")}</b> ${t("the plugins and connectors of your claude.ai account (Gmail, Drive… added in the Claude app) do not work. The Skills, the MCP servers and every extension of Athanor work the same. Each run of Claude is billed to the API account: Overview shows the spend, and the pilot waits once the budget is spent.")}</div>`;
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
-  const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
+  const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions) + blocLimites(cx.limites, cx.intelligent) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
   return {
     tete: `<div class="ligne reglages-tete">
       <p class="muet petit m0 croit">${t("The pilot reads these settings when it starts (a new token or API key: at once). The token and the API key give access to your Claude account: never share them.")}</p>
@@ -6785,6 +6815,7 @@ async function rendreOptions() {
         </div>
       </div>`,
     demarrage: `<div class="bloc"><h2>${t("Startup")}</h2>
+        <label class="champ"><span>${t("Page opened at startup, on this device")}</span><select id="op-page-demarrage">${(etat.hubModules || []).filter((m) => m.id !== "dev").flatMap((m) => m.pages || []).filter((x) => x.hash !== "#telephone").map((x) => `<option value="${h(x.hash.slice(1))}"${pageDemarrage() === x.hash.slice(1) ? " selected" : ""}>${h(t(x.libelle))}</option>`).join("")}</select></label>
         <label class="interrupteur"><input type="checkbox" id="op-lancer" data-option ${o.lancer_pilote_au_demarrage ? "checked" : ""}><span>${t("Restart the pilots that were running, when the app opens")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-animation" data-option ${o.animation ? "checked" : ""}><span>${t("Show the launch animation when Athanor Hub starts")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-windows" data-option ${o.demarrage_windows ? "checked" : ""}><span>${t(o.windows ? "Open Athanor when Windows starts" : (etat.vue || {}).systeme === "darwin" ? "Open Athanor when you log in to the Mac" : "Open Athanor when your desktop session starts")}</span></label>
@@ -10290,6 +10321,7 @@ $("#page").addEventListener("click", async (ev) => {
     if (b.id === "chat-nouveau") { if (await confirmer(t("Start a new conversation? Claude forgets this one."), { ok: t("New conversation") })) { await action(api("chat/effacer", "POST")); delete cap.repli.ct; majChat(true); } return; }
     if (b.dataset.chatAgent !== undefined) return ajouterAgentChat(b);
     if (b.dataset.chatMcp !== undefined) return ajouterMCPChat(b);
+    if (b.dataset.chatReessayer !== undefined) return reessayerChat(b, false);
     if (b.dataset.chatNote !== undefined) { b.disabled = true; await action(api("chat/note", "POST", { index: Number(b.dataset.chatNote) })); return majChat(true); }
     if (b.dataset.chatServeurs !== undefined) { b.disabled = true; await action(api("chat/serveurs", "POST", { index: Number(b.dataset.chatServeurs) })); return majChat(true); }
   }
@@ -10343,7 +10375,7 @@ $("#page").addEventListener("change", (ev) => {
     const cle = i.dataset.quotaSeuil || i.dataset.quotaAction, bloc = i.closest(".quota-arret");
     const seuil = Number((bloc.querySelector("[data-quota-seuil]") || {}).value || 0);
     const choix = bloc.querySelector("[data-quota-action]");
-    const quoi = choix ? choix.value : ((etat.vue && etat.vue.quota_arret || {})[cle] || {}).action || "apres";
+    const quoi = choix ? choix.value : (etat.vue || {}).quota_continu ? "bascule" : ((etat.vue && etat.vue.quota_arret || {})[cle] || {}).action || "apres";
     action_quota(cle, seuil, quoi, bloc.dataset.quotaCx);
   }
   if (i.dataset.cxActif) changerConnexion({ action: "modifier", id: i.dataset.cxActif, actif: i.checked }, i);
@@ -10364,6 +10396,7 @@ $("#page").addEventListener("change", (ev) => {
   if (etat.page === "reglages" && /^perm-(assistant|missions)$/.test(i.id)) changerPermissionsUsage(i);
   if (i.closest("#rp-liste, #rp-perm-zone")) changerReglageProjet(i);
   if (i.id === "op-verrou-auto") verrouAuto(i);
+  if (i.id === "op-page-demarrage") try { localStorage.setItem("athanor.pageDemarrage", i.value); } catch (e) { /* this device only */ }
   if (i.id === "op-sans-rappels") rappelsNatif(i.checked).then((ok) => { if (!ok) i.checked = !i.checked; });
   if (i.hasAttribute("data-gh-coauteur")) action(api("github", "POST", Object.assign({ action: "identite" }, lireAuteur()))).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.id === "gh-auteur-email") { const a = $("#gh-auteur-autre"); a.hidden = i.value !== ""; if (!a.hidden) a.focus(); }

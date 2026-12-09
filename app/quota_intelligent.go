@@ -31,6 +31,8 @@ type QuotaIntelligent struct {
 	LegerChoisi bool   `json:"leger_choisi,omitempty"`
 	LegerModele string `json:"leger_modele,omitempty"`
 	SondeMin    int    `json:"sonde_min"` // the quick check, at most every N minutes for each key (0: never)
+	// Continu: Always go on (3.6.3), see continuIntelligent
+	Continu bool `json:"continu,omitempty"`
 }
 
 // modelesLegers: the lighter models Settings offers ("": the project's fallback, else Sonnet).
@@ -65,7 +67,20 @@ func (q QuotaIntelligent) joue(c ConnexionClaude) bool {
 // switch and keys of Manage over Settings'; empty when it is off for it.
 func clesIntelligentes(kit, dossier string, l []ConnexionClaude) map[string]bool {
 	q := lireQuotaIntelligent(kit)
-	actif, propres := q.Actif, ""
+	actif, propres := intelligentActif(q, dossier)
+	out := map[string]bool{}
+	for _, c := range l {
+		if actif && (propres == "" && q.joue(c) || propres != "" && slices.Contains(strings.Split(propres, ","), c.ID)) {
+			out[c.ID] = true
+		}
+	}
+	return out
+}
+
+// intelligentActif: the smart quota is on for the project of dossier ("": Settings'), its own switch of Manage over
+// Settings'; propres, its own keys ("": Settings').
+func intelligentActif(q QuotaIntelligent, dossier string) (actif bool, propres string) {
+	actif = q.Actif
 	if dossier != "" {
 		cf := lireConfig()
 		if nom := nomProjetDossier(cf, dossier); nom != "" {
@@ -78,13 +93,20 @@ func clesIntelligentes(kit, dossier string, l []ConnexionClaude) map[string]bool
 			propres = reglagePropre(cf, nom, "intelligent_cles")
 		}
 	}
-	out := map[string]bool{}
-	for _, c := range l {
-		if actif && (propres == "" && q.joue(c) || propres != "" && slices.Contains(strings.Split(propres, ","), c.ID)) {
-			out[c.ID] = true
-		}
+	return actif, propres
+}
+
+// continuIntelligent: the smart quota's Always go on plays for the project of dossier ("": Settings'): switched on in
+// Settings, the smart quota on for it. Its limits are then each key's percents of Settings alone (Overview's quota
+// cards, never the project's own of Manage), and every one of them takes the next key: never a stop, nor a pause while
+// another key has some left (reglesConnexion).
+func continuIntelligent(kit, dossier string) bool {
+	q := lireQuotaIntelligent(kit)
+	if !q.Continu {
+		return false
 	}
-	return out
+	actif, _ := intelligentActif(q, dossier)
+	return actif
 }
 
 // fenetreQuota: the window nom of a quota report (nil: not in it).
@@ -287,7 +309,7 @@ func previsionQuota(kit string) bool {
 	return false
 }
 
-// apiQuotaIntelligent: POST /api/quota/intelligent {actif?, cle + joue?, prevision?, leger?, leger_modele?, sonde_min?}: Settings' smart
+// apiQuotaIntelligent: POST /api/quota/intelligent {actif?, cle + joue?, prevision?, leger?, leger_modele?, sonde_min?, continu?}: Settings' smart
 // quota, the pilots read it at their next cycle.
 func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 	var c struct {
@@ -298,6 +320,7 @@ func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 		Leger     *int    `json:"leger"`
 		Modele    *string `json:"leger_modele"`
 		SondeMin  *int    `json:"sonde_min"`
+		Continu   *bool   `json:"continu"`
 	}
 	if lireCorps(r, &c) != nil || c.Joue != nil && !reIDConnexion.MatchString(c.Cle) || c.Leger != nil && (*c.Leger < 0 || *c.Leger > 50) ||
 		c.Modele != nil && !slices.Contains(modelesLegers, *c.Modele) ||
@@ -330,10 +353,13 @@ func (s *Serveur) apiQuotaIntelligent(w http.ResponseWriter, r *http.Request) {
 	if c.SondeMin != nil {
 		q.SondeMin = *c.SondeMin
 	}
+	if c.Continu != nil {
+		q.Continu = *c.Continu
+	}
 	if err := ecrireJSONFichier(fichierQuotaIntelligent(kit), q, 0o644); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "quota intelligent", Resultat: fmt.Sprintf("actif=%v leger=%d %s sonde=%d", q.Actif, q.Leger, cmp.Or(q.LegerModele, "secours"), q.SondeMin)})
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "quota intelligent", Resultat: fmt.Sprintf("actif=%v continu=%v leger=%d %s sonde=%d", q.Actif, q.Continu, q.Leger, cmp.Or(q.LegerModele, "secours"), q.SondeMin)})
 	s.ecrireJSON(w, map[string]any{"message_key": "Smart quota saved: the pilots take it at their next cycle.", "args": []string{}, "intelligent": vueQuotaIntelligent(kit)})
 }
