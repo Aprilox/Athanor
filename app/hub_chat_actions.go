@@ -466,7 +466,7 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		}
 		c.Sur = strings.Join(sur, ", ") + " → " + a.Projet
 		if a.Type == "cle" {
-			c.Quoi, c.Acces = "Give vault entries to the project", []string{"Gives this project's pilot these entries of your vault, in its environment, as its Access page does: your password is asked."}
+			c.Quoi, c.Acces = "Give vault entries to the project", []string{"Gives this project's pilot these entries of your vault, as its Access page does: your password is asked."}
 		} else {
 			c.Quoi, c.Acces = "Add servers to the project's deployment", []string{"Adds these servers to the project's deployment, keeping its other servers and keys: its Servers agent sets them up at its next deployment."}
 		}
