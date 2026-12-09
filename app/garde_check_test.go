@@ -60,6 +60,24 @@ func TestGardeCheckComplet(t *testing.T) {
 	refuse(true, "passed")
 	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\necho\n"), 0o755)
 	refuse(false, "check.sh changed")
+	// a commit on another branch (a port to mc/1.20 that check.sh checks), the current branch unchanged
+	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
+	refuse(true, "passed again")
+	branches := tetesBranches(projet)
+	git("branch", "mc/1.20")
+	git("commit", "-q", "--allow-empty", "-m", "M2 on main") // the current branch moves, then back: only mc/1.20 keeps it
+	git("branch", "-f", "mc/1.20", "HEAD")
+	git("reset", "-q", "--hard", "HEAD~1")
+	if tetesBranches(projet) == branches {
+		t.Fatal("a commit on another branch not seen")
+	}
+	refuse(false, "a commit on another branch")
+	// a parallel worker's branch (Athanor's own): not a commit of the project
+	branches = tetesBranches(projet)
+	git("branch", "auto/M3")
+	if tetesBranches(projet) != branches {
+		t.Error("a worker's branch counted")
+	}
 	for _, c := range []string{"bash -n .athanor/check.sh", "grep -n CHECK .athanor/check.sh", "cat .athanor/.verif/full.log"} {
 		if r := essai(c); r != "" {
 			t.Errorf("%s refused: %q", c, r)

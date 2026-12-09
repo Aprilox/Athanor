@@ -359,6 +359,15 @@ func (p *pilote) gitHead(dossier string) string {
 	return s
 }
 
+// veille: the seconds between two looks of the watchdog when far more than its interval passed (the computer
+// was asleep: nothing of the pilot ran meanwhile), else 0.
+func veille(precedent, maintenant int64, intervalle time.Duration) int64 {
+	if saut := maintenant - precedent; precedent != 0 && saut > int64(intervalle/time.Second)+120 {
+		return saut
+	}
+	return 0
+}
+
 func (p *pilote) relaisContexte(journal string) int {
 	return int(relaisContexte(journal))
 }
@@ -499,6 +508,8 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 
 	debut := time.Now().Unix()
 	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou, dernierGH int64
+	// the computer put to sleep: its sleep counts neither as Claude's silence nor in the cycle's time
+	var precedent, reveil, dormi int64
 	motif := ""
 	intervalle := time.Duration(max(1, p.watchInterval)) * time.Second
 
@@ -517,6 +528,12 @@ boucleSurveillance:
 		default:
 		}
 		maintenant := time.Now().Unix()
+		if saut := veille(precedent, maintenant, intervalle); saut > 0 {
+			dormi += saut
+			reveil = maintenant
+			p.log(fmt.Sprintf("The computer was asleep for %d min: the cycle goes on.", saut/60))
+		}
+		precedent = maintenant
 		if maintenant-dernierGH >= 60 { // the push failed and was done by hand meanwhile: the yellow line goes
 			dernierGH = maintenant
 			if p.githubRepare() {
@@ -527,6 +544,7 @@ boucleSurveillance:
 		if st, err := os.Stat(journal); err == nil {
 			derniere = st.ModTime().Unix()
 		}
+		derniere = max(derniere, reveil)
 		if st, err := os.Stat(fCode); err == nil && st.Size() > 0 {
 			if finVu == 0 {
 				finVu = maintenant
@@ -546,7 +564,7 @@ boucleSurveillance:
 			motif = fmt.Sprintf("no activity for %d min, right after an image of %d KB", gel, kb)
 		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) {
 			motif = fmt.Sprintf("no activity for %d min", p.idleMaxMin)
-		} else if maintenant-debut >= int64(limiteMin*p.secondsPerMinute) {
+		} else if maintenant-debut-dormi >= int64(limiteMin*p.secondsPerMinute) {
 			if limiteCycleMin > 0 {
 				motif = fmt.Sprintf("framing time box of %d min spent", limiteCycleMin)
 			} else {
@@ -2780,7 +2798,12 @@ func lancerPilote(args []string) int {
 		p.fichierLog = filepath.Join(p.etat, "logs", fmt.Sprintf("cycle-%s-%04d.jsonl", time.Now().Format("20060102-150405"), p.cycle))
 		purgerJournauxCycle(filepath.Join(p.etat, "logs"))          // a pilot that runs for weeks does not fill the project's disk
 		noterConnexionCycle(p.fichierLog, p.connexionActuelle().ID) // the quota this log reports is that connection's
+		// before avant: never taken for the cycle's progress
+		if n := normaliserFinsDeLigne(p.projet, p.plusieursPC()); n > 0 {
+			p.log(fmt.Sprintf("Line endings: %d text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).", n))
+		}
 		avant := p.gitHead(p.projet)
+		branchesAvant := tetesBranches(p.projet)
 		cochesCycleDebut := p.cochesPlan()
 		faitsCycleDebut := faitsPlan(p.projet) // the milestones this cycle ticks get their proofs (jalons_preuves.go)
 
@@ -3122,6 +3145,7 @@ func lancerPilote(args []string) int {
 		}
 
 		apres := p.gitHead(p.projet)
+		ailleurs := avant == apres && tetesBranches(p.projet) != branchesAvant // committed on another branch only
 		texteResultat, enErreur, repriseQuota, typeLimite, finLog, serveursMCP := analyserJournalCycle(p.fichierLog)
 		p.souciMCP(p.fichierLog)
 		motifArret := lireTexteCourt(filepath.Join(p.prive, "cycle_arrete"))
@@ -3291,8 +3315,13 @@ func lancerPilote(args []string) int {
 			}
 		case "ok":
 			erreurs = 0
-			if avant == apres && attenteVous {
+			if avant == apres && (attenteVous || ailleurs) {
 				sansProgres = 0
+				if ailleurs {
+					_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
+					sujet, _ := gitSortie(p.projet, "for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(subject) (%(refname:short))", "refs/heads")
+					p.log(fmt.Sprintf("Cycle %d succeeded: %s", p.cycle, sujet))
+				}
 			} else if avant == apres {
 				sansProgres++
 				p.log(fmt.Sprintf("Cycle %d finished without a new commit (%d/%d).", p.cycle, sansProgres, p.maxCyclesWithoutProgress))

@@ -102,7 +102,7 @@ func empreinteProjet(projet string) string {
 		return ""
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\n%s", tete, etat)
+	fmt.Fprintf(h, "%s\n%s\n%s", tete, tetesBranches(projet), etat) // the project's other branches too (a port to mc/1.20 checked by check.sh)
 	for _, l := range strings.Split(string(etat), "\x00") {
 		if len(l) > 3 {
 			ajouterEmpreinte(h, filepath.Join(projet, l[3:]))
@@ -110,6 +110,19 @@ func empreinteProjet(projet string) string {
 	}
 	ajouterEmpreinte(h, filepath.Join(projet, ".athanor", "check.sh"))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// tetesBranches: the project's branches and their commits, but the parallel workers' (auto/, Athanor's own),
+// to tell a commit made on any branch: some projects work on several (a port to each game version).
+func tetesBranches(projet string) string {
+	out, _ := gitSortie(projet, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads")
+	var b strings.Builder
+	for _, l := range strings.Split(out, "\n") {
+		if !strings.Contains(l, " refs/heads/auto/") {
+			b.WriteString(l + "\n")
+		}
+	}
+	return b.String()
 }
 
 func ajouterEmpreinte(h hash.Hash, f string) {

@@ -109,6 +109,95 @@ func TestEnvoiAuJalon(t *testing.T) {
 	})
 }
 
+// TestEnvoiApresAmend: a commit already pushed, then amended here (as Claude restoring line endings), takes its
+// old version's place on GitHub at the next push; never when a pushed commit was dropped here, nor when GitHub
+// got someone else's commit since.
+func TestEnvoiApresAmend(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git missing")
+	}
+	conf := filepath.Join(t.TempDir(), "gitconfig")
+	ecrireEssai(t, conf, "")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", conf)
+	depot := filepath.Join(t.TempDir(), "github.git")
+	gitEssai(t, filepath.Dir(depot), "init", "-q", "--bare", "-b", "main", depot)
+	ancien := depotEssaiGH
+	depotEssaiGH = depot
+	defer func() { depotEssaiGH = ancien }()
+
+	base := t.TempDir()
+	m := pcEssai{nom: "A", donnees: filepath.Join(base, "donnees"), projet: filepath.Join(base, "projet")}
+	_ = os.MkdirAll(m.projet, 0o755)
+	gitEssai(t, m.projet, "init", "-q", "-b", "main")
+	gitEssai(t, m.projet, "config", "user.name", "A")
+	gitEssai(t, m.projet, "config", "user.email", "a@example.com")
+	_ = os.MkdirAll(filepath.Join(m.projet, ".athanor"), 0o755)
+	if err := ecrireExclusionAtelier(m.projet, false); err != nil {
+		t.Fatal(err)
+	}
+	lierPCEssai(t, m, "", "")
+	commit := func(fichier, sujet, date string) {
+		t.Helper()
+		ecrireEssai(t, filepath.Join(m.projet, fichier), sujet+"\n")
+		gitEssai(t, m.projet, "add", "-A")
+		gitEssai(t, m.projet, "commit", "-q", "-m", sujet, "--date", date)
+	}
+	amender := func(fichier string) {
+		t.Helper()
+		ecrireEssai(t, filepath.Join(m.projet, fichier), "changed\r\n")
+		gitEssai(t, m.projet, "commit", "-q", "-a", "--amend", "--no-edit")
+	}
+	dernier := func() (resultat, modele string) {
+		t.Helper()
+		var g SuiviGitHub
+		b, err := os.ReadFile(filepath.Join(m.projet, ".athanor", "github.json"))
+		if err != nil || json.Unmarshal(b, &g) != nil || g.Dernier == nil {
+			t.Fatalf("github.json: %v %s", err, b)
+		}
+		return g.Dernier.Resultat, g.Dernier.Modele
+	}
+	p := &pilote{projet: m.projet, prive: t.TempDir(), etat: filepath.Join(m.projet, ".athanor"), arretCh: make(chan struct{}), battementStop: make(chan struct{})}
+
+	m.faire(t, func() {
+		commit("a.txt", "M1: first", "2026-12-01T10:00:00")
+		p.githubPousserNouveau()
+		amender("a.txt")
+		p.githubPousserNouveau()
+		if gitEssai(t, depot, "rev-parse", "main") != gitEssai(t, m.projet, "rev-parse", "HEAD") {
+			t.Fatal("the amended commit is not on GitHub")
+		}
+		if r, mo := dernier(); r != "ok" || !strings.Contains(mo, "in place of") {
+			t.Fatalf("after the amend: %s %s", r, mo)
+		}
+
+		// a pushed commit dropped here, another one made: refused, GitHub keeps it
+		commit("b.txt", "M2: second", "2026-12-01T11:00:00")
+		p.githubPousserNouveau()
+		m2 := gitEssai(t, m.projet, "rev-parse", "HEAD")
+		gitEssai(t, m.projet, "reset", "-q", "--hard", "HEAD~1")
+		commit("c.txt", "M3: third", "2026-12-01T12:00:00")
+		p.githubPousserNouveau()
+		if r, mo := dernier(); r != "rejete" || gitEssai(t, depot, "rev-parse", "main") != m2 {
+			t.Fatalf("dropped commit: %s %s", r, mo)
+		}
+
+		// someone else pushed on top of the commit amended here: refused, their commit kept
+		gitEssai(t, m.projet, "reset", "-q", "--hard", m2)
+		autre := filepath.Join(t.TempDir(), "autre")
+		gitEssai(t, filepath.Dir(autre), "clone", "-q", depot, autre)
+		ecrireEssai(t, filepath.Join(autre, "d.txt"), "d\n")
+		gitEssai(t, autre, "add", "-A")
+		gitEssai(t, autre, "-c", "user.name=B", "-c", "user.email=b@example.com", "commit", "-q", "-m", "B's work")
+		gitEssai(t, autre, "push", "-q", "origin", "main")
+		amender("b.txt")
+		p.githubPousserNouveau()
+		if r, mo := dernier(); r != "rejete" || gitEssai(t, depot, "log", "-1", "--format=%s", "main") != "B's work" {
+			t.Fatalf("someone else's commit: %s %s", r, mo)
+		}
+	})
+}
+
 // TestPartagerAtelier: ticking Share the workshop commits the shared workshop alone and pushes it at once
 // (the request and the plan reach GitHub, the pilot's state and the code being written do not); Push now
 // takes what changed in it since.

@@ -5506,7 +5506,7 @@ const LIGNES_PILOTE = ["=== Athanor starting ===", "Helpers: Go ({0}).", "Skills
   "Cycle {0}: Claude is working with {1} (log: {2})", "Cycle {0}: Claude is working (log: {1})",
   "Ponytail {0} on: Claude builds each milestone with the smallest complete change (never less than the request and the plan). Settings: PONYTAIL.",
   "Framing done in {0} min: {1} milestones in the plan.", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
-  "Cycle {0} succeeded: {1}", "(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
+  "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
   "Cycle {0} finished without a new commit ({1}/{2}).",
   "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
   "Pilot stopped.", "Stop requested (STOP file).", "The pilot stays on standby. To stop it: stop",

@@ -703,11 +703,16 @@ func pousserGH(args []string, w io.Writer) int {
 			return 4
 		}
 	}
+	// commits Athanor pushed, then changed here (amended or rebased): GitHub's copy replaced, only while GitHub
+	// still holds exactly what Athanor pushed (never anyone else's work)
+	refait := remplacer == "" && !r.Equipe && base != "" && refaitGH(miroir, base, sha)
 	sortie, code := "", 1
 	for _, dist := range distantsGH(d, r) { // GitHub's SSH port, then its HTTPS one (pcs.go)
 		pousse := []string{"push", "--porcelain", "--no-verify"}
 		if remplacer != "" {
 			pousse = append(pousse, "--force-with-lease=refs/heads/"+branche+":"+remplacer)
+		} else if refait {
+			pousse = append(pousse, "--force-with-lease=refs/heads/"+branche+":"+base)
 		}
 		c := gmGH(miroir, nil, append(append(dist.extra, pousse...), dist.url, sha+":refs/heads/"+branche)...)
 		out, err := c.CombinedOutput()
@@ -736,6 +741,9 @@ func pousserGH(args []string, w io.Writer) int {
 		os.Remove(d + "/bloque")
 		if regexp.MustCompile("(?m)^=\t").MatchString(sortie) {
 			modele = "Already up to date on GitHub."
+		} else if refait {
+			modele = "Pushed to {0} ({1}), in place of the earlier version of a commit changed here after its push."
+			n.args = []string{r.Depot, branche}
 		} else {
 			modele = "Pushed to {0} ({1})."
 			n.args = []string{r.Depot, branche}
@@ -783,6 +791,26 @@ func pousserGH(args []string, w io.Writer) int {
 	m := noterGH(d, resultat, modele, resume, n)
 	fmt.Fprintf(w, "GitHub: %s\n", m)
 	return ret
+}
+
+// refaitGH: base is not in sha's history, and every commit of base that sha no longer has was made again in
+// sha (amended or rebased: the same author at the same second), none of them dropped.
+func refaitGH(miroir, base, sha string) bool {
+	if base == sha || gmGH(miroir, nil, "merge-base", "--is-ancestor", base, sha).Run() == nil {
+		return false
+	}
+	perdus, err := sortieGH(gmGH(miroir, nil, "log", "--format=%ae %at", sha+".."+base))
+	refaits, err2 := sortieGH(gmGH(miroir, nil, "log", "--format=%ae %at", base+".."+sha))
+	if err != nil || err2 != nil || perdus == "" {
+		return false
+	}
+	nouveaux := strings.Split(refaits, "\n")
+	for _, l := range strings.Split(perdus, "\n") {
+		if !slices.Contains(nouveaux, l) {
+			return false
+		}
+	}
+	return true
 }
 
 func secoursSSHGH() string {
