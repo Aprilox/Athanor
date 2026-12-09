@@ -1452,15 +1452,24 @@ func testerGH(args []string, w io.Writer) int {
 	return reponseTest(w, false, "Push failed: {0}", coupeOctets(strings.Join(strings.Fields(texte), " "), 300))
 }
 
+// titreSansNumero: a milestone's title without its number ("M3: Watering calendar", "M3 Watering calendar" →
+// "Watering calendar"): what a commit's Milestone: line says (template/CLAUDE.md).
+func titreSansNumero(t string) string {
+	t = strings.Replace(t, " : ", ": ", 1)
+	if f := strings.Fields(t); len(f) > 1 && reIDJalonCommit.MatchString(f[0]) {
+		t = strings.TrimSpace(strings.TrimPrefix(t, f[0]))
+	}
+	return t
+}
+
 // messageEnCours: "M3: title (in progress)", from the plan's first unticked milestone.
 func messageEnCours(projet string) string {
 	b, _ := os.ReadFile(projet + "/.athanor/PLAN.md")
 	for _, l := range strings.Split(string(b), "\n") {
 		if strings.HasPrefix(l, "- [ ] ") {
-			t := decouperJalon(strings.TrimSpace(strings.TrimRight(l[6:], "\r"))).Titre
-			t = strings.Replace(t, " : ", ": ", 1)
-			if f := strings.Fields(t); len(f) > 1 && reIDJalonCommit.MatchString(f[0]) && !jalonsDansCommits(".") {
-				t = strings.TrimSpace(strings.TrimPrefix(t, f[0]))
+			t := strings.Replace(decouperJalon(strings.TrimSpace(strings.TrimRight(l[6:], "\r"))).Titre, " : ", ": ", 1)
+			if !jalonsDansCommits(".") {
+				t = titreSansNumero(t)
 			}
 			if utf8.RuneCountInString(t) > 72 {
 				t = string([]rune(t)[:72]) + "…"

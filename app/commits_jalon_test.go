@@ -44,12 +44,27 @@ func TestJalonsDansCommits(t *testing.T) {
 		if p, f := prefixeCommitJalon("M4"), messageFusionOuvrier("M4"); p != c.ouvrier || f != c.fusion {
 			t.Errorf("%s: worker %q, merge %q", c.env, p, f)
 		}
-		if b := consignesOuvrierParallele("M4", "M4 Reminders", false, false); strings.Contains(b, "git commit -m \"M4: ") != c.consigne {
+		b := consignesOuvrierParallele("M4", "M4 Reminders — a reminder a day", false, false)
+		if strings.Contains(b, "git commit -m \"M4: ") != c.consigne || !strings.Contains(b, `-m "Milestone: Reminders"`) {
 			t.Errorf("%s: worker's brief", c.env)
 		}
 	}
+	// 3.6.1: the Milestone: line, the milestone's title without its number
+	for avant, apres := range map[string]string{"M3: Watering calendar": "Watering calendar", "M3 Watering calendar": "Watering calendar",
+		"M12b1 : Lag analysis": "Lag analysis", "Watering calendar": "Watering calendar", "M3": "M3"} {
+		if x := titreSansNumero(avant); x != apres {
+			t.Errorf("titreSansNumero(%q) = %q, want %q", avant, x, apres)
+		}
+	}
 	b, err := os.ReadFile(filepath.Join("..", "template", "CLAUDE.md"))
-	if err != nil || strings.Contains(string(b), "`M3:") || strings.Contains(string(b), "`Mn:") || !strings.Contains(string(b), "never a milestone's number") {
+	if err != nil || strings.Contains(string(b), "`M3:") || strings.Contains(string(b), "`Mn:") || !strings.Contains(string(b), "never a milestone's number") &&
+		!strings.Contains(string(b), "Never a milestone's number") {
 		t.Fatal("the template keeps the milestones out of commit messages")
+	}
+	// the subject says what changes in the files, never a mere step; the last line names the milestone
+	for _, x := range []string{"what changes in the files", "Never a mere step of the work", "`Record …`", "`Milestone: ` then its title **without its number**"} {
+		if !strings.Contains(string(b), x) {
+			t.Errorf("the template's commit rule misses %q", x)
+		}
 	}
 }

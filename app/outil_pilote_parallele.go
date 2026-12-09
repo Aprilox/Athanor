@@ -72,7 +72,7 @@ func consignesOuvrierParallele(ident, ligne string, executor, reprise bool) stri
 		"- Keep `.athanor/HANDOFF.md` up to date, 10 lines at most, each time you finish a step: done, in progress, next, traps. If your context gets full, the pilot hands your branch to a fresh worker, who starts from that file.\n" +
 		"- Do not modify `.athanor/PLAN.md` or `.athanor/LOG.md`: the project lead handles them after the merge.\n" +
 		"- " + aides + "\n" +
-		"- Check with `bash .athanor/check.sh quick <pattern>` (or your milestone's tests if there is no script), then `git add -A && git commit -m \"" + prefixeCommitJalon(ident) + "...\"` on your branch. Commit even partial work, and say so.\n" +
+		"- Check with `bash .athanor/check.sh quick <pattern>` (or your milestone's tests if there is no script), then `git add -A && git commit -m \"" + prefixeCommitJalon(ident) + "...\" -m \"Milestone: " + strings.ReplaceAll(titreSansNumero(decouperJalon(ligne).Titre), "\"", "'") + "\"` on your branch (the subject says what changes in the files). Commit even partial work, and say so.\n" +
 		"- Something only the user can do (an account, a payment, a code, a key)? Do not ask anyone and do not create a task: do what you can without it and say exactly what is missing in your report; the lead hands it to the user.\n" +
 		"- End with a report of at most 10 lines: done / not done / files touched / what the lead needs to know to merge.\n"
 }
