@@ -21,8 +21,9 @@ func TestDetachePilote(t *testing.T) {
 		}
 		return 4242, nil
 	}
-	fini := make(chan struct{})
+	fini, arretee := make(chan struct{}), make(chan struct{})
 	go func() { // the pilot's loop, every few milliseconds here
+		defer close(arretee)
 		for {
 			select {
 			case <-fini:
@@ -41,6 +42,7 @@ func TestDetachePilote(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 	close(fini)
+	<-arretee // the loop may be serving once more when asked to stop (a slow macOS runner): gone before the no-pilot case
 	if len(vus) != 2 || vus[0].Dossier != `C:\projet` || vus[0].Env[0] != "PORT=8080" {
 		t.Fatalf("requests served: %+v", vus)
 	}
