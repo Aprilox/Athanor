@@ -255,6 +255,34 @@ func TestLimitesConnexionsCocheesOff(t *testing.T) {
 	}
 }
 
+// TestReglagesProjetNeuf: New project's settings before the project exists: Settings' values, never another project's,
+// and a card for every subscription, off ones included (the page keeps those the project will use), with Settings' limits.
+func TestReglagesProjetNeuf(t *testing.T) {
+	s, appel := reglagesTest(t)
+	kit := s.config.Kit
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"cle","type":"api","secret":"cle-0002","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0003","seuil":30}]}`, 0o600)
+	if code, r := appel("POST", "demo", "", map[string]any{"cle": "connexions", "valeur": "deux"}); code != 200 {
+		t.Fatalf("demo: %d %v", code, r)
+	}
+	w := httptest.NewRecorder()
+	s.apiReglagesProjetNeuf(w, httptest.NewRequest("GET", "/api/projets/reglages", nil))
+	var v struct {
+		Reglages []ReglageVue          `json:"reglages"`
+		Limites  []LimitesConnexionVue `json:"limites"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code != 200 {
+		t.Fatalf("%d %v %s", w.Code, err, w.Body)
+	}
+	for _, r := range v.Reglages {
+		if r.Propre != "" || r.Valeur != r.Defaut {
+			t.Fatalf("a new project follows Settings: %+v", r)
+		}
+	}
+	if len(v.Limites) != 2 || v.Limites[0].ID != "un" || v.Limites[1].ID != "deux" || v.Limites[1].Defaut["five_hour"] != (RegleQuota{30, "bascule"}) {
+		t.Fatalf("every subscription's card with Settings' limits: %+v", v.Limites)
+	}
+}
+
 // TestConnexionEnServiceDuProjet (3.5.10): a key left out of a project is neither the one its chat runs on nor the
 // one its page says is in use; the page says the key its cycle runs on; a project's quota reports never stand for
 // every project's.

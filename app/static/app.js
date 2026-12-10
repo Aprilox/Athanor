@@ -3683,7 +3683,7 @@ const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).
 // Manage's quota limits; under the smart quota's Always go on none here: each key's percent on Overview's quota cards
 const limitesProjet = () => intelligentProjet(etat.rp.reglages) && (etat.rp.reglages.find((r) => r.cle === "continu") || {}).valeur === "1"
   ? `<p class="muet petit">${t("Always go on is on for this project (Connections to Claude, above): each key's percent is chosen on its quota card in Overview, and at it the next key takes over.")} <a href="#suivi">${t("Overview")}</a></p>`
-  : `<p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>${cartesLimites(etat.rp.limites, etat.projet)}`;
+  : `<p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>${cartesLimites(etat.rp.limites, etat.rp.neuf ? "+" : etat.projet)}`;
 const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
   <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`;
 // 3.4.0: the connections and the smart quota in their card, the permission in its own
@@ -3694,9 +3694,12 @@ const lignePermissionProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle ==
 async function cartesReglagesProjet() {
   const [r, mode, cx] = await Promise.all([api("projets/" + encodeURIComponent(etat.projet) + "/reglages"), rendreMode(), api("connexions").catch(() => ({}))]);
   etat.rp = { reglages: r.reglages || [], connexions: cx.liste || [], env: r.env || [], limites: r.limites || [], intelligent: cx.intelligent || {} };
+  return { mode: mode.replace('<div class="bloc mode-ligne">', '<div class="bloc mode-ligne" id="gerer-mode">'), ...cartesRp() };
+}
+// the cards of etat.rp: Manage's, and New project's before the project exists (etat.rp.neuf)
+function cartesRp() {
   const env = rendreEnvProjet(etat.rp.env);
   return {
-    mode: mode.replace('<div class="bloc mode-ligne">', '<div class="bloc mode-ligne" id="gerer-mode">'),
     connexions: `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("Connections to Claude")}</h2><div id="rp-liste">${lignesReglagesProjet()}</div></section>`,
     limites: `<section class="bloc" id="gerer-limites"><h2>${t("Quota limits")}</h2>
       <div id="rp-limites">${limitesProjet()}</div></section>`,
@@ -3715,7 +3718,8 @@ function rendreEnvProjet(l) {
       <div><input type="text" id="rpe-${h(x.cle)}" data-rp-env="${h(x.cle)}" value="${h(x.propre)}" placeholder="${h(t("As in Settings ({0})", [x.defaut || t("empty")]))}"></div></div>`; }).join("")}</details>`;
 }
 async function changerEnvProjet(i) {
-  const r = await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle: "env:" + i.dataset.rpEnv, valeur: i.value.trim() }));
+  const corps = { cle: "env:" + i.dataset.rpEnv, valeur: i.value.trim() };
+  const r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps));
   if (r) { i.defaultValue = i.value = i.value.trim(); etat.rp.env = r.env || etat.rp.env; } else i.value = i.defaultValue;
 }
 // a ticked connection moved up or down: its line moved, then saved as a tick is (the ticked ones in the page's order)
@@ -3729,7 +3733,8 @@ async function changerReglageProjet(sel) {
   const cx = sel.dataset.rpConnexion !== undefined, qi = sel.dataset.rpQi !== undefined, cle = cx ? "connexions" : qi ? "intelligent_cles" : sel.id.slice(3), z = $("#rp-liste");
   const valeur = cx || qi ? [...z.querySelectorAll(cx ? "[data-rp-connexion]:checked" : "[data-rp-qi]:checked")].map((x) => x.dataset.rpConnexion || x.dataset.rpQi).join(",") : sel.value;
   const p = cle === "permission" && valeur === "ignorer" ? await confirmerIgnorer(t("This project will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild.")) : {};
-  const r = p && await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle, valeur, confirmer: valeur === "ignorer", ...p }));
+  const corps = { cle, valeur, confirmer: valeur === "ignorer", ...p };
+  const r = p && (etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps)));
   if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
   garderFocus(z, () => { z.innerHTML = lignesReglagesProjet(); }); // refused or cancelled: the value before comes back
   const zp = $("#rp-perm-zone"); if (zp) garderFocus(zp, () => { zp.innerHTML = lignePermissionProjet(); });
@@ -4054,8 +4059,29 @@ pages.nouveau = async () => {
   connexionConnueGH();
   if (!etat.npMode) { const m = await api("mode?defaut=1").catch(() => null); if (m) etat.npMode = { ...m, duree_max: -1 }; }
   etat.npParent = ((await api("dossiers?neuf=1").catch(() => null)) || {}).chemin || ""; etat.npDossierAuto = "";
+  await reglagesNeuf();
   return pageNouveau();
 };
+// New project's Connections to Claude, Quota limits, Claude and Permissions: Manage's cards over Settings' values
+// (GET projets/reglages), the choices kept in etat.npReglages ({key: the request of Manage's change}) and sent once the
+// project exists; the permission's password proof with its choice, as Manage sends it
+async function reglagesNeuf() {
+  const [r, cx] = await Promise.all([api("projets/reglages").catch(() => null), api("connexions").catch(() => ({}))]);
+  etat.npReglages = etat.npReglages || {};
+  etat.rp = r && { neuf: r, connexions: cx.liste || [], intelligent: cx.intelligent || {} };
+  if (r) brouillonReglage();
+}
+function brouillonReglage(corps) {
+  const d = etat.npReglages, b = etat.rp.neuf;
+  if (corps) { if (corps.valeur && corps.valeur !== "defaut") d[corps.cle] = corps; else delete d[corps.cle]; }
+  const propre = (cle) => (d[cle] || {}).valeur || "", vue = (x, cle) => ({ ...x, propre: propre(cle), valeur: propre(cle) || x.defaut });
+  etat.rp.reglages = b.reglages.map((x) => vue(x, x.cle));
+  etat.rp.env = b.env.map((x) => vue(x, "env:" + x.cle));
+  // the cards of the subscriptions it will use (connexionsPermises); no list of connections: the one card
+  const cartes = b.limites.length && !b.limites[0].id ? b.limites : connexionsDuProjetRp().map((c) => b.limites.find((x) => x.id === c.id)).filter(Boolean);
+  etat.rp.limites = cartes.map((c) => ({ ...c, propre: Object.fromEntries(FENETRES_LIMITES.map((f) => [f, propre("quota_" + f + (c.id ? "@" + c.id : ""))]).filter(([, v]) => v)) }));
+  return etat.rp;
+}
 // S2 (M317): the folder proposed for a new project, next to the most recent one; it follows the name until the
 // folder field is edited
 const dossierNeuf = (nom) => { const p = (etat.npParent || "").replace(/[\\/]+$/, ""); return p && nom.trim() ? p + (p.includes("\\") ? "\\" : "/") + nom.trim() : ""; };
@@ -4071,8 +4097,17 @@ const pageNouveau = () => `${ongletsNouveau()}<div class="${etat.npRejoindre || 
       <div class="champ gh-nouveau"><span>GitHub</span>${choixGitHub("np", nomDepot(""))}</div>
       <button class="btn btn-primaire" id="np-creer">${t("Create the project")}</button>
     </div>${etat.npMode ? `<section class="bloc np-reglages" aria-labelledby="np-t-reglages"><h2 class="m0" id="np-t-reglages">${t("Project settings")}</h2>
-      <p class="muet petit m0">${t("This project's settings: you can change them later in Manage.")}</p><div id="np-mode">${blocMode(etat.npMode)}</div></section>` : ""}`}
+      <p class="muet petit m0">${t("This project's settings: you can change them later in Manage.")}</p>${cartesNeuf()}</section>` : ""}`}
   </div>`;
+// the project's settings in tabs, Manage's cards one at a time: the page keeps the form's height (a click on a tab
+// shows its card in place, what is typed in the form stays)
+function cartesNeuf() {
+  const c = etat.rp && etat.rp.neuf ? cartesRp() : {};
+  const l = [["gerer-mode", `<div id="np-mode">${blocMode(etat.npMode)}</div>`], ["rp", c.connexions], ["gerer-limites", c.limites], ["gerer-claude", c.claude], ["gerer-permission", c.permission]].filter(([, x]) => x);
+  const actif = l.some(([id]) => id === etat.npOnglet) ? etat.npOnglet : l[0][0], choisi = (id) => id === actif;
+  return `${l.length > 1 ? `<div class="onglets np-onglets" role="tablist">${l.map(([id]) => `<button type="button" role="tab" id="np-o-${id}" aria-controls="np-p-${id}" aria-selected="${choisi(id)}" class="${choisi(id) ? "actif" : ""}" data-np-onglet="${id}">${h(t(CARTES_GERER.find(([x]) => x === id)[1]))}</button>`).join("")}</div>` : ""}
+    ${l.map(([id, x]) => `<div role="tabpanel" id="np-p-${id}" aria-labelledby="np-o-${id}" data-np-carte="${id}"${choisi(id) ? "" : " hidden"}>${x}</div>`).join("")}`;
+}
 
 // champDossier: a folder field with its Browse… button (the system's dialog, or Athanor's picker)
 function champDossier(id, valeur, exemple, rejoindre, titre) {
@@ -5869,8 +5904,8 @@ async function changerLimite(i) {
   const quoi = auto ? (carte.dataset.continu !== undefined ? "bascule" : "apres") : a.value;
   i.disabled = true;
   if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit (automatic), "N:action"
-    const r = await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST",
-      { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi }));
+    const corps = { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi };
+    const r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST", corps));
     if (r) etat.rp.limites = r.limites || etat.rp.limites;
     const z = $("#rp-limites"); if (z) garderFocus(z, () => { z.innerHTML = limitesProjet(); });
     return;
@@ -10223,6 +10258,12 @@ $("#page").addEventListener("click", async (ev) => {
   if (b.dataset.detailMode) return detailMode(b.dataset.detailMode);
   if (page === "nouveau") {
     if (b.dataset.npMode) { etat.npRejoindre = b.dataset.npMode === "rejoindre"; return rendrePage(); }
+    if (b.dataset.npOnglet) {
+      etat.npOnglet = b.dataset.npOnglet;
+      document.querySelectorAll("[data-np-onglet]").forEach((o) => { o.classList.toggle("actif", o === b); o.setAttribute("aria-selected", o === b); });
+      document.querySelectorAll("[data-np-carte]").forEach((p) => { p.hidden = p.dataset.npCarte !== etat.npOnglet; });
+      return;
+    }
     if (b.id === "rj-rejoindre") {
       if (b.disabled) return;
       const depot = depotSaisi($("#rj-depot").value);
@@ -10260,6 +10301,8 @@ $("#page").addEventListener("click", async (ev) => {
         const md = etat.npMode; etat.npMode = null;
         const mdModeles = Object.fromEntries(Object.entries((md && md.modeles) || {}).filter(([, v]) => v));
         if (md && (md.parallele || md.eco || md.rapide || md.automatisation || md.cadrage_max || md.duree_max !== -1 || Object.keys(mdModeles).length)) await api("mode", "POST", { parallele: md.parallele, parallele_max: md.parallele_max, eco: md.eco, rapide: md.rapide, automatisation: !!md.automatisation, cadrage_max: md.cadrage_max || 0, duree_max: md.duree_max, modeles: mdModeles }).catch((e) => toast(e.message, "erreur"));
+        for (const corps of Object.values(etat.npReglages || {})) await api("projets/" + encodeURIComponent(r.nom) + "/reglages", "POST", corps).catch((e) => toast(e.message, "erreur"));
+        etat.npReglages = null;
         // the sign-in window opens (the link shows under Manage), or, with this computer connected, linked at once
         if (gh) { const rl = await action(api("github", "POST", gh)); if (rl && rl.lie_compte) await resultatLierCompte(rl, gh); if (rl && rl.cree) toast(t("Private repository created and linked: {0}", [rl.cree]), "ok"); }
         await rafraichir(); location.hash = "#suivi";

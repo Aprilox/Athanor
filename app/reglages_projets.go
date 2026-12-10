@@ -363,6 +363,25 @@ func (s *Serveur) apiReglagesProjet(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"projet": nom, "reglages": vueReglagesProjet(nom), "env": vueEnvProjet(s.kitCourant(), nom), "limites": s.limitesConnexions(nom)})
 }
 
+// apiReglagesProjetNeuf: GET /api/projets/reglages: what New project shows before the project exists, as Manage would
+// for a project that chose nothing: Settings' values, and Settings' limits of every subscription, on or not (the page
+// keeps the cards of those the project will use). The choices are sent to /api/projets/{nom}/reglages once it exists.
+func (s *Serveur) apiReglagesProjetNeuf(w http.ResponseWriter, r *http.Request) {
+	k := s.kitCourant()
+	f := fichierReglesQuota(k)
+	cartes := []LimitesConnexionVue{}
+	if len(lireListeConnexions(k.Racine)) == 0 {
+		cartes = append(cartes, LimitesConnexionVue{Defaut: versRegles(reglesConnexion(f, "", "", 0))})
+	} else {
+		for _, c := range connexionsEffectives(k.Racine, nil) {
+			if c.Type == modeConnexionAbonnement {
+				cartes = append(cartes, LimitesConnexionVue{ID: c.ID, Nom: c.Nom, Defaut: versRegles(reglesConnexion(f, "", c.ID, c.Seuil))})
+			}
+		}
+	}
+	s.ecrireJSON(w, map[string]any{"reglages": vueReglagesProjet(""), "env": vueEnvProjet(k, ""), "limites": cartes})
+}
+
 // apiReglageProjetModifier: POST /api/projets/{nom}/reglages {cle, valeur, confirmer, mot_de_passe}: valeur "" or
 // "defaut" goes back to the global value. The Ignore permissions mode as everywhere (choixIgnorer): Athanor's
 // window, confirmed, with the password. Every change is in the audit log, with the value before and after.

@@ -473,6 +473,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projets/choisir", s.garde(false, s.apiChoisirProjet))
 	mux.HandleFunc("DELETE /api/projets/{nom}", s.garde(false, s.apiRetirerProjet))
 	mux.HandleFunc("GET /api/projets/gestion", s.garde(false, s.apiGestionVoir))
+	mux.HandleFunc("GET /api/projets/reglages", s.garde(false, s.apiReglagesProjetNeuf))
 	mux.HandleFunc("POST /api/projets/gestion", s.garde(false, s.apiGestion))
 	mux.HandleFunc("GET /api/github", s.garde(false, s.apiGitHubVoir))
 	mux.HandleFunc("POST /api/github", s.garde(false, s.apiGitHub))
