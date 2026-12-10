@@ -96,13 +96,20 @@ func intelligentActif(q QuotaIntelligent, dossier string) (actif bool, propres s
 	return actif, propres
 }
 
-// continuIntelligent: the smart quota's Always go on plays for the project of dossier ("": Settings'): switched on in
-// Settings, the smart quota on for it. Its limits are then each key's percents of Settings alone (Overview's quota
+// continuIntelligent: the smart quota's Always go on plays for the project of dossier ("": Settings'): switched on for
+// it (its own of Manage over Settings'), the smart quota on for it. Its limits are then each key's percents of Settings alone (Overview's quota
 // cards, never the project's own of Manage), and every one of them takes the next key: never a stop, nor a pause while
 // another key has some left (reglesConnexion).
 func continuIntelligent(kit, dossier string) bool {
 	q := lireQuotaIntelligent(kit)
-	if !q.Continu {
+	continu := q.Continu
+	if dossier != "" {
+		cf := lireConfig()
+		if nom := nomProjetDossier(cf, dossier); nom != "" && reglagePropre(cf, nom, "continu") != "" {
+			continu = reglagePropre(cf, nom, "continu") == "1"
+		}
+	}
+	if !continu {
 		return false
 	}
 	actif, _ := intelligentActif(q, dossier)

@@ -3637,10 +3637,10 @@ document.addEventListener("click", (ev) => {
 // One control for all of them: its first entry is "Default (<the value of Settings>)", the others the project's own.
 // (the project's own models are in its Working mode, the Models block)
 const nomReglageProjet = (cle) => cle.startsWith("quota_") ? t("{0}: {1}", [t("Auto stop"), cle === "quota_modele" ? t("This week, each model") : nomFenetre(cle.slice(6))])
-  : cle === "connexions" ? t("Connections to Claude") : cle === "intelligent" ? t("Smart quota") : cle === "intelligent_cles" ? t("Smart quota: keys concerned") : cle === "leger" ? t("Lighter model when the quota is tight") : t("Permissions");
+  : cle === "connexions" ? t("Connections to Claude") : cle === "intelligent" ? t("Smart quota") : cle === "continu" ? t("Always go on") : cle === "intelligent_cles" ? t("Smart quota: keys concerned") : cle === "leger" ? t("Lighter model when the quota is tight") : t("Permissions");
 function libelleReglageProjet(cle, v) {
   if (cle === "permission") return titrePermission(v);
-  if (cle === "intelligent") return v === "1" ? t("enabled") : t("disabled");
+  if (cle === "intelligent" || cle === "continu") return v === "1" ? t("enabled") : t("disabled");
   if (cle === "leger") return v === "0" ? t("off") : t("under {0} % left", [v]);
   const [seuil, a] = v.split(":");
   return a ? t("{0}: {1}", [t("at {0} %", [seuil]), (ACTIONS_QUOTA().find(([x]) => x === a) || [a, a])[1]]) : t("off");
@@ -3661,7 +3661,7 @@ function choixReglageProjet(r) {
       return `<div class="ligne m0 rp-cx">${fleches}<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(c.nom || TYPES_CONNEXION()[c.type])}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label></div>`; }).join("")}</div>
       <p class="muet petit m0">${t("The numbers: the order this project uses its connections in (the next one takes over at a quota limit that switches). Ticked: only those, in the order of the arrows, even ones disabled in Settings › Claude. None ticked: the ones enabled there, in its order.")}</p>`;
   }
-  if (r.cle === "intelligent" || r.cle === "leger") return `<select id="${id}">${["", ...(r.cle === "leger" ? ["0", "10", "15", "20", "25", "30"] : ["1", "0"])].map((v) => `<option value="${v}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
+  if (r.cle === "intelligent" || r.cle === "continu" || r.cle === "leger") return `<select id="${id}">${["", ...(r.cle === "leger" ? ["0", "10", "15", "20", "25", "30"] : ["1", "0"])].map((v) => `<option value="${v}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
   if (r.cle === "intelligent_cles") { // ticked: this project's own; none: Settings' (its keys among the ones this project uses)
     const l = connexionsDuProjetRp(), choisis = r.propre ? r.propre.split(",") : [], nom = (c) => c.nom || TYPES_CONNEXION()[c.type];
     const reglages = l.filter((c) => ((etat.rp.intelligent || {}).cles || {})[c.id]).map(nom).join(", ") || t("none");
@@ -3678,16 +3678,16 @@ function connexionsDuProjetRp() {
   const choisis = (r && r.propre ? r.propre.split(",") : []).map((id) => tous.find((c) => c.id === id)).filter(Boolean);
   return choisis.length ? choisis : tous.filter((c) => c.actif);
 }
-// the smart quota's keys and lighter model only while it is on for this project
+// the smart quota's keys, Always go on and lighter model only while it is on for this project
 const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).valeur === "1";
 // Manage's quota limits; under the smart quota's Always go on none here: each key's percent on Overview's quota cards
-const limitesProjet = () => (etat.rp.intelligent || {}).continu && intelligentProjet(etat.rp.reglages)
-  ? `<p class="muet petit">${t("Always go on is on for this project (Settings › Claude › Smart quota): each key's percent is chosen on its quota card in Overview, and at it the next key takes over.")} <a href="#suivi">${t("Overview")}</a></p>`
+const limitesProjet = () => intelligentProjet(etat.rp.reglages) && (etat.rp.reglages.find((r) => r.cle === "continu") || {}).valeur === "1"
+  ? `<p class="muet petit">${t("Always go on is on for this project (Connections to Claude, above): each key's percent is chosen on its quota card in Overview, and at it the next key takes over.")} <a href="#suivi">${t("Overview")}</a></p>`
   : `<p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › Claude unless you choose here.")}</p>${cartesLimites(etat.rp.limites, etat.projet)}`;
 const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
   <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`;
 // 3.4.0: the connections and the smart quota in their card, the permission in its own
-const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle !== "permission" && !r.cle.startsWith("quota_") && (r.cle !== "intelligent_cles" && r.cle !== "leger" || intelligentProjet(l))).map(ligneReglageProjet).join("");
+const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle !== "permission" && !r.cle.startsWith("quota_") && (!["intelligent_cles", "continu", "leger"].includes(r.cle) || intelligentProjet(l))).map(ligneReglageProjet).join("");
 const lignePermissionProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle === "permission").map(ligneReglageProjet).join("");
 // this project's settings, one card each (3.4.0): its working mode, its connections, its quota limits, its Settings ›
 // Claude and its permission
@@ -5843,7 +5843,7 @@ function blocIntelligent(q, liste) {
   return `<h3 class="mt-2">${t("Smart quota")}</h3>
   <p class="muet petit">${t("Uses first the subscription whose weekly quota starts again the earliest, since what it has left would be lost, instead of the list's order (the list's order between equals). A project can choose otherwise in Manage.")}</p>
   ${reglage(t("Smart quota"), t("For every project, unless it chooses otherwise in Manage."), inter("actif", t("Smart quota")))}
-  ${reglage(t("Always go on"), t("The pilot never stops for the quota: a key at its percent is left until that window starts again and the next one takes over; with every key at its percent, it waits for the first one back. You only choose each key's percent, on its quota card in Overview; the projects' own limits in Manage are then not used."), inter("continu", t("Always go on")))}
+  ${reglage(t("Always go on"), t("The pilot never stops for the quota: a key at its percent is left until that window starts again and the next one takes over; with every key at its percent, it waits for the first one back. You only choose each key's percent, on its quota card in Overview; the projects' own limits in Manage are then not used. A project can choose otherwise in Manage."), inter("continu", t("Always go on")))}
   ${liste.length ? reglage(t("Keys concerned"), t("The ticked ones are used in the smart order; the others come after them, in the list's order."),
     `<div class="qi-cles">${liste.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-qi-cle="${h(c.id)}" ${cles[c.id] ? "checked" : ""}> <span>${h(c.nom || types[c.type])}${c.type === "api" ? ` <span class="muet petit">${t("paid per use: left out unless ticked")}</span>` : ""}</span></label>`).join("")}</div>`) : ""}
   ${reglage(t("Forecast when it is full"), t("On the quota cards: at the pace of the window so far, when it would be full."), inter("prevision", t("Forecast when it is full")))}

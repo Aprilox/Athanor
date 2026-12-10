@@ -240,4 +240,22 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	if r := reglesConnexion(regles, autre.Dossier, "un", 0); r["five_hour"] != (regleSeuil{50, "pause"}) {
 		t.Fatalf("Always go on off: autre's own again: %v", r)
 	}
+	// 3.6.4: a project's own Always go on in Manage, over Settings'; never without its smart quota (demo)
+	definir("autre", "continu", "1")
+	definir("demo", "continu", "1")
+	if r := reglesConnexion(regles, autre.Dossier, "un", 0); r["five_hour"] != (regleSeuil{70, "bascule"}) || continuIntelligent(kit, demo.Dossier) {
+		t.Fatalf("on for autre alone: %v, demo %v", r, continuIntelligent(kit, demo.Dossier))
+	}
+	intelligent(`{"continu":true}`, 200)
+	definir("autre", "continu", "0")
+	if continuIntelligent(kit, autre.Dossier) || reglesConnexion(regles, autre.Dossier, "un", 0)["five_hour"] != (regleSeuil{50, "pause"}) {
+		t.Fatal("off for autre, on in Settings: autre's own limits")
+	}
+	definir("autre", "continu", "")
+	if !continuIntelligent(kit, autre.Dossier) || reglageProjet("autre", "continu") != "1" {
+		t.Fatalf("autre as in Settings: %q", reglageProjet("autre", "continu"))
+	}
+	if code, _ := appel("POST", "autre", "", map[string]any{"cle": "continu", "valeur": "2"}); code != 400 {
+		t.Fatalf("continu=2: %d", code)
+	}
 }

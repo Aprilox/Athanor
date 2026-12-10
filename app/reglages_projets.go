@@ -23,10 +23,10 @@ import (
 // clesReglagesProjet: the settings a project may replace, in the page's order. A quota_<window> value is
 // "<percent>:<action>" (a rule of quota.go), "0" for no automatic stop; connexions: the ids of Settings › Claude ›
 // Connections it may use, in their order there ("": all of them, connexions.go); intelligent: the smart quota on ("1")
-// or off ("0") for it, intelligent_cles: the ids that play it for it ("": Settings', quota_intelligent.go), leger: its
-// lighter model's threshold (a percent left, "0": off for it).
+// or off ("0") for it, continu: its Always go on on ("1") or off ("0"), intelligent_cles: the ids that play it for it
+// ("": Settings', quota_intelligent.go), leger: its lighter model's threshold (a percent left, "0": off for it).
 // The project's own models are set in its Working mode (modeles_projet.go, 2.53.0), its one place.
-var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "intelligent", "intelligent_cles", "leger", "permission"}
+var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "intelligent", "continu", "intelligent_cles", "leger", "permission"}
 
 var reglagesProjetsMu sync.Mutex
 
@@ -58,7 +58,7 @@ func reglageValide(k Kit, cle, v string) bool {
 		return v == "0" || err == nil && n >= 1 && n <= 100 && actionsRegles[action] && v == fmt.Sprintf("%d:%s", n, action)
 	case cle == "permission":
 		return slices.Contains(modesAutorisation, v)
-	case cle == "intelligent":
+	case cle == "intelligent" || cle == "continu":
 		return v == "1" || v == "0"
 	case cle == "leger":
 		n, err := strconv.Atoi(v)
@@ -211,6 +211,11 @@ func reglageGlobal(cf Config, cle string) string {
 		return "0"
 	case cle == "intelligent":
 		if lireQuotaIntelligent(cf.Kit).Actif {
+			return "1"
+		}
+		return "0"
+	case cle == "continu":
+		if lireQuotaIntelligent(cf.Kit).Continu {
 			return "1"
 		}
 		return "0"
