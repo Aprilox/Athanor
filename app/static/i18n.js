@@ -62,6 +62,7 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "{0} lines": "{0} lignes", "a command": "une commande", "Claude, the lead": "Claude, le chef de projet", "The pilot is not running: the point stays where the last commit worked.": "Le pilote ne tourne pas : le point reste là où a porté le dernier commit.", "Another computer on this project, on its milestone's files": "Un autre ordinateur sur ce projet, sur les fichiers de son jalon", "Nothing seen yet in this cycle.": "Rien d'observé pour l'instant dans ce cycle.",
   "GitHub's CI failed on the delivered commit": "la CI de GitHub a échoué sur le commit livré",
   "If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.": "Si elle échoue, Claude la corrige et relivre ; si elle passe, le pilote s'arrête tout seul.",
   "Project delivered: GitHub's CI is checking the delivered commit": "Projet livré : la CI de GitHub vérifie le commit livré",
@@ -1600,6 +1601,7 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "{0} lines": "{0} líneas", "a command": "un comando", "Claude, the lead": "Claude, el jefe", "The pilot is not running: the point stays where the last commit worked.": "El piloto no está en marcha: el punto se queda donde trabajó el último commit.", "Another computer on this project, on its milestone's files": "Otro ordenador en este proyecto, en los archivos de su hito", "Nothing seen yet in this cycle.": "Nada observado todavía en este ciclo.",
   "GitHub's CI failed on the delivered commit": "la CI de GitHub falló en el commit entregado",
   "If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.": "Si falla, Claude la corrige y vuelve a entregar; si pasa, el piloto se detiene solo.",
   "Project delivered: GitHub's CI is checking the delivered commit": "Proyecto entregado: la CI de GitHub está comprobando el commit entregado",
@@ -3106,6 +3108,7 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "{0} lines": "{0} Zeilen", "a command": "einen Befehl", "Claude, the lead": "Claude, die Leitung", "The pilot is not running: the point stays where the last commit worked.": "Der Pilot läuft nicht: Der Punkt bleibt dort, wo der letzte Commit gearbeitet hat.", "Another computer on this project, on its milestone's files": "Ein anderer Computer an diesem Projekt, an den Dateien seines Meilensteins", "Nothing seen yet in this cycle.": "In diesem Zyklus noch nichts beobachtet.",
   "GitHub's CI failed on the delivered commit": "die CI von GitHub ist beim ausgelieferten Commit fehlgeschlagen",
   "If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.": "Schlägt sie fehl, behebt Claude das und liefert erneut aus; läuft sie durch, hält der Pilot von selbst an.",
   "Project delivered: GitHub's CI is checking the delivered commit": "Projekt ausgeliefert: Die CI von GitHub prüft den ausgelieferten Commit",
@@ -4606,6 +4609,7 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "{0} lines": "{0} righe", "a command": "un comando", "Claude, the lead": "Claude, il capo", "The pilot is not running: the point stays where the last commit worked.": "Il pilota non è in funzione: il punto resta dove ha lavorato l'ultimo commit.", "Another computer on this project, on its milestone's files": "Un altro computer su questo progetto, sui file del suo traguardo", "Nothing seen yet in this cycle.": "Ancora niente di osservato in questo ciclo.",
   "GitHub's CI failed on the delivered commit": "la CI di GitHub è fallita sul commit consegnato",
   "If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.": "Se fallisce, Claude la corregge e riconsegna; se passa, il pilota si ferma da solo.",
   "Project delivered: GitHub's CI is checking the delivered commit": "Progetto consegnato: la CI di GitHub sta verificando il commit consegnato",
@@ -6106,6 +6110,7 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "{0} lines": "{0} linhas", "a command": "um comando", "Claude, the lead": "Claude, o chefe", "The pilot is not running: the point stays where the last commit worked.": "O piloto não está em execução: o ponto fica onde trabalhou o último commit.", "Another computer on this project, on its milestone's files": "Outro computador neste projeto, nos ficheiros do seu marco", "Nothing seen yet in this cycle.": "Ainda nada observado neste ciclo.",
   "GitHub's CI failed on the delivered commit": "a CI do GitHub falhou no commit entregue",
   "If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.": "Se falhar, o Claude corrige-a e volta a entregar; se passar, o piloto para sozinho.",
   "Project delivered: GitHub's CI is checking the delivered commit": "Projeto entregue: a CI do GitHub está a verificar o commit entregue",

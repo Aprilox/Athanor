@@ -184,7 +184,8 @@ func (s *Serveur) apiReplay(w http.ResponseWriter, r *http.Request) {
 // ActiviteCiel: one thing Claude does in the pilot's current cycle, as the live sky shows it between two commits.
 // K: "lit" (Read), "ecrit" (Edit, Write), "cmd" (a command), "agent" (a sub-agent starts), "fin" (it has answered).
 // Q: who does it: "" the lead, "M4" a parallel worker, "M4>ab12cd34" one of their sub-agents; S: the sub-agent that
-// starts or ends; N: a sub-agent's kind ("critic"). P: the file, relative to the project. F: the files a command
+// starts or ends; N: a sub-agent's kind ("critic"); D: what Claude says a command or a sub-agent is for (its
+// description, never the command itself). P: the file, relative to the project. F: the files a command
 // names, in order (the sky goes to the first one it draws), E when it writes the first one. ID: the log and the
 // line's place in it, so that the sky shows each once.
 type ActiviteCiel struct {
@@ -196,6 +197,7 @@ type ActiviteCiel struct {
 	Q  string   `json:"q,omitempty"`
 	S  string   `json:"s,omitempty"`
 	N  string   `json:"n,omitempty"`
+	D  string   `json:"d,omitempty"`
 }
 
 // PCCiel: another computer of the team building a milestone now, and the files the plan gives it.
@@ -324,6 +326,7 @@ func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]str
 					NotebookPath string `json:"notebook_path"`
 					Type         string `json:"subagent_type"`
 					Command      string `json:"command"`
+					Description  string `json:"description"`
 					Path         string `json:"path"` // Grep's
 				}
 			}
@@ -368,7 +371,7 @@ func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]str
 		case c.Name == "Grep":
 			a.K, a.P = "lit", c.Input.Path
 		case c.Name == "Bash", c.Name == "PowerShell": // most of what Claude does: the files it names show where
-			a.K = "cmd"
+			a.K, a.D = "cmd", coupeValide(c.Input.Description, 120)
 			ici := dossiers[q] // its shell keeps the folder of its last cd
 			if ici == "" {
 				ici = cwd
@@ -388,7 +391,7 @@ func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]str
 				continue
 			}
 			agents[c.ID] = coupeValide(c.Input.Type, 40)
-			a.K, a.S, a.N = "agent", sous(c.ID), agents[c.ID]
+			a.K, a.S, a.N, a.D = "agent", sous(c.ID), agents[c.ID], coupeValide(c.Input.Description, 120)
 		default:
 			continue
 		}

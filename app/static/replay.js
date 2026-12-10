@@ -96,6 +96,7 @@ const creerCiel = (() => {
       <div class="ciel-haut"><div><div class="ciel-ligne-etat"><span class="ciel-etat" role="status"></span><span class="ciel-quand"></span></div>
         <div class="ciel-attente" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><line class="ciel-aiguille h" x1="12" y1="12" x2="12" y2="7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><line class="ciel-aiguille" x1="12" y1="12" x2="12" y2="4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="ciel-a-texte"></span></div></div>
         <div class="ciel-compteurs"><div><b class="ciel-n-commits">0</b><span>${echap(t("commits"))}</span></div><div><b class="ciel-n-fichiers">0</b><span>${echap(t("files"))}</span></div><div><b class="ciel-n-lignes">0</b><span>${echap(t("lines"))}</span></div><div><b class="ciel-n-jalons">0</b><span>${echap(t("milestones"))}</span></div></div></div>
+      <div class="ciel-info" role="status" hidden></div>
       <div class="ciel-chapitre" aria-live="polite"><span class="ciel-c-quoi"></span><b class="ciel-c-titre"></b><span class="ciel-c-sous"></span><i></i></div>
       <div class="ciel-fin ciel-fin-haut" hidden><svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" pathLength="1"/><path d="M15 24.5l6.5 6.5L34 18" pathLength="1"/></svg><h3>${echap(t("Delivered"))}</h3><p class="ciel-f-ligne"></p></div>
       <div class="ciel-fin ciel-fin-bas" hidden><div class="ciel-f-cles"></div><div class="ciel-f-chiffres"></div><p class="ciel-f-suite"></p><button type="button" class="ciel-plein ciel-g-rejouer">${ICONE_REJOUER} ${echap(t("Replay"))}</button></div>
@@ -118,7 +119,9 @@ const creerCiel = (() => {
     const son = { dernier: 0, cloche: 0, busAttente: null, busFin: null };
     const comet = { x: 0, y: 0, tx: 0, ty: 0, trail: [] }, cam = { x: 0, y: 0, s: 1, tx: 0, ty: 0, ts: 1, my: 0 };
     // the sky moved and zoomed by hand (offset in px, zoom ×1 to ×4), back to normal a moment after it is let go
-    const tire = { x: 0, y: 0, z: 1, x0: 0, y0: 0, d0: 0, z0: 1, m: [0, 0], lache: -1e9, doigts: new Map() }, RETOUR = 1200;
+    const tire = { x: 0, y: 0, z: 1, x0: 0, y0: 0, d0: 0, z0: 1, m: [0, 0], lache: -1e9, doigts: new Map(), dep: [0, 0] }, RETOUR = 1200;
+    const PRES = 1.5; // the view, a little closer than the whole map, follows the point
+    const info = { quoi: "", o: null, f: null }; // the card of what was tapped: a live point ("pt"), a star ("f"), a folder ("n", f: the star under the finger)
     const echelle = () => cam.s * tire.z;
     let rouvertSans = false;
     const complet = () => !rouvertSans && vivant > 0 && !!C[vivant - 1].l; // delivered, and not reopened since
@@ -143,13 +146,13 @@ const creerCiel = (() => {
     function basculerSon() { SON.on = !SON.on; memo("ciel-son", SON.on ? "1" : "0"); if (SON.on) contexte(); else if (SON.ctx) SON.ctx.suspend().catch(() => {}); majSon(); }
 
     // ---------------------------------------------------------------- the map: folders as branches, files as stars
-    function reset() { root = { name: "", kids: new Map(), files: [], x: 0, y: 0, tx: 0, ty: 0, depth: 0, w: 0 }; files = new Map(); ghosts = []; beams = []; idx = 0; jalons = 0; attente = null; attenteIdx = -1; }
+    function reset() { fermerInfo(); root = { name: "", chemin: "", kids: new Map(), files: [], x: 0, y: 0, tx: 0, ty: 0, depth: 0, w: 0 }; files = new Map(); ghosts = []; beams = []; idx = 0; jalons = 0; attente = null; attenteIdx = -1; }
     function dossier(path) {
       let n = root;
       if (!path) return n;
       for (const part of path.split("/")) {
         let k = n.kids.get(part);
-        if (!k) { k = { name: part, kids: new Map(), files: [], x: n.x, y: n.y, tx: n.x, ty: n.y, depth: n.depth + 1, w: 0 }; n.kids.set(part, k); }
+        if (!k) { k = { name: part, chemin: (n.chemin ? n.chemin + "/" : "") + part, kids: new Map(), files: [], x: n.x, y: n.y, tx: n.x, ty: n.y, depth: n.depth + 1, w: 0 }; n.kids.set(part, k); }
         n = k;
       }
       return n;
@@ -197,8 +200,14 @@ const creerCiel = (() => {
       for (const n of noeuds(root)) { const r = rayon(n); x0 = Math.min(x0, n.tx - r); y0 = Math.min(y0, n.ty - r); x1 = Math.max(x1, n.tx + r); y1 = Math.max(y1, n.ty + r); }
       // 28 under the figures: room for the top folder's name, drawn above its stars
       const haut = dansCiel(q("haut")) + q("haut").offsetHeight + 28, bas = H - dansCiel(q("bas")) + 8, ah = Math.max(80, H - haut - bas);
-      cam.ts = Math.min(files.size < 60 ? 3.2 : 2.4, (W - 40) / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0));
-      cam.tx = (x0 + x1) / 2; cam.ty = (y0 + y1) / 2; cam.my = haut + ah / 2;
+      const plafond = files.size < 60 ? 3.2 : 2.4;
+      cam.ts = Math.min(plafond, PRES * Math.min(plafond, (W - 40) / Math.max(1, x1 - x0), ah / Math.max(1, y1 - y0)));
+      cam.tx = (x0 + x1) / 2; cam.ty = (y0 + y1) / 2; cam.my = haut + ah / 2; cam.b = [x0, y0, x1, y1]; cam.ah = ah;
+    }
+    function suivre() { // the view goes with the point, never past the map's edges (a map smaller than the view: its middle)
+      if (!cam.b) return;
+      const [x0, y0, x1, y1] = cam.b, dans = (v, a, b, m) => (b - a <= 2 * m ? (a + b) / 2 : Math.max(a + m, Math.min(b - m, v)));
+      cam.tx = dans(comet.tx, x0, x1, (W - 40) / 2 / cam.ts); cam.ty = dans(comet.ty, y0, y1, cam.ah / 2 / cam.ts);
     }
     function relayout() { poids(root); placer(root, 0, 0, -Math.PI / 2, Math.PI * 2); cadrer(); }
     function figer() { for (const n of noeuds(root)) { n.x = n.tx; n.y = n.ty; } for (const f of files.values()) { f.x = f.tx; f.y = f.ty; } cam.x = cam.tx; cam.y = cam.ty; cam.s = cam.ts; }
@@ -248,7 +257,10 @@ const creerCiel = (() => {
       const now = performance.now();
       for (let i = 0; i < k; i++) appliquer(C[i], now, true);
       idx = k; relayout(); figer();
-      comet.x = comet.tx = cam.tx; comet.y = comet.ty = cam.ty; comet.trail = [];
+      const der = k ? C[k - 1].f.map((e) => files.get(e[0])).filter(Boolean) : []; // where the last commit worked
+      comet.x = comet.tx = der.length ? der.reduce((a, f) => a + f.tx, 0) / der.length : cam.tx;
+      comet.y = comet.ty = der.length ? der.reduce((a, f) => a + f.ty, 0) / der.length : cam.ty; comet.trail = [];
+      suivre(); cam.x = cam.tx; cam.y = cam.ty;
       q("chapitre").classList.remove("vue");
       hud(C[Math.max(0, k - 1)]); frise();
     }
@@ -280,6 +292,7 @@ const creerCiel = (() => {
     }
     function dessiner(now, dt) {
       const e = Math.min(1, (dt / 1000) * 5), ec = Math.min(1, (dt / 1000) * 2.2);
+      suivre();
       cam.x += (cam.tx - cam.x) * ec; cam.y += (cam.ty - cam.y) * ec; cam.s += (cam.ts - cam.s) * ec;
       if (!tire.doigts.size && now - tire.lache > RETOUR) { const k = reduit ? 1 : Math.min(1, (dt / 1000) * 5); tire.x -= tire.x * k; tire.y -= tire.y * k; tire.z += (1 - tire.z) * k; }
       const ns = noeuds(root);
@@ -333,10 +346,13 @@ const creerCiel = (() => {
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       }
       ctx.font = `600 13px ${police}`; ctx.textAlign = "center"; ctx.lineWidth = 4; ctx.strokeStyle = te.fond; ctx.fillStyle = te.encre; ctx.globalAlpha = 0.85 * terne;
-      for (const n of ns) if (n.depth >= 1 && n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * echelle() - 8; ctx.strokeText(n.name, x, ty); ctx.fillText(n.name, x, ty); }
+      const nomme = (n) => (n.depth ? (n.depth <= 2 && n.w >= (files.size < 60 ? 1 : 4)) || rayon(n) * echelle() >= 24 : n.files.length > 0); // a deeper folder once it is big enough on screen
+      for (const n of ns) if (nomme(n)) { const [x, y] = ecran(n.x, n.y), ty = y - rayon(n) * echelle() - 8, s = n.depth ? n.name : titre || nom; ctx.strokeText(s, x, ty); ctx.fillText(s, x, ty); }
       if (vif.pts.size && mode === "direct" && idx >= vivant) { // who each point is: its milestone, its kind, its computer
-        ctx.font = `600 11px ${police}`; ctx.textAlign = "left"; ctx.lineWidth = 3;
-        for (const p of vif.pts.values()) if (p.nom && p.sx !== undefined) { ctx.globalAlpha = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : 0.9; ctx.fillStyle = p.sous ? te.mu : te.encre; ctx.strokeText(p.nom, p.sx + 9, p.sy - 7); ctx.fillText(p.nom, p.sx + 9, p.sy - 7); }
+        ctx.font = `700 12px ${police}`; ctx.textAlign = "left"; ctx.lineWidth = 4;
+        for (const p of vif.pts.values()) if (p.nom && p.sx !== undefined) { ctx.globalAlpha = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : p.sous ? 0.85 : 1; ctx.fillStyle = te.encre;
+          const g = p.sx + 11 + ctx.measureText(p.nom).width > W - 4, lx = g ? p.sx - 11 : p.sx + 11; // by the right edge: on its left
+          ctx.textAlign = g ? "right" : "left"; ctx.strokeText(p.nom, lx, p.sy - 9); ctx.fillText(p.nom, lx, p.sy - 9); }
       }
       ctx.globalAlpha = 1;
     }
@@ -432,6 +448,7 @@ const creerCiel = (() => {
         }
       }
       dessiner(now, dt);
+      if (info.o) { if (infoVivante()) placerInfo(); else fermerInfo(); }
       requestAnimationFrame(boucle);
     }
     function majEtat() {
@@ -548,7 +565,7 @@ const creerCiel = (() => {
           Object.assign(vif.pts.get(q), { nom: x.nom + " · " + x.jalon, fichiers: x.fichiers || [] }); pcs.add(q);
         }
         for (const [q, p] of vif.pts) if (p.pc ? !pcs.has(q) : !vif.actif) vif.pts.delete(q);
-        if (!vif.actif) { vif.file.clear(); vif.fantomes.clear(); vif.vus = null; return; }
+        if (!vif.actif) { vif.file.clear(); vif.fantomes.clear(); vif.vus = null; comet.hist = []; return; }
         const premiere = !vif.vus, vus = vif.vus || {};
         for (const a of d.a || []) {
           const i = a.id.lastIndexOf(":"), j = a.id.slice(0, i), n = Number(a.id.slice(i + 1));
@@ -584,12 +601,13 @@ const creerCiel = (() => {
     function agir(a, now) {
       const pt = point(a.q, a.n, now);
       pt.prochain = now + 650;
+      if (a.k !== "fin") { pt.hist = [a, ...(pt.hist || [])].slice(0, 6); if (info.o === pt) remplirInfo(); } // the card tells them
       if (a.k === "cmd") { // a ripple, on the first file it names that the sky draws (replay.go fichiersCommande)
         const i = (a.f || []).findIndex((p) => files.has(p)), f = i >= 0 && files.get(a.f[i]);
         if (f) { pt.tx = f.tx; pt.ty = f.ty; if (a.e && i === 0) f.hit = now; else f.lu = now; }
         vif.ondes.push({ t: now, pt }); return;
       }
-      if (a.k === "agent") { point(a.s, a.n, now); return; } // a sub-agent leaves its parent
+      if (a.k === "agent") { const s = point(a.s, a.n, now); if (a.d) s.tache = a.d; return; } // a sub-agent leaves its parent
       if (a.k === "fin") { const s = vif.pts.get(a.s); if (s && !s.fin) s.fin = now; return; } // it has answered: back into its parent
       const f = files.get(a.p);
       if (f) { pt.tx = f.tx; pt.ty = f.ty; if (a.k === "ecrit") f.hit = now; else f.lu = now; vif.fantomes.delete(a.p); return; }
@@ -609,22 +627,80 @@ const creerCiel = (() => {
         p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
         [p.sx, p.sy] = ecran(p.x, p.y);
       }
+      // painted over the stars, each in a ring of the sky's own colour: they stand out from the files around them
+      const op = ctx.globalCompositeOperation, rond = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); };
+      ctx.globalCompositeOperation = "source-over";
       for (const p of vif.pts.values()) {
-        const a = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : Math.min(1, (now - p.ne) / 400), x = p.sx, y = p.sy;
-        if (p.pc) { ctx.strokeStyle = ctx.fillStyle = te.encre; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.85 * a; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); continue; }
-        ctx.strokeStyle = ctx.fillStyle = cc;
+        const a = p.fin ? Math.max(0, 1 - (now - p.fin) / 900) : Math.min(1, (now - p.ne) / 400), x = p.sx, y = p.sy, pouls = 0.75 + 0.25 * Math.sin(now / 260 + (p.ne || 0));
+        if (p.pc) { ctx.fillStyle = te.fond; ctx.globalAlpha = 0.9 * a; rond(x, y, 10); ctx.fill(); ctx.strokeStyle = ctx.fillStyle = te.encre; ctx.lineWidth = 2; ctx.globalAlpha = a; rond(x, y, 7.5); ctx.stroke(); rond(x, y, 3); ctx.fill(); continue; }
         if (p.sous) {
           const pa = parent(p);
-          ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.45 * a; ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
-          ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
+          ctx.strokeStyle = cc; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.7 * a; ctx.beginPath(); ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = cc; ctx.globalAlpha = 0.25 * a * pouls; rond(x, y, 11); ctx.fill();
+          ctx.fillStyle = te.fond; ctx.globalAlpha = a; rond(x, y, 7); ctx.fill();
+          ctx.lineWidth = 2; ctx.globalAlpha = a; rond(x, y, 5); ctx.stroke(); ctx.fillStyle = cc; rond(x, y, 2.2); ctx.fill();
           continue;
         }
+        ctx.fillStyle = cc;
         p.trail.push([x, y]); if (p.trail.length > 14) p.trail.shift();
-        p.trail.forEach(([tx, ty], i) => { ctx.globalAlpha = (i / p.trail.length) * 0.3 * a; ctx.beginPath(); ctx.arc(tx, ty, 1.6 + i * 0.15, 0, 7); ctx.fill(); });
-        ctx.globalAlpha = 0.22 * a; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
-        ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 7); ctx.fill();
+        p.trail.forEach(([tx, ty], i) => { ctx.globalAlpha = (i / p.trail.length) * 0.4 * a; rond(tx, ty, 1.8 + i * 0.18); ctx.fill(); });
+        ctx.globalAlpha = 0.3 * a * pouls; rond(x, y, 15); ctx.fill();
+        ctx.fillStyle = te.fond; ctx.globalAlpha = a; rond(x, y, 8); ctx.fill();
+        ctx.fillStyle = cc; rond(x, y, 6); ctx.fill(); ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.9 * a; rond(x, y, 2.4); ctx.fill();
       }
+      ctx.globalCompositeOperation = op;
     }
+
+    // ---------------------------------------------------------------- what a tap shows: who a point is and what it does, a file, a folder
+    const enDirect = () => mode === "direct" && idx >= vivant;
+    function viser(x, y) { // a live point first, then a folder's cluster (the deepest that holds the tap) with the star under the finger, else a star
+      const d = (sx, sy) => Math.hypot(sx - x, sy - y);
+      if (enDirect()) {
+        const p = [comet, ...vif.pts.values()].filter((o) => o.sx !== undefined && !o.fin).sort((a, b) => d(a.sx, a.sy) - d(b.sx, b.sy))[0];
+        if (p && d(p.sx, p.sy) < 20) return ["pt", p];
+      }
+      let f = null, fd = 1e9;
+      for (const g of files.values()) { const e = d(...ecran(g.x, g.y)); if (e < fd) { f = g; fd = e; } }
+      const sous = f && fd < Math.max(12, tailleEtoile(f) + 6) ? f : null;
+      const n = noeuds(root).filter((o) => o.files.length && d(...ecran(o.x, o.y)) < rayon(o) * echelle() + 6).pop();
+      return n ? ["n", n, sous] : sous ? ["f", sous] : null;
+    }
+    const action = (a) => a.k === "lit" ? t("Reads ") + a.p : a.k === "ecrit" ? t("Writes ") + a.p
+      : a.k === "cmd" ? t("Runs: ") + ([a.d, ...(a.f || []).slice(0, 2)].filter(Boolean).join(" · ") || t("a command"))
+      : (t("Sub-agent ") + (a.n || "")).trim() + (a.d ? " · " + a.d : "");
+    function remplirInfo() {
+      const o = info.o;
+      let titre1 = "", sous = "", liste = [], fichier = "";
+      if (info.quoi === "f") { titre1 = o.p; sous = nomKind(o.k) + " · " + t("{0} lines", [nombre(o.lines)]); }
+      else if (info.quoi === "n") { // its stars: how many, of which kinds
+        const c = {}; for (const g of o.files) c[g.k] = (c[g.k] || 0) + 1;
+        titre1 = o.depth ? o.chemin + "/" : titre || nom;
+        sous = [t("{0} files", [nombre(o.files.length)]), ...Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => nomKind(k) + " " + v)].join(" · ");
+        if (info.f && files.get(info.f.p) === info.f) fichier = info.f.p.slice(o.chemin ? o.chemin.length + 1 : 0) + " · " + t("{0} lines", [nombre(info.f.lines)]);
+      }
+      else {
+        if (o === comet) { titre1 = t("Claude, the lead"); if (!vif.actif) sous = t("The pilot is not running: the point stays where the last commit worked."); }
+        else if (o.pc) { titre1 = o.nom; sous = t("Another computer on this project, on its milestone's files"); }
+        else if (o.sous) { titre1 = (t("Sub-agent ") + (o.nom || "")).trim(); sous = o.tache || ""; }
+        else { titre1 = t("Worker ") + o.nom; sous = t("Builds milestone ") + o.nom; }
+        liste = (o.hist || []).map(action);
+        if (!liste.length && !sous) sous = t("Nothing seen yet in this cycle.");
+      }
+      q("info").innerHTML = `<button type="button" class="ciel-info-x" aria-label="${echap(t("Close"))}">×</button><b>${echap(titre1)}</b>${sous ? `<p>${echap(sous)}</p>` : ""}${fichier ? `<p class="ciel-info-f">${echap(fichier)}</p>` : ""}${liste.length ? `<ul>${liste.map((x, i) => `<li${i ? "" : ' class="maintenant"'}>${echap(x)}</li>`).join("")}</ul>` : ""}`;
+    }
+    function infoVivante() { // what the card tells about is still drawn
+      const o = info.o;
+      if (fin) return false;
+      if (info.quoi === "f") return files.get(o.p) === o;
+      if (info.quoi === "n") return o.w > 0;
+      return enDirect() && (o === comet || (!o.fin && [...vif.pts.values()].includes(o)));
+    }
+    function placerInfo() { // by what it tells about, inside the sky
+      const o = info.o, [x, y] = info.quoi === "pt" ? [o.sx, o.sy] : ecran(o.x, o.y), b = q("info"), w = b.offsetWidth, h = b.offsetHeight;
+      const gx = Math.max(8, Math.min(W - w - 8, x + 14)), gy = Math.max(8, Math.min(H - h - 8, y - h - 14 >= 8 ? y - h - 14 : y + 14));
+      b.style.transform = `translate(${Math.round(gx)}px, ${Math.round(gy)}px)`;
+    }
+    function fermerInfo() { info.o = info.f = null; info.quoi = ""; q("info").hidden = true; }
 
     // ---------------------------------------------------------------- the panel's life on the page
     q("vitesse").onchange = () => { speed = choisie(); };
@@ -653,11 +729,15 @@ const creerCiel = (() => {
       if (p.length === 2) { tire.d0 = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) || 1; tire.z0 = tire.z; tire.m = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2]; }
     }
     cv.addEventListener("pointerdown", (ev) => {
+      tire.dep = [ev.clientX, ev.clientY];
+      if (ev.isPrimary) tire.doigts.clear(); // nothing else is down: a finger whose release was missed is gone
       if (ev.button || !vivant || fin || tire.doigts.size >= 2) return;
       tire.doigts.set(ev.pointerId, local(ev)); ancrer();
       cv.setPointerCapture(ev.pointerId); el.classList.add("tire");
     });
-    cv.addEventListener("pointermove", (ev) => {
+    // move and release on the document: Overview is rebuilt every 1.5 s and takes the sky out and back, its pointer
+    // capture lost, so a finger lifted off the sky right after would never be seen by it (the sky then stuck, held)
+    const bouger = (ev) => {
       if (!tire.doigts.has(ev.pointerId)) return;
       tire.doigts.set(ev.pointerId, local(ev));
       const p = [...tire.doigts.values()];
@@ -666,13 +746,14 @@ const creerCiel = (() => {
         tire.x = dansBorne(tire.x + mx - tire.m[0], L); tire.y = dansBorne(tire.y + my - tire.m[1], L); tire.m = [mx, my];
         zoomer(tire.z0 * Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) / tire.d0, mx, my);
       } else if (ev.pointerType !== "touch" || document.fullscreenElement === el) { const L = borne(); tire.x = elastique(p[0][0] - tire.x0, L); tire.y = elastique(p[0][1] - tire.y0, L); }
-    });
+    };
     const lacher = (ev) => {
       if (!tire.doigts.delete(ev.pointerId)) return;
       tire.lache = performance.now(); ancrer();
       if (!tire.doigts.size) el.classList.remove("tire");
     };
-    cv.addEventListener("pointerup", lacher); cv.addEventListener("pointercancel", lacher);
+    const gestes = [["pointermove", bouger], ["pointerup", lacher], ["pointercancel", lacher]];
+    for (const [n, f] of gestes) document.addEventListener(n, f);
     cv.addEventListener("touchmove", (ev) => { if (tire.doigts.size > 1 && ev.cancelable) ev.preventDefault(); }, { passive: false }); // two fingers are the sky's: the page neither scrolls nor zooms
     cv.addEventListener("wheel", (ev) => {
       if (!vivant || fin) return;
@@ -680,6 +761,14 @@ const creerCiel = (() => {
       zoomer(tire.z * Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.002)), ...local(ev));
       tire.lache = performance.now();
     }, { passive: false });
+    // a tap (not a drag): what is under it, told in a card by it; a tap on it again or elsewhere closes it
+    cv.addEventListener("click", (ev) => {
+      if (fin || !vivant || Math.hypot(ev.clientX - tire.dep[0], ev.clientY - tire.dep[1]) > 8) return;
+      const v = viser(...local(ev));
+      if (!v || v[1] === info.o) { fermerInfo(); return; }
+      [info.quoi, info.o, info.f] = v; remplirInfo(); q("info").hidden = false; placerInfo();
+    });
+    q("info").addEventListener("click", (ev) => { if (ev.target.closest(".ciel-info-x")) fermerInfo(); });
     console.assert(Math.abs(inverse(elastique(37, 90), 90) - 37) < 1e-9 && Math.abs(elastique(1e6, 90)) < 90, "elastique");
     const ro = new ResizeObserver(() => taille());
     ro.observe(el);
@@ -694,7 +783,7 @@ const creerCiel = (() => {
         if (!jusqua || !charge) maj(!charge);
       },
       pleinEcran() { if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {}); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); },
-      fermer() { ferme = true; clearInterval(minuterie); ro.disconnect(); clearTimeout(chapitreT); couper(son.busAttente); couper(son.busFin); el.remove(); },
+      fermer() { ferme = true; for (const [n, f] of gestes) document.removeEventListener(n, f); clearInterval(minuterie); ro.disconnect(); clearTimeout(chapitreT); couper(son.busAttente); couper(son.busFin); el.remove(); },
     };
   };
 })();

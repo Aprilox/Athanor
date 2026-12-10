@@ -2367,6 +2367,17 @@ li.nouveau { color: var(--ok); }
 .ciel-frise { flex: 1; height: 36px; cursor: pointer; display: block; touch-action: none; min-width: 60px; }
 .ciel-chapitre { position: absolute; left: 0; top: 46%; transform: translateY(-50%); padding: 18px 48px 18px 16px; width: min(100%, 640px); background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 92%, transparent), color-mix(in srgb, var(--panel) 78%, transparent) 55%, transparent); pointer-events: none; opacity: 0; transition: opacity .25s; --accent-c: var(--teal); }
 .ciel-chapitre.vue { opacity: 1; }
+/* a tap on the sky: who a point is and what it does, a file, a folder; it stays by it (replay.js placerInfo) */
+.ciel-info { position: absolute; left: 0; top: 0; z-index: 2; width: max-content; max-width: min(320px, calc(100% - 16px)); padding: 9px 32px 10px 12px; border: 1px solid var(--ligne); border-radius: 10px; background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 8px 28px rgb(0 0 0 / .28); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.ciel-info b { display: block; font-size: 14px; }
+.ciel-info p { margin: 2px 0 0; color: var(--mu); }
+.ciel-info .ciel-info-f { margin-top: 6px; color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.ciel-info ul { margin: 6px 0 0; padding: 0; list-style: none; color: var(--mu); }
+.ciel-info li + li { margin-top: 2px; }
+.ciel-info li.maintenant { color: var(--ink); }
+.ciel-info li.maintenant::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--teal); vertical-align: 1px; }
+.ciel .ciel-info-x { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: none; font-weight: 400; color: var(--mu); font-size: 18px; line-height: 1; cursor: pointer; }
+.ciel .ciel-info-x:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .ciel-chapitre.livraison { --accent-c: var(--ok); }
 .ciel-chapitre.rouvert { --accent-c: var(--attention); }
 .ciel-c-quoi { display: block; color: var(--accent-c); font-weight: 600; }

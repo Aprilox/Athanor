@@ -224,11 +224,11 @@ func TestActiviteCiel(t *testing.T) {
 			`{"type":"system","subtype":"init","cwd":`+strconv.Quote(p.Dossier)+`}`+"\n"+
 			appel("Read", map[string]any{"file_path": filepath.Join(p.Dossier, "src", "a.go")})+
 			appel("Read", map[string]any{"file_path": filepath.Join(p.Atelier(), "PLAN.md")})+
-			`{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"Bash","input":{"command":"go test"}},{"type":"tool_use","name":"Write","input":{"file_path":`+strconv.Quote(filepath.Join(p.Dossier, "neuf.go"))+`}}]}}`+"\n"+
+			`{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"Bash","input":{"command":"go test","description":"Run the tests"}},{"type":"tool_use","name":"Write","input":{"file_path":`+strconv.Quote(filepath.Join(p.Dossier, "neuf.go"))+`}}]}}`+"\n"+
 			appel("Grep", map[string]any{"pattern": "x"})+
 			appel("Bash", map[string]any{"command": "sed -n 1,20p src/a.go .athanor/PLAN.md; cat > web/c.ts <<'EOF'\nexport {}\nEOF"})+
 			appel("Bash", map[string]any{"command": "cd web && npm test"})+appel("Bash", map[string]any{"command": "cat c.ts"})+
-			`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_0123456789abcdef","name":"Agent","input":{"subagent_type":"critic","prompt":"p"}}]}}`+"\n"+
+			`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_0123456789abcdef","name":"Agent","input":{"subagent_type":"critic","description":"Review the diff","prompt":"p"}}]}}`+"\n"+
 			`{"type":"assistant","parent_tool_use_id":"toolu_0123456789abcdef","message":{"content":[{"type":"tool_use","id":"toolu_y","name":"Read","input":{"file_path":`+strconv.Quote(filepath.Join(p.Dossier, "src", "a.go"))+`}}]}}`+"\n"+
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_y","content":"x"}]}}`+"\n"+
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_0123456789abcdef","content":"done"}]}}`+"\n"+
@@ -280,6 +280,9 @@ func TestActiviteCiel(t *testing.T) {
 	if len(a) < 6 || a[1].F != nil || strings.Join(a[3].F, " ") != "web/c.ts src/a.go" || !a[3].E || a[1].E ||
 		strings.Join(a[5].F, " ") != "web/c.ts" || a[5].E {
 		t.Fatalf("the commands' files: %+v %+v %+v", a[1], a[3], a[5])
+	}
+	if a[1].D != "Run the tests" || a[6].D != "Review the diff" || a[3].D != "" { // what each is for, as Claude says it
+		t.Fatalf("the descriptions: %+v %+v %+v", a[1], a[3], a[6])
 	}
 	if len(pcs) != 1 || pcs[0].Nom != "Atelier" || strings.Join(pcs[0].Fichiers, " ") != "contact.html js/contact.js" {
 		t.Fatalf("the team: %+v", pcs)
