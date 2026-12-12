@@ -249,8 +249,9 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	a := []string{"-p", but, "--permission-mode", "bypassPermissions", "--settings", fReglages, "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"}
 	a = append(a, p.argsSurs...)
 	a = append(a, "--append-system-prompt", strings.TrimRight(lireTexteBrut(fConsignes), "\r\n"))
+	cx := p.connexionActuelle() // an AI service: the models given for it, a web search of its own (ia_connexion.go)
 	if agents != "" {
-		a = append(a, "--agents", agents)
+		a = append(a, "--agents", agentsPourConnexion(p.kit, cx, agents))
 	}
 	if fichierRegulierPilote(fMCP) {
 		a = append(a, "--mcp-config", fMCP)
@@ -262,14 +263,15 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 		a = append(a, "--plugin-dir", d)
 	}
 	if modele != "" {
-		a = append(a, "--model", modele)
+		a = append(a, "--model", modelePourConnexion(p.kit, cx, modele))
 	}
 	if p.fallbackModel != "" && modele != p.fallbackModel {
-		a = append(a, "--fallback-model", p.fallbackModel)
+		a = append(a, "--fallback-model", modelePourConnexion(p.kit, cx, p.fallbackModel))
 	}
 	if p.effort != "" {
 		a = append(a, "--effort", p.effort)
 	}
+	a = argsIA(cx, a, fMCP)
 	a = p.argsNatifs(a, filepath.Join(p.prive, "ouvrier-"+ident))
 	prog := p.progClaude(filepath.Join(p.prive, "ouvrier_"+ident+".winpid"))
 	j, err := os.OpenFile(journal, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
@@ -279,7 +281,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	cmd := commande(prog[0], append(prog[1:], a...)...)
 	cmd.Dir = trav
 	env := []string{}
-	for _, e := range p.envClaude() {
+	for _, e := range p.envClaudePour(modele) {
 		if !strings.HasPrefix(e, "PROJECT=") {
 			env = append(env, e)
 		}
@@ -449,6 +451,9 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	if modeleOuvrier == "" {
 		modeleOuvrier = template
 	}
+	cxOuvriers := p.connexionActuelle()
+	cxOuvriers.Chef = modeleOuvrier
+	seuilOuvriersK := seuilRelaisConnexion(p.relayContextK, cxOuvriers) // never past their own model's context
 	quotaVu := false
 	var courants, fusionnes, aFusionner, echoues, traites []string
 	ouvriers := map[string]*ouvrier{}
@@ -687,9 +692,9 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 				reservations(ident)
 				// context full: its branch goes to a fresh worker, between two steps (10 min later at most), 3 times a cycle at most
 				fRelais := filepath.Join(p.prive, "relais_ouvrier-"+ident)
-				if p.relayContextK > 0 && relaisN[ident] < 3 && maintenant-ctxVu[ident] >= 60 && !fichierRegulierPilote(fRelais) {
+				if seuilOuvriersK > 0 && relaisN[ident] < 3 && maintenant-ctxVu[ident] >= 60 && !fichierRegulierPilote(fRelais) {
 					ctxVu[ident] = maintenant
-					if ctx := p.relaisContexte(journal); ctx >= p.relayContextK*1000 {
+					if ctx := p.relaisContexte(journal); ctx >= seuilOuvriersK*1000 {
 						if relaisVu[ident] == 0 {
 							relaisVu[ident] = maintenant
 						}
@@ -827,11 +832,13 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	args := []string{"-p", but, "--permission-mode", "bypassPermissions", "--settings", p.reglages, "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"}
 	args = append(args, p.argsSurs...)
 	args = append(args, "--append-system-prompt", consignes)
+	cx := p.connexionActuelle()
 	if p.agentsParJSON {
-		args = append(args, "--agents", p.agentsJSON)
+		args = append(args, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON))
 	}
-	if f := mcpSansHub(filepath.Join(p.prive, "mcp.json")); f != "" && fichierRegulierPilote(f) {
-		args = append(args, "--mcp-config", f)
+	fMCPVerif := mcpSansHub(filepath.Join(p.prive, "mcp.json"))
+	if fMCPVerif != "" && fichierRegulierPilote(fMCPVerif) {
+		args = append(args, "--mcp-config", fMCPVerif)
 	}
 	if p.pluginAthanor != "" {
 		args = append(args, "--plugin-dir", p.pluginAthanor)
@@ -840,14 +847,15 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 		args = append(args, "--plugin-dir", d)
 	}
 	if verif != "" {
-		args = append(args, "--model", verif)
+		args = append(args, "--model", modelePourConnexion(p.kit, cx, verif))
 	}
 	if p.fallbackModel != "" && verif != p.fallbackModel {
-		args = append(args, "--fallback-model", p.fallbackModel)
+		args = append(args, "--fallback-model", modelePourConnexion(p.kit, cx, p.fallbackModel))
 	}
 	if p.effort != "" {
 		args = append(args, "--effort", p.effort)
 	}
+	args = argsIA(cx, args, fMCPVerif)
 	// the verification touches several milestones: not closed at the first one; no relay
 	clore := p.closeAfterMilestone
 	p.closeAfterMilestone = "0"

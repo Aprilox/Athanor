@@ -1,0 +1,26 @@
+{
+  "name": "OpenAI (GPT)",
+  "format": "openai",
+  "url": "https://api.openai.com/v1",
+  "models": {
+    "opus": "gpt-6.3-astra",
+    "sonnet": "gpt-6.2-sol",
+    "haiku": "gpt-6.1-terra"
+  },
+  "model_list": ["gpt-6-luna"],
+  "quirks": "openai",
+  "prices": {
+    "gpt-6.3-astra": { "input": 8, "output": 40, "cache_read": 0.4 },
+    "gpt-6.2-sol": { "input": 2, "output": 10, "cache_read": 0.1 },
+    "gpt-6.1-terra": { "input": 1, "output": 5, "cache_read": 0.05 },
+    "gpt-6-luna": { "input": 0.1, "output": 0.5 }
+  },
+  "errors": {
+    "refused": ["Incorrect API key provided", "Invalid Authentication"],
+    "empty": ["credit_balance_exhausted", "spend_limit_exceeded", "usage_limit_exceeded"],
+    "wait": ["rate_limit_error", "server_is_overloaded", "slow_down"]
+  },
+  "note": "Through Athanor's translator (OpenAI has no Claude format). Prices up to 272K tokens of input.",
+  "key_page": "https://platform.openai.com/api-keys",
+  "docs": "https://developers.openai.com/api/docs/models"
+}

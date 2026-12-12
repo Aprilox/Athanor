@@ -1,0 +1,24 @@
+{
+  "name": "OpenCode Go (subscription)",
+  "format": "anthropic",
+  "url": "https://opencode.ai/inference/go/anthropic",
+  "models": {
+    "opus": "glm-5.3",
+    "sonnet": "kimi-k3.1-pro",
+    "haiku": "hy4-flash"
+  },
+  "prices": {
+    "*": {
+      "input": 0,
+      "output": 0
+    }
+  },
+  "errors": {
+    "refused": [
+      "OpenCode Go subscription required"
+    ]
+  },
+  "note": "The OpenCode Go subscription ($10 a month): a 5-hour and a weekly allowance, counted 0 here. A key without Go is refused.",
+  "key_page": "https://opencode.ai/console",
+  "docs": "https://opencode.ai/docs/go/"
+}

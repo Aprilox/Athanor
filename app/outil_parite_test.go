@@ -315,3 +315,30 @@ func TestTitrePython(t *testing.T) {
 		}
 	}
 }
+
+// TestCoutEstimerTranscript (4.0.0): a cycle cut before its result is estimated with the final usage of the session's
+// transcript, not the log's (a few output tokens with Claude, none with DeepSeek).
+func TestCoutEstimerTranscript(t *testing.T) {
+	d := t.TempDir()
+	j := filepath.Join(d, "cycle.jsonl")
+	ecrireLignes(t, j, assistant("m1", "deepseek-flash", nil, msg{"input_tokens": 50, "output_tokens": 0}), assistant("m2", "deepseek-flash", nil, msg{"input_tokens": 60, "output_tokens": 0}))
+	sortie := func(cfg string) int64 {
+		var r struct {
+			Usage map[string]int64 `json:"usage"`
+		}
+		_ = json.Unmarshal([]byte(coutEstimer(filepath.Join(d, "tarifs.json"), j, cfg)), &r)
+		return r.Usage["output_tokens"]
+	}
+	config := filepath.Join(d, "config")
+	if g := sortie(config); g != 0 {
+		t.Fatalf("no transcript: %d output tokens", g)
+	}
+	p := filepath.Join(config, "projects", "-c-projet")
+	_ = os.MkdirAll(p, 0o755)
+	ecrireLignes(t, filepath.Join(p, "0f3a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90.jsonl"),
+		assistant("m1", "deepseek-flash", nil, msg{"input_tokens": 50, "output_tokens": 700}),
+		assistant("m9", "deepseek-flash", nil, msg{"input_tokens": 1, "output_tokens": 5000})) // not in this cycle's log: not counted
+	if g := sortie(config); g != 700 {
+		t.Errorf("with the transcript: %d output tokens, want 700", g)
+	}
+}

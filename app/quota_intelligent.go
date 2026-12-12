@@ -1,6 +1,6 @@
 package main
 
-// The smart quota (3.3.5, Settings › Claude, and each project's own in Manage): instead of the list's order, the
+// The smart quota (3.3.5, Settings › AI, and each project's own in Manage): instead of the list's order, the
 // subscription whose week starts again the earliest is used first (what it has left would be lost at its reset), the
 // list's order between equals; the quota cards forecast when a window is full; a lighter model when every key it plays
 // with is nearly full; and a quick check of those keys' quota (a tiny session, as Refresh), only by the pilot of a
@@ -286,7 +286,7 @@ func (p *pilote) sonderQuotas() {
 	}
 }
 
-// ----------------------------------------------------------------------------- Settings › Claude
+// ----------------------------------------------------------------------------- Settings › AI
 
 var quotaIntelligentMu sync.Mutex
 

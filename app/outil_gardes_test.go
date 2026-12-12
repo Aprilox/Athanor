@@ -118,3 +118,26 @@ func TestPariteGardeBash(t *testing.T) {
 		}
 	}
 }
+
+// TestGardeFichiersPilote (4.0.0): the pilot's own files in .athanor are never written by a tool, still read.
+func TestGardeFichiersPilote(t *testing.T) {
+	projet, _ := filepath.EvalSymlinks(t.TempDir())
+	_ = os.MkdirAll(filepath.Join(projet, ".athanor"), 0o755)
+	for _, c := range []struct {
+		outil, chemin string
+		refus         bool
+	}{
+		{"Write", ".athanor/pilot.log", true},
+		{"Edit", filepath.Join(projet, ".athanor", "STATE.json"), true},
+		{"Write", ".athanor/STATUS.txt", true},
+		{"Write", ".athanor/stats.tsv", true},
+		{"Read", ".athanor/pilot.log", false},
+		{"Write", ".athanor/LOG.md", false},
+		{"Write", "src/pilot.log", false}, // the project's own file of that name
+	} {
+		e, _ := json.Marshal(map[string]any{"tool_name": c.outil, "cwd": projet, "tool_input": map[string]any{"file_path": c.chemin}})
+		if g := gardeFichiers([]string{projet}, e); (g != "") != c.refus {
+			t.Errorf("%s %s: %q", c.outil, c.chemin, g)
+		}
+	}
+}

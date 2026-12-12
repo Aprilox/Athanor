@@ -346,6 +346,24 @@ func transcriptsSousAgents(journal, config string) []string {
 	return out
 }
 
+// transcriptsSession: the lead's own transcripts (projects/*/<session>.jsonl) of the sessions in the log.
+func transcriptsSession(journal, config string) []string {
+	var out []string
+	if config == "" {
+		return out
+	}
+	base := cheminOutil(config)
+	for _, sid := range sessionsDe(journal) {
+		f, _ := filepath.Glob(filepath.Join(echapperGlob(base), "projects", "*", sid+".jsonl"))
+		for _, x := range f {
+			if st, err := os.Lstat(x); err == nil && st.Mode().IsRegular() && st.Size() < 200*maxFichierCout {
+				out = append(out, x)
+			}
+		}
+	}
+	return out
+}
+
 func echapperGlob(p string) string {
 	r := strings.NewReplacer("*", "[*]", "?", "[?]", "[", "[[]")
 	return r.Replace(p)
@@ -374,6 +392,16 @@ func coutDe(messages map[string]tourModele, ordre []string, prix map[string][]fl
 
 func coutEstimer(tarifs, journal, config string) string {
 	messages, ordre := messagesDe(journal, true)
+	// the log's lines hold each message's usage as it began (a few output tokens, none at all on some AI services):
+	// the session's transcript, where Claude Code wrote it, holds the final one
+	for _, f := range transcriptsSession(journal, config) {
+		m, _ := messagesDe(f, true)
+		for cle, t := range m {
+			if _, ok := messages[cle]; ok {
+				messages[cle] = t
+			}
+		}
+	}
 	prix := map[string][]float64{}
 	d := lireTarifs(tarifs)
 	var modeles objetJSON

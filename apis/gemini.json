@@ -1,0 +1,28 @@
+{
+  "name": "Google Gemini",
+  "format": "openai",
+  "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "models": {
+    "opus": "gemini-4-carbon",
+    "sonnet": "gemini-3.8-flash",
+    "haiku": "gemini-3.5-flash-lite"
+  },
+  "model_list": ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.1-pro-preview"],
+  "quirks": "gemini",
+  "prices": {
+    "gemini-4-carbon": { "input": 4, "output": 20 },
+    "gemini-4-neon": { "input": 3, "output": 15 },
+    "gemini-4-hydrogen": { "input": 1.5, "output": 7.5 },
+    "gemini-3.8-flash": { "input": 1.5, "output": 7.5 },
+    "gemini-3.5-flash-lite": { "input": 0.3, "output": 2.5 },
+    "gemini-3.1-pro-preview": { "input": 4, "output": 18 }
+  },
+  "errors": {
+    "refused": ["API key not valid", "API_KEY_INVALID", "reported as leaked", "PERMISSION_DENIED"],
+    "empty": ["payment_required", "Prepay credits", "FREE_TIER_VERIFICATION_REQUIRED"],
+    "wait": ["RESOURCE_EXHAUSTED", "rate_limit_exceeded", "too_many_requests"]
+  },
+  "note": "Through Athanor's translator. gemini-3.8-flash and gemini-3.5-flash-lite have a free tier (an AI Studio key without billing); the others need billing on.",
+  "key_page": "https://aistudio.google.com/apikey",
+  "docs": "https://aistudio.google.com/docs/openai"
+}

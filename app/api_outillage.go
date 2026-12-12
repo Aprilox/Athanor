@@ -62,7 +62,7 @@ func (s *Serveur) apiEnv(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, out)
 }
 
-// apiSecrets: POST /api/secrets {mot_de_passe}: Show secrets (Settings › Claude), the settings' and the connections'
+// apiSecrets: POST /api/secrets {mot_de_passe}: Show secrets (Settings › AI), the settings' and the connections'
 // whole, Athanor's password retyped when there is one (an agent of this PC could drive the window); the computer's
 // window only (interditDistance). Logged.
 func (s *Serveur) apiSecrets(w http.ResponseWriter, r *http.Request) {
@@ -132,10 +132,12 @@ func (s *Serveur) apiEcrireEnv(w http.ResponseWriter, r *http.Request) {
 
 func (s *Serveur) apiSante(w http.ResponseWriter, r *http.Request) {
 	vues := []VerifVue{}
-	api := lireConnexionClaude(s.kitCourant().Racine, nil).api()
+	c := connexionCourante(s.kitCourant().Racine, "") // the connection a run takes now (santeJeton's)
 	for _, v := range s.listeVerifs() {
 		x := v.Vue()
-		if x.ID == "jeton" && api {
+		if x.ID == "jeton" && c.ia() {
+			x = verifJetonIA(x)
+		} else if x.ID == "jeton" && c.api() {
 			x = verifJetonAPI(x)
 		}
 		vues = append(vues, x)
@@ -146,9 +148,18 @@ func (s *Serveur) apiSante(w http.ResponseWriter, r *http.Request) {
 // verifJetonAPI: the check of the connection in API mode: the key, and no window to get a token.
 func verifJetonAPI(x VerifVue) VerifVue {
 	x.Titre = "API key and model access"
-	x.Explication = "The API key (ANTHROPIC_API_KEY, Settings › Claude › Connection) is accepted: a tiny Haiku session answers (a fraction of a cent, billed to the API account)."
+	x.Explication = "The API key (ANTHROPIC_API_KEY, Settings › AI › AI connections) is accepted: a tiny Haiku session answers (a fraction of a cent, billed to the API account)."
 	x.ReparationAuto, x.ReparationTerminal = false, false
-	x.ReparationInfo = "Create a key on console.anthropic.com (API keys), then paste it into Settings › Claude › Connection."
+	x.ReparationInfo = "Create a key on console.anthropic.com (API keys), then paste it into Settings › AI › AI connections."
+	return x
+}
+
+// verifJetonIA: the check of the connection on another AI service: its key, and its fastest model answering.
+func verifJetonIA(x VerifVue) VerifVue {
+	x.Titre = "AI service key and model access"
+	x.Explication = "The key of the AI service in use (Settings › AI › AI connections) is accepted: a tiny session answers with the service's fastest model."
+	x.ReparationAuto, x.ReparationTerminal = false, false
+	x.ReparationInfo = "In Settings › AI › AI connections: Test on the connection, Change the key, or its models."
 	return x
 }
 
@@ -164,7 +175,7 @@ func (s *Serveur) apiDepense(w http.ResponseWriter, r *http.Request) {
 	}
 	k := s.kitCourant()
 	if _, err := os.Stat(k.Env()); err != nil {
-		s.erreur(w, http.StatusBadRequest, "No settings yet (Settings › Claude)")
+		s.erreur(w, http.StatusBadRequest, "No settings yet (Settings › AI)")
 		return
 	}
 	valeurs, msg := valeursCompterDepense(), "API spend counted again from now: the running pilots apply it at once."

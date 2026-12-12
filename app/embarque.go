@@ -178,7 +178,7 @@ func etapeDeploiement(etape string, pct int) {
 
 // ResultatDeploiement: what deployerKit did.
 type ResultatDeploiement struct {
-	Fichiers  bool           // template/, app/, .env.example, LICENSE written
+	Fichiers  bool           // template/, apis/, app/, .env.example, LICENSE written
 	Exe       bool           // the kit's executable replaced by this one
 	Linux     bool           // Windows: the Linux executable of the WSL mode written
 	Reporte   bool           // Windows: the Linux executable waits for the running pilots to stop
@@ -224,7 +224,7 @@ func deployerKit(d string) (ResultatDeploiement, error) {
 		for nom, b := range fichiers {
 			haut, reste, ok := strings.Cut(nom, "/")
 			switch {
-			case ok && (haut == "template" || haut == "app"):
+			case ok && (haut == "template" || haut == "app" || haut == "apis"):
 				if parDossier[haut] == nil {
 					parDossier[haut] = map[string][]byte{}
 				}

@@ -52,7 +52,7 @@ func cheminAncienSur(p string) bool {
 	}
 	// (system/bin: its old bash scripts go; the commands Athanor puts there are links, made again as a pilot
 	// starts, and RTK is in no version's list)
-	for _, garde := range []string{"system/bin-windows/", "template/", "app/", "logs/", "tools/", "extensions/", "local/"} {
+	for _, garde := range []string{"system/bin-windows/", "template/", "apis/", "app/", "logs/", "tools/", "extensions/", "local/"} {
 		if strings.HasPrefix(p, garde) {
 			return false
 		}

@@ -57,7 +57,7 @@ func autotest(racine string) []resultatAutotest {
 	ajouter("template/.claude/agents", len(agents) > 0, fmt.Sprintf("%d sub-agents", len(agents)))
 	for _, rel := range remplacements(racine) {
 		if !remplaceTexte(rel) {
-			ajouter("local/"+rel, true, "ignored: only app/catalogue.json and template/… are replaced")
+			ajouter("local/"+rel, true, "ignored: only app/catalogue.json, template/… and apis/… are replaced")
 			continue
 		}
 		ok, detail := true, "replaces the kit's copy"

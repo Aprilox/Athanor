@@ -317,6 +317,21 @@ func TestPresenceLien(t *testing.T) {
 	if p := presenceLocalePC(t.TempDir(), d); p.Lien != "QUJDREVGR0hJSktMTU5PUA" {
 		t.Fatalf("lien: %q", p.Lien)
 	}
+	// 4.0.0: the AI its pilot works with, only while the pilot runs
+	ecrireEssai(t, filepath.Join(d, "pcs-ia"), "DeepSeek\n")
+	if p := presenceLocalePC(t.TempDir(), d); p.IA != "" {
+		t.Fatalf("no pilot, yet an AI: %q", p.IA)
+	}
+	ecrireEssai(t, filepath.Join(d, "pcs-pilote"), "1\n")
+	if p := presenceLocalePC(t.TempDir(), d); p.IA != "DeepSeek" {
+		t.Fatalf("ia: %q", p.IA)
+	}
+	if n := (connexionClaude{Mode: modeConnexionIA, Nom: "ma clé perso", IA: &FicheIA{Nom: "Ollama"}}).nomIA(); n != "Ollama" {
+		t.Fatalf("nomIA: %q", n)
+	}
+	if n := (connexionClaude{Mode: modeConnexionAbonnement, Nom: "perso"}).nomIA(); n != "Claude" {
+		t.Fatalf("nomIA: %q", n)
+	}
 	if !reLienDirect.MatchString("QUJDREVGR0hJSktMTU5PUA") || reLienDirect.MatchString("a b") || reLienDirect.MatchString("x;rm") {
 		t.Fatal("reLienDirect")
 	}

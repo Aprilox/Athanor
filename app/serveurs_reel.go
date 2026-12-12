@@ -230,7 +230,7 @@ func (s *Serveur) testerAgentServeurs(dire func(string), cible string) bool {
 	}
 	switch {
 	case strings.Contains(detail, errClaudeNonConnecte.Error()):
-		dire("SKIPPED Claude Code is not logged in where the pilot runs (/login, or Settings › Claude connection): nothing was tested. Test server removed.")
+		dire("SKIPPED Claude Code is not logged in where the pilot runs (/login, or Settings › AI connection): nothing was tested. Test server removed.")
 		return false
 	case !slices.ContainsFunc(audit, func(a LigneAudit) bool { return strings.HasPrefix(a.Action, "mcp ") }):
 		dire("SKIPPED The Claude session did not start or never reached the hub (" + couper(detail, 200) + "): nothing was tested. Test server removed.")

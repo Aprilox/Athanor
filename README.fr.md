@@ -4,7 +4,7 @@
 
 <h1 align="center">Athanor Hub</h1>
 
-<h3 align="center">Un seul hub sur votre PC : Claude Code construit vos projets, les met en ligne, et ne détient jamais les clés.</h3>
+<h3 align="center">Un seul hub sur votre PC : Claude Code, sur Claude ou l'IA de votre choix, construit vos projets, les met en ligne, et ne détient jamais les clés.</h3>
 
 <p align="center">
   <i>L'athanor était le four des alchimistes, conçu pour brûler des jours entiers sans s'éteindre et sans que personne ne le surveille.</i>
@@ -24,9 +24,19 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/3.6.6.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/4.0.0.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
+
+> [!NOTE]
+> **Depuis la 4.0.0, Athanor fonctionne avec d'autres IA, pas seulement Claude.** Claude Code reste le moteur ; l'IA derrière lui peut maintenant venir de n'importe quel fournisseur, avec n'importe quel modèle capable d'appeler des outils, du moment que son API parle l'un de ces deux formats :
+> - **Le format de Claude (compatible Anthropic) :** Claude Code parle directement au service. DeepSeek, Kimi, GLM (Z.ai), MiniMax, Qwen, OpenCode, OpenRouter pour les modèles de Claude, et Ollama ou LM Studio sur votre propre ordinateur.
+> - **Le format d'OpenAI (compatible OpenAI, Chat Completions) :** par un traducteur intégré à Athanor, qui tourne sur votre ordinateur et envoie votre clé directement au service. OpenAI (GPT), Google Gemini, Groq, xAI, et OpenRouter pour tous ses autres modèles.
+> - **Tout autre service** qui parle l'un d'eux : ajoutez-le avec son adresse et ses modèles.
+>
+> Il faut une clé API (ou Ollama, LM Studio) : un abonnement ChatGPT n'en donne pas.
+>
+> **Athanor est conçu d'abord pour Claude.** Toute l'application est pensée et testée avec lui, et fonctionne pleinement avec Claude. Les autres IA sont encore en test : un modèle moins à l'aise avec les outils, ou à petit contexte, peut trébucher, et des bugs sont possibles. Tout signalement est le bienvenu en [issue](https://github.com/Aprilox/Athanor/issues). [Nouveautés de la 4.0.0](docs/releases/4.0.0.md). Dans ces pages, *Claude* désigne l'IA au travail : Claude Code, sur Claude ou sur l'IA choisie dans *Réglages → IA → Connexions IA*.
 
 <p align="center">
   <a href="https://github.com/Aprilox/Athanor/releases/latest"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-5fe3c1?style=for-the-badge" alt="Télécharger pour Windows, Linux et macOS"></a>
@@ -43,17 +53,17 @@
   </tr>
 </table>
 
-Athanor Hub est un **hub** : un seul programme, une seule fenêtre, d'où vous pilotez des **modules** qui travaillent ensemble, sans jamais accéder aux données ni aux secrets les uns des autres. **Studio** lance [Claude Code](https://claude.com/claude-code) cycle après cycle sur votre propre PC, avec votre propre abonnement Claude, jusqu'à la livraison d'un jeu, d'un site, d'une application ou d'un outil. **Serveurs** prépare votre VPS, son DNS et ses certificats, et met en ligne ce que Studio construit. Le **coffre** garde chaque clé chiffrée et ne donne à chaque projet que ce que vous lui accordez. Une seule phrase sur la page d'accueil peut tous les mettre au travail :
+Athanor Hub est un **hub** : un seul programme, une seule fenêtre, d'où vous pilotez des **modules** qui travaillent ensemble, sans jamais accéder aux données ni aux secrets les uns des autres. **Studio** lance [Claude Code](https://claude.com/claude-code) cycle après cycle sur votre propre PC, avec votre propre abonnement Claude ou l'IA de votre choix, jusqu'à la livraison d'un jeu, d'un site, d'une application ou d'un outil. **Serveurs** prépare votre VPS, son DNS et ses certificats, et met en ligne ce que Studio construit. Le **coffre** garde chaque clé chiffrée et ne donne à chaque projet que ce que vous lui accordez. Une seule phrase sur la page d'accueil peut tous les mettre au travail :
 
 > *Fais un site pour la boulangerie Martin et mets-le en ligne sur martin.fr sur mon VPS.*
 
 Athanor répond par une **carte** : le projet que Studio va construire, avec son dossier, et son déploiement (le serveur, l'adresse, les clés d'API dont il a besoin, le plan avec vos mots, quand déployer). Vous appuyez sur **Lancer**. Votre VPS est préparé pendant que le site se construit, le premier déploiement se fait tout seul, puis le projet passe en ligne au moment que vous avez choisi, après chaque jalon ou à la livraison, et est vérifié de l'extérieur. L'IA demande ; Athanor agit avec la clé, qu'il ne remet jamais. Vous pouvez fermer l'application, la verrouiller ou aller dormir : le four continue de brûler.
 
-> [!TIP]
+> [!NOTE]
 > **La 3.0 est un tournant.** Athanor était un pilote qui construisait un projet avec Claude ; il devient un hub qui prépare et fait aussi tourner vos serveurs (un pilote serveurs autonome, un déploiement décidé par votre plan), garde chaque clé hors de portée de l'IA, et relie le tout en missions, depuis votre ordinateur ou votre téléphone. Le Studio marche toujours seul, comme avant. [Nouveautés de la 3.0.0](docs/releases/3.0.0.md).
 
 > [!NOTE]
-> Athanor est un projet indépendant à source disponible. Il n'est ni affilié à Anthropic ni approuvé par Anthropic. Il pilote la commande officielle Claude Code avec votre propre abonnement. Le programme, ses fichiers de téléchargement et son dossier de données gardent le nom *Athanor* : chaque ancien Athanor se met à jour vers Athanor Hub tout seul.
+> Athanor est un projet indépendant à source disponible. Il n'est ni affilié à Anthropic ni approuvé par Anthropic. Il pilote la commande officielle Claude Code avec votre propre abonnement Claude, ou avec la clé du service d'IA que vous avez choisi. Le programme, ses fichiers de téléchargement et son dossier de données gardent le nom *Athanor* : chaque ancien Athanor se met à jour vers Athanor Hub tout seul.
 
 ---
 
@@ -62,14 +72,15 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 - **Construire un projet entier pendant que vous faites autre chose.** Décrivez un jeu, un site, une app ou un outil avec vos mots. Claude Code travaille cycle après cycle, un jalon à chaque fois, teste et committe, des heures ou des jours, jusqu'à la livraison : limites d'usage, erreurs, redémarrages et nuits compris.
 - **Voir ce qui a été construit, jalon après jalon.** Chaque jalon fait garde ses preuves : ses chiffres et ses écrans avant et après, pris dans la vérification du projet lui-même, sans dépenser de quota. *Le code* dessine le projet en un ciel de fichiers qui grandit commit après commit, et *Rejouer* le rejoue depuis le premier commit. *Livraison* met en forme le rapport final de chaque livraison, ses alertes d'abord.
 - **Aller plus vite, ou dépenser moins.** Le mode parallèle met jusqu'à 10 ouvriers sur des jalons indépendants à la fois, le mode éco ménage le quota, le mode fast garde la vérification complète pour la fin ; plusieurs ordinateurs peuvent même construire un projet ensemble, par son dépôt GitHub.
-- **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API, dans votre ordre, chacun avec son quota sous les yeux et sa propre limite ; le quota intelligent utilise d'abord celui dont la semaine repart le plus tôt, et un projet peut garder ses propres clés.
+- **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API Claude, dans votre ordre, chacun avec son quota sous les yeux et sa propre limite ; le quota intelligent utilise d'abord celui dont la semaine repart le plus tôt, et un projet peut garder ses propres clés.
+- **D'autres IA aussi.** À côté de vos abonnements Claude, une connexion IA vers DeepSeek, GPT, Gemini, Kimi, GLM, Qwen, MiniMax, Groq, xAI, OpenRouter, OpenCode, ou Ollama et LM Studio sur votre propre PC, ou tout service qui parle le format d'OpenAI ou celui de Claude : Claude Code reste le moteur, avec les mêmes outils, serveurs MCP et skills, et une recherche web donnée quand l'IA n'en a pas. Chaque service est un fichier JSON dans [`apis/`](apis/README.md), ouvert aux corrections et aux pull requests ; une clé refusée ou sans crédit passe en rouge dans les Réglages, et la connexion suivante du projet prend le relais.
 - **Une vraie équipe, de vrais outils.** Un chef de projet avec des éclaireurs, un architecte, des développeurs, un testeur et un critique ; des skills et des serveurs MCP d'un catalogue vérifié ; les logiciels de votre PC (Unreal Engine, Blender, le SDK Android, Docker) par une passerelle contrôlée.
 - **Le mettre en ligne sur vos propres serveurs.** Ajoutez un VPS : Athanor le lit, le prépare, règle son DNS et son HTTPS par Cloudflare, déploie après chaque jalon ou à la livraison, vérifie le site toutes les 15 minutes et revient à la version précédente en un clic.
 - **Gérer vos serveurs en le demandant.** Une mission sur des serveurs seuls (*installe nginx sur web-1 et PostgreSQL sur db-1, et relie-les*) : un pilote des serveurs la découpe en jalons, propose chaque changement et vous demande avant tout ce qui est risqué, ou travaille seul si vous l'y autorisez.
 - **Garder chaque clé hors de portée de l'IA.** Clés d'API, jetons et clés SSH vivent dans un coffre chiffré ; chaque projet reçoit exactement les clés que vous cochez ; l'IA demande, Athanor agit avec la clé, et chaque action va dans un journal d'audit.
 - **Tout suivre, de partout.** Une page d'accueil et une cloche pour tout ; votre téléphone, appairé par un code, s'ouvre sur *Mes projets* et vous prévient quand Claude a besoin de vous ou qu'un projet est livré (sur Android, les boutons de la notification y répondent) ; *Mes Athanor* ouvre vos autres Athanor, un portable ou un VPS, depuis celui-ci ; Claude Desktop peut piloter Athanor par son MCP.
 - **Ce que Claude ne peut pas faire, il vous le demande.** Créer un compte, payer, un code reçu par SMS deviennent des tâches aux étapes précises dans *Pour vous*, pendant que Claude continue le reste.
-- **Tout retrouver, à votre goût.** *Chercher…* ou Ctrl K trouve une page, un réglage, une action ou un mot du journal ; les Réglages tiennent en cinq catégories (Général, Claude, Sécurité, Cet ordinateur, Intégrations) ; six langues et dix palettes, dont Verre.
+- **Tout retrouver, à votre goût.** *Chercher…* ou Ctrl K trouve une page, un réglage, une action ou un mot du journal ; les Réglages tiennent en cinq catégories (Général, IA, Sécurité, Cet ordinateur, Intégrations) ; six langues et dix palettes, dont Verre.
 
 ---
 
@@ -95,7 +106,7 @@ Chaque module garde ses propres données (`modules/<nom>/` dans le dossier d'Ath
 
 ## Démarrage rapide
 
-**Il faut :** Windows 10/11, Linux ou macOS, et un abonnement Claude (Pro, Max ou Team).
+**Il faut :** Windows 10/11, Linux ou macOS, et une IA : un abonnement Claude (Pro, Max ou Team) ou une clé API Claude, ou la clé d'un autre service d'IA (DeepSeek, GPT, Gemini…), ou Ollama ou LM Studio sur votre propre ordinateur, gratuits et sans clé.
 
 ### 1. Récupérer Athanor
 
@@ -128,7 +139,7 @@ Tout ce qui est à lui y va : sa copie de l'exécutable, ses réglages et votre 
 
 1. Double-cliquez sur **`Athanor-Windows-x64.exe`**, puis *Oui*. Choisissez la langue, l'endroit du raccourci (le Bureau par défaut), la palette et l'accent : le guide du premier démarrage vous accompagne ensuite.
 2. **Installer** : une installation neuve démarre en **Windows natif** (rien d'autre à installer : *Tout installer* pose Git pour Windows, Python, Node.js, quelques petits outils et Claude Code pour Windows). Pour Claude dans une barrière, ouvrez l'onglet **WSL** d'*Installation & santé* : *Tout installer* y installe WSL2, Claude Code et la barrière (Linux demande un mot de passe une fois ; la toute première fois, un redémarrage peut être nécessaire, ouvrez ensuite « Ubuntu » une fois pour créer votre utilisateur et relancez l'installation). Une courte visite montre ensuite le mode, *Installation & santé*, un nouveau projet et *Démarrer*.
-3. **Se connecter** : *Installation & santé* → *Tout vérifier*. Sur la ligne *Jeton et accès au modèle*, cliquez sur *Réparer* : une fenêtre vous connecte à votre compte Claude. Collez le jeton dans *Réglages → Claude → Connexion*, puis *Ajouter*.
+3. **Se connecter** : *Installation & santé* → *Tout vérifier*. Sur la ligne *Jeton et accès au modèle*, cliquez sur *Réparer* : une fenêtre vous connecte à votre compte Claude. Collez le jeton dans *Réglages → IA → Connexions IA*, puis *Ajouter*. Une autre IA à la place : *Autre service d'IA* au même endroit, sa clé, puis *Ajouter*.
 4. **Facultatif, recommandé** : *Installation & santé* → *Droits administrateur pour les installations* → *Réparer*. Windows vous demande votre accord **une seule fois** ; Claude n'aura plus jamais besoin d'un clic UAC.
 5. **Ajouter un projet** : un nom, son dossier (existant ou à créer, sur n'importe quel disque) et ce que vous voulez. Les technologies sont libres sauf si vous en imposez. ✨ *Améliorer avec Claude* transforme quelques mots en une demande complète ; vous pouvez revenir à la vôtre.
 6. **Démarrer.** Ajoutez d'autres projets de la même façon et faites-les tourner en même temps.
@@ -142,14 +153,14 @@ chmod +x Athanor-Linux-x64    # une fois : un fichier téléchargé n'est pas en
 ./Athanor-Linux-x64 tui       # un ordinateur sans écran (en SSH : d'elle-même) : son état, et l'appairage du téléphone
 ```
 
-Puis *Installation & santé* → *Tout installer* (Claude Code, la barrière et les outils ; Linux demande votre mot de passe une fois), le jeton dans *Réglages → Claude → Connexion*, un projet et *Démarrer*, comme sous Windows (étapes 3, 5 et 6).
+Puis *Installation & santé* → *Tout installer* (Claude Code, la barrière et les outils ; Linux demande votre mot de passe une fois), le jeton (ou la clé d'une autre IA) dans *Réglages → IA → Connexions IA*, un projet et *Démarrer*, comme sous Windows (étapes 3, 5 et 6).
 
 #### macOS, pas à pas
 
 1. Téléchargez [**Athanor-macOS.zip**](https://github.com/Aprilox/Athanor/releases/latest/download/Athanor-macOS.zip). Safari l'ouvre tout seul : **Athanor.app** est dans *Téléchargements* (avec un autre navigateur, double-cliquez une fois sur le zip). Une application est un dossier, c'est pourquoi elle voyage zippée. Athanor.app marche depuis *Téléchargements* ; dans *Applications*, il est chez lui (macOS l'y rouvre ensuite après une mise à jour et à l'ouverture de session).
 2. Ouvrez Athanor.app (double-clic). La première fois, macOS dit qu'il ne peut pas vérifier l'application, parce qu'elle n'est pas signée par Apple : cliquez sur *Terminé*, ouvrez *Réglages Système → Confidentialité et sécurité*, descendez jusqu'à *« Athanor » a été bloqué* et cliquez sur **Ouvrir quand même**, puis votre mot de passe. Une seule fois.
 3. *Créer* : le dossier d'Athanor est créé, puis sa fenêtre s'ouvre. Juste après la langue, elle propose un raccourci dans *Applications* : l'Athanor.app téléchargé ne sert alors plus.
-4. *Installation & santé* → *Tout installer*, *Tout vérifier*, puis la ligne *Jeton* → *Réparer*, et collez le jeton dans *Réglages → Claude → Connexion*.
+4. *Installation & santé* → *Tout installer*, *Tout vérifier*, puis la ligne *Jeton* → *Réparer*, et collez le jeton dans *Réglages → IA → Connexions IA* (ou la clé d'une autre IA, sous *Autre service d'IA*).
 5. Ajoutez un projet et *Démarrer*.
 
 Ce que *Tout installer* met sur le Mac, sa fenêtre et sa barrière : [macOS en détail](docs/REFERENCE.fr.md#macos-en-détail).
@@ -228,6 +239,8 @@ Les issues et pull requests sont les bienvenues. Avant d'en ouvrir une :
 
 - [Claude Code](https://claude.com/claude-code), qui fait le vrai travail.
 - [Ponytail](https://github.com/dietrichgebert/ponytail) de Dietrich Gebert (MIT), dont Athanor embarque les règles (`app/ponytail.go`), et [RTK](https://github.com/rtk-ai/rtk) (Apache 2.0), téléchargé à l'installation, qui compresse les sorties de commandes.
+- [CLASP](https://github.com/jedarden/CLASP) de jedarden (MIT), dont le traducteur, copié dans `app/third_party/clasp` avec sa licence, permet à Claude Code de parler aux services d'IA qui ne connaissent que le format d'OpenAI.
+- Le serveur MCP de recherche web d'[Exa](https://exa.ai) ([exa-mcp-server](https://github.com/exa-labs/exa-mcp-server), MIT), à `mcp.exa.ai`, donné à une IA sans recherche web à elle.
 - [VirtualDesktop](https://github.com/MScholtes/VirtualDesktop) de Markus Scholtes (MIT), compilé au premier usage : solution de secours quand le bureau « Claude » ne peut pas être créé (fenêtres déplacées sur un bureau virtuel).
 - [go-webview2](https://github.com/jchv/go-webview2) (MIT) pour la fenêtre Windows, [purego](https://github.com/ebitengine/purego) (Apache 2.0) pour l'icône du Dock sur le Mac, et [bubblewrap](https://github.com/containers/bubblewrap) pour la barrière.
 - [cloudflared](https://github.com/cloudflare/cloudflared) (Apache 2.0), téléchargé au premier usage, pour le tunnel de l'accès à distance, et [rsc.io/qr](https://github.com/rsc/qr) (BSD-3-Clause) pour ses QR codes.

@@ -44,7 +44,7 @@ func empreinteReglages(texteEnv string) string {
 func empreinteReglagesKit(kit string) string { return empreinteReglagesProjet(kit, "") }
 
 // empreinteReglagesProjet: empreinteReglages of the tool folder's .env as it is now, with what the project replaces
-// of it (Manage › Settings › Claude for this project): what its pilot would take if it started now.
+// of it (Manage › Settings › AI for this project): what its pilot would take if it started now.
 func empreinteReglagesProjet(kit, projet string) string {
 	b, _ := os.ReadFile(filepath.Join(kit, ".env"))
 	return empreinteReglages(string(b) + texteEnvProjet(envProjetNom(lireConfig(), projet)))

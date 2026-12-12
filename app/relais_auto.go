@@ -59,6 +59,31 @@ func seuilRelaisAuto(stats string) int {
 }
 
 // consigneTailleJalons: the framing's rule for the size of a milestone, from the context a session may reach.
+// fenetreConnexionK: the most context of the model a session on an AI connection leads with, in thousands of tokens
+// (its key's own for its level, else its fiche's window: FicheIA.fenetre); 0 for Claude's own connections and when
+// neither says.
+func fenetreConnexionK(c connexionClaude) int {
+	if !c.ia() || c.IA == nil {
+		return 0
+	}
+	return c.IA.fenetre(c.niveauSession()) / 1000
+}
+
+// seuilRelaisConnexion: the relay threshold of a session on c, never past three quarters of its AI's window: a fresh
+// session takes the milestone over, with its handoff, before Claude Code compacts the conversation or the server cuts
+// it (a 64K Ollama: 48K). 0 (no relay) stays 0, and so does a window too small for one (a 32K one: a fresh session
+// would start past its threshold and hand over again every minute; Claude Code compacts it by itself).
+func seuilRelaisConnexion(seuilK int, c connexionClaude) int {
+	f := fenetreConnexionK(c)
+	if f <= 0 || seuilK <= f*3/4 {
+		return seuilK
+	}
+	if f*3/4 < contexteDepartK+10 {
+		return 0
+	}
+	return f * 3 / 4
+}
+
 func consigneTailleJalons(seuilK int) string {
 	if seuilK <= contexteDepartK {
 		return ""

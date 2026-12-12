@@ -1,0 +1,28 @@
+{
+  "name": "Groq",
+  "format": "openai",
+  "url": "https://api.groq.com/openai/v1",
+  "models": {
+    "opus": "openai/gpt-oss-120b",
+    "sonnet": "openai/gpt-oss-120b",
+    "haiku": "openai/gpt-oss-20b"
+  },
+  "model_list": ["qwen/qwen3.8-27b", "llama-3.3-70b-versatile"],
+  "quirks": "custom",
+  "prices": {
+    "openai/gpt-oss-120b": { "input": 0.33, "output": 0.71 },
+    "openai/gpt-oss-20b": { "input": 0.17, "output": 0.36 },
+    "qwen/qwen3.8-27b": { "input": 0.8, "output": 4 }
+  },
+  "errors": {
+    "refused": ["Invalid API Key"],
+    "empty": ["blocked_api_access"],
+    "wait": ["Too many requests", "capacity exceeded"]
+  },
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "131072"
+  },
+  "note": "Through Athanor's translator. Very fast, but a 131K context: long sessions compact more often.",
+  "key_page": "https://console.groq.com/keys",
+  "docs": "https://console.groq.com/docs/openai"
+}

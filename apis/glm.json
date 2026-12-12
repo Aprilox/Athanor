@@ -1,0 +1,29 @@
+{
+  "name": "GLM (Z.ai)",
+  "format": "anthropic",
+  "url": "https://api.z.ai/api/anthropic",
+  "models": {
+    "opus": "glm-5.4[1m]",
+    "sonnet": "glm-5.4[1m]",
+    "haiku": "glm-5.3-flash[1m]"
+  },
+  "model_list": ["glm-5.3"],
+  "prices": {
+    "glm-5.4": { "input": 1.4, "output": 4.4, "cache_read": 0.26 },
+    "glm-5.3": { "input": 1.4, "output": 4.4, "cache_read": 0.26 },
+    "glm-5.3-flash": { "input": 0.15, "output": 0.5, "cache_read": 0.03 }
+  },
+  "errors": {
+    "refused": ["Authentication Failed"],
+    "empty": ["no resource package", "package has expired"],
+    "wait": ["Rate limit reached", "Usage limit reached"]
+  },
+  "env": {
+    "API_TIMEOUT_MS": "3000000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "note": "Made for a GLM Coding Plan key. A key of open.bigmodel.cn (China) works on https://open.bigmodel.cn/api/anthropic: copy this file into local/apis/ with that address.",
+  "key_page": "https://z.ai/manage-apikey/apikey-list",
+  "docs": "https://docs.z.ai/devpack/tool/claude"
+}

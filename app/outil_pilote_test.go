@@ -828,7 +828,7 @@ func TestBancPilote(t *testing.T) {
 			t.Logf("pilot output:\n%s", sortie)
 		}
 	})
-	// Two subscriptions in Settings › Claude › Connections and no limit at all (the whole quota): Claude refuses the
+	// Two subscriptions in Settings › AI › AI connections and no limit at all (the whole quota): Claude refuses the
 	// first one (its quota full), the pilot goes on at once with the second, no wait, the first one marked until its reset
 	t.Run("bascule_quota_plein", func(t *testing.T) {
 		kit := preparerKitEssaiPilote(t, binTemp)

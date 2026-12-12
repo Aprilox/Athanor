@@ -1,8 +1,10 @@
 package main
 
-// How Athanor connects to Claude (Settings › Claude › Connection): the subscription (its token,
+// How Athanor connects to Claude (Settings › AI › AI connections): the subscription (its token,
 // CLAUDE_CODE_OAUTH_TOKEN) or an API key (ANTHROPIC_API_KEY, paid per use), chosen by CLAUDE_AUTH. Only the
-// chosen one reaches Claude Code: with both set, Claude Code would take the API key and bill it.
+// chosen one reaches Claude Code: with both set, Claude Code would take the API key and bill it. A third kind,
+// another AI service (mode "ia", ia_connexion.go), points Claude Code at that service; it is never copied
+// into .env, which keeps the first Claude connection on.
 //
 // The pilot reads the connection again at each cycle and every few seconds of its waits: a new token or a
 // new key put in Settings (another account, a key with credit left) is used at once, the wait cut short.
@@ -29,32 +31,41 @@ import (
 const (
 	modeConnexionAbonnement = "subscription"
 	modeConnexionAPI        = "api"
+	modeConnexionIA         = "ia" // another AI service, described by its fiche (ia_fiches.go)
 )
 
 // the settings of the connection, in .env
 var clesConnexionClaude = []string{"CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "API_BUDGET_USD", "API_BUDGET_SINCE", "API_SPENT_USD", "API_STOP_USD"}
 
 type connexionClaude struct {
-	ID  string // its entry of Settings › Claude › Connections ("": .env's alone, connexions.go)
+	ID  string // its entry of Settings › AI › AI connections ("": .env's alone, connexions.go)
 	Nom string // the name given to it there
 	// its own limit there: a subscription's percent of any window, an API key's dollars counted from DepuisPropre
 	SeuilPropre  int
 	BudgetPropre float64
 	DepuisPropre int64
-	Mode         string  // subscription, api
-	Jeton        string  // the subscription's token
-	Cle          string  // the API key
-	Budget       float64 // API mode: the most to spend, in dollars (0: no limit)
-	Depuis       int64   // API mode: the spend counted from (Unix seconds; 0: from the first one written)
-	Deja         float64 // API mode: what was spent already when the count started (Settings: Already spent)
-	Arret        float64 // API mode: the automatic stop, in dollars spent (0: none; Overview › API spend)
+	Mode         string   // subscription, api, ia
+	Jeton        string   // the subscription's token
+	Cle          string   // the API key (an AI service's key too)
+	Fiche        string   // ia: the id of the service's fiche
+	IA           *FicheIA // ia: that fiche as read when the connection was chosen (its Probleme set when it cannot be used)
+	Budget       float64  // API mode: the most to spend, in dollars (0: no limit)
+	Depuis       int64    // API mode: the spend counted from (Unix seconds; 0: from the first one written)
+	Deja         float64  // API mode: what was spent already when the count started (Settings: Already spent)
+	Arret        float64  // API mode: the automatic stop, in dollars spent (0: none; Overview › API spend)
+	Chef         string   // ia: the model the session leads with, as the pilot gives it (its context: niveauSession)
 }
 
 func (c connexionClaude) api() bool { return c.Mode == modeConnexionAPI }
 
+func (c connexionClaude) ia() bool { return c.Mode == modeConnexionIA }
+
 // presente: something to connect with (the subscription can also be the sign-in of Claude Code itself,
 // its .credentials.json: see the pilot's connexionPresente).
 func (c connexionClaude) presente() bool {
+	if c.ia() {
+		return c.Cle != "" && c.IA != nil && c.IA.utilisable()
+	}
 	if c.api() {
 		return c.Cle != ""
 	}
@@ -63,7 +74,12 @@ func (c connexionClaude) presente() bool {
 
 // empreinte: what tells a change of connection (never shown, never written).
 func (c connexionClaude) empreinte() string {
-	h := sha256.Sum256([]byte(c.Mode + "\x00" + c.Jeton + "\x00" + c.Cle))
+	s := c.Mode + "\x00" + c.Jeton + "\x00" + c.Cle
+	if c.ia() && c.IA != nil { // the same key on a fiche changed (its address, its models) is another connection
+		b, _ := json.Marshal(c.IA)
+		s += "\x00" + c.Fiche + "\x00" + string(b)
+	}
+	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:8])
 }
 
@@ -72,6 +88,9 @@ func (c connexionClaude) nom() string {
 	n := "subscription token"
 	if c.api() {
 		n = "API key"
+	}
+	if c.ia() {
+		n = "key of " + c.nomService()
 	}
 	if c.Nom != "" {
 		n += " «" + c.Nom + "»"
@@ -129,17 +148,29 @@ func lireMontant(s string) float64 {
 	return f
 }
 
-// environnement: env with only the chosen connection (the other one taken out).
+// environnement: env with only the chosen connection (the other one taken out); an AI service's: its
+// address, key and models instead (and Claude's own variables taken out with them).
 func (c connexionClaude) environnement(env []string) []string {
 	out := make([]string, 0, len(env)+1)
+	ia := c.variablesIA()
 	for _, e := range env {
 		k, _, _ := strings.Cut(e, "=")
 		if strings.EqualFold(k, "CLAUDE_CODE_OAUTH_TOKEN") || strings.EqualFold(k, "ANTHROPIC_API_KEY") {
 			continue
 		}
+		if c.ia() && (variableIA(k) || ia[k] != "" && !envFicheAutorisee[k]) {
+			continue
+		}
+		if c.ia() && envFicheAutorisee[k] {
+			delete(ia, k) // the person's own setting wins over the fiche's
+		}
 		out = append(out, e)
 	}
-	if c.api() {
+	if c.ia() {
+		for _, k := range triCles(ia) {
+			out = append(out, k+"="+ia[k])
+		}
+	} else if c.api() {
 		if c.Cle != "" {
 			out = append(out, "ANTHROPIC_API_KEY="+c.Cle)
 		}
@@ -150,14 +181,23 @@ func (c connexionClaude) environnement(env []string) []string {
 }
 
 // appliquerConnexionProcessus: this process's environment with only the chosen connection (the short
-// runs: chat, health, Fix with Claude; they read .env when they start): the first one on of Settings › Claude ›
+// runs: chat, health, Fix with Claude; they read .env when they start): the first one on of Settings › AI ›
 // Connections, the first not at its limit when the quota rules switch (connexions.go).
 func appliquerConnexionProcessus(kit, dossier string, origine map[string]string) {
 	bascule := basculeConnexions(filepath.Join(kit, "logs", "quota-arret.json"), kit, dossier)
 	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, connexionsDuProjet(dossier), dossier, bascule, "").Connexion
 	_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
 	_ = os.Unsetenv("ANTHROPIC_API_KEY")
-	if c.api() {
+	if c.ia() {
+		for _, k := range variablesClaudeIA {
+			_ = os.Unsetenv(k)
+		}
+		for k, v := range c.variablesIA() {
+			if _, deja := os.LookupEnv(k); !deja || !envFicheAutorisee[k] {
+				_ = os.Setenv(k, v)
+			}
+		}
+	} else if c.api() {
 		if c.Cle != "" {
 			_ = os.Setenv("ANTHROPIC_API_KEY", c.Cle)
 		}
@@ -173,7 +213,7 @@ func fichierDepenses(kit string) string { return filepath.Join(kit, "logs", "dep
 var depensesMu sync.Mutex
 
 // noterDepense: what a run of Claude Code cost (its total_cost_usd), with the connection it ran on (its mode,
-// and its id in Settings › Claude › Connections: an API key's own budget counts its own runs).
+// and its id in Settings › AI › AI connections: an API key's own budget counts its own runs).
 func noterDepense(kit, mode, id string, cout float64, projet, origine string) {
 	if cout <= 0 || math.IsNaN(cout) || math.IsInf(cout, 0) || kit == "" {
 		return
@@ -297,12 +337,33 @@ func reponseJSONClaude(sortie string) (texte string, cout float64, erreur bool) 
 }
 
 // noterDepenseCourte: what a short run of Claude cost (the health check, Fix with Claude, Improve).
-func noterDepenseCourte(cout float64, origine string) {
-	if kitConnexion == "" || cout <= 0 {
+func noterDepenseCourte(sortie, origine string) {
+	if kitConnexion == "" {
 		return
 	}
+	res := resultatJSONClaude(sortie)
 	c := connexionCourante(kitConnexion, projetConnexion)
-	noterDepense(kitConnexion, c.Mode, c.ID, cout, "", origine)
+	cout, _ := nombreJSON(res["total_cost_usd"])
+	if c.ia() { // Claude Code counts with Claude's prices: the service's, from its fiche (as a cycle's)
+		cout = coutIA(c.IA, res)
+	}
+	if cout > 0 {
+		noterDepense(kitConnexion, c.Mode, c.ID, cout, "", origine)
+	}
+}
+
+// resultatJSONClaude: the last result object of claude -p's JSON output (nil when none).
+func resultatJSONClaude(sortie string) map[string]any {
+	lignes := strings.Split(strings.TrimSpace(sortie), "\n")
+	for i := len(lignes) - 1; i >= 0; i-- {
+		var m map[string]any
+		d := json.NewDecoder(strings.NewReader(strings.TrimSpace(lignes[i])))
+		d.UseNumber() // nombreJSON, coutIA
+		if d.Decode(&m) == nil && m["type"] == "result" {
+			return m
+		}
+	}
+	return nil
 }
 
 // coutJournalClaude: the total_cost_usd of the last result of a stream-json log (0 when none).

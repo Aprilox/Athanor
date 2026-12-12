@@ -273,7 +273,7 @@ var demanderClaude = func(consigne string, delai time.Duration) (string, error) 
 	}
 	a := []string{"-p", consigne, "--output-format", "json", "--max-turns", "25", "--allowedTools", "WebFetch,WebSearch", "--strict-mcp-config"}
 	if m := os.Getenv("MODEL"); m != "" {
-		a = append(a, "--model", m)
+		a = append(a, "--model", modeleSelonEnv(m))
 	}
 	ctx, fin := context.WithTimeout(context.Background(), delai)
 	defer fin()
@@ -283,8 +283,8 @@ var demanderClaude = func(consigne string, delai time.Duration) (string, error) 
 	var sortie, erreurs bytes.Buffer
 	c.Stdout, c.Stderr = &sortie, &limiteur{b: &erreurs, max: 1 << 16}
 	err = c.Run()
-	texte, cout, _ := reponseJSONClaude(sortie.String())
-	noterDepenseCourte(cout, "Fix with Claude")
+	texte, _, _ := reponseJSONClaude(sortie.String())
+	noterDepenseCourte(sortie.String(), "Fix with Claude")
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", errors.New("Claude took too long")

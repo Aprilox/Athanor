@@ -160,7 +160,7 @@ func profilSeatbelt(maison, outils string, ecriture, lecture []string, existe fu
 
 // environnementCage: the server's environment: the cage's own variables over the server's, the tokens out.
 func environnementCage(base []string, variables [][2]string, maison, outils string) []string {
-	retire := map[string]bool{"CLAUDE_CODE_OAUTH_TOKEN": true, "ANTHROPIC_API_KEY": true}
+	retire := map[string]bool{"CLAUDE_CODE_OAUTH_TOKEN": true, "ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true}
 	poses := map[string]string{"HOME": maison, "XDG_CACHE_HOME": outils + "/cache", "npm_config_cache": outils + "/cache/npm",
 		"UV_CACHE_DIR": outils + "/cache/uv", "PLAYWRIGHT_BROWSERS_PATH": outils + "/cache/ms-playwright"}
 	ordre := []string{"HOME", "XDG_CACHE_HOME", "npm_config_cache", "UV_CACHE_DIR", "PLAYWRIGHT_BROWSERS_PATH"}

@@ -686,8 +686,13 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 		conv.Session = session
 	}
 	total := cout
+	c := connexionCourante(k.Racine, p.Dossier) // the connection its session took (outil_chat_session.go)
+	if c.ia() {                                 // an AI service: its prices, not Claude's
+		// shortcut: priced from the turn's modelUsage, taken as the session's total like total_cost_usd; a resumed
+		// session may then count a little low, check it if a service's chat spend looks off
+		total = coutIAJournal(c.IA, en.journal)
+	}
 	cout = coutTourChat(conv.Messages, repris, total)
-	c := connexionCourante(k.Racine, p.Dossier)               // the connection its session took (outil_chat_session.go)
 	noterDepense(k.Racine, c.Mode, c.ID, cout, p.Nom, "chat") // API mode: counted once
 	texte := strings.TrimSpace(final)
 	if texte == "" && len(textes) > 0 {

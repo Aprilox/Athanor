@@ -95,7 +95,7 @@ func lancerMCPWindows(args []string) int {
 		}
 	}
 	os.Setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-	for _, v := range []string{"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "GCONV_PATH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"} {
+	for _, v := range []string{"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "GCONV_PATH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
 		os.Unsetenv(v)
 	}
 	kit := os.Getenv("KIT")

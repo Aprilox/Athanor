@@ -234,7 +234,7 @@ func construireReglages(kitArg, sortie string) error {
 	}
 	sandbox.mettre("network", reseau)
 	var creds []map[string]string
-	for _, v := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"} {
+	for _, v := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"} {
 		creds = append(creds, map[string]string{"mode": "deny", "name": v})
 	}
 	var credObj []objetJSON

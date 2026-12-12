@@ -60,6 +60,7 @@ type PresencePC struct {
 	Version    string    `json:"version"`
 	Maj        string    `json:"maj"` // RFC 3339, UTC
 	Pilote     bool      `json:"pilote"`
+	IA         string    `json:"ia,omitempty"` // the AI its pilot works with ("Claude", "DeepSeek"), 4.0.0; never a key
 	Phase      string    `json:"phase,omitempty"`
 	Cycle      int64     `json:"cycle,omitempty"`
 	Jalon      string    `json:"jalon,omitempty"` // the milestone it holds ("cadrage", "livraison" for the framing, the delivery)
@@ -234,6 +235,7 @@ func contexteGH(projet string) (d, miroir string, r reglagesGH, err error) {
 // from the pilot), kept apart so that neither overwrites the other's part.
 type etatLocalPC struct {
 	Pilote     bool   `json:"pilote"`
+	IA         string `json:"ia,omitempty"`
 	Jalon      string `json:"jalon,omitempty"`
 	JalonTitre string `json:"jalon_titre,omitempty"`
 	Depuis     string `json:"depuis,omitempty"`
@@ -243,6 +245,9 @@ func lireEtatLocalPC(d string) etatLocalPC {
 	var e etatLocalPC
 	if b, err := os.ReadFile(d + "/pcs-pilote"); err == nil {
 		e.Pilote = strings.TrimSpace(string(b)) == "1"
+	}
+	if b, err := os.ReadFile(d + "/pcs-ia"); err == nil {
+		e.IA = coupeOctets(strings.TrimSpace(string(b)), 40)
 	}
 	if b, err := os.ReadFile(d + "/pcs-jalon"); err == nil {
 		p := strings.SplitN(strings.TrimRight(string(b), "\n"), "\t", 3)
@@ -260,7 +265,7 @@ func presenceLocalePC(projet, d string) PresencePC {
 	p := PresencePC{ID: m.ID, Nom: m.Nom, Capacites: m.Capacites, Mots: m.Mots, Version: versionAthanor,
 		Maj: time.Now().UTC().Format(time.RFC3339), Pilote: e.Pilote, Moi: true, Refus: lireRefusPC(d)}
 	if e.Pilote {
-		p.Jalon, p.JalonTitre, p.Depuis = e.Jalon, e.JalonTitre, e.Depuis
+		p.IA, p.Jalon, p.JalonTitre, p.Depuis = e.IA, e.Jalon, e.JalonTitre, e.Depuis
 		if st, ok := (Projet{Dossier: projet}).LireEtat(); ok {
 			p.Phase, p.Cycle = st.Phase, st.Cycle
 		}

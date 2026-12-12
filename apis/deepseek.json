@@ -1,0 +1,27 @@
+{
+  "name": "DeepSeek",
+  "format": "anthropic",
+  "url": "https://api.deepseek.com/anthropic",
+  "models": {
+    "opus": "deepseek-v4-pro[1m]",
+    "sonnet": "deepseek-flash[1m]",
+    "haiku": "deepseek-flash"
+  },
+  "model_list": ["deepseek-v4-pro", "deepseek-flash"],
+  "prices": {
+    "deepseek-v4-pro": { "input": 1.32, "output": 3.96, "cache_read": 0.044 },
+    "deepseek-flash": { "input": 0.3, "output": 1.2, "cache_read": 0.006 }
+  },
+  "errors": {
+    "refused": ["Authentication Fails"],
+    "empty": ["Insufficient Balance"],
+    "wait": ["Rate Limit Reached", "Server Overloaded"]
+  },
+  "web_search": true,
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432"
+  },
+  "note": "Prices counted at the daytime rate (lower at night). deepseek-v4-pro does not see images.",
+  "key_page": "https://platform.deepseek.com/api_keys",
+  "docs": "https://api-docs.deepseek.com/guides/anthropic_api"
+}

@@ -1,6 +1,6 @@
 package main
 
-// Several connections to Claude (Settings › Claude › Connections): subscriptions and API keys, each with a name, on
+// Several connections to Claude (Settings › AI › AI connections): subscriptions and API keys, each with a name, on
 // or off, in an order of priority. They live in the tool folder's .env.connexions (0600; a ".env.*" name, so the
 // guards keep it from Claude like .env). The first one on is copied into .env (CLAUDE_AUTH and its token or key):
 // everything that reads .env (the chat, health, the terminal, configurer) goes on with it.
@@ -30,9 +30,14 @@ import (
 type ConnexionClaude struct {
 	ID     string `json:"id"`
 	Nom    string `json:"nom"`
-	Type   string `json:"type"` // subscription, api
+	Type   string `json:"type"` // subscription, api, ia
 	Secret string `json:"secret"`
-	Actif  bool   `json:"actif"`
+	Fiche  string `json:"fiche,omitempty"` // ia: the AI service's fiche (ia_fiches.go)
+	// ia: this key's own models (opus, sonnet, haiku), over its fiche's; only those that differ (ficheConnexion)
+	Modeles map[string]string `json:"modeles,omitempty"`
+	// ia: the most context, in tokens, of its model for each level, over its fiche's window (contextesDeLaCle)
+	Contextes map[string]int `json:"contextes,omitempty"`
+	Actif     bool           `json:"actif"`
 	// its own limit (0: none): a subscription's percent of any window, an API key's dollars spent on it since
 	// BudgetDepuis (set when the budget is first given, and by Count again from now)
 	Seuil        int     `json:"seuil,omitempty"`
@@ -71,7 +76,7 @@ func depenseConnexion(kit, id string, depuis int64) float64 {
 
 // budgetPropreAtteint: an API key's own budget spent.
 func budgetPropreAtteint(kit string, c connexionClaude) bool {
-	return c.api() && c.BudgetPropre > 0 && depenseConnexion(kit, c.ID, c.DepuisPropre) >= c.BudgetPropre
+	return (c.api() || c.ia()) && c.BudgetPropre > 0 && depenseConnexion(kit, c.ID, c.DepuisPropre) >= c.BudgetPropre
 }
 
 // EtatConnexion: a connection at its limit until Jusqua (Unix seconds), and why. Seuil and Fenetre: the percent of the
@@ -99,7 +104,7 @@ func lireListeConnexions(kit string) []ConnexionClaude {
 	lireJSONFichier(fichierConnexions(kit), &d)
 	var l []ConnexionClaude
 	for _, c := range d.Liste {
-		if reIDConnexion.MatchString(c.ID) && (c.Type == modeConnexionAbonnement || c.Type == modeConnexionAPI) && c.Secret != "" {
+		if reIDConnexion.MatchString(c.ID) && (c.Type == modeConnexionAbonnement || c.Type == modeConnexionAPI || c.Type == modeConnexionIA && reIDFiche.MatchString(c.Fiche)) && c.Secret != "" {
 			l = append(l, c)
 		}
 	}
@@ -108,7 +113,7 @@ func lireListeConnexions(kit string) []ConnexionClaude {
 
 // secretChoisi: the token or the key the connection uses (the other one of .env stays unused).
 func (c connexionClaude) secretChoisi() string {
-	if c.api() {
+	if c.api() || c.ia() {
 		return c.Cle
 	}
 	return c.Jeton
@@ -123,7 +128,7 @@ func connexionsEffectivesLignes(lignes []LigneEnv, kit string, origine map[strin
 		return l
 	}
 	for _, x := range l {
-		if x.Actif {
+		if x.Actif && x.Type != modeConnexionIA { // .env holds the first Claude connection on (ecrireConnexions)
 			if x.Type == env.Mode && x.Secret == env.secretChoisi() {
 				return l
 			}
@@ -218,7 +223,9 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 		x := base
 		x.ID, x.Nom, x.Mode, x.Jeton, x.Cle = c.ID, c.Nom, c.Type, "", ""
 		x.SeuilPropre, x.BudgetPropre, x.DepuisPropre = c.Seuil, c.Budget, c.BudgetDepuis
-		if c.Type == modeConnexionAPI {
+		if c.Type == modeConnexionIA {
+			x.Cle, x.Fiche, x.IA = c.Secret, c.Fiche, ficheConnexion(kit, c)
+		} else if c.Type == modeConnexionAPI {
 			x.Cle = c.Secret
 		} else {
 			x.Jeton = c.Secret
@@ -237,8 +244,8 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 			if reprise == 0 || e.Jusqua < reprise {
 				reprise = e.Jusqua
 			}
-		} else if a, _ := budgetAtteint(kit, x); !a && !budgetPropreAtteint(kit, x) {
-			return ChoixConnexion{Connexion: x}
+		} else if a, _ := budgetAtteint(kit, x); !a && !budgetPropreAtteint(kit, x) && (!x.ia() || x.presente()) {
+			return ChoixConnexion{Connexion: x} // (an AI service whose fiche cannot be used waits like one at its limit)
 		}
 		if c.ID == actuel {
 			garde = c
@@ -328,7 +335,7 @@ type quotasLus struct {
 	quotas map[string]*EtatQuota
 }
 
-// fichierSondeQuota: a subscription's quota asked by Settings › Claude › Refresh (athanor quota sonde): Claude Code's
+// fichierSondeQuota: a subscription's quota asked by Settings › AI › Refresh (athanor quota sonde): Claude Code's
 // rate_limit_event of a tiny session on it.
 func fichierSondeQuota(kit, id string) string {
 	return filepath.Join(kit, "logs", "quota-sondes", id+".jsonl")
@@ -342,7 +349,7 @@ func oublierQuotasConnexions() {
 }
 
 // quotasParConnexion: each connection's latest quota report (connection id → quota), from the newest cycle logs of
-// these projects and the Refresh of Settings › Claude, the newest of the two; cached a few seconds like quotaActuel.
+// these projects and the Refresh of Settings › AI, the newest of the two; cached a few seconds like quotaActuel.
 func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 	quotasConnMu.Lock()
 	defer quotasConnMu.Unlock()
@@ -428,7 +435,7 @@ func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) 
 	return l
 }
 
-// apiConnexionsQuotas: POST /api/connexions/quotas, Settings › Claude › Refresh: every subscription's quota asked now
+// apiConnexionsQuotas: POST /api/connexions/quotas, Settings › AI › Refresh: every subscription's quota asked now
 // (a tiny Haiku session on each, at the same time), then the list with them.
 func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
 	k := s.kitCourant()
@@ -457,7 +464,7 @@ func (s *Serveur) apiConnexionsQuotas(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"message_key": cle, "args": []string{strings.Join(echecs, " · ")}, "liste": s.vueConnexions(false)})
 }
 
-// ----------------------------------------------------------------------------- Settings › Claude › Connections
+// ----------------------------------------------------------------------------- Settings › AI › AI connections
 
 // ConnexionVue: a connection as the page shows it: never its secret, its last 4 characters.
 type ConnexionVue struct {
@@ -475,6 +482,12 @@ type ConnexionVue struct {
 	Depense  float64 `json:"depense,omitempty"` // an API key: spent on it since its budget's count started
 	// a subscription: its latest quota (a cycle that ran on it, or Refresh)
 	Quota *EtatQuota `json:"quota,omitempty"`
+	// an AI service: its fiche, and what went wrong on it last (cleared once it answers again)
+	Service   *VueService       `json:"service,omitempty"`
+	Panne     *PanneConnexion   `json:"panne,omitempty"`
+	Modeles   map[string]string `json:"modeles,omitempty"`   // its own models, over its service's (Service.Modeles)
+	Contextes map[string]int    `json:"contextes,omitempty"` // its models' own context, over its service's (Service.Contextes)
+	SansCle   bool              `json:"sans_cle,omitempty"`  // a server of yours, added with no key
 }
 
 // vueConnexions: the list, each secret's end only (montrer: whole, for apiSecrets).
@@ -486,7 +499,7 @@ func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 	s.mu.Lock()
 	projets := append([]Projet{}, s.config.Projets...)
 	s.mu.Unlock()
-	quotas := quotasParConnexion(kit, projets)
+	quotas, pannes := quotasParConnexion(kit, projets), lirePannes(kit)
 	l := []ConnexionVue{}
 	for _, c := range connexionsEffectivesLignes(lignes, kit, nil) {
 		v := ConnexionVue{ID: c.ID, Nom: c.Nom, Type: c.Type, Actif: c.Actif,
@@ -498,7 +511,17 @@ func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 			v.Apercu = "…" + string([]rune(c.Secret)[n-4:])
 		}
 		v.Seuil, v.Budget = c.Seuil, c.Budget
-		if c.Type == modeConnexionAPI {
+		if c.Type == modeConnexionIA {
+			v.Depense = depenseConnexion(kit, c.ID, c.BudgetDepuis)
+			v.Service, v.Modeles, v.Contextes = vueService(kit, c.Fiche), c.Modeles, c.Contextes
+			// a server of yours added with no key: its stand-in is its fiche's id (its base's before this view)
+			if c.Secret == c.Fiche || v.Service.Heberge && c.Secret == strings.TrimRight(c.Fiche, "-0123456789") {
+				v.Apercu, v.SansCle = "", true
+			}
+			if p, ok := pannes[c.ID]; ok {
+				v.Panne = &p
+			}
+		} else if c.Type == modeConnexionAPI {
 			v.Depense = depenseConnexion(kit, c.ID, c.BudgetDepuis)
 		} else {
 			v.Quota = quotas[c.ID]
@@ -517,7 +540,7 @@ func (s *Serveur) apiConnexions(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, map[string]any{"liste": s.vueConnexions(false), "limites": s.limitesConnexions(""), "intelligent": vueQuotaIntelligent(s.kitCourant().Racine)})
 }
 
-// LimitesConnexionVue: a card of Settings › Claude › Quota limits (or of a project's settings): a subscription on, and
+// LimitesConnexionVue: a card of Settings › AI › Quota limits (or of a project's settings): a subscription on, and
 // its limit for each window. ID "": no list of connections, the limits of every connection (as before 3.2.3).
 type LimitesConnexionVue struct {
 	ID     string                `json:"id"`
@@ -591,9 +614,14 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		Nom    *string  `json:"nom"`
 		Type   string   `json:"type"`
 		Secret string   `json:"secret"`
+		Fiche  string   `json:"fiche"` // ia: the AI service's fiche
 		Actif  *bool    `json:"actif"`
 		Seuil  *int     `json:"seuil"`  // 0: as the rules
 		Budget *float64 `json:"budget"` // 0: none
+		// ia: the key's models (opus, sonnet, haiku); one empty or the fiche's own is the fiche's
+		Modeles *map[string]string `json:"modeles"`
+		// ia: the most context of each level's model, in tokens; 0 or the fiche's own is the fiche's
+		Contextes *map[string]int `json:"contextes"`
 	}
 	if lireCorps(r, &c) != nil {
 		s.erreur(w, http.StatusBadRequest, "Invalid request")
@@ -604,7 +632,8 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		*c.Nom = strings.TrimSpace(*c.Nom)
 	}
 	if (c.Nom != nil && (utf8.RuneCountInString(*c.Nom) > 60 || strings.ContainsAny(*c.Nom, "\r\n"))) || strings.ContainsAny(c.Secret, "\r\n\t ") || len(c.Secret) > 600 ||
-		c.Seuil != nil && (*c.Seuil < 0 || *c.Seuil > 100) || c.Budget != nil && !(*c.Budget >= 0 && *c.Budget <= 1e6) {
+		c.Seuil != nil && (*c.Seuil < 0 || *c.Seuil > 100) || c.Budget != nil && !(*c.Budget >= 0 && *c.Budget <= 1e6) || c.Modeles != nil && !modelesValides(*c.Modeles) ||
+		c.Contextes != nil && !contextesValides(*c.Contextes) {
 		s.erreur(w, http.StatusBadRequest, "Invalid setting")
 		return
 	}
@@ -619,11 +648,35 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 	}
 	switch c.Action {
 	case "ajouter":
-		if c.Type != modeConnexionAbonnement && c.Type != modeConnexionAPI || c.Secret == "" {
+		if c.Type != modeConnexionAbonnement && c.Type != modeConnexionAPI && c.Type != modeConnexionIA {
+			s.erreur(w, http.StatusBadRequest, "Invalid setting")
+			return
+		}
+		var f FicheIA
+		if c.Type == modeConnexionIA {
+			var ok bool
+			if f, ok = ficheIA(kit, c.Fiche); !ok || !f.utilisable() {
+				s.erreur(w, http.StatusBadRequest, "Unknown AI service")
+				return
+			}
+			if c.Secret == "" && (f.Heberge || f.Locale) { // a server of yours with no key: Claude Code needs one, any
+				c.Secret = f.ID
+			}
+		}
+		if c.Secret == "" {
 			s.erreur(w, http.StatusBadRequest, "Invalid setting")
 			return
 		}
 		x := ConnexionClaude{ID: aleatoire(4), Type: c.Type, Secret: c.Secret, Actif: true}
+		if c.Type == modeConnexionIA {
+			x.Fiche = c.Fiche
+			if c.Modeles != nil {
+				x.Modeles = modelesDeLaCle(f, *c.Modeles)
+			}
+			if c.Contextes != nil {
+				x.Contextes = contextesDeLaCle(f, *c.Contextes)
+			}
+		}
 		if c.Nom != nil {
 			x.Nom = *c.Nom
 		}
@@ -638,6 +691,22 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		if c.Seuil != nil {
 			l[i].Seuil = *c.Seuil
 		}
+		if c.Modeles != nil {
+			if l[i].Type != modeConnexionIA {
+				s.erreur(w, http.StatusBadRequest, "Invalid setting")
+				return
+			}
+			f, _ := ficheIA(kit, l[i].Fiche)
+			l[i].Modeles = modelesDeLaCle(f, *c.Modeles)
+		}
+		if c.Contextes != nil {
+			if l[i].Type != modeConnexionIA {
+				s.erreur(w, http.StatusBadRequest, "Invalid setting")
+				return
+			}
+			f, _ := ficheIA(kit, l[i].Fiche)
+			l[i].Contextes = contextesDeLaCle(f, *c.Contextes)
+		}
 		if c.Budget != nil { // a first budget counts from now; a budget changed later keeps its count
 			if l[i].Budget == 0 && *c.Budget > 0 {
 				l[i].BudgetDepuis = time.Now().Unix()
@@ -647,9 +716,11 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		if c.Secret != "" { // a new token or key (renewed, another account): its old limit is not its own
 			l[i].Secret = c.Secret
 			marquerConnexion(kit, l[i].ID, 0, 0, "", "")
+			effacerPanne(kit, l[i].ID)                     // nor what went wrong with the old key
 			_ = os.Remove(fichierSondeQuota(kit, l[i].ID)) // nor its quota
 		}
 	case "supprimer":
+		effacerPanne(kit, l[i].ID)
 		l = slices.Delete(l, i, i+1)
 	case "monter", "descendre":
 		j := i - 1
@@ -661,6 +732,7 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		}
 	case "liberer":
 		marquerConnexion(kit, c.ID, 0, 0, "", "")
+		effacerPanne(kit, c.ID)
 	case "zero": // credit added to that key: its spend counted again from now
 		l[i].BudgetDepuis = time.Now().Unix()
 		marquerConnexion(kit, c.ID, 0, 0, "", "")
@@ -697,14 +769,15 @@ func listeAEcrire(kit string) []ConnexionClaude {
 	return l
 }
 
-// ecrireConnexions: the list saved, then its first connection on copied into .env (none on: .env's token and key
-// emptied, the pilots wait for one).
+// ecrireConnexions: the list saved, then its first Claude connection on copied into .env (none on: .env's token and
+// key emptied, the pilots wait for one). An AI service never goes into .env: what reads .env alone (health, the
+// configure command, an older Athanor) only knows Claude's two kinds.
 func ecrireConnexions(kit string, l []ConnexionClaude) error {
 	if err := ecrireJSONFichier(fichierConnexions(kit), map[string]any{"liste": l}, 0o600); err != nil {
 		return err
 	}
 	v := map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "", "ANTHROPIC_API_KEY": ""}
-	if i := slices.IndexFunc(l, func(x ConnexionClaude) bool { return x.Actif }); i >= 0 {
+	if i := slices.IndexFunc(l, func(x ConnexionClaude) bool { return x.Actif && x.Type != modeConnexionIA }); i >= 0 {
 		v["CLAUDE_AUTH"] = l[i].Type
 		if l[i].Type == modeConnexionAPI {
 			v["ANTHROPIC_API_KEY"] = l[i].Secret

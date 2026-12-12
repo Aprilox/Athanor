@@ -75,8 +75,12 @@ func sessionChat(kit, projet, id, mode, modele, session string) int {
 	for _, d := range dossiers {
 		args = append(args, "--add-dir", d.Chemin)
 	}
+	cx := connexionCourante(kit, projet) // the one chargerEnvKit put in this process's environment
 	if modele != "" {
-		args = append(args, "--model", modele)
+		args = append(args, "--model", modelePourConnexion(kit, cx, modele))
+	}
+	if internet && cx.ia() && cx.IA != nil && !cx.IA.RechercheWeb { // the web through the search MCP (ia_connexion.go)
+		args = ajouterValeurOption(argsIA(cx, args, ""), "--allowedTools", "mcp__athanor-web")
 	}
 	if session != "" {
 		args = append(args, "--resume", session)
@@ -160,7 +164,7 @@ func lancerAmeliorer(args []string) int {
 	}
 	a := []string{"-p", string(consigne), "--max-turns", "1", "--output-format", "json"}
 	if m := os.Getenv("MODEL"); m != "" {
-		a = append(a, "--model", m)
+		a = append(a, "--model", modeleSelonEnv(m))
 	}
 	ctx, fin := context.WithTimeout(context.Background(), 240*time.Second)
 	defer fin()
@@ -170,8 +174,8 @@ func lancerAmeliorer(args []string) int {
 	var sortie bytes.Buffer
 	c.Stdout, c.Stderr = &sortie, os.Stderr
 	err = c.Run()
-	texte, cout, _ := reponseJSONClaude(sortie.String()) // the answer on stdout, its cost counted (API mode)
-	noterDepenseCourte(cout, "Improve")
+	texte, _, _ := reponseJSONClaude(sortie.String()) // the answer on stdout, its cost counted (API mode)
+	noterDepenseCourte(sortie.String(), "Improve")
 	fmt.Print(texte)
 	if err != nil {
 		if ctx.Err() != nil {

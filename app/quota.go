@@ -206,7 +206,7 @@ func lireReglesQuota(k Kit) map[string]RegleQuota {
 	return out
 }
 
-// fichierReglesConnexions: Settings › Claude's limits of each connection (id → window → rule), over the limits of every
+// fichierReglesConnexions: Settings › AI's limits of each connection (id → window → rule), over the limits of every
 // connection (quota-arret.json, the only ones before 3.2.3). A rule at 0 is "no limit": the whole quota.
 func fichierReglesConnexions(fichierRegles string) string {
 	return filepath.Join(filepath.Dir(fichierRegles), "quota-arret-connexions.json")
@@ -228,7 +228,7 @@ func lireReglesConnexions(fichierRegles string) map[string]map[string]RegleQuota
 var reglesQuotaMu sync.Mutex
 
 // apiReglesQuota: POST /api/quota/arret {fenetre, seuil, action, connexion}: a limit of Settings, the connection's own
-// when connexion names one of Settings › Claude › Connections (seuil 0: no limit on it), else every connection's.
+// when connexion names one of Settings › AI › AI connections (seuil 0: no limit on it), else every connection's.
 func (s *Serveur) apiReglesQuota(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		Fenetre   string `json:"fenetre"`

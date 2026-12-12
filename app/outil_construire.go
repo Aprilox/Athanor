@@ -158,7 +158,7 @@ func lancerConstruire(args []string) int {
 	return 0
 }
 
-// archiverKit: the tar.gz of what a kit folder needs besides the executable: template/, env.example (the
+// archiverKit: the tar.gz of what a kit folder needs besides the executable: template/, apis/, env.example (the
 // tool's .env.example), LICENSE and the Go sources of app/ (not the executables, nor embarque/). Fixed
 // dates and order: the same sources always give the same archive.
 func archiverKit(racine, sortie string) error {
@@ -187,6 +187,9 @@ func archiverKit(racine, sortie string) error {
 	}
 	tout := func(string, fs.DirEntry) bool { return true }
 	if err := ajouter(filepath.Join(racine, "template"), "template/", tout); err != nil {
+		return err
+	}
+	if err := ajouter(filepath.Join(racine, "apis"), "apis/", tout); err != nil && !os.IsNotExist(err) { // the AIs other than Claude (ia_fiches.go)
 		return err
 	}
 	if err := ajouter(filepath.Join(racine, "app"), "app/", func(rel string, d fs.DirEntry) bool {

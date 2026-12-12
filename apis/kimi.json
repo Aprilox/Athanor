@@ -1,0 +1,27 @@
+{
+  "name": "Kimi (Moonshot)",
+  "format": "anthropic",
+  "url": "https://api.moonshot.ai/anthropic",
+  "models": {
+    "opus": "kimi-k3[1m]",
+    "sonnet": "kimi-k3[1m]",
+    "haiku": "kimi-k3[1m]"
+  },
+  "model_list": ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"],
+  "prices": {
+    "kimi-k3": { "input": 3, "output": 15, "cache_read": 0.3 },
+    "kimi-k3.1-pro": { "input": 2, "output": 10, "cache_read": 0.2 },
+    "kimi-k3.1-pro-highspeed": { "input": 4, "output": 20 }
+  },
+  "errors": {
+    "refused": ["invalid_authentication_error", "incorrect_api_key_error"],
+    "empty": ["exceeded_current_quota_error", "Token quota is insufficient"],
+    "wait": ["rate_limit_reached_error", "engine_overloaded_error"]
+  },
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000"
+  },
+  "note": "A key of platform.kimi.ai (international). A key of the China platform works only on api.moonshot.cn: copy this file into local/apis/ with that address.",
+  "key_page": "https://platform.kimi.ai/console/api-keys",
+  "docs": "https://platform.kimi.ai/docs/guide/claude-code-kimi.md"
+}

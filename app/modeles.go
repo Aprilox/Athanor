@@ -35,6 +35,8 @@ func modelesConnus(k Kit) []string {
 		}
 	}
 	sort.Slice(noms, func(a, b int) bool { return noms[a] > noms[b] }) // newest version numbers first, roughly
+	// 4.0.0: never another AI service's models here: each key chooses its own for the levels (Settings › AI › AI
+	// connections), which these settings name, whatever the AI
 	return append(append([]string{}, aliasModeles...), noms...)
 }
 

@@ -1,0 +1,26 @@
+{
+  "name": "Qwen (Alibaba Model Studio)",
+  "format": "anthropic",
+  "url": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
+  "models": {
+    "opus": "qwen3.7-max",
+    "sonnet": "qwen3.7-max",
+    "haiku": "qwen3.6-flash"
+  },
+  "model_list": ["qwen4-max", "qwen3.7-plus", "qwen3.8-flash"],
+  "prices": {
+    "qwen4-max": { "input": 1.5, "output": 4.5 },
+    "qwen3.7-max": { "input": 2.5, "output": 7.5 },
+    "qwen3.7-plus": { "input": 0.4, "output": 1.6 },
+    "qwen3.8-flash": { "input": 0.15, "output": 0.47 },
+    "qwen3.6-flash": { "input": 0.25, "output": 1.5 }
+  },
+  "errors": {
+    "refused": ["InvalidApiKey", "invalid_api_key"],
+    "empty": ["good standing", "Arrearage", "free tier of the model has been exhausted"],
+    "wait": ["Throttling", "limit_requests"]
+  },
+  "note": "A pay-as-you-go sk- key of the international (Singapore) region. Coding Plan: https://coding-intl.dashscope.aliyuncs.com/apps/anthropic with qwen3.7-plus, in a copy of this file in local/apis/.",
+  "key_page": "https://modelstudio.console.alibabacloud.com/",
+  "docs": "https://www.alibabacloud.com/help/en/model-studio/claude-code"
+}

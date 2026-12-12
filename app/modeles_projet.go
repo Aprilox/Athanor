@@ -1,7 +1,7 @@
 package main
 
 // A project's own models (Manage › Working mode › Models): each of the six model settings can be set for one
-// project, in its .athanor/.env, beside its working modes. Left empty, a project follows Settings › Claude.
+// project, in its .athanor/.env, beside its working modes. Left empty, a project follows Settings › AI.
 // The pilot reads them at the start of each cycle, so a change applies from the next cycle, without a restart.
 // The file is in the workshop, which Claude can write: a value is kept only when it looks like a model name.
 

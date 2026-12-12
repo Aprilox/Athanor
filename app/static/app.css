@@ -757,8 +757,8 @@ details[open] summary { margin-bottom: 10px; }
 .quota-ordre .badge.ok { color: var(--ok); border-color: var(--ok); }
 .quota-prevision { margin-top: 2px; }
 .qi-cles { display: grid; gap: 6px; }
-/* Settings › Claude › Connections: one line per connection, in their order of priority */
-.cx-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+/* Settings › AI › AI connections: one card per connection, in their order of priority */
+.cx-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
 /* Quota limits: one card per subscription on (Settings › Claude, a project's settings), a line per window */
 .carte-limites { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; container-type: inline-size; }
 .carte-limites + .carte-limites { margin-top: 10px; }
@@ -769,12 +769,31 @@ details[open] summary { margin-bottom: 10px; }
 .carte-limites select { max-width: 100%; min-width: 0; }
 /* the card's own width (Manage's column is narrow on a wide screen): what follows the select goes under it */
 @container (max-width: 700px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr) max-content; } .carte-limites .suite-limite { grid-column: 1 / -1; } }
-.cx-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+/* a card: its name and switch; what it is; its models or its quota/budget; its buttons under a line */
+.cx-ligne { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; container-type: inline-size; }
+.cx-ligne.cx-utilisee { border-color: var(--accent); }
 .cx-ligne.cx-off { opacity: .65; }
-.cx-ligne .cx-voir { flex-basis: 100%; margin: 2px 0 0; } /* Show secrets: the whole token in a box to copy, under its line */
-.cx-ligne .cx-nom, .cx-ligne .cx-secret, .cx-ajout input { width: 14em; max-width: 100%; flex: 0 1 14em; }
-.cx-ligne .cx-budget { width: 9em; flex: 0 1 9em; }
-.cx-ajout { flex-wrap: wrap; gap: 8px; }
+.cx-tete, .cx-rangee, .cx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.cx-rang { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); }
+.cx-utilisee .cx-rang { background: var(--accent); color: var(--bg); }
+/* a computer: the name, then what the key is in the space before its switch; a phone: what it is on the line under */
+.cx-ligne .cx-nom { flex: 0 1 16em; min-width: 0; font-weight: 600; }
+.cx-genre { min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 560px) { .cx-ligne .cx-nom { flex: 1 1 8em; } .cx-genre, .cx-badge { order: 1; } .cx-genre { flex-basis: 100%; } }
+.cx-niveaux { gap: 4px 16px; }
+.cx-niveaux > span, .cx-rangee code { overflow-wrap: anywhere; min-width: 0; }
+.cx-actions { gap: 6px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+/* Change the key: the field across the card, its buttons at its end */
+.cx-cle-edit { display: grid; gap: 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.cx-cle-champ { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cx-cle-champ input { flex: 1 1 20em; min-width: 0; }
+.cx-ligne .cx-voir { margin: 2px 0 0; } /* Show secrets: the whole token in a box to copy, under its card */
+.cx-ligne .cx-budget { width: 13em; flex: 0 1 13em; }
+.cx-essais { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
+.cx-essais li { overflow-wrap: anywhere; }
+.cx-essais .ok > .ic { color: var(--ok); }
+.cx-essais .echec > .ic { color: var(--erreur); }
+.cx-quoi { display: block; }
 .quota-arret input[type=text] { width: 80px; }
 .quota-ligne.haut .barre i { background: var(--attention); }
 .quota-ligne.plein .barre i { background: var(--erreur); }
@@ -940,6 +959,8 @@ textarea.en-attente { opacity: .55; }
 .reglage[hidden], .avert-connexion[hidden] { display: none; }
 .avert-connexion { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--attention); background: color-mix(in srgb, var(--attention) 10%, transparent); border-radius: 6px; line-height: 1.5; }
 .avert-connexion b { color: var(--attention); }
+/* 3.7.0: Claude Code the engine, the AI chosen by the connection (Settings › AI › AI connections) */
+.cx-info { margin: 0 0 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 6px; line-height: 1.5; }
 .reglage .cle { font-family: var(--mono); font-size: 13px; font-weight: 600; }
 .reglage .aide { color: var(--muted); font-size: 12.5px; }
 .reglage .nom-reglage { font-weight: 600; }
@@ -1090,6 +1111,44 @@ input.large { flex: 1; min-width: 200px; width: auto; }
 
 /* For you: tasks only the user can do */
 .pastille-alerte { background: var(--attention); color: var(--sur-attention); }
+.pastille.pastille-erreur, .nav nav a .pastille.pastille-erreur { background: var(--erreur); color: #fff; }
+/* 3.7.0: the red trail to an AI connection in trouble (Settings' summary, its line) */
+.point-erreur { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--erreur); margin-left: 6px; vertical-align: middle; }
+.cx-ligne.cx-panne { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
+.cx-panne-texte { flex-basis: 100%; }
+/* Add a connection: one form, a label column then the field; what the kind does not need hidden (majFormIA) */
+.cx-nouvelle { display: grid; gap: 10px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; container-type: inline-size; }
+.cx-nouvelle h3 { margin: 0 0 2px; font-size: 15px; }
+.cx-nouvelle [hidden] { display: none !important; }
+#cx-perso { display: grid; gap: 10px; }
+.cx-genres { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 4px; }
+.cx-groupe { display: grid; grid-template-rows: auto 1fr; gap: 6px; }
+.cx-groupe-titre { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cx-cartes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } /* Claude's two one under the other; the other AIs' one as tall as both */
+.cx-carte { border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: inherit; font: inherit; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cx-carte:hover { border-color: var(--muted); }
+.cx-carte.actif { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
+.cx-carte b { font-size: 14.5px; }
+.cx-carte span { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.cx-champ { display: grid; grid-template-columns: 11em minmax(0, 1fr); align-items: start; gap: 4px 12px; }
+.cx-champ > label { font-size: 13.5px; padding-top: 10px; } /* level with the field's text, above its help */
+.cx-valeur { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.cx-valeur > select, .cx-valeur > input { flex: 0 1 26em; min-width: 0; max-width: 100%; }
+.cx-valeur > p { flex-basis: 100%; }
+.cx-resultat { flex-basis: 100%; padding: 8px 10px; border-left: 3px solid var(--line); border-radius: 6px; line-height: 1.45; }
+.cx-resultat:empty { display: none; }
+.cx-resultat.ok { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.cx-resultat.echec { border-left-color: var(--erreur); background: color-mix(in srgb, var(--erreur) 12%, transparent); }
+.cx-modeles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1 1 100%; min-width: 0; } /* the three levels on one line, Read the models under them */
+.cx-modeles input { min-width: 0; }
+/* a key's Models (4.0.0): its three levels under its line, an empty field showing the service's model in grey */
+.cx-modeles-resume { overflow-wrap: anywhere; }
+.cx-modeles-edit { flex-basis: 100%; display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; container-type: inline-size; }
+.cx-modeles-edit label { display: grid; gap: 3px; min-width: 0; }
+.cx-niveau { display: grid; gap: 6px; min-width: 0; } /* a level: its model, its max context under it */
+.cx-modeles-edit .ligne { gap: 6px; flex-wrap: wrap; }
+@container (max-width: 520px) { .cx-modeles-edit .cx-modeles { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 560px) { .cx-genres, .cx-champ, .cx-modeles { grid-template-columns: minmax(0, 1fr); } .cx-valeur > select, .cx-valeur > input { flex-basis: 100%; } }
 .pv-bandeau { display: block; text-decoration: none; color: inherit; border-color: var(--attention); }
 .pv-bandeau:hover { filter: brightness(1.1); }
 .bandeau-raccourci { border-color: var(--accent); }

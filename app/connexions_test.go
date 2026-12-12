@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Settings › Claude › Connections: .env's connection taken into the list (its unused key kept, off), the order, the
+// Settings › AI › AI connections: .env's connection taken into the list (its unused key kept, off), the order, the
 // project's choice, the switch at a limit, .env's own connection changed elsewhere, and never a secret in an answer.
 func TestConnexionsListeEtBascule(t *testing.T) {
 	kit := t.TempDir()
@@ -91,7 +91,7 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	if len(v) != 4 || !v[0].Fichier || !v[0].Utilisee || v[0].Apercu != "…al-3" {
 		t.Fatalf("the list with .env's own: %+v", v)
 	}
-	// Show secrets (Settings › Claude): never in a GET; POST /api/secrets, with Athanor's password once there is one
+	// Show secrets (Settings › AI): never in a GET; POST /api/secrets, with Athanor's password once there is one
 	w := httptest.NewRecorder()
 	s.apiConnexions(w, httptest.NewRequest("GET", "/api/connexions?secrets=1", nil))
 	if strings.Contains(w.Body.String(), "jeton-terminal-3") {
@@ -174,7 +174,7 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	if u("un") != 0.77 || u("deux") != 0.42 {
 		t.Fatalf("each connection's newest report: un %v, deux %v", u("un"), u("deux"))
 	}
-	// Settings › Claude › Refresh: its report, newer than the cycles', in their place; an older one does not count
+	// Settings › AI › Refresh: its report, newer than the cycles', in their place; an older one does not count
 	ecrireFichier(t, fichierSondeQuota(kit, "deux"), evt(0.05), 0o644)
 	ecrireFichier(t, fichierSondeQuota(kit, "un"), evt(0.01), 0o644)
 	_ = os.Chtimes(fichierSondeQuota(kit, "un"), time.Now().Add(-5*time.Hour), time.Now().Add(-5*time.Hour))
@@ -184,7 +184,7 @@ func TestConnexionsCleEtQuotas(t *testing.T) {
 	}
 }
 
-// Settings › Claude › Refresh: athanor quota sonde runs a tiny session on that subscription's token alone (never the
+// Settings › AI › Refresh: athanor quota sonde runs a tiny session on that subscription's token alone (never the
 // first one's, never an API key) and keeps Claude Code's rate_limit_event, which then is that connection's quota.
 func TestQuotaSonde(t *testing.T) {
 	if runtime.GOOS == "windows" {

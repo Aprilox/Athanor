@@ -246,7 +246,7 @@ func TestArchiverKitDuDepot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"template/CLAUDE.md", "template/.claude/agents/scout.md", "env.example", "LICENSE", "app/go.mod", "app/main.go", "app/static/app.js", "app/third_party/go-webview2/go.mod", "app/winres/athanor.rc", "app/catalogue.json"} {
+	for _, n := range []string{"template/CLAUDE.md", "template/.claude/agents/scout.md", "env.example", "LICENSE", "app/go.mod", "app/main.go", "app/static/app.js", "app/third_party/go-webview2/go.mod", "app/winres/athanor.rc", "app/catalogue.json", "apis/_example.json", "apis/deepseek.json"} {
 		if _, ok := fichiers[n]; !ok {
 			t.Errorf("%s missing from the archive", n)
 		}

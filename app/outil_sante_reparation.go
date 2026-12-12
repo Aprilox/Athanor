@@ -39,14 +39,14 @@ func lancerReparation(args []string) int {
 	a := []string{"-p", string(consigne), "--permission-mode", "bypassPermissions", "--permission-prompts", "none",
 		"--output-format", "stream-json", "--verbose", "--max-turns", "80"}
 	if modele != "" {
-		a = append(a, "--model", modele)
+		a = append(a, "--model", modeleSelonEnv(modele))
 	}
 	// no MCP server of the user's in a repair
 	if aide, _ := sortieDe(30*time.Second, claude, "--help"); strings.Contains(aide, "--strict-mcp-config") {
 		a = append(a, "--strict-mcp-config")
 	}
 	if s := os.Getenv("FALLBACK_MODEL"); s != "" && s != modele {
-		a = append(a, "--fallback-model", s)
+		a = append(a, "--fallback-model", modeleSelonEnv(s))
 	}
 	// no claude.ai connectors (Shopify, Gmail…), nothing in the background
 	_ = os.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")

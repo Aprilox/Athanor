@@ -1,0 +1,21 @@
+{
+  "name": "Ollama",
+  "format": "anthropic",
+  "url": "http://localhost:11434",
+  "models": {
+    "sonnet": "qwen3.5"
+  },
+  "prices": {
+    "*": {
+      "input": 0,
+      "output": 0
+    }
+  },
+  "self_hosted": true,
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "64000"
+  },
+  "note": "Free, on this computer or another of yours: install Ollama, then ollama pull a model with tools, its context at 64K at least (OLLAMA_CONTEXT_LENGTH=64000). Address and models chosen here, no key. A small model (a few billion parameters) skips steps of the method: take the largest you can run well.",
+  "key_page": "https://ollama.com/download",
+  "docs": "https://docs.ollama.com/integrations/claude-code"
+}

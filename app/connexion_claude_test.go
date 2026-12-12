@@ -197,13 +197,26 @@ func TestReponseJSONClaude(t *testing.T) {
 	ancien := kitConnexion
 	kitConnexion = kit
 	t.Cleanup(func() { kitConnexion = ancien })
-	noterDepenseCourte(0.0027, "health check")
+	noterDepenseCourte(brut, "health check")
 	if d, n := depenseAPI(kit, 0); n != 1 || d != 0 { // 0.0027 $ rounds to 0.00 $, but it is counted
 		t.Fatalf("%v %d", d, n)
 	}
 	b, _ := os.ReadFile(fichierDepenses(kit))
 	if !strings.Contains(string(b), "\tapi\t0.0027\t\thealth check\n") {
 		t.Fatalf("%q", b)
+	}
+	// 4.0.0: on another AI, its service's prices, never Claude's (Ollama: free, so nothing counted)
+	c, err := os.ReadFile(filepath.Join("..", "apis", "ollama.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecrireFichier(t, filepath.Join(kit, "apis", "ollama.json"), string(c), 0o644)
+	if err := ecrireConnexions(kit, []ConnexionClaude{{ID: "o1", Type: modeConnexionIA, Fiche: "ollama", Secret: "ollama", Actif: true}}); err != nil {
+		t.Fatal(err)
+	}
+	noterDepenseCourte(`{"type":"result","total_cost_usd":0.0973,"modelUsage":{"ornith:9b":{"inputTokens":24000,"outputTokens":40}}}`, "health check")
+	if b2, _ := os.ReadFile(fichierDepenses(kit)); string(b2) != string(b) {
+		t.Fatalf("Claude's price counted on Ollama: %q", b2)
 	}
 }
 

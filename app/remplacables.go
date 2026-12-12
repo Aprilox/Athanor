@@ -2,7 +2,8 @@ package main
 
 // remplacables.go: the kit's replaceable texts. What is text stays text: the verified catalog (and, read by the pilot, the
 // instructions, guides and sub-agents of template/) can be repaired on a PC without recompiling: a file of
-// <kit>/local/ takes the place of the same one (local/app/catalogue.json, local/template/CLAUDE.md…).
+// <kit>/local/ takes the place of the same one (local/app/catalogue.json, local/template/CLAUDE.md…), and a fiche
+// of local/apis/ replaces or adds an AI (ia_fiches.go reads them itself: the pilot never sets racineTextes).
 // An update of the kit never writes into local/, so a repair made here is never lost; `athanor self-test`
 // lists what local/ replaces.
 
@@ -64,5 +65,5 @@ func remplacements(racine string) []string {
 
 // remplaceTexte: whether rel is one of the texts local/ may replace (the rest of local/ is ignored).
 func remplaceTexte(rel string) bool {
-	return rel == "app/catalogue.json" || strings.HasPrefix(rel, "template/")
+	return rel == "app/catalogue.json" || strings.HasPrefix(rel, "template/") || strings.HasPrefix(rel, "apis/")
 }

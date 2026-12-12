@@ -154,7 +154,7 @@ type EtatVue struct {
 	Windows     bool            `json:"windows"` // the app runs on Windows: WSL or native mode to choose
 	Systeme     string          `json:"systeme"` // runtime.GOOS: windows, linux, darwin (the Setup page's tabs)
 	Quota       *EtatQuota      `json:"quota,omitempty"`
-	// several subscriptions in Settings › Claude › Connections: each one's own quota (connexions.go)
+	// several subscriptions in Settings › AI › AI connections: each one's own quota (connexions.go)
 	QuotasConnexions []QuotaConnexion      `json:"quotas_connexions,omitempty"`
 	QuotaArret       map[string]RegleQuota `json:"quota_arret"`               // Settings' limits of the connection in use
 	QuotaArretCx     string                `json:"quota_arret_cx,omitempty"`  // its id ("": every connection's limits, no list)
@@ -198,6 +198,8 @@ type EtatVue struct {
 	Journee []PhaseJour `json:"journee,omitempty"`
 	// the pilot's waits for the quota reset (the Progress chart, pourquoi.go)
 	AttentesQuota []AttenteQuota `json:"attentes_quota,omitempty"`
+	// 4.0.0: the AI connections in trouble (a key refused, no credit, a fiche that cannot be used): red on Settings
+	PannesIA int `json:"pannes_ia,omitempty"`
 }
 
 func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +223,9 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	vue := EtatVue{KitValide: kit.Valide(), KitInstalle: kit.Installe(), Verrouille: verrou, MotDePasse: mdp, ChangerMdp: changerMdp, Maintenant: time.Now().Format("15:04"), DemandeVide: true, Langue: langue, Theme: theme, Accent: accent, NomApp: nomApp, Bienvenue: bienvenue, HubVu: hubVu, Tours: tours, Version: versionAthanor}
 	vue.Distant = appareilDe(r) != ""
+	if !verrou {
+		vue.PannesIA = compterPannesIA(kit.Racine)
+	}
 	if vue.VerrouDans = -1; !vue.Distant && !verrou {
 		vue.VerrouDans = verrouDans
 	}
@@ -870,6 +875,9 @@ func (s *Serveur) demarrerPilote(p Projet) (string, error) {
 	if err := demarrerKitDetache(s.kitCourant(), "start", optionFond(), p.Dossier); err != nil {
 		s.revoquerJetonProjet(p, "démarrage échoué")
 		return "", err
+	}
+	if len(p.LirePlan()) > 0 { // started again: no framing, the plan goes on
+		return "Pilot started: it goes on with the plan.", nil
 	}
 	return "Pilot started: the first cycle (framing) takes a few minutes.", nil
 }

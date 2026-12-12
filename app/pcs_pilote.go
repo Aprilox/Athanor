@@ -482,6 +482,7 @@ func (p *pilote) avantCyclePC() (attendre bool, message string) {
 		}
 		return false, ""
 	}
+	_ = ecrireFichierPrive(e.d+"/pcs-ia", p.connexionActuelle().nomIA()+"\n") // read just before (relireConnexion)
 	// the milestone it held, or let go when its pilot stopped: the team may have gone on with it meanwhile
 	// (its own unfinished work is then put aside); otherwise this computer goes on with it
 	loc := lireEtatLocalPC(e.d)

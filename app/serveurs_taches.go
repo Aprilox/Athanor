@@ -135,7 +135,7 @@ var tachesEnCours = struct {
 var instanceSessionsServeurs string
 
 var (
-	errClaudeNonConnecte = errors.New("Claude Code is not logged in where the pilot runs (/login, or Settings › Claude connection)")
+	errClaudeNonConnecte = errors.New("Claude Code is not logged in where the pilot runs (/login, or Settings › AI connection)")
 	errTacheArretee      = errors.New("stopped by the owner")
 	errTacheRevoquee     = errors.New("session token revoked")
 )

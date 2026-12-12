@@ -21,7 +21,7 @@ import (
 )
 
 // clesReglagesProjet: the settings a project may replace, in the page's order. A quota_<window> value is
-// "<percent>:<action>" (a rule of quota.go), "0" for no automatic stop; connexions: the ids of Settings › Claude ›
+// "<percent>:<action>" (a rule of quota.go), "0" for no automatic stop; connexions: the ids of Settings › AI ›
 // Connections it may use, in their order there ("": all of them, connexions.go); intelligent: the smart quota on ("1")
 // or off ("0") for it, continu: its Always go on on ("1") or off ("0"), intelligent_cles: the ids that play it for it
 // ("": Settings', quota_intelligent.go), leger: its lighter model's threshold (a percent left, "0": off for it).
@@ -72,7 +72,7 @@ func reglageValide(k Kit, cle, v string) bool {
 	return false
 }
 
-// cleEnvProjet: "env:KEY", a setting of Settings › Claude (the tool's .env) a project replaces for itself. Never the
+// cleEnvProjet: "env:KEY", a setting of Settings › AI (the tool's .env) a project replaces for itself. Never the
 // connection (its own list), the models (the project's Working mode) nor a secret.
 func cleEnvProjet(cle string) (string, bool) {
 	k, ok := strings.CutPrefix(cle, "env:")
@@ -80,7 +80,7 @@ func cleEnvProjet(cle string) (string, bool) {
 }
 
 // cleQuotaProjet: a project's own limit, "quota_WINDOW" for every connection (the only one before 3.2.3, and the one of
-// a single connection outside a list) or "quota_WINDOW@ID" for one connection of Settings › Claude › Connections.
+// a single connection outside a list) or "quota_WINDOW@ID" for one connection of Settings › AI › AI connections.
 func cleQuotaProjet(cle string) (fenetre, id string, ok bool) {
 	reste, quota := strings.CutPrefix(cle, "quota_")
 	fenetre, id, avecID := strings.Cut(reste, "@")
@@ -153,7 +153,7 @@ func basculeConnexions(fichierRegles, kit, dossier string) bool {
 	return basculeDesRegles(reglesConnexion(fichierRegles, dossier, "", 0))
 }
 
-// envProjetNom: the settings of Settings › Claude the project replaces ({KEY: value}).
+// envProjetNom: the settings of Settings › AI the project replaces ({KEY: value}).
 func envProjetNom(cf Config, nom string) map[string]string {
 	out := map[string]string{}
 	for cle := range lireReglagesProjets()[nom] {
@@ -183,7 +183,7 @@ func texteEnvProjet(m map[string]string) string {
 	return strings.Join(l, "")
 }
 
-// vueEnvProjet: Manage › Settings › Claude for this project: each setting of the tool's .env a project may replace,
+// vueEnvProjet: Manage › Settings › AI for this project: each setting of the tool's .env a project may replace,
 // in the order of the file, with the value of Settings and the project's own.
 func vueEnvProjet(k Kit, projet string) []ReglageVue {
 	cf, l, vus := lireConfig(), []ReglageVue{}, map[string]bool{}

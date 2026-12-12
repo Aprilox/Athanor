@@ -92,6 +92,7 @@ type pilote struct {
 	eco            bool   // the eco mode (ECO=1 in .athanor/.env): every lever but the model and the effort set for the quota
 	optionsCycle   string // what the current cycle runs with, for stats.tsv: "ponytail,eco,fast,rtk"
 	relaisAuto     bool   // RELAY_CONTEXT_K=auto: the threshold worked out for the project at each cycle (seuilRelaisAuto)
+	relaisBaseK    int    // RELAY_CONTEXT_K as set; relayContextK is it (or auto's) capped for the cycle's AI (seuilRelaisConnexion)
 	seuilCycleK    int    // that threshold for the current cycle, for stats.tsv (0: a fixed setting)
 	// the slowest commands of the last cycle, for the next one's "Where things stand" (point_cycle.go)
 	lentesDernierCycle []commandeLente
@@ -133,6 +134,7 @@ type pilote struct {
 	connexion       connexionClaude
 	origineConn     map[string]string
 	connexionDepuis time.Time // the last change of connection: the quota of the logs before it is another account's
+	connexionLue    bool      // relireConnexion has run once: what it finds then is the project's connection, not a change
 	// the quota rules switch connections and every one allowed is at its limit: the first back, about then
 	connexionsALimite bool
 	repriseConnexions int64
@@ -554,8 +556,11 @@ func (p *pilote) enregistrerStats(f, etat, etiquette, depot string) {
 		minutes = arrondirStat(dur/60000.0, 10)
 		minutesAPI = arrondirStat(durAPI/60000.0, 10)
 		tours = strconv.FormatInt(nt, 10)
-		coutUSD = arrondirStat(cost, 100)
 		c := p.connexionActuelle()
+		if c.ia() { // Claude Code counts with Claude's prices: the service's, from its fiche
+			cost = coutIA(c.IA, res)
+		}
+		coutUSD = arrondirStat(cost, 100)
 		noterDepense(p.kit, c.Mode, c.ID, cost, filepath.Base(p.projet), "cycle "+etiquette)
 		entree = strconv.FormatInt(it, 10)
 		cacheLu = strconv.FormatInt(cr, 10)
@@ -670,8 +675,8 @@ func (p *pilote) connexionPresente() bool {
 	if c.presente() {
 		return true
 	}
-	if c.api() {
-		return false // API mode: the key only (Claude Code's own sign-in is the subscription's)
+	if c.api() || c.ia() {
+		return false // API mode, an AI service: the key only (Claude Code's own sign-in is the subscription's)
 	}
 	_, err := os.Stat(filepath.Join(p.configClaude, ".credentials.json"))
 	return err == nil
@@ -697,8 +702,8 @@ func (p *pilote) relireConnexion() bool {
 	choix := choisirConnexion(lignes, p.kit, p.origineConn, connexionsDuProjet(p.projet), p.projet, p.basculeActive(), actuel)
 	c := choix.Connexion
 	p.connexionMu.Lock()
-	avant := p.connexion
-	p.connexion = c
+	avant, premiere := p.connexion, !p.connexionLue
+	p.connexion, p.connexionLue = c, true
 	p.connexionsALimite, p.repriseConnexions = choix.ALimite, choix.Reprise
 	if c.empreinte() == avant.empreinte() {
 		p.connexionMu.Unlock()
@@ -710,20 +715,28 @@ func (p *pilote) relireConnexion() bool {
 	for _, f := range []string{"secours_jusqua", "serie_jusqua", "sonde_quota"} {
 		_ = os.Remove(filepath.Join(p.prive, f))
 	}
+	cible := "Claude"
+	if c.ia() || avant.ia() {
+		cible = "the AI"
+	}
+	if premiere { // the project's own connection (Manage), read as the pilot starts: no change, but which one it is
+		p.log("Connection to " + cible + ": the pilot works with the " + c.nom() + ".")
+		return true
+	}
 	if avant.ID != "" && c.ID != "" { // one of the list for another: a switch, its reset, or the order changed
-		p.log("Connection to Claude: the pilot goes on with the " + c.nom() + ", at once.")
+		p.log("Connection to " + cible + ": the pilot goes on with the " + c.nom() + ", at once.")
 		return true
 	}
 	quoi := "a new " + c.nom()
 	if c.Mode != avant.Mode {
 		quoi = "the " + c.nom() + " (mode " + c.Mode + ")"
 	}
-	p.log("Connection to Claude changed in Settings: the pilot goes on with " + quoi + ", at once.")
+	p.log("Connection to " + cible + " changed in Settings: the pilot goes on with " + quoi + ", at once.")
 	return true
 }
 
 // basculeActive: the quota rules of this project (the kit's, or its own) switch connections at a limit, or a
-// connection of Settings › Claude has a limit of its own.
+// connection of Settings › AI has a limit of its own.
 func (p *pilote) basculeActive() bool {
 	return basculeConnexions(filepath.Join(p.kit, "logs", "quota-arret.json"), p.kit, p.projet) || limitesPropres(p.kit)
 }
@@ -1007,7 +1020,7 @@ func (p *pilote) journauxQuotaCompte() []string {
 			}
 		}
 	}
-	if id != "" && fichierRegulierPilote(fichierSondeQuota(p.kit, id)) { // Settings › Claude › Refresh: its quota now
+	if id != "" && fichierRegulierPilote(fichierSondeQuota(p.kit, id)) { // Settings › AI › Refresh: its quota now
 		out = append(out, fichierSondeQuota(p.kit, id))
 	}
 	return out

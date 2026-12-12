@@ -1,0 +1,82 @@
+{
+  "name": "OpenRouter",
+  "format": "openai",
+  "url": "https://openrouter.ai/api/v1",
+  "models": {
+    "opus": "openai/gpt-6.3-astra",
+    "sonnet": "openai/gpt-6.2-sol",
+    "haiku": "openai/gpt-6.1-terra"
+  },
+  "model_list": [
+    "google/gemini-4-carbon",
+    "google/gemini-4-hydrogen",
+    "google/gemini-3.8-flash",
+    "deepseek/deepseek-v4-pro",
+    "deepseek/deepseek-v4.1-flash",
+    "qwen/qwen4-max",
+    "qwen/qwen3-coder-plus",
+    "moonshotai/kimi-k3.1-pro",
+    "z-ai/glm-5.4",
+    "z-ai/glm-5.3-flash"
+  ],
+  "quirks": "openrouter",
+  "prices": {
+    "openai/gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.4
+    },
+    "openai/gpt-6.2-sol": {
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.1
+    },
+    "openai/gpt-6.1-terra": {
+      "input": 1,
+      "output": 5,
+      "cache_read": 0.05
+    },
+    "google/gemini-4-carbon": {
+      "input": 4,
+      "output": 20
+    },
+    "google/gemini-4-hydrogen": {
+      "input": 1.5,
+      "output": 7.5
+    },
+    "google/gemini-3.8-flash": {
+      "input": 1.5,
+      "output": 7.5
+    },
+    "qwen/qwen4-max": {
+      "input": 1.5,
+      "output": 4.5
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "input": 2,
+      "output": 10
+    },
+    "z-ai/glm-5.4": {
+      "input": 1.4,
+      "output": 4.4
+    },
+    "z-ai/glm-5.3-flash": {
+      "input": 0.15,
+      "output": 0.5
+    }
+  },
+  "errors": {
+    "refused": [
+      "Invalid credentials"
+    ],
+    "empty": [
+      "insufficient credits"
+    ],
+    "wait": [
+      "You are being rate limited"
+    ]
+  },
+  "note": "One key for hundreds of models (GPT, Gemini, DeepSeek, Qwen, Kimi, GLM...), through Athanor's translator: OpenRouter's Claude format is made for Claude's models only. Any model of openrouter.ai/models can be typed.",
+  "key_page": "https://openrouter.ai/settings/keys",
+  "docs": "https://openrouter.ai/docs/quickstart"
+}

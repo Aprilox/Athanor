@@ -95,6 +95,14 @@ func TestSanteJetonAbsent(t *testing.T) {
 	if c := santeJeton(kit); c != 3 || b.String() != "Token ABSENT from .env (Settings)\n" {
 		t.Fatalf("%d %q", c, b.String())
 	}
+	// another AI service: its key and its file are checked, never the subscription's token
+	b.Reset()
+	if err := ecrireConnexions(kit, []ConnexionClaude{{ID: "c1", Type: modeConnexionIA, Fiche: "inconnue", Secret: "cle-du-service", Actif: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := santeJeton(kit); c != 3 || !strings.Contains(b.String(), "The AI service inconnue cannot be used") {
+		t.Fatalf("AI service: %d %q", c, b.String())
+	}
 }
 
 // The Claude repair session: the instruction, the arguments of repair.sh, the log, the note for the user.

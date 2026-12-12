@@ -7,7 +7,13 @@
 <details>
 <summary><b>What does it cost?</b></summary>
 
-Only your Claude subscription: Athanor chains Claude Code sessions, nothing else. The most capable models use quota fastest; Sonnet lasts longer. `FALLBACK_MODEL` keeps working while the main model's quota is exhausted, and `CHEAP_MODEL` handles the mechanical work. The Overview page shows the cost of every cycle at list price, which is what your subscription quota pays. With an API key instead (*Settings → Claude → Connection*), each run is billed to the API account at that price: the Overview then shows the spend against the budget you set, and the pilot waits once it is spent.
+Only the AI you connect: Athanor chains Claude Code sessions, nothing else. With a Claude subscription, the most capable models use quota fastest; Sonnet lasts longer. `FALLBACK_MODEL` keeps working while the main model's quota is exhausted, and `CHEAP_MODEL` handles the mechanical work. The Overview page shows the cost of every cycle at list price, which is what your subscription quota pays. With an API key instead (*Settings → AI → AI connections*), each run is billed to the API account at that price: the Overview then shows the spend against the budget you set, and the pilot waits once it is spent. Another AI service (*Other AI service* there) bills its own key: each run is counted at the prices of its file, against the connection's own budget; Ollama and LM Studio on your own computer cost nothing.
+</details>
+
+<details>
+<summary><b>Which AI does the work?</b></summary>
+
+Claude Code always does the work, with its tools, MCP servers, skills and sub-agents. The connection in use decides which AI answers: a Claude subscription or API key, or another AI service (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenCode, OpenRouter, OpenAI's GPT, Gemini, Groq, xAI, Ollama or LM Studio, or a *Custom service…*), added in *Settings → AI → AI connections*. The opus, sonnet and haiku levels chosen for the pilot and the projects become the models that connection gives them (*Models* on its line). That is why these pages say *Claude* for the AI at work. A few things stay Claude's only: a subscription's quota (the 5 hours, the week) with the smart quota and the quota limits, and the plugins and connectors of a claude.ai account (Gmail, Drive…).
 </details>
 
 <details>
@@ -25,7 +31,7 @@ Yes. A request added with *Requests → Right away* is read at the start of the 
 <details>
 <summary><b>Why is the pilot waiting?</b></summary>
 
-The line at the top of the project says why and until when: a full quota window and on which connection, a quota limit reached, the API budget spent, a question for you, an error with Claude's last words; its button opens the page that unblocks it. A full quota is the usual reason: the pilot resumes by itself at the reset, and the Overview's *Progress* shows each of those waits as an orange band. To wait less, add another subscription or an API key in *Settings → Claude → Connection* (the next one takes over at the limit) and switch on *Smart quota* there, so that the subscription whose week starts again first is spent first. What the pilot goes on despite (an MCP server that did not connect, a push that failed) is in yellow, *non-blocking*: it never waits for it. Details: [Configuration](REFERENCE.md#configuration).
+The line at the top of the project says why and until when: a full quota window and on which connection, a quota limit reached, the API budget spent, a question for you, an error with Claude's last words; its button opens the page that unblocks it. A full quota is the usual reason: the pilot resumes by itself at the reset, and the Overview's *Progress* shows each of those waits as an orange band. To wait less, add another subscription, an API key or another AI in *Settings → AI → AI connections* (the next one takes over at the limit) and switch on *Smart quota* there, so that the subscription whose week starts again first is spent first. What the pilot goes on despite (an MCP server that did not connect, a push that failed) is in yellow, *non-blocking*: it never waits for it. Details: [Configuration](REFERENCE.md#configuration).
 </details>
 
 <details>
@@ -87,8 +93,9 @@ Nothing you have to do. The update moves nothing: projects, settings, the reques
 | Sandbox test: "CMD.EXE LAUNCHED FROM THE SANDBOX" | the seccomp filter is missing: *Repair* on the *System sandbox* line |
 | Unreal: "MCP unavailable for this cycle" | editor 5.8 with the Unreal MCP plugins, *Auto Start Server* checked, WSL network "mirrored" (`Athanor.exe unreal-network`) |
 | `tool`: "Docker not found" | start Docker Desktop, enable *WSL integration* |
-| "Usage limit reached, Claude is waiting" | expected: the line at the top of the project says which window and until when. Another connection in *Settings → Claude → Connection* takes over at the limit; with `FALLBACK_MODEL`, Claude goes on with the fallback model, unless the limit hit is the account's own (5 hours, the week), which the fallback model shares |
-| "Connection problem" | missing or wrong token: *Settings → Claude → Connection* (*Change the key*), or *Repair* on the *Token and model access* line |
+| "Usage limit reached, Claude is waiting" | expected: the line at the top of the project says which window and until when. Another connection in *Settings → AI → AI connections* takes over at the limit; with `FALLBACK_MODEL`, Claude goes on with the fallback model, unless the limit hit is the account's own (5 hours, the week), which the fallback model shares |
+| A connection in red in *Settings → AI → AI connections* | the AI service refused the key or has no credit left: its own words are on the line. *Test* tries the key again, *Change the key* puts another one; meanwhile the project's next connection takes over |
+| "Connection problem" | missing or wrong token: *Settings → AI → AI connections* (*Change the key*), or *Repair* on the *Token and model access* line |
 | An installation needs administrator rights | *Setup & health* → *Administrator rights for installations* → *Repair* (once) |
 | “The vault is locked” on an action of Servers or a deployment | unlock Athanor (its password, in the window or on a paired phone): the *infra* key opens only with it |
 | A server refused with “the host key changed” | the server was reinstalled, or someone is in between: check the new fingerprint on the server itself (`for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done`), then remove and add the server again |

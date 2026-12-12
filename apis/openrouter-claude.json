@@ -1,0 +1,24 @@
+{
+  "name": "OpenRouter (Claude models)",
+  "format": "anthropic",
+  "url": "https://openrouter.ai/api",
+  "models": {
+    "opus": "~anthropic/claude-opus-latest[1m]",
+    "sonnet": "~anthropic/claude-sonnet-latest[1m]",
+    "haiku": "~anthropic/claude-haiku-latest"
+  },
+  "errors": {
+    "refused": [
+      "Invalid credentials"
+    ],
+    "empty": [
+      "insufficient credits"
+    ],
+    "wait": [
+      "You are being rate limited"
+    ]
+  },
+  "note": "Claude's models paid with OpenRouter credits, the way OpenRouter documents for Claude Code. For other models, the OpenRouter service.",
+  "key_page": "https://openrouter.ai/settings/keys",
+  "docs": "https://openrouter.ai/docs/guides/guides/claude-code-integration"
+}

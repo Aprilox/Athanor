@@ -46,7 +46,7 @@ func reparerKit(d string) ([]string, error) {
 	for nom, b := range fichiers {
 		haut, reste, ok := strings.Cut(nom, "/")
 		switch {
-		case ok && (haut == "template" || haut == "app"):
+		case ok && (haut == "template" || haut == "app" || haut == "apis"):
 			if haut == "app" {
 				if _, err := os.Stat(filepath.Join(d, "app", "go.mod")); err != nil {
 					continue // the sources: only where they already are

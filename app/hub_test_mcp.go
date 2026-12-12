@@ -270,7 +270,7 @@ func (s *Serveur) testerMCP(k Kit, dire func(string), session func(projet string
 	}
 	_ = os.WriteFile(filepath.Join(k.Journaux(), dossierTestMCP+".jsonl"), b, 0o600) // the last session, kept for a look
 	if strings.Contains(string(b), `"error":"authentication_failed"`) {
-		dire("SKIPPED Claude Code is not logged in where the pilot runs (/login, or Settings › Claude connection): nothing was tested. Test values removed.")
+		dire("SKIPPED Claude Code is not logged in where the pilot runs (/login, or Settings › AI connection): nothing was tested. Test values removed.")
 		return false
 	}
 	page, _ := (Audit{Dossier: dossierJournalAudit()}).Lire(FiltreAudit{Projet: p.Nom})

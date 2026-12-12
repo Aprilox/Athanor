@@ -50,3 +50,36 @@ func TestSeuilRelaisAuto(t *testing.T) {
 		t.Errorf("huge milestones: %d, want %d", k, seuilRelaisMaxK)
 	}
 }
+
+// TestSeuilRelaisConnexion (4.0.0): a session on a small AI hands over before its window is full, never later.
+func TestSeuilRelaisConnexion(t *testing.T) {
+	ia := func(env map[string]string) connexionClaude {
+		return connexionClaude{Mode: modeConnexionIA, IA: &FicheIA{Env: env}}
+	}
+	niveau := func(n int, chef string) connexionClaude { // the main model's own context, on a key
+		return connexionClaude{Mode: modeConnexionIA, Chef: chef, IA: &FicheIA{Modeles: map[string]string{"sonnet": "moyen", "opus": "gros"}, Contextes: map[string]int{"sonnet": n}}}
+	}
+	for _, c := range []struct {
+		seuil int
+		cx    connexionClaude
+		veut  int
+	}{
+		{200, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "64000"}), 48},   // Ollama
+		{200, ia(map[string]string{"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "131072"}), 98},   // a 128K service
+		{200, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432"}), 200}, // DeepSeek: wider than the threshold
+		{0, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "64000"}), 0},      // no relay asked: none
+		{200, ia(nil), 200}, // a service that says nothing
+		{200, connexionClaude{Mode: modeConnexionAbonnement}, 200},                   // Claude's own
+		{40, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "64000"}), 40},  // already under it
+		{200, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "32000"}), 0},  // too small: a fresh session starts past 24K
+		{200, ia(map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "54000"}), 40}, // the smallest that still relays
+		{200, niveau(1_000_000, ""), 200},                                            // a 1M model: the setting
+		{200, niveau(64_000, ""), 48},                                                // a 64K one: three quarters of it
+		{200, niveau(64_000, "claude-opus"), 200},                                    // another level's model: the fiche's (none here)
+		{200, niveau(64_000, "moyen[1m]"), 48},                                       // the service's own name of it
+	} {
+		if g := seuilRelaisConnexion(c.seuil, c.cx); g != c.veut {
+			t.Errorf("%d on %+v: %d, want %d", c.seuil, c.cx.IA, g, c.veut)
+		}
+	}
+}

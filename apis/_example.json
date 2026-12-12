@@ -1,0 +1,53 @@
+{
+  "_help": "A model to copy: an AI service other than Claude, one file each. Copy this file as local/apis/<name>.json (lowercase letters, digits and dashes) and fill it in: Settings then offers it under AI connections, where its key goes (never in this file). A file of local/apis/ with the name of one of apis/ replaces it; updates never write in local/apis/. Keys starting with _ are notes and are ignored.",
+
+  "name": "My AI service",
+
+  "_format": "anthropic: the service speaks Claude's Messages format (Claude Code talks to it directly, the best way). openai: it speaks OpenAI's Chat Completions; Athanor translates on this computer.",
+  "format": "openai",
+
+  "_url": "The base address. anthropic: Claude Code adds /v1/messages (https://api.deepseek.com/anthropic). openai: Athanor adds /chat/completions (https://api.openai.com/v1). https only, http for localhost.",
+  "url": "https://api.example.com/v1",
+
+  "_models": "The service's model for each of Claude's levels: the pilot's opus, sonnet and haiku (and Claude's names, claude-sonnet-...) become these. A missing level takes another one's. [1m] after a name tells Claude Code the model has a 1M context (it is not sent to the service).",
+  "models": {
+    "opus": "big-model",
+    "sonnet": "medium-model",
+    "haiku": "small-model"
+  },
+
+  "_model_list": "More of the service's models, offered in Settings' model lists (any name can still be typed).",
+  "model_list": ["another-model"],
+
+  "_quirks": "openai format only: the service's own handling in the translator. openai, gemini, deepseek, openrouter, qwen, minimax, grok, ollama, azure or custom. Left out: guessed from the model name.",
+  "quirks": "custom",
+
+  "_prices": "Dollars per million tokens (input, output, cache_read), by model name; * for any other. Without it the spend counts what Claude Code counts for Claude's models (on OpenRouter), 0 for any other.",
+  "prices": {
+    "big-model": { "input": 2.0, "output": 8.0, "cache_read": 0.2 },
+    "*": { "input": 0.5, "output": 2.0 }
+  },
+
+  "_errors": "Words of the service's error messages, besides the usual ones (401, 402, 429, insufficient balance, rate limit...). refused: the key is wrong or deleted; empty: no credit left (both shown in red, the project's next connection takes over, the key is tried again at the next cycle); wait: too many requests or overloaded (a short wait).",
+  "errors": {
+    "refused": ["Invalid API key"],
+    "empty": ["Insufficient balance"],
+    "wait": ["Rate limit reached"]
+  },
+
+  "_web_search": "true when the service runs Claude Code's WebSearch itself (an anthropic service that says so). Else Athanor gives Claude Code a web search MCP (Exa) instead.",
+  "web_search": false,
+
+  "_env": "Claude Code variables the service recommends, only these: API_TIMEOUT_MS, MAX_THINKING_TOKENS, DISABLE_PROMPT_CACHING, DISABLE_TELEMETRY, CLAUDE_CODE_AUTO_COMPACT_WINDOW, CLAUDE_CODE_MAX_CONTEXT_TOKENS, CLAUDE_CODE_MAX_OUTPUT_TOKENS, CLAUDE_CODE_EFFORT_LEVEL, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS, CLAUDE_CODE_ATTRIBUTION_HEADER. A variable already set in Athanor's settings wins.",
+  "env": {
+    "API_TIMEOUT_MS": "600000"
+  },
+
+  "_self_hosted": "true for a service on a server of yours (Ollama, LM Studio): when it is added, its address and models are chosen in Settings (read from the server), no key needed; each server gets its own copy in local/apis/. Leave it out for an online service.",
+
+  "_note": "One line shown with the service in Settings (which key, a limit).",
+  "note": "Any key of the service's console works.",
+
+  "key_page": "https://example.com/api-keys",
+  "docs": "https://example.com/docs"
+}

@@ -1,0 +1,27 @@
+{
+  "name": "MiniMax",
+  "format": "anthropic",
+  "url": "https://api.minimax.io/anthropic",
+  "models": {
+    "opus": "MiniMax-M4[1m]",
+    "sonnet": "MiniMax-M4[1m]",
+    "haiku": "MiniMax-M4[1m]"
+  },
+  "model_list": ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+  "prices": {
+    "MiniMax-M4": { "input": 0.8, "output": 3.1, "cache_read": 0.05 },
+    "MiniMax-M3.1-Flash": { "input": 0.15, "output": 0.6, "cache_read": 0.015 },
+    "MiniMax-M3": { "input": 0.3, "output": 1.2 }
+  },
+  "errors": {
+    "refused": ["invalid API Key"],
+    "empty": ["insufficient balance", "insufficient credit"],
+    "wait": ["M Plan rate limit reached"]
+  },
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "524288"
+  },
+  "note": "A key of platform.minimax.io (international). China: https://api.minimax.cn/anthropic, in a copy of this file in local/apis/.",
+  "key_page": "https://platform.minimax.io/user-center/basic-information/interface-key",
+  "docs": "https://platform.minimax.io/docs/m-plan/claude-code.md"
+}

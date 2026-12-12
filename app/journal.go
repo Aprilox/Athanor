@@ -243,10 +243,13 @@ func Traduire(ligne string) []Evenement {
 		}
 	case "result":
 		r := str(v["result"])
-		cout, _ := v["total_cost_usd"].(float64)
 		tours, _ := v["num_turns"].(float64)
 		duree, _ := v["duration_ms"].(float64)
-		ev("fin", "End of cycle: "+itoa(int64(tours))+" turns, "+itoa(int64(duree/60000))+" min, "+ftoa(cout)+" $ — "+court(r, 120), r, 0)
+		prix := "" // never Claude Code's price for a model it does not know (another AI's: Overview has its own)
+		if cout, connu := coutClaudeConnu(v); connu {
+			prix = ", " + ftoa(cout) + " $"
+		}
+		ev("fin", "End of cycle: "+itoa(int64(tours))+" turns, "+itoa(int64(duree/60000))+" min"+prix+" — "+court(r, 120), r, 0)
 	case "rate_limit_event":
 		if info, ok := v["rate_limit_info"].(map[string]any); ok && str(info["status"]) != "allowed" {
 			ev("quota", "Usage limit: "+str(info["status"]), ligne, 0)

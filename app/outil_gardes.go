@@ -24,6 +24,9 @@ import (
 
 var outilsEcriture = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
+// fichiersPilote: what the pilot writes in .athanor and reads back (4.0.0: a small model wrote over them in its framing)
+var fichiersPilote = map[string]bool{"pilot.log": true, "state.json": true, "status.txt": true, "stats.tsv": true}
+
 var reLecteurGitBash = regexp.MustCompile(`^/([a-zA-Z])(/|$)`)
 
 // windowsGarde: guard.py's windows(): on Windows, /c/x (Git Bash) is c:/x.
@@ -343,6 +346,9 @@ func gardeFichiers(args []string, entree []byte) string {
 		if outilsEcriture[outil] && ((strings.Contains(chemin, "/.claude/") && strings.HasPrefix(nom, "settings")) ||
 			strings.Contains(chemin, "/.claude/hooks/") || nom == ".mcp.json") {
 			return "Refused by the guard: Claude Code settings and .mcp.json are managed by the pilot."
+		}
+		if outilsEcriture[outil] && fichiersPilote[strings.ToLower(nom)] && strings.HasSuffix(chemin, "/.athanor/"+nom) {
+			return "Refused by the guard: .athanor/" + nom + " is written by the pilot alone. Your progress goes to .athanor/LOG.md and .athanor/PLAN.md."
 		}
 	}
 	return ""

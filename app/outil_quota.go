@@ -215,7 +215,7 @@ func lancerQuota(args []string) int {
 	return 2
 }
 
-// quotaSonde: Settings › Claude › Refresh: a tiny Haiku session on the subscription id, whose rate_limit_event
+// quotaSonde: Settings › AI › Refresh: a tiny Haiku session on the subscription id, whose rate_limit_event
 // (Claude Code's report of the account's quota now) is kept in logs/quota-sondes/ID.jsonl.
 func quotaSonde(kit, id string) int {
 	chargerEnvSante(kit) // PATH and .env, as the health check

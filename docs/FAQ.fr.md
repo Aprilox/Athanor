@@ -7,7 +7,13 @@
 <details>
 <summary><b>Combien ça coûte ?</b></summary>
 
-Seulement votre abonnement Claude : Athanor enchaîne des sessions Claude Code, rien d'autre. Les modèles les plus puissants consomment le quota le plus vite ; Sonnet dure plus longtemps. `FALLBACK_MODEL` prend le relais quand le quota du modèle principal est épuisé, et `CHEAP_MODEL` s'occupe du travail mécanique. La page *Suivi* montre le coût de chaque cycle au prix catalogue, c'est-à-dire ce que paie le quota de votre abonnement. Avec une clé API à la place (*Réglages → Claude → Connexion*), chaque passage est facturé à ce prix au compte API : *Suivi* affiche alors la dépense face au budget que vous avez fixé, et le pilote attend une fois qu'il est dépensé.
+Seulement l'IA que vous connectez : Athanor enchaîne des sessions Claude Code, rien d'autre. Avec un abonnement Claude, les modèles les plus puissants consomment le quota le plus vite ; Sonnet dure plus longtemps. `FALLBACK_MODEL` prend le relais quand le quota du modèle principal est épuisé, et `CHEAP_MODEL` s'occupe du travail mécanique. La page *Suivi* montre le coût de chaque cycle au prix catalogue, c'est-à-dire ce que paie le quota de votre abonnement. Avec une clé API à la place (*Réglages → IA → Connexions IA*), chaque passage est facturé à ce prix au compte API : *Suivi* affiche alors la dépense face au budget que vous avez fixé, et le pilote attend une fois qu'il est dépensé. Un autre service d'IA (*Autre service d'IA* au même endroit) facture sa propre clé : chaque passage est compté aux prix de son fichier, face au budget propre de la connexion ; Ollama et LM Studio sur votre propre ordinateur ne coûtent rien.
+</details>
+
+<details>
+<summary><b>Quelle IA fait le travail ?</b></summary>
+
+Claude Code fait toujours le travail, avec ses outils, ses serveurs MCP, ses skills et ses sous-agents. La connexion utilisée décide quelle IA répond : un abonnement ou une clé API Claude, ou un autre service d'IA (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenCode, OpenRouter, GPT d'OpenAI, Gemini, Groq, xAI, Ollama ou LM Studio, ou un *Service personnalisé…*), ajouté dans *Réglages → IA → Connexions IA*. Les niveaux opus, sonnet et haiku choisis pour le pilote et les projets deviennent les modèles que cette connexion leur donne (*Modèles* sur sa ligne). C'est pourquoi ces pages disent *Claude* pour l'IA au travail. Certaines choses restent propres à Claude : le quota d'un abonnement (les 5 heures, la semaine) avec le quota intelligent et les limites de quota, et les plugins et connecteurs d'un compte claude.ai (Gmail, Drive…).
 </details>
 
 <details>
@@ -25,7 +31,7 @@ Oui. Une demande ajoutée avec *Demandes → Tout de suite* est lue au début du
 <details>
 <summary><b>Pourquoi le pilote attend-il ?</b></summary>
 
-La ligne en haut du projet dit pourquoi et jusqu'à quand : une fenêtre de quota pleine et sur quelle connexion, une limite de quota atteinte, le budget API dépensé, une question pour vous, une erreur avec les derniers mots de Claude ; son bouton ouvre la page qui le débloque. Un quota plein est la raison habituelle : le pilote reprend seul à la réinitialisation, et l'*Avancement* de *Suivi* montre chacune de ces attentes en bande orange. Pour attendre moins, ajoutez un autre abonnement ou une clé API dans *Réglages → Claude → Connexion* (la suivante prend le relais à la limite) et activez-y le *Quota intelligent*, pour que l'abonnement dont la semaine repart le premier soit dépensé en premier. Ce malgré quoi le pilote continue (un serveur MCP qui ne s'est pas connecté, un push raté) est en jaune, *non bloquant* : il ne l'attend jamais. Détails : [Configuration](REFERENCE.fr.md#configuration).
+La ligne en haut du projet dit pourquoi et jusqu'à quand : une fenêtre de quota pleine et sur quelle connexion, une limite de quota atteinte, le budget API dépensé, une question pour vous, une erreur avec les derniers mots de Claude ; son bouton ouvre la page qui le débloque. Un quota plein est la raison habituelle : le pilote reprend seul à la réinitialisation, et l'*Avancement* de *Suivi* montre chacune de ces attentes en bande orange. Pour attendre moins, ajoutez un autre abonnement, une clé API ou une autre IA dans *Réglages → IA → Connexions IA* (la suivante prend le relais à la limite) et activez-y le *Quota intelligent*, pour que l'abonnement dont la semaine repart le premier soit dépensé en premier. Ce malgré quoi le pilote continue (un serveur MCP qui ne s'est pas connecté, un push raté) est en jaune, *non bloquant* : il ne l'attend jamais. Détails : [Configuration](REFERENCE.fr.md#configuration).
 </details>
 
 <details>
@@ -87,8 +93,9 @@ Rien que vous ayez à faire. La mise à jour ne déplace rien : projets, réglag
 | Test de la barrière : « cmd.exe lancé depuis la barrière » | le filtre seccomp manque : *Réparer* sur la ligne *Barrière du système* |
 | Unreal : « MCP indisponible pour ce cycle » | éditeur 5.8 avec les plugins Unreal MCP, *Auto Start Server* coché, réseau WSL « mirrored » (`Athanor.exe unreal-network`) |
 | `tool` : « Docker introuvable » | lancez Docker Desktop, activez *WSL integration* |
-| « Quota atteint, Claude patiente » | normal : la ligne en haut du projet dit quelle fenêtre et jusqu'à quand. Une autre connexion dans *Réglages → Claude → Connexion* prend le relais à la limite ; avec `FALLBACK_MODEL`, Claude continue sur le modèle de secours, sauf si la limite atteinte est celle du compte (5 heures, la semaine), que le modèle de secours partage |
-| « Problème de connexion » | jeton absent ou faux : *Réglages → Claude → Connexion* (*Changer la clé*), ou *Réparer* sur la ligne *Jeton et accès au modèle* |
+| « Quota atteint, Claude patiente » | normal : la ligne en haut du projet dit quelle fenêtre et jusqu'à quand. Une autre connexion dans *Réglages → IA → Connexions IA* prend le relais à la limite ; avec `FALLBACK_MODEL`, Claude continue sur le modèle de secours, sauf si la limite atteinte est celle du compte (5 heures, la semaine), que le modèle de secours partage |
+| Une connexion en rouge dans *Réglages → IA → Connexions IA* | le service d'IA a refusé la clé ou n'a plus de crédit : ses propres mots sont sur la ligne. *Tester* essaie de nouveau la clé, *Changer la clé* en met une autre ; en attendant, la connexion suivante du projet prend le relais |
+| « Problème de connexion » | jeton absent ou faux : *Réglages → IA → Connexions IA* (*Changer la clé*), ou *Réparer* sur la ligne *Jeton et accès au modèle* |
 | Une installation demande les droits administrateur | *Installation & santé* → *Droits administrateur pour les installations* → *Réparer* (une seule fois) |
 | « Le coffre est verrouillé » sur une action de Serveurs ou un déploiement | déverrouillez Athanor (son mot de passe, dans la fenêtre ou sur un téléphone appairé) : la clé *infra* ne s'ouvre qu'avec lui |
 | Un serveur refusé avec « la clé d'hôte a changé » | le serveur a été réinstallé, ou quelqu'un s'est glissé entre les deux : vérifiez la nouvelle empreinte sur le serveur lui-même (`for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $f; done`), puis retirez et ajoutez de nouveau le serveur |

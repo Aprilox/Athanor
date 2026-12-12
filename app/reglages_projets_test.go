@@ -273,7 +273,7 @@ func TestModeProjet(t *testing.T) {
 	}
 }
 
-// Settings › Claude replaced by a project (Manage, env:KEY): never the connection, the models or a secret; the page
+// Settings › AI replaced by a project (Manage, env:KEY): never the connection, the models or a secret; the page
 // lists the tool's settings with Settings' value and the project's own; the pilot's settings (their fingerprint)
 // change with them, so a running pilot restarts with them at the end of its cycle, the other projects untouched.
 func TestEnvProjet(t *testing.T) {

@@ -450,13 +450,27 @@ func santeOutilsKit(kit string) int {
 	return 0
 }
 
-// santeJeton: the connection chosen in Settings (the subscription's token, or an API key) is in .env, and a
-// tiny Haiku session answers with it.
+// santeJeton: the connection chosen in Settings (the subscription's token, an API key, or another AI service's key)
+// is in .env, and a tiny Haiku session answers with it (on another AI, its fastest model: the process has its
+// variables, appliquerConnexionProcessus).
 func santeJeton(kit string) int {
-	c := lireConnexionClaude(kit, nil)
-	if c.api() {
+	c := connexionCourante(kit, "") // the list's first usable connection, the one this process was given
+	if c.ia() {
+		if c.IA == nil || !c.IA.utilisable() {
+			pourquoi := "its file is missing"
+			if c.IA != nil {
+				pourquoi = c.IA.Probleme
+			}
+			direSante("The AI service %s cannot be used: %s (Settings › AI › AI connections)", c.nomService(), pourquoi)
+			return 3
+		}
+		if c.Cle == "" {
+			direSante("Key ABSENT for %s (Settings › AI › AI connections)", c.nomService())
+			return 3
+		}
+	} else if c.api() {
 		if len(c.Cle) < 20 {
-			direSante("API key ABSENT from .env (Settings › Claude › Connection: API mode is chosen)")
+			direSante("API key ABSENT from .env (Settings › AI › AI connections: API mode is chosen)")
 			return 3
 		}
 		if !strings.HasPrefix(c.Cle, "sk-ant-") {
@@ -468,17 +482,28 @@ func santeJeton(kit string) int {
 	}
 	_ = os.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
 	brut, code := sortieDe(120*time.Second, "claude", "-p", "Answer exactly: TOKEN_OK", "--model", "haiku", "--max-turns", "1", "--output-format", "json")
-	sortie, cout, _ := reponseJSONClaude(brut)
-	noterDepenseCourte(cout, "health check") // a fraction of a cent, counted with the rest in API mode
+	sortie, _, _ := reponseJSONClaude(brut)
+	noterDepenseCourte(brut, "health check") // a fraction of a cent, counted with the rest in API mode
 	if strings.Contains(sortie, "TOKEN_OK") {
-		if c.api() {
+		if c.ia() {
+			direSante("Connection OK (%s, %s)", c.nomService(), c.IA.modele("haiku"))
+		} else if c.api() {
 			direSante("Connection OK (API key: each run is billed to the API account)")
 		} else {
 			direSante("Connection OK")
 		}
 		return 0
 	}
-	if reCreditTextePilote.MatchString(sortie + "\n" + brut) {
+	if c.ia() {
+		switch classerErreurIA(c.IA, sortie+"\n"+brut) {
+		case "refusee":
+			direSante("%s refused the key: change it in Settings › AI › AI connections", c.nomService())
+			return 1
+		case "vide":
+			direSante("%s accepted the key, but it has no credit left: add credit on the service's site, or put another key", c.nomService())
+			return 1
+		}
+	} else if reCreditTextePilote.MatchString(sortie + "\n" + brut) {
 		direSante("API key accepted, but the API account has no credit left: add credit (console.anthropic.com › Billing), or put another key")
 		return 1
 	}

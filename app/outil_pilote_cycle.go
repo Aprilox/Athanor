@@ -330,7 +330,10 @@ func (p *pilote) progClaude(fWin string) []string {
 	return cibles
 }
 
-func (p *pilote) envClaude() []string {
+func (p *pilote) envClaude() []string { return p.envClaudePour(p.modeleCycle) }
+
+// envClaudePour: envClaude for a session that leads with modele (a worker's): an AI's context is that model's.
+func (p *pilote) envClaudePour(modele string) []string {
 	var out []string
 	for _, e := range os.Environ() {
 		k, _, _ := strings.Cut(e, "=")
@@ -344,7 +347,9 @@ func (p *pilote) envClaude() []string {
 	if p.natif {
 		out = append(out, "MSYS2_ARG_CONV_EXCL=*")
 	}
-	return p.connexionActuelle().environnement(out) // only the chosen connection (the subscription or the API)
+	c := p.connexionActuelle()
+	c.Chef = modele             // an AI's: its context for the model this session leads with
+	return c.environnement(out) // only the chosen connection (the subscription or the API)
 }
 
 func (p *pilote) gitHead(dossier string) string {
@@ -2091,7 +2096,7 @@ func lancerPilote(args []string) int {
 	assainirAtelier(etat)
 
 	origineConn := origineConnexion() // before .env: what the environment gave (connexion_claude.go)
-	// what the project replaces of Settings › Claude (Manage): set first, so .env's own values do not take their place
+	// what the project replaces of Settings › AI (Manage): set first, so .env's own values do not take their place
 	propres := envProjetPilote(projet)
 	for k, v := range propres {
 		if _, ok := os.LookupEnv(k); !ok {
@@ -2217,6 +2222,7 @@ func lancerPilote(args []string) int {
 		secondsPerMinute:         entierReglage("SECONDS_PER_MINUTE", 60),
 		framingMaxMin:            entierReglage("FRAMING_MAX_MIN", 25),
 		relayContextK:            entierReglage("RELAY_CONTEXT_K", 200),
+		relaisBaseK:              entierReglage("RELAY_CONTEXT_K", 200),
 		relaisAuto:               relaisAuto,
 		closeAfterMilestone:      defEnv("CLOSE_AFTER_MILESTONE", "1"),
 		stayAliveAtEnd:           defEnv("STAY_ALIVE_AT_END", "0"),
@@ -2745,13 +2751,21 @@ func lancerPilote(args []string) int {
 		p.sonderQuotas()    // the smart quota's keys known before the choice (none when this project does not use it)
 		p.relireConnexion() // a token or a key changed in Settings: this cycle runs with it
 		if !p.connexionPresente() {
-			if p.connexionActuelle().api() {
-				p.log("NO CONNECTION to Claude: API mode, and no API key in Settings (Claude › Connection). The pilot resumes as soon as one is saved.")
-				p.attendre("connexion", &MessageMoteur{Cle: "No API key in Settings › Claude."})
+			if c := p.connexionActuelle(); c.ia() {
+				pb := "no key"
+				if c.IA != nil && c.IA.Probleme != "" {
+					pb = c.IA.Probleme
+				}
+				p.log(fmt.Sprintf("NO CONNECTION: the %s cannot be used (%s). Fix its fiche (apis/ or local/apis/) or its key in Settings: the pilot resumes as soon as it can.", c.nom(), pb))
+				p.attendre("connexion", &MessageMoteur{Cle: "The AI service {0} cannot be used: {1}", Args: []any{c.nomService(), pb}})
+				p.statut("Waiting for connection (AI service unusable)")
+			} else if p.connexionActuelle().api() {
+				p.log("NO CONNECTION to Claude: API mode, and no API key in Settings (AI › AI connections). The pilot resumes as soon as one is saved.")
+				p.attendre("connexion", &MessageMoteur{Cle: "No API key in Settings › AI."})
 				p.statut("Waiting for connection (no API key in Settings)")
 			} else {
-				p.log("NO CONNECTION to Claude: put your token in Settings (Claude › Connection), or run configure. The pilot resumes as soon as one is saved.")
-				p.attendre("connexion", &MessageMoteur{Cle: "No subscription token in Settings › Claude."})
+				p.log("NO CONNECTION to Claude: put your token in Settings (AI › AI connections), or run configure. The pilot resumes as soon as one is saved.")
+				p.attendre("connexion", &MessageMoteur{Cle: "No subscription token in Settings › AI."})
 				p.statut("Waiting for connection (token missing in .env)")
 			}
 			p.dormir(p.loginWaitMin * 60)
@@ -2900,9 +2914,14 @@ func lancerPilote(args []string) int {
 			opts = append(opts, "cadrage")
 		}
 		p.optionsCycle = strings.Join(opts, ",")
-		p.seuilCycleK = 0
+		p.seuilCycleK, p.relayContextK = 0, p.relaisBaseK
 		if p.relaisAuto {
 			p.relayContextK = seuilRelaisAuto(filepath.Join(p.prive, "stats.tsv"))
+		}
+		cxSeuil := p.connexionActuelle()
+		cxSeuil.Chef = p.modeleCycle
+		p.relayContextK = seuilRelaisConnexion(p.relayContextK, cxSeuil) // a small AI's window (Ollama: 64K), its model's
+		if p.relaisAuto {
 			p.seuilCycleK = p.relayContextK
 		}
 		// the fast mode: what its cycles build is owed a whole verification (consignesRapidePilote); with the
@@ -3113,8 +3132,9 @@ func lancerPilote(args []string) int {
 			cArgs := []string{"-p", butCycle, "--permission-mode", "bypassPermissions", "--settings", p.reglages, "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"}
 			cArgs = append(cArgs, p.argsSurs...)
 			cArgs = append(cArgs, "--append-system-prompt", strings.TrimRight(string(texteConsignes), "\r\n"))
+			cx := p.connexionActuelle() // an AI service: the models given for it, a web search of its own (ia_connexion.go)
 			if p.agentsParJSON {
-				cArgs = append(cArgs, "--agents", p.agentsJSON)
+				cArgs = append(cArgs, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON))
 			}
 			if fichierRegulierPilote(filepath.Join(p.prive, "mcp.json")) {
 				cArgs = append(cArgs, "--mcp-config", filepath.Join(p.prive, "mcp.json"))
@@ -3126,14 +3146,15 @@ func lancerPilote(args []string) int {
 				cArgs = append(cArgs, "--plugin-dir", dp)
 			}
 			if p.modeleCycle != "" {
-				cArgs = append(cArgs, "--model", p.modeleCycle)
+				cArgs = append(cArgs, "--model", modelePourConnexion(p.kit, cx, p.modeleCycle))
 			}
 			if p.fallbackModel != "" && p.modeleCycle != p.fallbackModel {
-				cArgs = append(cArgs, "--fallback-model", p.fallbackModel)
+				cArgs = append(cArgs, "--fallback-model", modelePourConnexion(p.kit, cx, p.fallbackModel))
 			}
 			if p.effort != "" {
 				cArgs = append(cArgs, "--effort", p.effort)
 			}
+			cArgs = argsIA(cx, cArgs, filepath.Join(p.prive, "mcp.json"))
 			code = p.lancerClaudeSurveille(p.fichierLog, cArgs, cadrage, limiteCycleMin, true)
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
@@ -3156,7 +3177,15 @@ func lancerPilote(args []string) int {
 		_ = os.Remove(filepath.Join(p.prive, "cycle_relais"))
 
 		var etatCycle string
+		// an AI service's refused key, no credit, too many requests: its own handling (Claude's words below are Claude's)
+		cxCycle := p.connexionActuelle()
+		erreurIA := ""
+		if cxCycle.ia() && (code != 0 || enErreur) && !clos && !relais && motifArret == "" {
+			erreurIA = classerErreurIA(cxCycle.IA, texteErreurIA(texteResultat, finLog))
+		}
 		switch {
+		case erreurIA != "":
+			etatCycle = "ia-" + erreurIA
 		case reHitLimitPilote.MatchString(texteResultat):
 			etatCycle = "quota"
 		case repriseQuota != "" && (code != 0 || enErreur):
@@ -3430,6 +3459,36 @@ func lancerPilote(args []string) int {
 			p.log(fmt.Sprintf("Connection problem (the %s expired or is invalid?). Put a new one in Settings: the pilot resumes at once (else it tries again in %d min).", p.connexionActuelle().nom(), p.loginWaitMin))
 			p.statut("Connection problem: check the token or the API key in Settings")
 			p.dormir(p.loginWaitMin * 60)
+		case "ia-refusee", "ia-vide":
+			// an AI service refused the key or has no credit on it: shown in red in Settings until it answers again,
+			// the project's next connection takes over (this one tried again at the next cycle), else the pilot waits
+			raison, quoi := "refused", "refused the key"
+			if etatCycle == "ia-vide" {
+				raison, quoi = "empty", "has no credit left on the key"
+			}
+			noterPanne(p.kit, cxCycle.ID, raison, texteErreurIA(texteResultat, ""), cxCycle.Cle)
+			if p.basculeActive() && p.basculer(time.Now().Unix()+int64(p.loginWaitMin*60), 0, "", cxCycle.nomService()+" "+quoi) {
+				break
+			}
+			cleMsg := "{0} refused the key of {1}: change it in Settings."
+			if raison == "empty" {
+				cleMsg = "{0} has no credit left on the key of {1}: add credit or change the key in Settings."
+			}
+			p.attendre("connexion", &MessageMoteur{Cle: cleMsg, Args: []any{cxCycle.nomService(), nomConnexionMessage(cxCycle)}})
+			p.etatReprise = time.Now().Add(time.Duration(p.loginWaitMin) * time.Minute).Format("2006-01-02 15:04")
+			p.log(fmt.Sprintf("%s %s (the %s). Change it in Settings, or add credit: the pilot resumes at once (else it tries again in %d min).", cxCycle.nomService(), quoi, cxCycle.nom(), p.loginWaitMin))
+			p.statut(cxCycle.nomService() + " " + quoi)
+			p.dormir(p.loginWaitMin * 60)
+		case "ia-attente":
+			// too many requests, or the service overloaded: the next connection for a while, else a short wait
+			if p.basculeActive() && p.basculer(time.Now().Unix()+300, 0, "", cxCycle.nomService()+" asks to wait") {
+				break
+			}
+			p.attendre("quota", &MessageMoteur{Cle: "{0} asks to wait (too many requests or overloaded).", Args: []any{cxCycle.nomService()}})
+			p.etatReprise = time.Now().Add(2 * time.Minute).Format("2006-01-02 15:04")
+			p.log(fmt.Sprintf("%s asks to wait (too many requests, or overloaded): trying again in 2 min.", cxCycle.nomService()))
+			p.statut(cxCycle.nomService() + " asks to wait, trying again in 2 min")
+			p.dormir(120)
 		case "credit":
 			// the API account's credit is used up: the next connection when the rules switch (this key tried again
 			// after the usual wait), else nothing to do but add credit or change the key
@@ -3478,6 +3537,12 @@ func lancerPilote(args []string) int {
 			p.log(fmt.Sprintf("Error on cycle %d (code %d, %d in a row). Retrying in %d min.", p.cycle, code, erreurs, pause))
 			p.statut(fmt.Sprintf("Error, retrying in %d min", pause))
 			p.dormir(pause * 60)
+		}
+		if cxCycle.ia() && (etatCycle == "ok" || etatCycle == "relais") {
+			effacerPanne(p.kit, cxCycle.ID) // it answers again: no longer red
+		}
+		if !strings.HasPrefix(etatCycle, "ia-") {
+			retenterPannesIA(p.kit) // a cycle ran: the services in trouble are tried again at the next one
 		}
 		if attenteVous {
 			p.attendreUtilisateur()

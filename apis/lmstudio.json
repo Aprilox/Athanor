@@ -1,0 +1,22 @@
+{
+  "name": "LM Studio",
+  "format": "anthropic",
+  "url": "http://localhost:1234",
+  "models": {
+    "sonnet": "openai/gpt-oss-20b"
+  },
+  "prices": {
+    "*": {
+      "input": 0,
+      "output": 0
+    }
+  },
+  "env": {
+    "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "64000"
+  },
+  "self_hosted": true,
+  "note": "Free, on this computer or another of yours: start LM Studio's server with a model loaded, its context at 64K at least. Address and models chosen here, no key. A small model (a few billion parameters) skips steps of the method (checks, review): take the largest you can run well.",
+  "key_page": "https://lmstudio.ai/download",
+  "docs": "https://lmstudio.ai/docs/integrations/claude-code"
+}
