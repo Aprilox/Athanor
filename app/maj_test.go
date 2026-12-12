@@ -20,11 +20,14 @@ func TestSommeAttendueEtNotes(t *testing.T) {
 	if sommeAttendue(s, "Athanor.exe") != strings.Repeat("a", 64) || sommeAttendue(s, "athanor-linux") != strings.Repeat("b", 64) || sommeAttendue(s, "athanor-macos") != "" {
 		t.Fatal("SHA256SUMS.txt misread")
 	}
-	if n := notesMaj("## What's new\n\n- x\n\n## Download\n\n| a |"); n != "## What's new\n\n- x" {
+	if n := notesMaj("## What's new\n\n- x\n\n## Download\n\n| a |", 6000); n != "## What's new\n\n- x" {
 		t.Fatalf("notes: %q", n)
 	}
-	if notesMaj("## Download\n| a |") != "" {
+	if notesMaj("## Download\n| a |", 6000) != "" {
 		t.Fatal("downloads kept in the notes")
+	}
+	if n := notesMaj(strings.Repeat("é", 5), 5); n != "éé…" { // cut on a whole character
+		t.Fatalf("notes cut: %q", n)
 	}
 }
 
@@ -61,7 +64,7 @@ func TestVerifierEtPreparerMaj(t *testing.T) {
 	serveurMaj(t, "99.1.0", false)
 	k := Kit{t.TempDir()}
 	e := verifierMaj(k)
-	if !e.Possible || !e.Disponible || e.Derniere != "99.1.0" || e.Erreur != "" || !strings.Contains(e.Notes, "What's new") {
+	if !e.Possible || !e.Disponible || e.Derniere != "99.1.0" || e.Erreur != "" {
 		t.Fatalf("check: %+v", e)
 	}
 	f, err := preparerMaj(k)

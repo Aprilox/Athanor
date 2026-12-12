@@ -7255,23 +7255,27 @@ function rendreBlocMaj(o) {
   const occupe = !!m.en_cours, historique = `<button class="btn btn-petit" data-maj="changelog">${t("Changelog")}</button>`; // 3.3.6: every version, not only the latest
   return `<p class="m0"><b>Athanor ${h(v.version || "?")}</b></p>${etatTexte}
     ${m.possible ? `<div class="ligne mt-1">${m.disponible ? `<button class="btn btn-primaire btn-petit" data-maj="installer" ${occupe ? "disabled" : ""}>${t("Update now")}</button>` : ""}${historique}<button class="btn btn-petit" data-maj="verifier" ${occupe ? "disabled" : ""}>${t("Check for updates")}</button></div>
-    <label class="interrupteur mt-1"><input type="checkbox" id="op-maj" data-option ${($("#op-maj") ? $("#op-maj").checked : o.verifier_maj) ? "checked" : ""}><span>${t("Look for an update when Athanor opens")}</span></label>
+    <label class="interrupteur mt-1"><input type="checkbox" id="op-maj" data-option ${($("#op-maj") ? $("#op-maj").checked : o.verifier_maj) ? "checked" : ""}><span>${t("Look for an update when Athanor opens, then every 30 minutes")}</span></label>
     <p class="muet petit">${t("Only asks GitHub for the latest version: nothing about you or your projects is sent. The update keeps your token, settings, projects, logs and tools; running pilots go on.")}</p>` : `<div class="ligne mt-1">${historique}</div>`}`;
 }
 // The changelog (3.3.6): every published version, those newer than the installed one first and open (going from 3.3.3
 // to 3.3.5 shows 3.3.4 too), the installed one and the earlier ones folded; each in the reader's language (a release
 // is English, then French after its "---")
 const cmpVersion = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
-// a release's notes: its "- " lines as a list, the others as paragraphs; **bold**, *italic* and `code` kept
+// a release's notes: its "- " lines as a list (an indented one a sub-item, an indented line without "- " the item's
+// next line), its | tables |, the others as paragraphs; **bold**, *italic*, `code` and [links](https://…) kept, a
+// relative one read from base (a release's folder on GitHub), or its text without base
 // neufs (the Delivery tab): {l: the items new since the previous delivery, n: this delivery}, shown in green; alertes
 // (3.4.0): the report's alerts by their first line (carteAlertes), each in a coloured box where it is; a "> " quote too
-function notesHtml(texte, neufs, alertes) {
-  const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>");
+function notesHtml(texte, neufs, alertes, base) {
+  const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => { try { u = new URL(u.replace(/&amp;/g, "&"), base || undefined).href; } catch { return x; } return /^https?:\/\//.test(u) ? `<a href="#" data-lien="${h(u)}">${x}</a>` : x; });
   let html = "", liste = false, encart = null; // encart: the alert block or the quote being read
   const encartHtml = (niveau, titre, lignes) => { const c = lignes.map(enLigne).join("<br>"); return niveau ? `<div class="encart encart-${niveau}">${ic(niveau === "note" ? "info" : "alerte")} ${titre ? `<b>${h(titre)}</b> ` : ""}${c}</div>` : `<blockquote>${c}</blockquote>`; };
   const fermerListe = () => { if (liste) { html += "</ul>"; liste = false; } };
-  for (const l of String(texte).split("\n")) {
-    const tl = l.trim(), niveau = alertes && alertes.get(tl);
+  const lignes = String(texte).split("\n");
+  for (let i = 0; i < lignes.length; i++) {
+    const l = lignes[i], tl = l.trim(), niveau = alertes && alertes.get(tl);
     if (encart && !niveau && tl.startsWith(">")) { encart.lignes.push(tl.replace(/^>\s?/, "")); continue; }
     if (encart) { html += encartHtml(encart.niveau, encart.titre, encart.lignes); encart = null; }
     if (niveau || tl.startsWith(">")) {
@@ -7281,11 +7285,21 @@ function notesHtml(texte, neufs, alertes) {
       encart = { niveau: niveau || "", titre: niveau ? libelleAlerte(niveau) : "", lignes: bloc ? (bloc[1] ? [bloc[1]] : []) : [tl.replace(/^>\s?/, "")] };
       continue;
     }
-    const puce = /^\s*(?:[-*]|\d+[.)]) (.*)$/.exec(l);
+    if (/^\|.*\|$/.test(tl) && /^\|[\s:|-]*-[\s:|-]*\|$/.test((lignes[i + 1] || "").trim())) { // a table: its head, its |---| line, its rows
+      fermerListe();
+      const cases = (x, b) => x.trim().slice(1, -1).split("|").map((c) => `<${b}>${enLigne(c.trim())}</${b}>`).join("");
+      let rangs = "";
+      for (i += 2; i < lignes.length && /^\|.*\|$/.test(lignes[i].trim()); i++) rangs += `<tr>${cases(lignes[i], "td")}</tr>`;
+      i--;
+      html += `<div class="chat-tableau notes-tableau"><table><thead><tr>${cases(l, "th")}</tr></thead><tbody>${rangs}</tbody></table></div>`;
+      continue;
+    }
+    const puce = /^(\s*)(?:[-*]|\d+[.)]) (.*)$/.exec(l), sous = puce && puce[1] ? " sous" : "";
+    if (!puce && liste && /^\s+\S/.test(l)) { html = html.replace(/<\/li>$/, `<br>${enLigne(tl)}</li>`); continue; } // the item's next line
     if (puce && !liste) { html += "<ul>"; liste = true; }
     if (!puce && liste && l.trim()) fermerListe();
-    if (puce && neufs && neufs.l.has(puce[1].trim())) html += `<li class="nouveau">+ ${enLigne(puce[1])} <span class="petit">${h(t("(new in delivery {0})", [neufs.n]))}</span></li>`;
-    else if (puce) html += `<li>${enLigne(puce[1])}</li>`;
+    if (puce && neufs && neufs.l.has(puce[2].trim())) html += `<li class="nouveau${sous}">+ ${enLigne(puce[2])} <span class="petit">${h(t("(new in delivery {0})", [neufs.n]))}</span></li>`;
+    else if (puce) html += `<li${sous ? ` class="sous"` : ""}>${enLigne(puce[2])}</li>`;
     else if (/^#{1,4} /.test(l)) html += `<h4>${enLigne(l.replace(/^#+ /, ""))}</h4>`;
     else if (l.trim()) html += `<p>${enLigne(l)}</p>`;
   }
@@ -7298,7 +7312,8 @@ function carteVersion(v, statut, ouverte) {
   const date = v.date ? new Date(v.date + "T12:00:00").toLocaleDateString(document.documentElement.lang || "en", { dateStyle: "long" }) : "";
   const badge = statut === "nouvelle" ? ` <span class="badge ok">${t("new")}</span>` : statut === "installee" ? ` <span class="badge">${t("installed")}</span>` : "";
   const tete = `<b>Athanor ${h(v.version)}</b>${badge} <span class="muet petit">· ${h(date)}</span>`;
-  const corps = `<div class="notes-version">${texte ? notesHtml(texte) : `<p class="muet petit">${t("No notes for this version.")}</p>`}${v.page ? `<a href="#" class="petit" data-lien="${h(v.page)}">${t("Release page")}</a>` : ""}</div>`;
+  const base = /\/releases\/tag\/[^/]+$/.test(v.page || "") ? v.page.replace("/releases/tag/", "/blob/") + "/docs/releases/" : ""; // where its [x](2.24.10.md) are
+  const corps = `<div class="notes-version">${texte ? notesHtml(texte, null, null, base) : `<p class="muet petit">${t("No notes for this version.")}</p>`}${v.page ? `<a href="#" class="petit" data-lien="${h(v.page)}">${t("Release page")}</a>` : ""}</div>`;
   return ouverte ? `<section class="version-carte"><div>${tete}</div>${corps}</section>` : `<details class="version-carte"><summary>${tete}</summary>${corps}</details>`;
 }
 async function ouvrirChangelog() {
@@ -10749,8 +10764,8 @@ $("#page").addEventListener("change", (ev) => {
   if (i.type === "file" && i.id.endsWith("-fichiers")) { ajouterPieces(i.id.slice(0, -"-fichiers".length), i.files); i.value = ""; }
 });
 // the sub-agent being written keeps its fields if the page is drawn again
-// links in Claude's texts (For you page) open in the default browser
-$("#page").addEventListener("click", (ev) => {
+// links in Claude's texts (For you page) open in the default browser, in a dialog too (the changelog's, 4.0.1)
+document.addEventListener("click", (ev) => {
   const a = ev.target.closest("a[data-lien]"); if (!a) return;
   ev.preventDefault();
   action(api("lien", "POST", { url: a.dataset.lien }));

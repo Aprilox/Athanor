@@ -122,14 +122,14 @@ func (e *equipePC) publier() error {
 }
 
 // prendre: the milestone taken for this computer, said on GitHub, then checked: another computer that
-// took it before (or at the same second with a smaller id) keeps it, and this one lets it go.
+// took it before (or at the same second with a smaller id) keeps it, and this one lets it go (cederPrisePC).
 func (e *equipePC) prendre(j Jalon) (bool, error) {
 	libere := e.verrou()
 	defer libere()
 	local := lireEtatLocalPC(e.d)
-	depuis := time.Now().UTC().Format(time.RFC3339)
+	depuis, neuf := time.Now().UTC().Format(time.RFC3339), true
 	if local.Jalon == j.ID && local.Depuis != "" {
-		depuis = local.Depuis // the same milestone as the previous cycle (a relay): taken since then
+		depuis, neuf = local.Depuis, false // the same milestone as the previous cycle (a relay): taken since then
 	}
 	titre := strings.ReplaceAll(coupeOctets(j.Titre, 200), "\t", " ")
 	if err := ecrireFichierPrive(e.d+"/pcs-jalon", j.ID+"\t"+titre+"\t"+depuis+"\n"); err != nil {
@@ -138,18 +138,34 @@ func (e *equipePC) prendre(j Jalon) (bool, error) {
 	if err := e.publier(); err != nil {
 		return true, err // GitHub unreachable: this computer goes on, as when it works alone
 	}
+	visible := time.Now() // this claim is on GitHub by now
 	time.Sleep(attentePrisePC)
 	if err := e.lire(); err != nil {
 		return true, nil
 	}
 	for _, p := range e.actifs() {
-		if p.Jalon == j.ID && (p.Depuis < depuis || (p.Depuis == depuis && p.ID < e.moi.ID)) {
+		if cederPrisePC(p, j.ID, depuis, e.moi.ID, neuf, visible) {
 			removeSiExiste(e.d + "/pcs-jalon")
 			_ = e.publier()
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// cederPrisePC: this computer, which took milestone j at depuis (its claim on GitHub at visible), lets it
+// go to p, which holds it too: p took it first (or at the same second with a smaller id), or this new claim
+// reached GitHub after p checked (p checks attentePrisePC after its own claim), so p never saw it and keeps
+// the milestone whatever the times say (a slow push: both built the same milestone).
+func cederPrisePC(p PresencePC, j, depuis, moi string, neuf bool, visible time.Time) bool {
+	if p.Jalon != j {
+		return false
+	}
+	if p.Depuis < depuis || (p.Depuis == depuis && p.ID < moi) {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339, p.Depuis)
+	return neuf && (err != nil || visible.After(t.Add(attentePrisePC)))
 }
 
 // attentePrisePC: how long a computer waits after taking a milestone before it checks no other took it

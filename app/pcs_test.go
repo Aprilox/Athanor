@@ -1182,3 +1182,35 @@ func TestChaineEnCoursPC(t *testing.T) {
 		t.Fatal("C has A's work neither merged nor kept")
 	}
 }
+
+// TestCederPrisePC: the same milestone taken by two computers: one builds it, even when a claim reached
+// GitHub after the other had checked (the Release's race: both built M5).
+func TestCederPrisePC(t *testing.T) {
+	ancienne := attentePrisePC
+	attentePrisePC = 5 * time.Second
+	defer func() { attentePrisePC = ancienne }()
+	t0 := time.Date(2026, 12, 12, 18, 51, 12, 0, time.UTC)
+	s := func(d time.Duration) string { return t0.Add(d).Format(time.RFC3339) }
+	autre := func(j string, d time.Duration, id string) PresencePC {
+		return PresencePC{ID: id, Jalon: j, Depuis: s(d)}
+	}
+	for _, c := range []struct {
+		nom     string
+		p       PresencePC
+		neuf    bool
+		visible time.Duration // when this claim, taken at t0, reached GitHub
+		cede    bool
+	}{
+		{"another milestone", autre("M4", -time.Second, "aaaaaaaaaaaa"), true, time.Second, false},
+		{"taken before", autre("M5", -time.Second, "cccccccccccc"), true, time.Second, true},
+		{"same second, smaller id", autre("M5", 0, "aaaaaaaaaaaa"), true, time.Second, true},
+		{"same second, bigger id", autre("M5", 0, "cccccccccccc"), true, time.Second, false},
+		{"taken after, this claim seen", autre("M5", 2*time.Second, "aaaaaaaaaaaa"), true, 3 * time.Second, false},
+		{"taken after, this claim too late to be seen", autre("M5", 2*time.Second, "aaaaaaaaaaaa"), true, 8 * time.Second, true},
+		{"a relay: this claim on GitHub since the last cycle", autre("M5", 2*time.Second, "aaaaaaaaaaaa"), false, 8 * time.Second, false},
+	} {
+		if got := cederPrisePC(c.p, "M5", s(0), "bbbbbbbbbbbb", c.neuf, t0.Add(c.visible)); got != c.cede {
+			t.Errorf("%s: lets go %v, want %v", c.nom, got, c.cede)
+		}
+	}
+}

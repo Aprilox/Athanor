@@ -86,7 +86,7 @@ func TestMajCompatAncienneCopie(t *testing.T) {
 	d := t.TempDir()
 	for sys, nom := range nomsPubliesFiges {
 		systemeMaj = sys
-		v, _, _, fichier, urlSommes, err := lireDerniereVersion()
+		v, _, fichier, urlSommes, err := lireDerniereVersion()
 		if err != nil || v != versionAthanor || !versionPlusRecente(v, "2.52.1") || fichier != srv.URL+"/f/"+nom || urlSommes == "" {
 			t.Fatalf("%s: %s %s %v", sys, v, fichier, err)
 		}

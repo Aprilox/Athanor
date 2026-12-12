@@ -2256,6 +2256,8 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .notes-version { font-size: 14px; line-height: 1.5; margin-top: 6px; }
 .notes-version ul { margin: 4px 0 8px; padding-left: 20px; }
 .notes-version li { margin: 6px 0; }
+.notes-version li.sous { margin-left: 18px; list-style-type: circle; }
+.notes-tableau { width: 0; min-width: 100%; } /* scrolls sideways in its own width: never widens the page or the dialog (phone) */
 .notes-version p, .dialogue-carte .notes-version p { margin: 4px 0; font-size: 14px; white-space: normal; }
 .notes-version h4 { margin: 8px 0 4px; font-size: 14px; }
 /* the Delivery tab (3.3.7): the report kept at each delivery, the timeline of the deliveries; one column on a phone */

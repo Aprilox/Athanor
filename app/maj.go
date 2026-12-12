@@ -104,7 +104,6 @@ type EtatMaj struct {
 	Derniere   string `json:"derniere,omitempty"`   // the latest version published
 	Disponible bool   `json:"disponible"`           // newer than this one
 	Page       string `json:"page,omitempty"`       // the release page
-	Notes      string `json:"notes,omitempty"`      // what is new (the release text, without the downloads)
 	Verifie    int64  `json:"verifie,omitempty"`    // when it was checked (Unix seconds)
 	EnCours    string `json:"en_cours,omitempty"`   // verification, telechargement, redemarrage
 	Erreur     string `json:"erreur,omitempty"`     // the last failure
@@ -146,15 +145,15 @@ func etatMajCourant(k Kit) EtatMaj {
 var reVersionMaj = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+)$`)
 
 // notesMaj: the release text, without its downloads table (the application has its own button).
-func notesMaj(corps string) string {
+func notesMaj(corps string, max int) string {
 	if i := strings.Index(corps, "\n## Download"); i >= 0 {
 		corps = corps[:i]
 	} else if strings.HasPrefix(corps, "## Download") {
 		corps = ""
 	}
 	corps = strings.TrimSpace(corps)
-	if len(corps) > 6000 {
-		corps = corps[:6000] + "…"
+	if len(corps) > max {
+		corps = strings.ToValidUTF8(corps[:max], "") + "…" // never half a character
 	}
 	return corps
 }
@@ -171,14 +170,14 @@ func verifierMaj(k Kit) EtatMaj {
 	}
 	majEtat.EnCours, majEtat.Erreur = "verification", ""
 	majMu.Unlock()
-	derniere, page, notes, fichier, sommes, err := lireDerniereVersion()
+	derniere, page, fichier, sommes, err := lireDerniereVersion()
 	majMu.Lock()
 	majEtat.EnCours = ""
 	majEtat.Verifie = time.Now().Unix()
 	if err != nil {
 		majEtat.Erreur = err.Error()
 	} else {
-		majEtat.Derniere, majEtat.Page, majEtat.Notes = derniere, page, notes
+		majEtat.Derniere, majEtat.Page = derniere, page
 		majEtat.urlFichier, majEtat.urlSommes = fichier, sommes
 		majEtat.Disponible = versionPlusRecente(derniere, versionAthanor) && fichier != "" && sommes != ""
 		if versionPlusRecente(derniere, versionAthanor) && (fichier == "" || sommes == "") {
@@ -189,7 +188,9 @@ func verifierMaj(k Kit) EtatMaj {
 	return etatMajCourant(k)
 }
 
-func lireDerniereVersion() (version, page, notes, fichier, sommes string, err error) {
+// lireDerniereVersion: the latest release, without its notes (4.0.1: the state the interface polls carried them
+// for nothing; the changelog reads them).
+func lireDerniereVersion() (version, page, fichier, sommes string, err error) {
 	ctx, fin := context.WithTimeout(context.Background(), 15*time.Second)
 	defer fin()
 	req, _ := http.NewRequestWithContext(ctx, "GET", apiDerniereVersion(), nil)
@@ -197,16 +198,15 @@ func lireDerniereVersion() (version, page, notes, fichier, sommes string, err er
 	req.Header.Set("User-Agent", "Athanor/"+versionAthanor)
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", "", "", "", "", errors.New("GitHub cannot be reached: check the connection.")
+		return "", "", "", "", errors.New("GitHub cannot be reached: check the connection.")
 	}
 	defer r.Body.Close()
 	if r.StatusCode != 200 {
-		return "", "", "", "", "", fmt.Errorf("GitHub answered %d.", r.StatusCode)
+		return "", "", "", "", fmt.Errorf("GitHub answered %d.", r.StatusCode)
 	}
 	var rel struct {
 		Tag    string `json:"tag_name"`
 		Page   string `json:"html_url"`
-		Corps  string `json:"body"`
 		Brouil bool   `json:"draft"`
 		Pre    bool   `json:"prerelease"`
 		Assets []struct {
@@ -215,11 +215,11 @@ func lireDerniereVersion() (version, page, notes, fichier, sommes string, err er
 		} `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&rel); err != nil {
-		return "", "", "", "", "", errors.New("Unreadable answer from GitHub.")
+		return "", "", "", "", errors.New("Unreadable answer from GitHub.")
 	}
 	m := reVersionMaj.FindStringSubmatch(strings.TrimSpace(rel.Tag))
 	if m == nil || rel.Brouil || rel.Pre {
-		return "", "", "", "", "", errors.New("Unreadable answer from GitHub.")
+		return "", "", "", "", errors.New("Unreadable answer from GitHub.")
 	}
 	for _, a := range rel.Assets {
 		switch a.Nom {
@@ -229,7 +229,7 @@ func lireDerniereVersion() (version, page, notes, fichier, sommes string, err er
 			sommes = a.URL
 		}
 	}
-	return m[1], rel.Page, notesMaj(rel.Corps), fichier, sommes, nil
+	return m[1], rel.Page, fichier, sommes, nil
 }
 
 // VersionPubliee: a release of Athanor and what it brought, for the changelog (3.3.6): every version, not only the
@@ -241,8 +241,9 @@ type VersionPubliee struct {
 	Notes   string `json:"notes"`
 }
 
-// urlVersionsPubliees: GitHub's releases of Athanor, the last 30 (a test points it at its own server).
-var urlVersionsPubliees = "https://api.github.com/repos/Aprilox/Athanor/releases?per_page=30"
+// urlVersionsPubliees: GitHub's releases of Athanor, the last 100, the most one request gives (4.0.1: 30 before, two
+// weeks of versions); still one request, about 2 MB, kept 30 minutes (a test points it at its own server).
+var urlVersionsPubliees = "https://api.github.com/repos/Aprilox/Athanor/releases?per_page=100"
 
 // versionsPubliees: the releases read, kept 30 minutes (GitHub allows 60 calls an hour without an account).
 var versionsPubliees struct {
@@ -285,7 +286,7 @@ func lireVersionsPubliees() ([]VersionPubliee, error) {
 	l := []VersionPubliee{}
 	for _, x := range rels {
 		if m := reVersionMaj.FindStringSubmatch(strings.TrimSpace(x.Tag)); m != nil && !x.Brouil && !x.Pre {
-			l = append(l, VersionPubliee{m[1], x.Publie[:min(10, len(x.Publie))], x.Page, notesMaj(x.Corps)})
+			l = append(l, VersionPubliee{m[1], x.Publie[:min(10, len(x.Publie))], x.Page, notesMaj(x.Corps, 64<<10)}) // whole: English, then French (4.0.0: 27 KB)
 		}
 	}
 	sort.SliceStable(l, func(i, j int) bool { return versionPlusRecente(l[i].Version, l[j].Version) })
@@ -612,7 +613,8 @@ func (s *Serveur) apiInstallerMaj(w http.ResponseWriter, r *http.Request) {
 	s.ecrireJSON(w, etatMajCourant(k))
 }
 
-// verifierMajFond: at opening (unless Options says not to), then twice a day.
+// verifierMajFond: at opening (unless Options says not to), then every 30 minutes (4.0.1, twice a day before): two
+// requests an hour, far from the 60 GitHub allows an address without an account, even for several Athanors behind it.
 func (s *Serveur) verifierMajFond() {
 	nettoyerMaj(s.kitCourant())
 	time.Sleep(8 * time.Second)
@@ -623,6 +625,6 @@ func (s *Serveur) verifierMajFond() {
 		if !non {
 			verifierMaj(s.kitCourant())
 		}
-		time.Sleep(12 * time.Hour)
+		time.Sleep(30 * time.Minute)
 	}
 }
