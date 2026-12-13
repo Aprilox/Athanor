@@ -172,7 +172,9 @@ func verifierMaj(k Kit) EtatMaj {
 	majMu.Unlock()
 	derniere, page, fichier, sommes, err := lireDerniereVersion()
 	majMu.Lock()
-	majEtat.EnCours = ""
+	if majEtat.EnCours == "verification" { // never an installation started meanwhile (the check runs every 30 minutes)
+		majEtat.EnCours = ""
+	}
 	majEtat.Verifie = time.Now().Unix()
 	if err != nil {
 		majEtat.Erreur = err.Error()

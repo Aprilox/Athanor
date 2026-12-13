@@ -75,11 +75,11 @@
   --line: color-mix(in srgb, var(--accent) 22%, #1c1c20); --line-2: color-mix(in srgb, var(--accent) 12%, #121215);
   --ink: #ededf0; --muted: #9c9ca6; --faible: #8e8e98; --voile: rgba(0, 0, 0, .96);
 }
-/* Glass: frosted panels over a coloured backdrop (its rules at the end of this file); these opaque values are its
-   fallback without backdrop-filter, the terminal's and the phone icon's colours */
+/* Glass: Apple's neutral dark surfaces, glass kept for what floats above them (its rules at the end of this file);
+   these values are also the terminal's and the phone icon's colours */
 :root[data-theme="verre"] {
-  --bg: #0b1022; --panel: #19203a; --panel-2: #212a48; --panel-3: #2a3456; --sombre: #080c1a; --sombre-2: #05080f;
-  --line: #313c60; --line-2: #242d4a; --ink: #f3f6fc; --muted: #b3bdd0; --faible: #9ea9be; --voile: rgba(6, 9, 20, .55);
+  --bg: #050507; --panel: #1c1c1e; --panel-2: #2c2c2e; --panel-3: #3a3a3c; --sombre: #111113; --sombre-2: #0a0a0b;
+  --line: #3a3a3c; --line-2: #2a2a2c; --ink: #f5f5f7; --muted: #a1a1a6; --faible: #98989d; --voile: rgba(0, 0, 0, .6);
 }
 :root[data-accent="bleu"]    { --accent: #5b9dff; --accent-2: #78b0ff; --accent-halo: rgba(91, 157, 255, .2); }
 :root[data-accent="violet"]  { --accent: #a98bff; --accent-2: #bba3ff; --accent-halo: rgba(169, 139, 255, .22); }
@@ -196,7 +196,8 @@ html.cadre .dialogue, html.cadre .verrou, html.cadre .assistant { top: var(--bar
 section.bloc:is(.a-repondre, .en-cours) { display: flex; flex-direction: column; gap: 12px; }
 .tuile-tete { gap: 8px; flex-wrap: nowrap; }
 .tuile-tete h2 { font-size: 16px; }
-.tuile-raccourcis { gap: 6px; margin-top: 10px; }
+/* .ligne.: the .m0 it is written with comes later in this file and took its margin away */
+.ligne.tuile-raccourcis { gap: 6px; margin-top: 12px; }
 .hub-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
 .hub-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--rayon); background: var(--panel-2); color: inherit; text-decoration: none; min-width: 0; }
 .hub-stat:hover, .hub-stat:focus-visible { border-color: var(--accent); }
@@ -250,27 +251,25 @@ section.bloc:is(.a-repondre, .en-cours) { display: flex; flex-direction: column;
 @media (max-width: 1100px) { .accueil-grille { grid-template-columns: minmax(0, 1fr); } .accueil-chat { position: static; height: auto; min-height: 0; } .accueil .hub-chat-fil { max-height: 62vh; min-height: 300px; } }
 /* an empty conversation: Athanor's mark in the middle, the question, ways to start */
 .chat-accueil-vide { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 28px 16px; }
-/* the empty conversation's mark: Athanor's logo drawn in the theme's colours as in the opening scene, then its cycle
-   turns slowly and its halo breathes (only with the animation on, html[data-scene]; paused while the window is hidden) */
+/* the empty conversation's mark: Athanor's logo drawn in the theme's colours as in the opening scene, then its fire
+   flickers and its halo breathes (only with the animation on, html[data-scene]; paused while the window is hidden) */
 .chat-marque { position: relative; display: grid; place-items: center; margin-bottom: 4px; user-select: none; }
 .chat-marque::before { content: ""; position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-halo), transparent); opacity: .75; }
 .chat-logo { position: relative; width: 128px; height: 128px; overflow: visible; }
 .ma-tuile { fill: var(--panel-2); stroke: var(--line); stroke-width: 2; }
-.ma-anneau, .ma-a, .ma-barre { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
-.ma-anneau { stroke: var(--accent); stroke-width: 18; }
-.ma-fleche { fill: var(--accent); transform-box: fill-box; transform-origin: center; }
-.ma-a { stroke: var(--ink); stroke-width: 18; }
-.ma-barre { stroke: var(--ink); stroke-width: 16; }
-.ma-cycle { transform-box: view-box; transform-origin: 50% 50%; }
+.ma-arche { fill: none; stroke: var(--ink); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
+.ma-flamme { fill: var(--accent); }
+.ma-coeur { fill: color-mix(in srgb, var(--accent) 25%, #fff); }
+.ma-feu, .ma-flamme, .ma-coeur { transform-box: fill-box; transform-origin: 50% 100%; }
 html[data-scene] .chat-logo { animation: splash-logo .7s cubic-bezier(.2, .7, .2, 1) both; }
-html[data-scene] .ma-anneau { animation: splash-trait .9s .25s ease-in-out both; }
-html[data-scene] .ma-fleche { animation: splash-pop .3s 1.05s ease-out both; }
-html[data-scene] .ma-a { animation: splash-trait .6s .55s ease-out both; }
-html[data-scene] .ma-barre { animation: splash-trait .3s 1s ease-out both; }
-html[data-scene] .ma-cycle { animation: ma-tour 24s 1.4s linear infinite; }
+html[data-scene] .ma-arche { animation: splash-trait 1s .25s ease-in-out both; }
+html[data-scene] .ma-flamme { animation: splash-allume .55s 1.05s cubic-bezier(.3, 1.5, .5, 1) both; }
+html[data-scene] .ma-coeur { animation: splash-allume .45s 1.25s cubic-bezier(.3, 1.5, .5, 1) both; }
+html[data-scene] .ma-feu { animation: ma-flamboie 3.4s 1.7s ease-in-out infinite; }
 html[data-scene] .chat-marque::before { animation: ma-souffle 4s ease-in-out infinite; }
-html.scene-pause .ma-cycle, html.scene-pause .chat-marque::before { animation-play-state: paused; }
-@keyframes ma-tour { to { transform: rotate(360deg); } }
+html.scene-pause .ma-feu, html.scene-pause .chat-marque::before { animation-play-state: paused; }
+/* the fire, once lit, flickers gently: taller and leaning one way, then lower and the other */
+@keyframes ma-flamboie { 30% { transform: scale(1.03, 1.07) skewX(-2deg); } 65% { transform: scale(.98, .95) skewX(1.5deg); } }
 @keyframes ma-souffle { 50% { opacity: 1; transform: scale(1.08); } }
 .chat-accueil-vide h2 { font-size: 26px; font-weight: 650; }
 .chat-accueil-vide p { max-width: 36em; }
@@ -343,8 +342,9 @@ p:last-child { margin-bottom: 0; }
 .muet { color: var(--muted); }
 .petit { font-size: 12.5px; }
 .intro { color: var(--muted); margin: 0 0 12px; }
-.mt-1 { margin-top: 8px; } .mt-2 { margin-top: 12px; } .mt-3 { margin-top: 16px; } .mt-4 { margin-top: 20px; }
+/* before .mt-*: an element written "m0 mt-1" keeps its top margin */
 .m0 { margin: 0; }
+.mt-1 { margin-top: 8px; } .mt-2 { margin-top: 12px; } .mt-3 { margin-top: 16px; } .mt-4 { margin-top: 20px; }
 .croit { flex: 1; min-width: 0; }
 .droite { text-align: right; }
 .ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -980,6 +980,8 @@ textarea.en-attente { opacity: .55; }
 .langues [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); font-weight: 600; } /* the chosen language: a pressed state, not a second main action */
 .palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
 .palette { border: 2px solid var(--line); border-radius: 10px; padding: 8px; background: var(--bg); cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+/* the search window above is a .palette too: its shadow stays off the theme tiles */
+.palettes .palette { box-shadow: none; }
 .palette:hover { border-color: var(--muted); }
 .palette.actif { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-halo); }
 .palette .apercu { height: 46px; border-radius: 6px; border: 1px solid var(--line); display: grid; grid-template-columns: 26px 1fr; overflow: hidden; }
@@ -988,8 +990,8 @@ textarea.en-attente { opacity: .55; }
 .palette .apercu .ap-page { background: var(--ap-bg); padding: 7px; display: flex; flex-direction: column; gap: 4px; }
 .palette .apercu .ap-page i { height: 6px; border-radius: 3px; background: var(--ap-ink); opacity: .85; width: 70%; }
 .palette .apercu .ap-page i + i { background: var(--ap-muted); width: 50%; opacity: .7; }
-.palette[data-theme="verre"] .apercu { background: radial-gradient(circle at 100% 0, rgba(98, 84, 230, .75), transparent 70%), radial-gradient(circle at 0 40%, rgba(63, 198, 165, .45), transparent 70%), linear-gradient(165deg, #0b1030, #15164a 50%, #0a1a38); }
-.palette[data-theme="verre"] .apercu :is(.ap-nav, .ap-page) { background: rgba(255, 255, 255, .07); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); } /* Glass's preview: clear glass over its colours */
+.palette[data-theme="verre"] .apercu { background: radial-gradient(circle at 0 0, rgba(255, 255, 255, .16), transparent 70%), #050507; }
+.palette[data-theme="verre"] .apercu .ap-nav { background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .2); margin: 3px 0 3px 3px; border-radius: 6px; } /* Glass's preview: its floating menu */
 .palette[data-theme="verre"] .apercu .ap-page { background: transparent; }
 .palette .nom { font-size: 13px; }
 .accents { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -1750,16 +1752,16 @@ a.mis-ligne:hover, a.mis-ligne:focus-visible { border-color: var(--accent); }
 .splash.splash-fin { opacity: 0; pointer-events: none; }
 .splash-logo { width: min(136px, 30vmin); height: auto; animation: splash-logo .7s cubic-bezier(.2, .7, .2, 1) both; }
 .splash-tuile { fill: var(--panel); stroke: var(--line); stroke-width: 2; }
-.splash-anneau, .splash-a, .splash-barre { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
-.splash-anneau { stroke: var(--accent); stroke-width: 18; animation: splash-trait .9s .25s ease-in-out both; }
-.splash-fleche { fill: var(--accent); transform-box: fill-box; transform-origin: center; animation: splash-pop .3s 1.05s ease-out both; }
-.splash-a { stroke: var(--ink); stroke-width: 18; animation: splash-trait .6s .55s ease-out both; }
-.splash-barre { stroke: var(--ink); stroke-width: 16; animation: splash-trait .3s 1s ease-out both; }
+.splash-arche { fill: none; stroke: var(--ink); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: splash-trait 1s .25s ease-in-out both; }
+/* the fire lights up from its base once the tower is drawn, its heart a moment later */
+.splash-flamme, .splash-coeur { transform-box: fill-box; transform-origin: 50% 100%; }
+.splash-flamme { fill: var(--accent); animation: splash-allume .55s 1.05s cubic-bezier(.3, 1.5, .5, 1) both; }
+.splash-coeur { fill: color-mix(in srgb, var(--accent) 25%, #fff); animation: splash-allume .45s 1.25s cubic-bezier(.3, 1.5, .5, 1) both; }
 .splash-nom { font: 600 clamp(24px, 6vw, 34px)/1.1 var(--police-titre); letter-spacing: .02em; animation: splash-nom .7s 1.1s cubic-bezier(.2, .7, .2, 1) both; }
 .splash-nom b { color: var(--accent); font-weight: 600; }
 @keyframes splash-logo { from { opacity: 0; transform: scale(.92); } }
 @keyframes splash-trait { from { stroke-dashoffset: 100; opacity: 0; } 15% { opacity: 1; } }
-@keyframes splash-pop { from { opacity: 0; transform: scale(.5); } }
+@keyframes splash-allume { from { opacity: 0; transform: scale(.25, .1); } }
 @keyframes splash-nom { from { opacity: 0; transform: translateY(8px); letter-spacing: .18em; } }
 @keyframes splash-fondu { from { opacity: 0; } }
 /* reduced motion: the still picture, faded in and out (wins over the global "animation: none") */
@@ -1769,7 +1771,7 @@ a.mis-ligne:hover, a.mis-ligne:focus-visible { border-color: var(--accent); }
 }
 
 /* lock screen as the second part of the opening scene (html[data-scene], set by splash.js when the animation is on):
-   the athanor waits, its glow breathes, a padlock is drawn in line; wrong password = a short shake; right = it opens */
+   the athanor waits, closed by a padlock drawn in line, its glow breathing; wrong password = a short shake; right = it opens */
 .verrou-scene, .verrou-nom { display: none; }
 html[data-scene] .verrou { background: var(--bg); transition: opacity .35s .15s ease; } /* the padlock opens first */
 html[data-scene] .verrou-cadenas, html[data-scene] #verrou-etat:not(.travail) { display: none; } /* the scene stays bare, except to say that work goes on */
@@ -1779,18 +1781,26 @@ html[data-scene] .verrou-nom { display: block; animation: none; }
 html[data-scene] #verrou-titre { font-size: 15px; font-weight: 500; color: var(--muted); margin: 0; }
 html[data-scene] .verrou-carte { animation: vs-carte .5s .15s cubic-bezier(.2, .7, .2, 1) both; }
 .vs-lueur { fill: var(--accent); opacity: .16; filter: blur(14px); transform-origin: 128px 128px; animation: vs-souffle 3.6s ease-in-out infinite; }
-.vs-cycle { opacity: .55; } /* the ring and its arrow faded as one: the ring's end never shows through the arrow */
-.vs-anneau { fill: none; stroke: var(--accent); stroke-width: 18; stroke-linecap: round; }
-.vs-fleche { fill: var(--accent); }
-.vs-anse, .vs-corps, .vs-trou { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: splash-trait .8s .2s ease-out both; }
+.vs-arche { fill: none; stroke: var(--ink); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.vs-flamme { fill: var(--accent); }
+.vs-coeur { fill: color-mix(in srgb, var(--accent) 25%, #fff); }
+/* locked, a padlock in the accent closes the furnace (drawn at .62: its strokes are thicker); unlocked, it opens and
+   fades, then the fire lights up in its place, then the screen fades (html[data-scene] .verrou.ouvre below) */
+.vs-flamme, .vs-coeur { transform-box: fill-box; transform-origin: 50% 100%; opacity: 0; }
+.vs-anse, .vs-corps { fill: none; stroke: var(--accent); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: splash-trait .8s .2s ease-out both; }
 .vs-corps { animation-delay: .45s; }
-.vs-trou { stroke-width: 8; animation-delay: .9s; }
+.verrou.ouvre .vs-cadenas { animation: vs-efface .3s .2s ease-out forwards; }
+.verrou.ouvre .vs-flamme { animation: vs-allume .45s .35s cubic-bezier(.3, 1.5, .5, 1) forwards; }
+.verrou.ouvre .vs-coeur { animation: vs-allume .35s .5s cubic-bezier(.3, 1.5, .5, 1) forwards; }
+html[data-scene] .verrou.ouvre { transition-delay: .75s; }
 .verrou.secousse .verrou-carte { animation: vs-secousse .38s ease-in-out; }
 .verrou.ouvre .vs-anse { animation: vs-ouvre .35s ease-out forwards; }
 .verrou.ouvre .vs-lueur { animation: vs-eclat .5s ease-out forwards; }
 .verrou.ouvre { opacity: 0; pointer-events: none; }
 html.scene-pause .verrou * { animation-play-state: paused !important; }
 @keyframes vs-souffle { 50% { opacity: .34; transform: scale(1.1); } }
+@keyframes vs-efface { to { opacity: 0; } }
+@keyframes vs-allume { from { opacity: 0; transform: scale(.25, .1); } to { opacity: 1; transform: none; } }
 @keyframes vs-carte { from { opacity: 0; transform: translateY(10px); } }
 @keyframes vs-secousse { 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
 @keyframes vs-ouvre { to { stroke-dashoffset: 0; transform: translateY(-14px); } }
@@ -2058,7 +2068,6 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
   .terminal-page[data-onglet="ia"] .term-seul, .terminal-page[data-onglet="ia"] #term-reglages-zone { display: none; }
   .terminal-page .btn, .terminal-page summary, .terminal-page select, .term-barre > a, [data-ia-carte] { min-height: 44px; }
   .terminal-page summary, .term-barre > a, [data-ia-carte] { display: inline-flex; align-items: center; }
-}
 }
 .plan-outil { font-weight: 600; } /* the tool in plain words (never a <b>: the plan cards hold no markup of their own) */
 /* M248: a card without a server has one lane; the mission policy folded */
@@ -2522,108 +2531,232 @@ li.nouveau { color: var(--ok); }
 .ciel-livraison { margin-bottom: var(--e4); }
 .ciel-livraison .ciel-place { height: 440px; }
 
+/* ------------------------------------------------------------------ Shapes, the same in every theme (4.0.2)
+   A theme sets the colours; the shapes are these, the ones of the Glass theme below without its glass: cards with no
+   border (their surface is enough against the page), rounder corners that follow the ones around them, buttons and
+   tabs as capsules, the menu a rounded pane beside the page. Fills are a share of the theme's ink, so that a button
+   shows on any surface, light or dark. Fields keep their line: it is what marks them as fields. Written with :root
+   so that they win over the rules above, and lose to the Glass theme's own. */
+:root { --rayon: 16px; }
+:root[data-theme="verre"] { --rayon: 22px; }
+:root :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) { border-color: transparent; }
+/* a card in a card: one step of ink, its corners inside the outer ones */
+:root :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau, .duo-repli) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 12px;
+}
+/* what opens above the page keeps its line (it sits on surfaces of its own colour), rounder */
+:root :is(.dialogue-carte, .assistant-carte, .palette-voile > .palette, .visite) { border-radius: 22px; }
+:root :is(.toast, .notifs, .menu-projets, .onglet-plus-menu, .av-liste, .sftp-menu, .liste-mentions) { border-radius: 16px; }
+/* the menu: a rounded pane beside the page, its open page a rounded row */
+@media (min-width: 701px) {
+  :root .nav { margin: 8px 0 8px 8px; border: 0; border-radius: 22px; }
+}
+:root .nav nav a { border-radius: 12px; }
+:root .nav-chercher { border-radius: 999px; }
+/* tabs: the open one a capsule, no line under it */
+:root :is(.onglets-module a, .onglet-plus-bouton) { border-radius: 999px; border-bottom-color: transparent; }
+:root :is(.onglets-module a.actif, .onglet-plus-bouton.actif) { background: color-mix(in srgb, var(--ink) 11%, transparent); border-bottom-color: transparent; color: var(--ink); }
+:root .onglets-module .onglet-plus-menu a { border-radius: 10px; }
+/* the bar leaves room under its capsules: the open tab no longer sits on the bar's line */
+:root .barre-onglets { padding-top: 8px; padding-bottom: 8px; }
+:root .barre-onglets .selecteur { margin-bottom: 0; }
+@media (max-height: 500px) { :root .barre-onglets { padding-top: 4px; padding-bottom: 4px; } } /* a phone held sideways keeps its height */
+@media (max-width: 700px) { /* the same on a phone's bottom bar: room around the open tab */
+  :root .barre-onglets:has(.onglet-plus) .onglets-module { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); gap: 4px; }
+  :root .barre-onglets:has(.onglet-plus) :is(.onglets-module > a, .onglet-plus-bouton) { padding-top: 4px; padding-bottom: 4px; border-radius: 16px; }
+  :root body:has(.barre-onglets:not([hidden]) .onglet-plus) .principal { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
+/* buttons: capsules that give a little under the finger; the main one stays filled with the accent */
+:root :is(.btn, .btn-fantome, .btn-menu) {
+  border-radius: 999px; border-color: transparent; background: color-mix(in srgb, var(--ink) 9%, transparent);
+  transition: background .15s ease, transform .15s cubic-bezier(.3, 1.4, .5, 1);
+}
+:root :is(.btn, .btn-fantome, .btn-menu):hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+:root :is(.btn, .btn-fantome, .btn-menu):active { transform: scale(.97); }
+:root .btn-primaire { background: var(--accent); }
+:root .btn-primaire:hover { background: var(--accent-2); }
+/* a chosen button among others (the language, SFTP's view): ringed with the accent, no line cut by the capsule's curve */
+:root :is(.langues, .sftp-vues) [aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* a destructive button: a red tint, no outline; Emergency stop centred in its capsule */
+:root :is(.btn-urgence, .btn-danger:hover) { background: color-mix(in srgb, var(--erreur) 16%, transparent); border-color: transparent; }
+:root :is(.nav-pied > #btn-urgence, .nav-pied > #btn-verrou, .verrou-carte form .btn) { justify-content: center; text-align: center; }
+:root .nav-pied > #btn-urgence { font-weight: 600; }
+:root .btn-urgence:hover { background: color-mix(in srgb, var(--erreur) 26%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  :root :is(.btn, .btn-fantome, .btn-menu) { transition: none; }
+  :root :is(.btn, .btn-fantome, .btn-menu):active { transform: none; }
+}
+/* a list that opens under its button unrolls from its top edge (the clip leaves room for its shadow) */
+:root :is(.menu-projets, .onglet-plus-menu, .av-liste, .liste-mentions, .sftp-menu, .notifs) { animation: deroule .22s cubic-bezier(.2, .7, .3, 1) backwards; }
+@keyframes deroule { from { opacity: 0; clip-path: inset(-60px -60px 100% -60px); } to { clip-path: inset(-60px); } }
+/* a phone's sheet, and a list opened above its button for want of room below, rise from the bottom edge */
+:root :is(.sftp-menu.feuille, .vers-haut) { animation-name: monte; }
+@keyframes monte { from { opacity: 0; clip-path: inset(100% -60px -60px -60px); } to { clip-path: inset(-60px); } }
+@media (prefers-reduced-motion: reduce) { :root :is(.menu-projets, .onglet-plus-menu, .av-liste, .liste-mentions, .sftp-menu, .notifs) { animation: none; } }
+/* fields: rounder, their line kept */
+:root :is(textarea, select, input[type=text], input[type=password], input[type=number], input[type=url], input[type=search], .champ-mentions, .sel-projet, .explorateur) { border-radius: 12px; }
+:root .composeur { border-radius: 20px; }
+
 /* ------------------------------------------------------------------ Glass theme (data-theme="verre")
-   Clear glass, in the manner of Apple's: surfaces that let a coloured backdrop through, blurred and brightened, a
-   light rim (bright where the light hits, top-left, softer bottom-right) and a faint glow inside, over a backdrop of
-   soft folds that the glass shows as it moves over them. Cards, the menu and the layers above the page blur what is
-   behind them; the phone's tab bar blurs through its ::before, since a blur on the bar itself would trap its More
-   menu (a fixed element) inside it. Without backdrop-filter, the opaque tokens at the top of this file stay. */
+   Liquid Glass, in the manner of Apple's: bubbles of clear glass. Every theme has these shapes (above); this one is
+   made of glass. The page is a backdrop in the accent's colour, ruled with a faint grid, and everything on it is a
+   clear pane that lets it through: hardly any blur, a bright rim where the light falls, a thin rainbow on its lower
+   edge, a soft glow inside, and no colour of its own (the accent stays on the one main button). Where the browser
+   can do it (data-lentille, set by app.js: a filter of index.html as backdrop-filter, Chromium only), a pane bends
+   what is behind it along its edges, like a lens: the grid is there to show it. Elsewhere, the same glass without
+   the bend. What opens above the page is thick and dark, frosted: its text is read over the page's text.
+   It moves like a liquid: one drop of glass slides under the open entry of the menu and of the tabs, stretching on
+   its way (.verre-goutte, placed by app.js); a window grows out with a spring, a list unrolls; buttons give under the finger.
+   None of it under prefers-reduced-motion.
+   The phone's tab bar blurs through its ::before, since a blur on the bar itself would trap its More menu (a fixed
+   element) inside it. Without backdrop-filter, the opaque tokens at the top of this file stay. */
+.verre-goutte { display: none; }
+:root[data-theme="verre"] {
+  --police: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --police-titre: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-theme="verre"] {
-    --panel: rgba(16, 20, 42, .3); --panel-2: rgba(255, 255, 255, .08); --panel-3: rgba(255, 255, 255, .14);
-    --line: rgba(255, 255, 255, .14); --line-2: rgba(255, 255, 255, .08);
-    --sombre: rgba(4, 6, 16, .45); --sombre-2: rgba(2, 4, 10, .5);
-    --voile: rgba(6, 8, 20, .4);
-    --ombre: 0 24px 60px rgba(2, 4, 14, .45);
-    --rayon: 20px;
-    --verre: blur(22px) saturate(185%) brightness(1.05);
-    --verre-epais: blur(40px) saturate(190%);
-    --verre-teinte: linear-gradient(150deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02) 38%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .035));
-    --rebord: inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .5), inset -1px -1px 0 -.5px rgba(255, 255, 255, .26),
-      inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 -14px 26px -20px rgba(255, 255, 255, .22);
-    --porte: 0 10px 34px rgba(4, 6, 20, .26);
-    scrollbar-color: rgba(255, 255, 255, .22) transparent;
+    --panel: rgba(255, 255, 255, .07); --panel-2: rgba(255, 255, 255, .09); --panel-3: rgba(255, 255, 255, .15);
+    --line: rgba(255, 255, 255, .16); --line-2: rgba(255, 255, 255, .09);
+    --sombre: rgba(0, 0, 0, .3); --sombre-2: rgba(0, 0, 0, .4);
+    --voile: rgba(0, 0, 0, .45);
+    --ombre: 0 18px 48px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .25);
+    /* the material: clear for what sits in the page, thicker for what opens above it */
+    --verre: blur(3px) saturate(170%);
+    --verre-epais: blur(40px) saturate(160%);
+    --verre-fond: rgba(255, 255, 255, .045);
+    --verre-fond-epais: rgba(22, 22, 27, .8);
+    /* the rim of a bubble: a hairline all around, bright where the light falls (top left), a return opposite, a glow inside */
+    --rebord: inset 0 0 0 .5px rgba(255, 255, 255, .22), inset 1px 1.5px 0 -.5px rgba(255, 255, 255, .55), inset -1px -1.5px 0 -.5px rgba(255, 255, 255, .22), inset 0 0 26px rgba(255, 255, 255, .05);
+    /* the light split by the lower edge */
+    --iris: linear-gradient(90deg, transparent 18%, rgba(255, 140, 140, .5) 34%, rgba(255, 225, 140, .5) 46%, rgba(140, 255, 205, .5) 58%, rgba(140, 170, 255, .5) 70%, transparent 84%) bottom / 100% 1px no-repeat;
+    --porte: 0 10px 30px rgba(0, 0, 0, .24);
+    --ressort: cubic-bezier(.3, 1.5, .5, 1);
+    scrollbar-color: rgba(255, 255, 255, .25) transparent;
   }
-  /* the backdrop: silk, soft folds of blue and indigo, the accent's light on the left, no hard edge */
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root[data-theme="verre"] { --ressort: linear(0, .32 7%, .78 17%, 1.06 28%, 1.13 37%, 1.08 47%, 1 60%, .985 72%, 1); }
+  }
+  /* the backdrop: the accent's colour, deep, in two wide lights and one soft ribbon, under a faint grid */
   :root[data-theme="verre"] body {
     background:
-      radial-gradient(ellipse 120% 85% at 115% 115%, transparent 40%, rgba(130, 140, 255, .16) 47%, transparent 56%),
-      radial-gradient(ellipse 110% 80% at -15% 120%, transparent 44%, rgba(90, 200, 255, .12) 50%, transparent 58%),
-      radial-gradient(110% 75% at 105% 0%, rgba(98, 84, 230, .55), transparent 58%),
-      radial-gradient(85% 65% at -5% 25%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 62%),
-      radial-gradient(100% 60% at 55% 115%, rgba(20, 110, 255, .38), transparent 62%),
-      linear-gradient(165deg, #0b1030, #15164a 50%, #0a1a38);
+      linear-gradient(rgba(255, 255, 255, .075) 1px, transparent 1px) 0 0 / 96px 96px,
+      linear-gradient(90deg, rgba(255, 255, 255, .075) 1px, transparent 1px) 0 0 / 96px 96px,
+      linear-gradient(118deg, transparent 34%, color-mix(in srgb, var(--accent) 22%, transparent) 46%, transparent 58%),
+      radial-gradient(95% 80% at 92% -8%, color-mix(in srgb, var(--accent) 62%, #000), transparent 62%),
+      radial-gradient(85% 75% at -6% 108%, color-mix(in srgb, var(--accent) 44%, #000), transparent 64%),
+      color-mix(in srgb, var(--accent) 9%, #06070a);
+    background-attachment: fixed;
   }
-  /* cards: clear glass */
+  /* the content: clear glass */
   :root[data-theme="verre"] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) {
-    background: var(--verre-teinte), var(--panel);
-    border-color: rgba(255, 255, 255, .06);
+    background: var(--iris), var(--panel); border-color: transparent;
     box-shadow: var(--rebord), var(--porte);
     -webkit-backdrop-filter: var(--verre); backdrop-filter: var(--verre);
   }
-  /* a card in a card: the glass around it already blurs, the rim only */
+  :root[data-theme="verre"][data-lentille] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) {
+    backdrop-filter: url(#verre-lentille-carte) var(--verre);
+  }
+  /* a card in a card: the glass around it already blurs, a lighter pane with the rim only */
   :root[data-theme="verre"] :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau, .duo-repli) {
-    background: rgba(255, 255, 255, .04); box-shadow: var(--rebord);
+    background: rgba(255, 255, 255, .05); border-radius: 14px; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .12);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  /* layers above the page: a thicker glass */
+  /* what opens above the page: thick glass */
   :root[data-theme="verre"] :is(.notifs, .palette-voile > .palette, .onglet-plus-menu, .menu-projets, .dialogue-carte, .assistant-carte, .visite, .av-liste, .av-bulle, .toast, .sftp-menu, .liste-mentions) {
-    background: var(--verre-teinte), rgba(20, 24, 50, .5);
-    border-color: rgba(255, 255, 255, .08);
+    background: var(--iris), var(--verre-fond-epais);
+    border-color: transparent;
     box-shadow: var(--rebord), var(--ombre);
     -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
   }
-  :root[data-theme="verre"] :is(.dialogue, .verrou, .palette-voile, .voile-menu) { background: var(--voile); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  :root[data-theme="verre"] :is(.dialogue-carte, .assistant-carte, .palette-voile > .palette, .visite) { border-radius: 26px; }
+  :root[data-theme="verre"] :is(.toast, .notifs, .menu-projets, .onglet-plus-menu, .av-liste, .sftp-menu, .liste-mentions) { border-radius: 18px; }
+  :root[data-theme="verre"] :is(.dialogue, .verrou, .palette-voile, .voile-menu) { background: var(--voile); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   :root[data-theme="verre"] .assistant { background: transparent; }
-  :root[data-theme="verre"] :is(.fb, .barre-mobile) { background: rgba(12, 16, 36, .35); border-color: rgba(255, 255, 255, .07); }
-  /* the menu: a floating pane of glass, its open page a capsule */
+  /* the lens: what floats bends the backdrop along its edges (Chromium) */
+  :root[data-theme="verre"][data-lentille] :is(.nav, .dialogue-carte, .assistant-carte, .palette-voile > .palette, .visite, .notifs, .menu-projets, .onglet-plus-menu, .toast) {
+    backdrop-filter: url(#verre-lentille) var(--verre-epais);
+  }
+  :root[data-theme="verre"] :is(.fb, .barre-mobile) { background: rgba(28, 28, 30, .45); border-color: transparent; -webkit-backdrop-filter: var(--verre); backdrop-filter: var(--verre); }
+  /* the menu: a pane of glass floating beside the page, its open page a lighter capsule */
   :root[data-theme="verre"] .nav {
-    background: var(--verre-teinte), rgba(16, 20, 42, .26);
-    box-shadow: var(--rebord), var(--porte); border-color: rgba(255, 255, 255, .06);
+    background: var(--iris), var(--verre-fond);
+    box-shadow: var(--rebord), var(--porte); border-color: transparent;
     -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
   }
   @media (min-width: 701px) {
-    :root[data-theme="verre"] .nav { margin: 10px 0 10px 10px; border: 1px solid rgba(255, 255, 255, .06); border-radius: 26px; }
+    :root[data-theme="verre"] .nav { margin: 8px 0 8px 8px; border: 0; border-radius: 24px; }
   }
-  :root[data-theme="verre"] .nav nav a { border-radius: 14px; }
-  :root[data-theme="verre"] .nav nav a.actif { background: rgba(255, 255, 255, .12); box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .45), inset -1px -1px 0 -.5px rgba(255, 255, 255, .18); }
-  :root[data-theme="verre"] .nav-chercher { border-radius: 999px; background: rgba(0, 0, 0, .16); border-color: rgba(255, 255, 255, .08); }
-  /* tabs: the open one a capsule of glass */
-  :root[data-theme="verre"] :is(.barre-onglets, .bandeau) { border-bottom-color: rgba(255, 255, 255, .07); }
+  :root[data-theme="verre"] .nav nav a { border-radius: 12px; }
+  :root[data-theme="verre"] .nav nav a.actif { background: transparent; box-shadow: none; }
+  /* the drop of glass under the open entry (app.js poserGouttes): the edge ahead leaves first and the one behind
+     follows with a spring, so the drop stretches on its way and settles */
+  :root[data-theme="verre"] :is(#nav-menu, #nav-bas) { position: relative; }
+  /* the line of tabs holds its drop; on a phone with a More menu it is the fixed bar at the bottom, which holds it too */
+  :root[data-theme="verre"] .barre-onglets:not(:has(.onglet-plus)) #onglets-module { position: relative; }
+  @media (min-width: 701px) { :root[data-theme="verre"] #onglets-module { position: relative; } }
+  :root[data-theme="verre"] :is(#nav-menu, #nav-bas) a, :root[data-theme="verre"] #onglets-module > a, :root[data-theme="verre"] #onglets-module .onglet-plus-bouton { position: relative; z-index: 1; }
+  :root[data-theme="verre"] .verre-goutte {
+    display: block; position: absolute; z-index: 0; pointer-events: none; border-radius: 14px;
+    background: rgba(255, 255, 255, .1); box-shadow: var(--rebord), 0 4px 14px rgba(0, 0, 0, .2);
+    transition: left .55s var(--ressort), top .55s var(--ressort), right .26s cubic-bezier(.3, .7, .3, 1), bottom .26s cubic-bezier(.3, .7, .3, 1);
+  }
+  :root[data-theme="verre"] .verre-goutte.retour { transition: right .55s var(--ressort), bottom .55s var(--ressort), left .26s cubic-bezier(.3, .7, .3, 1), top .26s cubic-bezier(.3, .7, .3, 1); }
+  :root[data-theme="verre"] #onglets-module > .verre-goutte { border-radius: 999px; }
+  :root[data-theme="verre"][data-lentille] #onglets-module > .verre-goutte { backdrop-filter: url(#verre-lentille-goutte) blur(1px); }
+  :root[data-theme="verre"] .nav-chercher { border-radius: 999px; background: rgba(118, 118, 128, .18); border-color: transparent; }
+  /* tabs: no line under them, the open one a capsule of glass */
+  :root[data-theme="verre"] :is(.barre-onglets, .bandeau) { border-bottom-color: rgba(255, 255, 255, .08); }
   :root[data-theme="verre"] :is(.onglets-module a, .onglet-plus-bouton) { border-radius: 999px; border-bottom-color: transparent; }
-  :root[data-theme="verre"] :is(.onglets-module a.actif, .onglet-plus-bouton.actif) {
-    background: rgba(255, 255, 255, .12); border-bottom-color: transparent;
-    box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .45), inset -1px -1px 0 -.5px rgba(255, 255, 255, .18);
-  }
+  :root[data-theme="verre"] :is(.onglets-module a.actif, .onglet-plus-bouton.actif) { background: transparent; border-bottom-color: transparent; color: var(--ink); }
+  :root[data-theme="verre"] .onglet-plus-menu a.actif { background: rgba(255, 255, 255, .12); }
   :root[data-theme="verre"] .onglets-module .onglet-plus-menu a { border-radius: 12px; }
-  /* buttons: capsules with the rim; the main one a lit drop of the accent */
-  :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu) { border-radius: 999px; box-shadow: inset 1px 1px 0 -.5px rgba(255, 255, 255, .4), inset -1px -1px 0 -.5px rgba(255, 255, 255, .16); }
-  :root[data-theme="verre"] .btn-primaire {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 24%), var(--accent));
-    box-shadow: inset 1px 1.5px 0 -.5px rgba(255, 255, 255, .7), inset -1px -1px 0 -.5px rgba(255, 255, 255, .3), 0 6px 20px color-mix(in srgb, var(--accent) 36%, transparent);
+  /* buttons: capsules of glass that give a little under the finger; the main one filled with the accent, flat */
+  :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu) {
+    border-radius: 999px; border-color: transparent; background: rgba(255, 255, 255, .09); box-shadow: var(--rebord);
+    transition: background .15s ease, transform .4s var(--ressort);
   }
-  :root[data-theme="verre"] .btn-primaire:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 34%), var(--accent-2)); }
-  /* fields: a hollow in the glass */
+  :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu):hover { background: rgba(255, 255, 255, .15); transform: scale(1.025); }
+  :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu):active { transform: scale(.94); transition-duration: .15s, .12s; }
+  /* a window or a message grows out of nothing, with a spring (lists unroll, as in every theme) */
+  :root[data-theme="verre"] :is(.dialogue-carte, .assistant-carte, .palette-voile > .palette, .toast) { animation: verre-eclot .45s var(--ressort) backwards; }
+  :root[data-theme="verre"] .btn-primaire { background: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
+  :root[data-theme="verre"] .btn-primaire:hover { background: var(--accent-2); }
+  /* a destructive button: Apple's red tint, no outline; Emergency stop centred in its capsule */
+  :root[data-theme="verre"] :is(.btn-urgence, .btn-danger:hover) {
+    background: color-mix(in srgb, var(--erreur) 20%, transparent); border-color: transparent;
+    box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--erreur-vif) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, .1);
+  }
+  :root[data-theme="verre"] .btn-urgence:hover { background: color-mix(in srgb, var(--erreur) 32%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu, .verre-goutte) { transition: none; }
+    :root[data-theme="verre"] :is(.btn, .btn-fantome, .btn-menu):is(:hover, :active) { transform: none; }
+    :root[data-theme="verre"] :is(.dialogue-carte, .assistant-carte, .palette-voile > .palette, .toast) { animation: none; }
+  }
+  /* fields: a quiet fill, no line */
   :root[data-theme="verre"] :is(textarea, select, input[type=text], input[type=password], input[type=number], input[type=url], input[type=search], .champ-mentions, .sel-projet, .composeur, .explorateur) {
-    background: rgba(0, 0, 0, .2); border-color: rgba(255, 255, 255, .1); border-radius: 12px;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(255, 255, 255, .06);
+    background: rgba(118, 118, 128, .16); border-color: transparent; border-radius: 12px; box-shadow: none;
   }
-  :root[data-theme="verre"] .composeur :is(textarea, input) { background: transparent; box-shadow: none; }
-  :root[data-theme="verre"] select option { background: #19203a; }
+  :root[data-theme="verre"] :is(textarea, select, input[type=text], input[type=password], input[type=number], input[type=url], input[type=search]):focus-visible { border-color: var(--accent); }
+  :root[data-theme="verre"] .composeur :is(textarea, input) { background: transparent; }
+  :root[data-theme="verre"] select option { background: #1c1c1e; }
+  :root[data-theme="verre"] .journal { border-color: transparent; }
   :root[data-theme="verre"] .composeur { border-radius: 22px; }
-  :root[data-theme="verre"] :is(.palette-voile > .palette, .menu-projets) input { background: transparent; box-shadow: none; }
-  /* the phone: a floating capsule of tabs at the bottom */
+  :root[data-theme="verre"] :is(.palette-voile > .palette, .menu-projets) input { background: transparent; }
+  /* the phone: a floating capsule of tabs at the bottom, the page passing under it */
   @media (max-width: 700px) {
     :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) .onglets-module {
-      left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 4px; overflow: visible;
-      border: 1px solid rgba(255, 255, 255, .07); border-radius: 999px;
-      background: var(--verre-teinte), rgba(16, 20, 42, .32); box-shadow: var(--rebord), var(--ombre);
+      left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 4px; overflow: visible;
+      border: 0; border-radius: 999px;
+      background: rgba(44, 44, 48, .5); box-shadow: var(--rebord), var(--ombre);
     }
     :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) .onglets-module::before {
       content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
       -webkit-backdrop-filter: var(--verre-epais); backdrop-filter: var(--verre-epais);
     }
     :root[data-theme="verre"] .barre-onglets:has(.onglet-plus) :is(.onglets-module > a, .onglet-plus-bouton) { border-radius: 999px; }
-    :root[data-theme="verre"] body:has(.barre-onglets:not([hidden]) .onglet-plus) .principal { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+    :root[data-theme="verre"] body:has(.barre-onglets:not([hidden]) .onglet-plus) .principal { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
   }
 }
+@keyframes verre-eclot { from { opacity: 0; scale: .84; filter: blur(8px); } 45% { opacity: 1; filter: blur(0); } }

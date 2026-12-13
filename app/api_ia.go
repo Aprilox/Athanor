@@ -334,8 +334,11 @@ func (s *Serveur) apiFicheIA(w http.ResponseWriter, r *http.Request) {
 		base = "custom"
 	}
 	id := base
-	for n := 2; ; n++ { // never over a fiche of the kit (its own name stays its own); a custom one of the same name: replaced
-		if _, ok := ficheIA(kit, id); !ok || estFichier(filepath.Join(kit, "local", "apis", id+".json")) && !estFichier(filepath.Join(kit, "apis", id+".json")) {
+	// never over a fiche of the kit (its own name stays its own); a custom one of the same name is replaced only at
+	// the same address (the same service, its models chosen again): another address is another service, whose
+	// connection would otherwise send its key there
+	for n := 2; ; n++ {
+		if x, ok := ficheIA(kit, id); !ok || x.URL == c.URL && estFichier(filepath.Join(kit, "local", "apis", id+".json")) && !estFichier(filepath.Join(kit, "apis", id+".json")) {
 			break
 		}
 		id = fmt.Sprintf("%s-%d", base, n)

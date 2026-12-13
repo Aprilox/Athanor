@@ -3209,7 +3209,7 @@ func lancerPilote(args []string) int {
 		}
 
 		issueCadrage := ""
-		if cadrage && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" {
+		if cadrage && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" && !strings.HasPrefix(etatCycle, "ia-") { // an AI service's refused key or wait: its own handling below, never a framing without a plan
 			if p.planPret() {
 				issueCadrage = "fait"
 				etatCycle = "ok"
@@ -3223,7 +3223,7 @@ func lancerPilote(args []string) int {
 		}
 
 		// the decision asked: not again before the milestone is split deeper; a cycle that wrote no task asks once more
-		if decision != "" && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" {
+		if decision != "" && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" && !strings.HasPrefix(etatCycle, "ia-") {
 			if tacheDecoupeOuverte(p.projet, decision) || essaisDecision[decision] > 0 {
 				noterDemandeDecoupe(p.prive, decision, decisionN)
 				delete(essaisDecision, decision)

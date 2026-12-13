@@ -17,8 +17,8 @@
 ## Ce que vous obtenez
 
 <p align="center">
-  <img src="images/my-athanors-card.png" alt="Mes Athanor : la carte de Studio PC, Dans mes projets, version 3.6.0, ses deux projets dépliés (sky-garden, Claude travaille sur Tiles and level 1 ; garden-weather terminé), Ouvrir, Réglages et Retirer ; ses réglages ouverts : Ses projets avec les miens activé, Qui peut l'ouvrir depuis un appareil appairé replié avec 1 sur 3, son adresse" width="49%">
-  <img src="images/projects-linked.png" alt="Projets : sky-garden et garden-weather, chacun avec la pastille Studio PC, le premier en cours au jalon 4/6 avec Arrêter après le cycle et Arrêter maintenant, le second terminé avec Démarrer" width="49%">
+  <img src="images/my-athanors-card.png" alt="Mes Athanor : la carte de Studio PC, Dans mes projets, version 4.0.2, ses deux projets dépliés (garden-weather terminé ; sky-garden, Claude travaille sur Tiles and level 1), Ouvrir, Réglages et Retirer ; ses réglages ouverts : Ses projets avec les miens activé, Qui peut l'ouvrir depuis un appareil appairé replié avec 1 sur 3, son adresse" width="49%">
+  <img src="images/projects-linked.png" alt="Projets : garden-weather et sky-garden, chacun avec la pastille Studio PC, le premier terminé avec Démarrer, le second en cours au jalon 4/7 avec Arrêter après le cycle et Arrêter maintenant" width="49%">
 </p>
 
 - **Toute son interface.** *Ouvrir* la montre ici, comme sur son écran, avec un bandeau pour revenir ; un Athanor ouvert ainsi peut ouvrir les siens. Ses propres règles pour les appareils s'appliquent : pas de secrets, pas de réglages d'accès à distance, *Sécurité* seulement avec son mot de passe.

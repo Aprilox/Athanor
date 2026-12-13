@@ -112,6 +112,13 @@ func TestClasserErreurIA(t *testing.T) {
 	if g := classerErreurIA(nil, texteErreurIA("", `{"type":"result","is_error":true,"result":"API Error: 401 invalid api key"}`)); g != "refusee" {
 		t.Errorf("result line classed %q", g)
 	}
+	// the result's cost or tokens reading 402, a failed command of the project: not the service's words
+	for _, l := range []string{`{"type":"result","is_error":true,"result":"Reached max turns","total_cost_usd":1.402,"usage":{"output_tokens":401}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":"curl: 403 Permission denied, billing API Error"}]}}`} {
+		if g := classerErreurIA(nil, texteErreurIA("", l)); g != "" {
+			t.Errorf("%s classed %q", l, g)
+		}
+	}
 }
 
 func TestPannesIA(t *testing.T) {
@@ -162,8 +169,12 @@ func TestCoutEtArgsIA(t *testing.T) {
 	}
 	c := connexionClaude{Mode: modeConnexionIA, Cle: "k", IA: f}
 	a := argsIA(c, []string{"-p", "x", "--disallowedTools", "Bash", "--model", "opus"}, "")
-	if !slices.Equal(a, []string{"-p", "x", "--disallowedTools", "WebSearch", "Bash", "--model", "opus", "--mcp-config", configRechercheWeb}) {
+	if !slices.Equal(a, []string{"-p", "x", "--disallowedTools", "Bash", "WebSearch", "--model", "opus", "--mcp-config", configRechercheWeb}) {
 		t.Errorf("args: %q", a)
+	}
+	// the project's MCP file stays right after its option (native Windows turns that value into a Windows path)
+	if a := argsIA(c, []string{"-p", "x", "--mcp-config", "p/mcp.json"}, ""); !slices.Equal(a[2:5], []string{"--mcp-config", "p/mcp.json", configRechercheWeb}) {
+		t.Errorf("args with the project's MCP file: %q", a)
 	}
 	mcp := filepath.Join(t.TempDir(), "mcp.json")
 	_ = os.WriteFile(mcp, []byte(`{"mcpServers":{"exa":{"type":"http","url":"https://mcp.exa.ai/mcp"}}}`), 0o644)
@@ -312,6 +323,18 @@ func TestServiceHeberge(t *testing.T) {
 	}
 	if code, _ := envoyer(`{"nom":"x","format":"anthropic","url":"https://api.deepseek.com/anthropic","modeles":{"sonnet":"m"},"base":"deepseek"}`); code != http.StatusBadRequest {
 		t.Errorf("an online service's fiche copied: %d", code)
+	}
+	// two custom services of the same name (the page's default one): each its fiche, the first one's address kept;
+	// the same address again: its fiche replaced
+	var ids []string
+	for _, u := range []string{"https://a.example/v1", "https://b.example/v1", "https://a.example/v1"} {
+		_, r := envoyer(`{"nom":"Custom service","format":"openai","url":"` + u + `","modeles":{"sonnet":"m"}}`)
+		id, _ := r["fiche"].(string)
+		ids = append(ids, id)
+	}
+	a, _ := ficheIA(kit, ids[0])
+	if b, _ := ficheIA(kit, ids[1]); ids[0] == "" || ids[1] == ids[0] || ids[2] != ids[0] || a.URL != "https://a.example/v1" || b.URL != "https://b.example/v1" {
+		t.Errorf("same name, two addresses: %v %q %q", ids, a.URL, b.URL)
 	}
 }
 

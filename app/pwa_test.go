@@ -125,11 +125,11 @@ func TestAppTelephone(t *testing.T) {
 	if img.Bounds().Dx() != 512 || rgb(img, 2, 2)[8:] != "0" {
 		t.Fatalf("icon: %v, corner %s", img.Bounds(), rgb(img, 2, 2))
 	}
-	if got := rgb(img, 256, 276); got != attendu(p.encre) { // the A's bar (128, 138 in logo units)
-		t.Errorf("A: %s, want %s", got, attendu(p.encre))
+	if got := rgb(img, 148, 340); got != attendu(p.encre) { // the tower's left side (74, 170 in logo units)
+		t.Errorf("tower: %s, want %s", got, attendu(p.encre))
 	}
-	if got := rgb(img, 408, 250); got != attendu(p.accent) { // inside the arrow head (204, 125)
-		t.Errorf("arrow: %s, want %s", got, attendu(p.accent))
+	if got := rgb(img, 256, 330); got != attendu(melange(p.accent, 0xffffff, .75)) { // the fire's heart (128, 165)
+		t.Errorf("fire: %s, want %s", got, attendu(melange(p.accent, 0xffffff, .75)))
 	}
 	if masque := icone(m.Icons[2].Src); rgb(masque, 2, 2)[8:] != "255" {
 		t.Fatalf("maskable icon: corner %s", rgb(masque, 2, 2))

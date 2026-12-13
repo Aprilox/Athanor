@@ -41,7 +41,7 @@ import (
 )
 
 // versionPonytail: the Ponytail release whose ruleset is below.
-const versionPonytail = "5.3.2"
+const versionPonytail = "5.4.0"
 
 // reglesPonytail: Ponytail's ruleset (its AGENTS.md, level "full"), word for word.
 const reglesPonytail = `You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
@@ -109,6 +109,14 @@ func ponytailDansEnv(env string) bool {
 		}
 	}
 	return true
+}
+
+// ponytailDuProjet: the same for a project: its own value (Manage › Settings › AI for this project), else Settings'.
+func ponytailDuProjet(k Kit, nom string) bool {
+	if v := reglagePropre(lireConfig(), nom, "env:PONYTAIL"); v != "" {
+		return v != "0"
+	}
+	return ponytailDansEnv(k.Env())
 }
 
 // agentLecteur: the sub-agents that plan, explore or judge rather than write code (Ponytail's lean work).

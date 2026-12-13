@@ -16,21 +16,45 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+  <!-- the Glass theme's lenses (app.css, data-lentille): the backdrop of a pane is pushed inwards along its edges, red
+       for the horizontal shift and green for the vertical one, none in the middle. One per shape, since the edge is a
+       share of the pane's size: a tall pane (the menu, a window), a wide card, a small drop. -->
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <filter id="verre-lentille" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3ClinearGradient id='x'%3E%3Cstop offset='0' stop-color='%23f00'/%3E%3Cstop offset='0.036' stop-color='%23b00'/%3E%3Cstop offset='0.09' stop-color='%23800000'/%3E%3Cstop offset='0.91' stop-color='%23800000'/%3E%3Cstop offset='0.964' stop-color='%23500'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3ClinearGradient id='y' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f0'/%3E%3Cstop offset='0.014' stop-color='%230b0'/%3E%3Cstop offset='0.035' stop-color='%23008000'/%3E%3Cstop offset='0.965' stop-color='%23008000'/%3E%3Cstop offset='0.986' stop-color='%23050'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3Crect width='100' height='100' fill='url(%23x)'/%3E%3Crect width='100' height='100' fill='url(%23y)' style='mix-blend-mode:screen'/%3E%3C/svg%3E" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="carte"/>
+      <feDisplacementMap in="SourceGraphic" in2="carte" scale="46" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="verre-lentille-carte" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3ClinearGradient id='x'%3E%3Cstop offset='0' stop-color='%23f00'/%3E%3Cstop offset='0.0112' stop-color='%23b00'/%3E%3Cstop offset='0.028' stop-color='%23800000'/%3E%3Cstop offset='0.972' stop-color='%23800000'/%3E%3Cstop offset='0.9888' stop-color='%23500'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3ClinearGradient id='y' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f0'/%3E%3Cstop offset='0.028' stop-color='%230b0'/%3E%3Cstop offset='0.07' stop-color='%23008000'/%3E%3Cstop offset='0.93' stop-color='%23008000'/%3E%3Cstop offset='0.972' stop-color='%23050'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3Crect width='100' height='100' fill='url(%23x)'/%3E%3Crect width='100' height='100' fill='url(%23y)' style='mix-blend-mode:screen'/%3E%3C/svg%3E" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="carte"/>
+      <feDisplacementMap in="SourceGraphic" in2="carte" scale="34" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="verre-lentille-goutte" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3ClinearGradient id='x'%3E%3Cstop offset='0' stop-color='%23f00'/%3E%3Cstop offset='0.056' stop-color='%23b00'/%3E%3Cstop offset='0.14' stop-color='%23800000'/%3E%3Cstop offset='0.86' stop-color='%23800000'/%3E%3Cstop offset='0.944' stop-color='%23500'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3ClinearGradient id='y' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f0'/%3E%3Cstop offset='0.144' stop-color='%230b0'/%3E%3Cstop offset='0.36' stop-color='%23008000'/%3E%3Cstop offset='0.64' stop-color='%23008000'/%3E%3Cstop offset='0.856' stop-color='%23050'/%3E%3Cstop offset='1' stop-color='%23000'/%3E%3C/linearGradient%3E%3Crect width='100' height='100' fill='url(%23x)'/%3E%3Crect width='100' height='100' fill='url(%23y)' style='mix-blend-mode:screen'/%3E%3C/svg%3E" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="carte"/>
+      <feDisplacementMap in="SourceGraphic" in2="carte" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <!-- the logo drawn in the page (logo.svg is fixed): its tile and tower in the theme's colours, its fire in the accent.
+         Inline styles, since a <use> copy is not reached by app.css in every web view, while the variables are. -->
+    <symbol id="logo-athanor" viewBox="0 0 256 256">
+      <rect x="8" y="8" width="240" height="240" rx="56" style="fill: var(--panel-2); stroke: var(--line); stroke-width: 4"/>
+      <path d="M 74 192 L 74 146 C 74 108 100 80 128 58 C 156 80 182 108 182 146 L 182 192" style="fill: none; stroke: var(--ink); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round"/>
+      <path d="M 128 180 C 104 180 94 162 99 145 C 104 129 119 121 121 96 C 139 109 158 129 158 153 C 158 170 146 180 128 180 Z" style="fill: var(--accent)"/>
+      <path d="M 128 174 C 118 174 112 165 115 156 C 118 147 126 144 127 131 C 136 141 142 149 142 158 C 142 168 136 174 128 174 Z" style="fill: color-mix(in srgb, var(--accent) 25%, #fff)"/>
+    </symbol>
+  </svg>
 <!-- launch animation: shown by splash.js once per launch of Athanor, skipped by a click or a key -->
 <div id="splash" class="splash" hidden aria-hidden="true">
   <svg class="splash-logo" viewBox="0 0 256 256" width="112" height="112">
     <rect class="splash-tuile" x="8" y="8" width="240" height="240" rx="56"/>
-    <path class="splash-anneau" pathLength="100" d="M 186 79 A 76 76 0 1 0 204 128"/>
-    <path class="splash-fleche" d="M 184 136 L 224 136 L 204 104 Z"/>
-    <path class="splash-a" pathLength="100" d="M 92 168 L 128 86 L 164 168"/>
-    <path class="splash-barre" pathLength="100" d="M 109 138 L 147 138"/>
+    <path class="splash-arche" pathLength="100" d="M 74 192 L 74 146 C 74 108 100 80 128 58 C 156 80 182 108 182 146 L 182 192"/>
+    <path class="splash-flamme" d="M 128 180 C 104 180 94 162 99 145 C 104 129 119 121 121 96 C 139 109 158 129 158 153 C 158 170 146 180 128 180 Z"/>
+    <path class="splash-coeur" d="M 128 174 C 118 174 112 165 115 156 C 118 147 126 144 127 131 C 136 141 142 149 142 158 C 142 168 136 174 128 174 Z"/>
   </svg>
   <div class="splash-nom">Athanor <b>Hub</b></div>
 </div>
 <script src="splash.js"></script>
 <header id="fenetre-barre" class="fb" hidden>
   <div class="fb-glisser">
-    <img src="logo.svg" width="16" height="16" alt="" class="fb-logo" draggable="false">
+    <svg width="16" height="16" class="fb-logo" aria-hidden="true"><use href="#logo-athanor"/></svg>
     <span class="fb-nom">Athanor Hub</span>
     <span class="fb-projet" id="fb-projet"></span>
   </div>
@@ -44,13 +68,13 @@
 <div id="app" class="app">
   <div class="barre-mobile" id="barre-mobile">
     <button type="button" class="btn-menu" id="btn-menu" aria-label="Menu" aria-controls="nav-tiroir" aria-expanded="false"><span></span><span></span><span></span></button>
-    <img src="logo.svg" width="24" height="24" alt="" class="marque-logo">
+    <svg width="24" height="24" class="marque-logo" aria-hidden="true"><use href="#logo-athanor"/></svg>
     <span class="bm-titre" id="bm-titre">Athanor Hub</span>
   </div>
   <div class="voile-menu" id="voile-menu"></div>
   <aside class="nav" id="nav-tiroir">
     <div class="marque">
-      <img src="logo.svg" width="30" height="30" alt="" class="marque-logo">
+      <svg width="30" height="30" class="marque-logo" aria-hidden="true"><use href="#logo-athanor"/></svg>
       <div><div class="marque-nom">Athanor Hub <button type="button" class="marque-version" id="nav-version" data-maj="ouvrir"></button></div><div class="marque-sous" id="nav-sous">—</div></div>
     </div>
     <button type="button" class="nav-chercher" id="btn-chercher"><span>Search…</span><kbd>Ctrl K</kbd></button>
@@ -155,11 +179,13 @@
       <svg class="verrou-scene" viewBox="0 0 256 256" width="112" height="112" aria-hidden="true">
         <circle class="vs-lueur" cx="128" cy="128" r="70"/>
         <rect class="splash-tuile" x="8" y="8" width="240" height="240" rx="56"/>
-        <g class="vs-cycle"><path class="vs-anneau" d="M 186 79 A 76 76 0 1 0 204 128"/>
-        <path class="vs-fleche" d="M 184 136 L 224 136 L 204 104 Z"/></g>
+        <path class="vs-arche" d="M 74 192 L 74 146 C 74 108 100 80 128 58 C 156 80 182 108 182 146 L 182 192"/>
+        <!-- locked, a padlock closes the furnace; unlocked, it opens and the fire lights up in its place -->
+        <path class="vs-flamme" d="M 128 180 C 104 180 94 162 99 145 C 104 129 119 121 121 96 C 139 109 158 129 158 153 C 158 170 146 180 128 180 Z"/>
+        <path class="vs-coeur" d="M 128 174 C 118 174 112 165 115 156 C 118 147 126 144 127 131 C 136 141 142 149 142 158 C 142 168 136 174 128 174 Z"/>
+        <g class="vs-cadenas" transform="translate(128 146) scale(.62) translate(-128 -140)">
         <path class="vs-anse" pathLength="100" d="M 106 122 L 106 102 A 22 22 0 0 1 150 102 L 150 122"/>
-        <path class="vs-corps" pathLength="100" d="M 102 122 H 154 A 10 10 0 0 1 164 132 V 166 A 10 10 0 0 1 154 176 H 102 A 10 10 0 0 1 92 166 V 132 A 10 10 0 0 1 102 122 Z"/>
-        <path class="vs-trou" pathLength="100" d="M 128 142 L 128 156"/>
+        <path class="vs-corps" pathLength="100" d="M 102 122 H 154 A 10 10 0 0 1 164 132 V 166 A 10 10 0 0 1 154 176 H 102 A 10 10 0 0 1 92 166 V 132 A 10 10 0 0 1 102 122 Z"/></g>
       </svg>
       <div class="splash-nom verrou-nom">Athanor <b>Hub</b></div>
       <h1 id="verrou-titre">Application locked</h1>

@@ -17,8 +17,8 @@
 ## What you get
 
 <p align="center">
-  <img src="images/my-athanors-card.png" alt="My Athanors: the card of Studio PC, In my projects, version 3.6.0, its two projects unfolded (sky-garden, Claude is working on Tiles and level 1; garden-weather finished), Open, Settings and Remove; its settings open: Its projects among mine switched on, Who may open it from a paired device folded with 1 of 3, its address" width="49%">
-  <img src="images/projects-linked.png" alt="Projects: sky-garden and garden-weather, each with the pill Studio PC, the first in progress at milestone 4/6 with Stop after cycle and Stop now, the second finished with Start" width="49%">
+  <img src="images/my-athanors-card.png" alt="My Athanors: the card of Studio PC, In my projects, version 4.0.2, its two projects unfolded (garden-weather finished; sky-garden, Claude is working on Tiles and level 1), Open, Settings and Remove; its settings open: Its projects among mine switched on, Who may open it from a paired device folded with 1 of 3, its address" width="49%">
+  <img src="images/projects-linked.png" alt="Projects: garden-weather and sky-garden, each with the pill Studio PC, the first finished with Start, the second in progress at milestone 4/7 with Stop after cycle and Stop now" width="49%">
 </p>
 
 - **Its whole interface.** *Open* shows it here, as on its screen, with a band to come back; an Athanor opened this way can open its own. Its own rules for devices apply: no secrets, no remote access settings, *Security* only with its password.

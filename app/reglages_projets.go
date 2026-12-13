@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -66,17 +67,41 @@ func reglageValide(k Kit, cle, v string) bool {
 	case cle == "connexions" || cle == "intelligent_cles":
 		return !slices.ContainsFunc(strings.Split(v, ","), func(id string) bool { return !reIDConnexion.MatchString(id) })
 	}
-	if _, ok := cleEnvProjet(cle); ok {
-		return v != "" && len(v) <= 200 && !strings.ContainsAny(v, "\r\n")
+	if k, ok := cleEnvProjet(cle); ok {
+		return v != "" && len(v) <= 200 && !strings.ContainsAny(v, "\r\n") && valeurEnvValide(k, v)
 	}
 	return false
 }
 
+var reEntierReglage = regexp.MustCompile(`^[0-9]{1,6}$`)
+
+// valeurEnvValide: v is a value the pilot reads for the setting k of the tool's .env. A project's own value comes
+// before Settings': one the pilot cannot read would fall back to the built-in default, not to Settings' ("3 days"
+// for MAX_HOURS: unlimited). The settings with no fixed form (TZ, LANGUAGE, EFFORT…) take any text.
+func valeurEnvValide(k, v string) bool {
+	switch {
+	case k == "KEEP_AWAKE":
+		return v == "0" || v == "1" || v == "screen"
+	case k == "RTK" || k == "PONYTAIL" || k == "CLOSE_AFTER_MILESTONE" || k == "COMMIT_MILESTONE":
+		return v == "0" || v == "1"
+	case k == "RELAY_CONTEXT_K":
+		return v == "auto" || reEntierReglage.MatchString(v)
+	case k == "MAX_HOURS" || strings.HasSuffix(k, "_MIN"):
+		return reEntierReglage.MatchString(v)
+	}
+	return true
+}
+
+// clesEnvAilleurs: settings a project has its own place for (its Working mode's time limits, which win over a value
+// here; Integrations › GitHub's clean commits, which Settings › AI hides too): no longer offered in "Settings › AI
+// for this project", and shown there only for a project that had set one, so that it can be emptied.
+var clesEnvAilleurs = map[string]bool{"MAX_HOURS": true, "FRAMING_MAX_MIN": true, "COMMIT_MILESTONE": true}
+
 // cleEnvProjet: "env:KEY", a setting of Settings › AI (the tool's .env) a project replaces for itself. Never the
-// connection (its own list), the models (the project's Working mode) nor a secret.
+// connection (its own list), the models (the project's Working mode), a secret nor a setting Settings hides (clesEnvCachees).
 func cleEnvProjet(cle string) (string, bool) {
 	k, ok := strings.CutPrefix(cle, "env:")
-	return k, ok && reCle.MatchString(k) && !slices.Contains(clesConnexionClaude, k) && !estCleModeleProjet(k) && !EstSecret(k)
+	return k, ok && reCle.MatchString(k) && !slices.Contains(clesConnexionClaude, k) && !estCleModeleProjet(k) && !EstSecret(k) && !clesEnvCachees[k]
 }
 
 // cleQuotaProjet: a project's own limit, "quota_WINDOW" for every connection (the only one before 3.2.3, and the one of
@@ -192,6 +217,9 @@ func vueEnvProjet(k Kit, projet string) []ReglageVue {
 			if _, ok := cleEnvProjet("env:" + x.Cle); ok && !vus[x.Cle] {
 				vus[x.Cle] = true
 				propre := reglagePropre(cf, projet, "env:"+x.Cle)
+				if clesEnvAilleurs[x.Cle] && propre == "" {
+					continue
+				}
 				l = append(l, ReglageVue{Cle: x.Cle, Valeur: cmp.Or(propre, x.Valeur), Propre: propre, Defaut: x.Valeur})
 			}
 		}

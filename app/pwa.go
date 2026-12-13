@@ -47,7 +47,7 @@ func (s *Serveur) themeApp() (nom, theme, accent string) {
 func (s *Serveur) apiManifeste(w http.ResponseWriter, r *http.Request) {
 	nom, theme, accent := s.themeApp()
 	fond := fmt.Sprintf("#%06x", int32(paletteDe(theme, accent).fond))
-	v := url.QueryEscape(theme + "-" + accent)
+	v := url.QueryEscape(theme + "-" + accent + "-" + dessinLogo)
 	icone := func(taille int, but string) map[string]string {
 		masque := ""
 		if but == "maskable" {
@@ -86,9 +86,9 @@ func (s *Serveur) apiIconeApp(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b.([]byte))
 }
 
-// iconeApp: the logo of static/logo.svg (a rounded tile, an open ring with its arrow head, an A) in a palette,
+// iconeApp: the logo of static/logo.svg (a rounded tile, the athanor's pointed tower, its fire) in a palette,
 // taille pixels wide, smoothed by 4×4 samples per pixel. masque: the tile fills the square, for Android's adaptive
-// icons (they crop it to their own shape; the drawing stays within their safe circle).
+// icons (they crop it to their own shape), and the drawing shrinks into their safe circle.
 func iconeApp(p paletteTUI, taille int, masque bool) *image.NRGBA {
 	const n = 4
 	img := image.NewNRGBA(image.Rect(0, 0, taille, taille))
@@ -112,20 +112,37 @@ func iconeApp(p paletteTUI, taille int, masque bool) *image.NRGBA {
 	return img
 }
 
+// the athanor of logo.svg as polylines in its units: the tower (a stroke 18 wide) and the fire with its heart
+var (
+	archeLogo  = trace([2]float64{74, 192}, [2]float64{74, 192}, [2]float64{74, 146}, [2]float64{74, 146}, [2]float64{74, 108}, [2]float64{100, 80}, [2]float64{128, 58}, [2]float64{156, 80}, [2]float64{182, 108}, [2]float64{182, 146}, [2]float64{182, 146}, [2]float64{182, 192}, [2]float64{182, 192})
+	flammeLogo = trace([2]float64{128, 180}, [2]float64{104, 180}, [2]float64{94, 162}, [2]float64{99, 145}, [2]float64{104, 129}, [2]float64{119, 121}, [2]float64{121, 96}, [2]float64{139, 109}, [2]float64{158, 129}, [2]float64{158, 153}, [2]float64{158, 170}, [2]float64{146, 180}, [2]float64{128, 180})
+	coeurLogo  = trace([2]float64{128, 174}, [2]float64{118, 174}, [2]float64{112, 165}, [2]float64{115, 156}, [2]float64{118, 147}, [2]float64{126, 144}, [2]float64{127, 131}, [2]float64{136, 141}, [2]float64{142, 149}, [2]float64{142, 158}, [2]float64{142, 168}, [2]float64{136, 174}, [2]float64{128, 174})
+)
+
+// dessinLogo: in the icon's address, so that an installed app takes the new drawing when the logo changes
+const dessinLogo = "fourneau"
+
 // pointLogo: the color of the logo at (x, y), in logo.svg's units (0 to 256); false outside the tile.
 func pointLogo(p paletteTUI, x, y float64, masque bool) (couleurT, bool) {
 	if !masque && !dansTuile(x, y) {
 		return 0, false
 	}
-	switch {
-	case distSegment(x, y, 92, 168, 128, 86) <= 9, distSegment(x, y, 128, 86, 164, 168) <= 9, distSegment(x, y, 109, 138, 147, 138) <= 8:
-		return p.encre, true // the A
-	case dansTriangle(x, y, 184, 136, 224, 136, 204, 104):
-		return p.accent, true // the arrow head
-	case dansAnneau(x, y): // lighter at the top left, as in logo.svg
-		return melange(melange(p.accent, p.encre, .25), p.accent, entreZeroUn(((x-52)+(y-52))/304)), true
+	fond := melange(p.panneau, p.fond, entreZeroUn(((x-8)+(y-8))/480)) // the tile
+	if masque {
+		x, y = 128+(x-128)/.85, 128+(y-128)/.85
 	}
-	return melange(p.panneau, p.fond, entreZeroUn(((x-8)+(y-8))/480)), true // the tile
+	if x < 60 || x > 196 || y < 44 || y > 206 {
+		return fond, true
+	}
+	switch {
+	case dansPolygone(x, y, coeurLogo):
+		return melange(p.accent, 0xffffff, .75), true // the fire's heart, almost white
+	case dansPolygone(x, y, flammeLogo): // lighter at the top, as in logo.svg
+		return melange(melange(p.accent, p.encre, .35), p.accent, entreZeroUn((y-96)/84)), true
+	case distPolyligne(x, y, archeLogo) <= 9:
+		return p.encre, true // the tower
+	}
+	return fond, true
 }
 
 func entreZeroUn(t float64) float64 { return min(1, max(0, t)) }
@@ -136,27 +153,43 @@ func dansTuile(x, y float64) bool {
 	return math.Hypot(qx, qy) <= 56
 }
 
-// dansAnneau: the ring of radius 76 around (128, 128), 18 wide with round ends, open at the top right between
-// (186, 79) and (204, 128), where the arrow head goes.
-func dansAnneau(x, y float64) bool {
-	if math.Hypot(x-186, y-79) <= 9 || math.Hypot(x-204, y-128) <= 9 {
-		return true
+// trace: a path of cubic curves as a polyline: its start, then three points per curve (two controls, the end; a
+// straight line has its ends as controls), 16 segments a curve.
+func trace(depart [2]float64, points ...[2]float64) [][2]float64 {
+	l := [][2]float64{depart}
+	for i := 0; i+2 < len(points); i += 3 {
+		p0, p1, p2, p3 := l[len(l)-1], points[i], points[i+1], points[i+2]
+		for j := 1; j <= 16; j++ {
+			t := float64(j) / 16
+			u := 1 - t
+			a, b, c, d := u*u*u, 3*u*u*t, 3*u*t*t, t*t*t
+			l = append(l, [2]float64{a*p0[0] + b*p1[0] + c*p2[0] + d*p3[0], a*p0[1] + b*p1[1] + c*p2[1] + d*p3[1]})
+		}
 	}
-	if math.Abs(math.Hypot(x-128, y-128)-76) > 9 {
-		return false
+	return l
+}
+
+func distPolyligne(x, y float64, l [][2]float64) float64 {
+	m := math.Inf(1)
+	for i := 1; i < len(l); i++ {
+		m = min(m, distSegment(x, y, l[i-1][0], l[i-1][1], l[i][0], l[i][1]))
 	}
-	a := math.Atan2(y-128, x-128)
-	return !(a > math.Atan2(79-128, 186-128) && a < 0)
+	return m
+}
+
+// dansPolygone: (x, y) inside the closed polyline l (a ray to the right crosses it an odd number of times).
+func dansPolygone(x, y float64, l [][2]float64) bool {
+	dedans := false
+	for i, j := 0, len(l)-1; i < len(l); j, i = i, i+1 {
+		if (l[i][1] > y) != (l[j][1] > y) && x < l[j][0]+(y-l[j][1])*(l[i][0]-l[j][0])/(l[i][1]-l[j][1]) {
+			dedans = !dedans
+		}
+	}
+	return dedans
 }
 
 func distSegment(x, y, x1, y1, x2, y2 float64) float64 {
 	dx, dy := x2-x1, y2-y1
 	t := entreZeroUn(((x-x1)*dx + (y-y1)*dy) / (dx*dx + dy*dy))
 	return math.Hypot(x-x1-t*dx, y-y1-t*dy)
-}
-
-func dansTriangle(x, y, x1, y1, x2, y2, x3, y3 float64) bool {
-	c := func(ax, ay, bx, by float64) float64 { return (bx-ax)*(y-ay) - (by-ay)*(x-ax) }
-	d1, d2, d3 := c(x1, y1, x2, y2), c(x2, y2, x3, y3), c(x3, y3, x1, y1)
-	return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))
 }

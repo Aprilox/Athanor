@@ -104,10 +104,10 @@ func TestCheminEtURLRTK(t *testing.T) {
 	if cheminRTK(kit) != cheminRTKPour(kit, runtime.GOOS) {
 		t.Error("cheminRTK is not this system's")
 	}
-	if got := urlRTK("x86_64-pc-windows-msvc"); got != "https://github.com/rtk-ai/rtk/releases/download/"+versionRTK+"/rtk-x86_64-pc-windows-msvc.zip" {
+	if got := urlRTK("x86_64-pc-windows-msvc"); got != "https://github.com/rtk-ai/rtk/releases/download/"+versionRTK+"/rtk-oss-x86_64-pc-windows-msvc.zip" {
 		t.Error(got)
 	}
-	if got := urlRTK("aarch64-apple-darwin"); got != "https://github.com/rtk-ai/rtk/releases/download/"+versionRTK+"/rtk-aarch64-apple-darwin.tar.gz" {
+	if got := urlRTK("aarch64-apple-darwin"); got != "https://github.com/rtk-ai/rtk/releases/download/"+versionRTK+"/rtk-oss-aarch64-apple-darwin.tar.gz" {
 		t.Error(got)
 	}
 	// usable: a program there (executable outside Windows); nothing, an empty file or a folder: no

@@ -2,6 +2,8 @@
 "use strict";
 
 const CSRF = document.querySelector('meta[name="csrf"]').content;
+// the Glass theme's lens (app.css): a filter as backdrop-filter, which Chromium alone draws
+if (window.chrome || navigator.userAgentData) document.documentElement.dataset.lentille = "1";
 // My Athanors (athanors.go): this page relayed by another Athanor, under its /athanors/<id>/. Every path asked is
 // relative for it; the service worker and the notifications stay the other Athanor's (its own origin).
 const RELAIS = location.pathname !== "/";
@@ -1400,8 +1402,31 @@ function marquerMenu() {
     if (actif !== a.hasAttribute("aria-current")) { if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
   });
   rendreOnglets(m);
+  poserGouttes();
   if (etat.vue) marquerNav(etat.vue);
 }
+// Glass theme: one drop of glass under the open entry of the menu and of the tabs (app.css .verre-goutte). Its four
+// edges are set, and the CSS moves the edge ahead faster than the one behind: the drop stretches on its way. A menu or
+// a line of tabs written again loses the drop, which goes back in where it was, then moves.
+const gouttes = {};
+function poserGouttes() {
+  for (const id of ["nav-menu", "nav-bas", "onglets-module"]) {
+    const c = document.getElementById(id); let g = gouttes[id];
+    const a = c && document.documentElement.dataset.theme === "verre" ? [...c.querySelectorAll("a.actif, .onglet-plus-bouton.actif")].find((x) => x.offsetWidth) : null;
+    if (!a) { if (g) { g.remove(); g.style.top = ""; } continue; }
+    if (!g) { g = gouttes[id] = document.createElement("span"); g.className = "verre-goutte"; g.setAttribute("aria-hidden", "true"); }
+    const r = a.getBoundingClientRect(), n = c.getBoundingClientRect();
+    const x = r.left - n.left - c.clientLeft + c.scrollLeft, y = r.top - n.top - c.clientTop + c.scrollTop;
+    const p = { left: x, top: y, right: c.clientWidth - x - r.width, bottom: c.clientHeight - y - r.height }, neuve = !g.style.top;
+    if (g.parentElement !== c) c.append(g);
+    if (neuve) g.style.transition = "none"; else g.offsetWidth; // the place it leaves, laid out before the new one
+    g.classList.toggle("retour", !neuve && (p.left < parseFloat(g.style.left) - .5 || p.top < parseFloat(g.style.top) - .5));
+    for (const k in p) g.style[k] = p[k] + "px";
+    if (neuve) { g.offsetWidth; g.style.transition = ""; }
+  }
+}
+// the menu or the tabs laid out again (a counter, a project added, the window resized): the drop follows
+if (window.ResizeObserver) { const o = new ResizeObserver(poserGouttes); for (const id of ["nav-tiroir", "nav-menu", "onglets-module"]) o.observe(document.getElementById(id)); } else addEventListener("resize", poserGouttes);
 // one line of tabs at the top of the module's area (Dev: with its project selector); none for one page.
 // 3.4.0: never on two lines: the pages placed "plus" are in a More menu (named after the one shown), the
 // "droite" one (Manage) alone at the right with its icon
@@ -1435,7 +1460,7 @@ function menuOnglets(ouvrir) {
   b.setAttribute("aria-expanded", String(ouvrir)); m.hidden = !ouvrir;
   if (ouvrir) {
     const r = b.getBoundingClientRect(), haut = r.bottom + 4 + m.offsetHeight > innerHeight; // the phone's bar at the bottom: upward
-    m.style.top = (haut ? r.top - 4 - m.offsetHeight : r.bottom + 4) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+    m.classList.toggle("vers-haut", haut); m.style.top = (haut ? r.top - 4 - m.offsetHeight : r.bottom + 4) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
   }
 }
 document.addEventListener("click", (ev) => { const b = ev.target.closest(".onglet-plus-bouton"); menuOnglets(!!b && b.getAttribute("aria-expanded") !== "true"); });
@@ -2771,8 +2796,8 @@ const EXEMPLES_HUB = ["Where do my projects stand?", "A remark for the project @
 function videHub() {
   return `<div class="chat-accueil-vide">
     <div class="chat-marque" aria-hidden="true"><svg class="chat-logo" viewBox="0 0 256 256"><rect class="ma-tuile" x="8" y="8" width="240" height="240" rx="56"/>
-      <g class="ma-cycle"><path class="ma-anneau" pathLength="100" d="M 186 79 A 76 76 0 1 0 204 128"/><path class="ma-fleche" d="M 184 136 L 224 136 L 204 104 Z"/></g>
-      <path class="ma-a" pathLength="100" d="M 92 168 L 128 86 L 164 168"/><path class="ma-barre" pathLength="100" d="M 109 138 L 147 138"/></svg></div>
+      <path class="ma-arche" pathLength="100" d="M 74 192 L 74 146 C 74 108 100 80 128 58 C 156 80 182 108 182 146 L 182 192"/>
+      <g class="ma-feu"><path class="ma-flamme" d="M 128 180 C 104 180 94 162 99 145 C 104 129 119 121 121 96 C 139 109 158 129 158 153 C 158 170 146 180 128 180 Z"/><path class="ma-coeur" d="M 128 174 C 118 174 112 165 115 156 C 118 147 126 144 127 131 C 136 141 142 149 142 158 C 142 168 136 174 128 174 Z"/></g></svg></div>
     <h2 class="m0">${t("What do you want to do?")}</h2>
     <p class="muet m0">${t("Ask a question, or say what you want done: a project, a change, a server to set up. The assistant proposes, you decide.")}</p>
     <div class="ligne m0 chat-vide-actions si-assistant"><span class="puces-suggestions" id="accueil-sugg" role="group" aria-label="${h(t("Add to your request"))}">${suggestionsMentions()}</span>
@@ -6216,7 +6241,7 @@ function champReglage(l, modeles) {
   if (l.cle === "CLAUDE_AUTH") return choix(["subscription", "api"], (m) => t(m === "api" ? "API key (paid per use)" : "Claude subscription (token)"));
   if (l.cle === "RELAY_CONTEXT_K") return choix(["auto", "110", "200", "300"], (m) => m === "auto" ? t("auto (per project)") : fmtTokens(Number(m) * 1000));
   if (l.cle === "KEEP_AWAKE") return choix(["1", "screen", "0"], (m) => t({ "1": "PC awake", screen: "PC and screen awake", "0": "no" }[m]));
-  if (["RTK", "PONYTAIL", "UNREAL_MCP", "CLOSE_AFTER_MILESTONE"].includes(l.cle) && (l.valeur === "0" || l.valeur === "1")) return `<label class="interrupteur m0"><input type="checkbox" id="${id}" data-cle="${h(l.cle)}" ${l.valeur === "1" ? "checked" : ""}> <span>${l.valeur === "1" ? t("enabled") : t("disabled")}</span></label>`;
+  if (["RTK", "PONYTAIL", "CLOSE_AFTER_MILESTONE"].includes(l.cle) && (l.valeur === "0" || l.valeur === "1")) return `<label class="interrupteur m0"><input type="checkbox" id="${id}" data-cle="${h(l.cle)}" ${l.valeur === "1" ? "checked" : ""}> <span>${l.valeur === "1" ? t("enabled") : t("disabled")}</span></label>`;
   return `<input type="${l.secret && !etat.envSecrets ? "password" : "text"}" id="${id}" data-cle="${h(l.cle)}" value="${h(l.valeur)}" ${l.secret ? 'autocomplete="off"' : ""}>`;
 }
 
@@ -9618,7 +9643,9 @@ let choixOuvert = null, choixDepuis = 0; // the select whose list is open; when 
 const choixPropre = (s) => s instanceof HTMLSelectElement && !s.multiple && s.size <= 1 && !s.disabled;
 function ouvrirChoix(s) {
   fermerChoix();
-  const m = document.createElement("div"), titre = s.labels?.[0]?.textContent.trim() || s.getAttribute("aria-label") || "";
+  // the label's own words: a select written inside its label would bring all its options into the title
+  const l = s.labels?.[0]?.cloneNode(true); l?.querySelectorAll("select").forEach((x) => x.remove());
+  const m = document.createElement("div"), titre = l?.textContent.trim() || s.getAttribute("aria-label") || "";
   m.className = "sftp-menu"; m.id = "choix-menu"; m.setAttribute("role", "listbox"); if (titre) m.setAttribute("aria-label", titre);
   m.innerHTML = [...s.options].map((o, i) => `<button type="button" role="option" tabindex="-1" class="sftp-menu-item" data-i="${i}" aria-selected="${o.selected}"${o.disabled ? ` aria-disabled="true"` : ""}>${h(o.textContent)}</button>`).join("");
   if (TELEPHONE_SFTP()) { m.classList.add("feuille"); if (titre) m.insertAdjacentHTML("afterbegin", `<p class="sftp-feuille-titre m0">${h(titre)}</p>`); }
@@ -9634,7 +9661,8 @@ function placerChoix() {
   m.style.minWidth = r.width + "px";
   const l = m.offsetWidth, hm = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - l - 8, r.left)) + "px";
-  m.style.top = Math.max(8, r.bottom + hm + 8 < innerHeight ? r.bottom + 4 : r.top - hm - 4) + "px";
+  const haut = r.bottom + hm + 8 >= innerHeight; m.classList.toggle("vers-haut", haut); // opened upward: it rises (app.css)
+  m.style.top = Math.max(8, haut ? r.top - hm - 4 : r.bottom + 4) + "px";
 }
 function fermerChoix(rendre) {
   const m = $("#choix-menu"), s = choixOuvert; if (!m) return;
@@ -10476,7 +10504,7 @@ async function changerLangue(code) {
   traduireNav(); if (etat.vue) rendreBandeau(etat.vue); if (etat.assistant < 0) rendrePage();
 }
 async function changerApparence(theme, accent) {
-  etat.theme = theme || ""; etat.accent = accent || ""; appliquerTheme(etat.theme, etat.accent);
+  etat.theme = theme || ""; etat.accent = accent || ""; appliquerTheme(etat.theme, etat.accent); poserGouttes();
   await action(api("preferences", "POST", { theme: etat.theme, accent: etat.accent }));
   if (etat.assistant < 0) rendrePage();
 }
@@ -10835,7 +10863,7 @@ $("#verrou-form").addEventListener("submit", async (ev) => {
   try {
     const mdp = $("#verrou-mdp").value, r = await api("deverrouiller", "POST", { mot_de_passe: mdp }); etat.verrouille = false; $("#verrou-mdp").value = ""; $("#verrou-erreur").textContent = "";
     // scene on: the padlock opens and the glow spreads while the home page loads underneath, then the lock goes
-    if ("scene" in document.documentElement.dataset) { v.classList.add("ouvre"); setTimeout(() => { if (!etat.verrouille) afficherVerrou(); }, 600); } else afficherVerrou();
+    if ("scene" in document.documentElement.dataset) { v.classList.add("ouvre"); setTimeout(() => { if (!etat.verrouille) afficherVerrou(); }, 1150); } // the padlock opens, the fire lights up, the screen fades (app.css) else afficherVerrou();
     rafraichir(); rendrePage(); chargerMenu();
     if (r && r.changer_mdp) exigerNouveauMdp(mdp);
   } catch (e) {
@@ -10890,7 +10918,7 @@ async function rafraichir(sansHub) {
     // a read that left before the page's last change was saved is older than the page: it must not put the old language or theme back, nor reopen the welcome
     const perime = depart <= (etat.ecritLe || 0);
     if (!perime && v.langue && v.langue !== etat.langue) { const avant = etat.langue; etat.langue = v.langue; appliquerLangue(v.langue); traduireNav(); if (avant && etat.page && etat.assistant < 0) rendrePage(); }
-    if (!perime && ((v.theme || "") !== etat.theme || (v.accent || "") !== etat.accent)) { etat.theme = v.theme || ""; etat.accent = v.accent || ""; appliquerTheme(etat.theme, etat.accent); }
+    if (!perime && ((v.theme || "") !== etat.theme || (v.accent || "") !== etat.accent)) { etat.theme = v.theme || ""; etat.accent = v.accent || ""; appliquerTheme(etat.theme, etat.accent); poserGouttes(); }
     if (!perime && !v.verrouille && v.bienvenue && !v.distant && etat.assistant < 0) { etat.assistant = 0; rendreAssistant(); }
     if (v.verrouille !== etat.verrouille) { etat.verrouille = v.verrouille; afficherVerrou(); if (!v.verrouille) { rendrePage(); chargerMenu(); } }
     if (!perime && v.changer_mdp && !v.verrouille) exigerNouveauMdp(""); // a read from before the change must not ask again

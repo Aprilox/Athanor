@@ -18,7 +18,7 @@ import (
 
 var reVersionOutil = regexp.MustCompile(`v?([0-9]+\.[0-9]+(?:\.[0-9]+)?)`)
 
-// versionRTKInstallee: what `rtk --version` says ("0.50.0"), "" when it does not answer.
+// versionRTKInstallee: what `rtk --version` says ("1.3.0"), "" when it does not answer.
 func versionRTKInstallee(chemin string) string {
 	out, _ := sortieDe(20*time.Second, chemin, "--version")
 	if m := reVersionOutil.FindStringSubmatch(out); m != nil {

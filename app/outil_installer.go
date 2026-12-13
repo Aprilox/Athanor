@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const versionRTK = "v0.50.0"
+const versionRTK = "v1.3.0"
 
 type installation struct {
 	kit, systeme string
@@ -317,13 +317,14 @@ func cibleRTK(goos, goarch string) string {
 	return ""
 }
 
-// urlRTK: RTK's release archive for this target (a .zip for Windows, a .tar.gz elsewhere).
+// urlRTK: RTK's release archive for this target (a .zip for Windows, a .tar.gz elsewhere): the "rtk-oss" build, Apache
+// 2.0 alone (since 1.0 the plain "rtk" build carries an engine under the Business Source License).
 func urlRTK(cible string) string {
 	ext := ".tar.gz"
 	if strings.Contains(cible, "windows") {
 		ext = ".zip"
 	}
-	return "https://github.com/rtk-ai/rtk/releases/download/" + versionRTK + "/rtk-" + cible + ext
+	return "https://github.com/rtk-ai/rtk/releases/download/" + versionRTK + "/rtk-oss-" + cible + ext
 }
 
 // cheminRTK: where the kit keeps RTK on this system, a folder on Claude's PATH (its commands' own), so the

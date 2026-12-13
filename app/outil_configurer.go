@@ -173,6 +173,7 @@ func lancerConfigurer(args []string) int {
 	if h, err := os.UserHomeDir(); err == nil {
 		os.Setenv("PATH", filepath.Join(h, ".local", "bin")+string(os.PathListSeparator)+os.Getenv("PATH")) // Claude Code (native install)
 	}
+	MigrerEnv(".env") // the old French names (MODELE…) first, as the app does: else kept beside the new ones, a key twice
 	a := &assistantEnv{env: ".env", lecteur: bufio.NewReader(os.Stdin), err: os.Stderr}
 	if estTerminal(os.Stdout) {
 		a.gras, a.vert, a.jaune, a.gris, a.fin = "\033[1m", "\033[32m", "\033[33m", "\033[90m", "\033[0m"
@@ -335,29 +336,10 @@ func lancerConfigurer(args []string) int {
 	a.demander("Time zone", tzDefaut)
 	tz := a.reponse
 
-	// 8. Unreal Engine
-	a.titre("8. Driving the Unreal editor (MCP)", `Unreal Engine 5.8: enable the "Unreal MCP" and "All Toolsets" plugins, and the server's automatic start (Editor Preferences > Model Context Protocol). On Windows in WSL mode, run Athanor.exe unreal-network once ("mirrored" network or local relay).`)
-	wd, _ := os.Getwd()
-	os.Setenv("PROJECT", filepath.Join(wd, "logs", "detection"))
-	_ = detecterSilencieux(wd)
-	ueDefaut := "n"
-	if a.valeur("UNREAL_MCP") == "1" {
-		ueDefaut = "o"
-	}
-	if b, _ := os.ReadFile(filepath.Join("system", "pc_tools.env")); regexp.MustCompile(`(?m)^UE_DIR='.+'`).Match(b) {
-		fmt.Fprintf(a.err, "%sUnreal detected on this PC.%s\n", a.vert, a.fin)
-		if !a.existe {
-			ueDefaut = "o"
-		}
-	}
-	unreal := "0"
-	if a.ouiNon("Let Claude drive the open Unreal editor?", ueDefaut) {
-		unreal = "1"
-	}
-
-	// write
+	// write (Unreal is no longer asked here: its MCP server is switched on per project in Skills & MCP, 2.13.0; an
+	// older UNREAL_MCP line is kept below, for MigrerUnreal)
 	pause, inact, cmax := a.valeur("QUOTA_WAIT_MIN"), a.valeur("IDLE_MAX_MIN"), a.valeur("CYCLE_MAX_MIN")
-	geres := " CLAUDE_AUTH ANTHROPIC_API_KEY API_BUDGET_USD API_BUDGET_SINCE CLAUDE_CODE_OAUTH_TOKEN MODEL FALLBACK_MODEL SUBAGENT_MODEL EFFORT MAX_HOURS RTK TZ UNREAL_MCP QUOTA_WAIT_MIN IDLE_MAX_MIN CYCLE_MAX_MIN "
+	geres := " CLAUDE_AUTH ANTHROPIC_API_KEY API_BUDGET_USD API_BUDGET_SINCE CLAUDE_CODE_OAUTH_TOKEN MODEL FALLBACK_MODEL SUBAGENT_MODEL EFFORT MAX_HOURS RTK TZ QUOTA_WAIT_MIN IDLE_MAX_MIN CYCLE_MAX_MIN "
 	sauvegarde := a.env + ".sauvegarde"
 	if a.existe {
 		if b, err := os.ReadFile(a.env); err == nil {
@@ -411,8 +393,6 @@ func lancerConfigurer(args []string) int {
 	w("RTK=" + rtk)
 	w("# Time zone of the logs")
 	w("TZ=" + tz)
-	w("# Driving the Unreal editor through its MCP server (1 = yes)")
-	w("UNREAL_MCP=" + unreal)
 	if bs, err := os.ReadFile(sauvegarde); err == nil && a.existe {
 		var autres []string
 		for _, l := range strings.Split(strings.ReplaceAll(string(bs), "\r", ""), "\n") {
@@ -436,7 +416,7 @@ func lancerConfigurer(args []string) int {
 
 	a.titre("Configuration saved to .env", "")
 	fmt.Fprintf(a.err, "  Model: %s | Fallback: %s | Effort: %s | Subagents: %s\n", defaut(modele, "account default"), defaut(secours, "none"), defaut(effort, "normal"), defaut(sousAgents, "the same"))
-	fmt.Fprintf(a.err, "  Max time: %s h | RTK: %s | Time zone: %s | Unreal MCP: %s\n", duree, rtk, tz, unreal)
+	fmt.Fprintf(a.err, "  Max time: %s h | RTK: %s | Time zone: %s\n", duree, rtk, tz)
 	if a.existe {
 		fmt.Fprintf(a.err, "%s  Previous version kept in .env.sauvegarde%s\n", a.gris, a.fin)
 	}
@@ -454,7 +434,7 @@ func lancerConfigurer(args []string) int {
 	} else if a.ouiNon("Start the pilot now, in the background?", "o") {
 		exe, _ := os.Executable()
 		c := commande(exe, "start", "--background")
-		// the tool's own project folder (KIT/projet), never the detection's one set above
+		// the tool's own project folder (KIT/projet), never a PROJECT of the environment
 		c.Env = []string{}
 		for _, e := range os.Environ() {
 			if !strings.HasPrefix(e, "PROJECT=") {
@@ -492,16 +472,6 @@ func fuseauSysteme() string {
 		}
 	}
 	return ""
-}
-
-// detecterSilencieux: athanor detect without its output.
-func detecterSilencieux(kit string) error {
-	ancien := os.Stdout
-	if n, err := os.Open(os.DevNull); err == nil {
-		os.Stdout = n
-		defer func() { os.Stdout = ancien; n.Close() }()
-	}
-	return detecter(kit)
 }
 
 // demanderCleAPI: the API key (not echoed; Enter keeps the current one) and the budget.

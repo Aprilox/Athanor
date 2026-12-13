@@ -23,6 +23,15 @@ func chargerEnvKit(kit, dossier string) {
 	origine := origineConnexion()
 	defer appliquerConnexionProcessus(kit, dossier, origine) // only the chosen connection (connexion_claude.go)
 	kitConnexion, projetConnexion = kit, dossier
+	// what the project replaces of Settings › AI (Manage: RTK, Ponytail…), as its pilot: set first, so that .env's
+	// own values do not take their place
+	if dossier != "" {
+		for k, v := range envProjetPilote(dossier) {
+			if _, ok := os.LookupEnv(k); !ok {
+				_ = os.Setenv(k, v)
+			}
+		}
+	}
 	if b, err := os.ReadFile(filepath.Join(kit, ".env")); err == nil {
 		for _, l := range strings.Split(string(b), "\n") {
 			if m := reCleEnvPilote.FindStringSubmatch(strings.TrimSuffix(l, "\r")); m != nil {

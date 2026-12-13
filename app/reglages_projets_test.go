@@ -279,12 +279,13 @@ func TestModeProjet(t *testing.T) {
 func TestEnvProjet(t *testing.T) {
 	s, appel := reglagesTest(t)
 	k := s.kitCourant()
-	ecrireFichier(t, k.Env(), "MAX_HOURS=168\nKEEP_AWAKE=1\nMODEL=opus\nCLAUDE_AUTH=subscription\nGH_TOKEN_TEST=x\n", 0o600)
+	ecrireFichier(t, k.Env(), "MAX_HOURS=168\nKEEP_AWAKE=1\nIDLE_MAX_MIN=30\nFRAMING_MAX_MIN=25\nCOMMIT_MILESTONE=1\nMODEL=opus\nCLAUDE_AUTH=subscription\nGH_TOKEN_TEST=x\nUNREAL_MCP=0\nUNREAL_MCP_URL=http://127.0.0.1:8000/mcp\nPILOT_ENGINE=go\n", 0o600)
 	if err := os.MkdirAll(s.config.Projets[0].Dossier, 0o755); err != nil { // a pilot's project folder is there
 		t.Fatal(err)
 	}
 	avant, autre := empreinteReglagesProjet(k.Racine, "demo"), empreinteReglagesProjet(k.Racine, "autre")
-	for cle, ok := range map[string]bool{"env:MAX_HOURS": true, "env:KEEP_AWAKE": true, "env:CLAUDE_AUTH": false, "env:ANTHROPIC_API_KEY": false, "env:MODEL": false, "env:GH_TOKEN_TEST": false, "env:a b": false} {
+	for cle, ok := range map[string]bool{"env:MAX_HOURS": true, "env:IDLE_MAX_MIN": true, "env:KEEP_AWAKE": false, "env:CLAUDE_AUTH": false, "env:ANTHROPIC_API_KEY": false, "env:MODEL": false, "env:GH_TOKEN_TEST": false, "env:a b": false,
+		"env:UNREAL_MCP": false, "env:UNREAL_MCP_URL": false, "env:PILOT_ENGINE": false} { // settings of older versions Settings hides
 		if code, _ := appel("POST", "demo", "", map[string]any{"cle": cle, "valeur": "72"}); (code == 200) != ok {
 			t.Errorf("%s: %d", cle, code)
 		}
@@ -292,14 +293,21 @@ func TestEnvProjet(t *testing.T) {
 	if code, _ := appel("POST", "demo", "", map[string]any{"cle": "env:MAX_HOURS", "valeur": "1\nMODEL=x"}); code != 400 {
 		t.Errorf("a value on two lines: %d", code)
 	}
+	// a value the pilot could not read would give its built-in default, not Settings': refused
+	for cle, ok := range map[string]bool{"MAX_HOURS=3 days": false, "KEEP_AWAKE=screen": true, "RTK=yes": false, "RTK=0": true, "RELAY_CONTEXT_K=auto": true, "RELAY_CONTEXT_K=big": false, "TZ=Europe/Paris": true} {
+		if c, v, _ := strings.Cut(cle, "="); reglageValide(k, "env:"+c, v) != ok {
+			t.Errorf("%s: valid %v", cle, !ok)
+		}
+	}
 	code, v := appel("GET", "demo", "", nil)
 	var vus []string
 	for _, x := range v["env"].([]any) {
 		e := x.(map[string]any)
 		vus = append(vus, fmt.Sprint(e["cle"], "=", e["valeur"], "/", e["defaut"]))
 	}
-	if code != 200 || !slices.Contains(vus, "MAX_HOURS=72/168") || !slices.Contains(vus, "KEEP_AWAKE=72/1") || slices.ContainsFunc(vus, func(x string) bool {
-		return strings.HasPrefix(x, "MODEL=") || strings.HasPrefix(x, "CLAUDE_AUTH=") || strings.HasPrefix(x, "GH_TOKEN")
+	if code != 200 || !slices.Contains(vus, "MAX_HOURS=72/168") || !slices.Contains(vus, "IDLE_MAX_MIN=72/30") || !slices.Contains(vus, "KEEP_AWAKE=1/1") || slices.ContainsFunc(vus, func(x string) bool {
+		return strings.HasPrefix(x, "MODEL=") || strings.HasPrefix(x, "CLAUDE_AUTH=") || strings.HasPrefix(x, "GH_TOKEN") || strings.HasPrefix(x, "UNREAL_") || strings.HasPrefix(x, "PILOT_ENGINE=") ||
+			strings.HasPrefix(x, "FRAMING_MAX_MIN=") || strings.HasPrefix(x, "COMMIT_MILESTONE=") // set elsewhere: listed only once the project has one (MAX_HOURS above)
 	}) {
 		t.Fatalf("the page's list: %d %v", code, vus)
 	}
@@ -311,5 +319,9 @@ func TestEnvProjet(t *testing.T) {
 	}
 	if code, _ := appel("POST", "demo", "", map[string]any{"cle": "env:MAX_HOURS", "valeur": ""}); code != 200 || envProjetPilote(s.config.Projets[0].Dossier)["MAX_HOURS"] != "" {
 		t.Fatalf("back to Settings: %d", code)
+	}
+	// the project's own Ponytail: its gains follow it (and its chat, chargerEnvKit), the other projects Settings'
+	if code, _ := appel("POST", "demo", "", map[string]any{"cle": "env:PONYTAIL", "valeur": "0"}); code != 200 || ponytailDuProjet(k, "demo") || !ponytailDuProjet(k, "autre") {
+		t.Errorf("the project's own Ponytail: %d, demo %v, autre %v", code, ponytailDuProjet(k, "demo"), ponytailDuProjet(k, "autre"))
 	}
 }

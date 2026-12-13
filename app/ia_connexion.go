@@ -317,12 +317,26 @@ func classerErreurIA(f *FicheIA, texte string) string {
 }
 
 // texteErreurIA: what to classify in a failed run: its result, and the lines of the log's end that speak of an error
-// (not the whole end: a test of the project printing 401 is not the service refusing the key).
+// (not the whole end: a test of the project printing 401 is not the service refusing the key). Of a line of Claude
+// Code's JSON, the result's text alone (its cost or its tokens may read 402), and never a tool's result (a command
+// of the project that failed).
 func texteErreurIA(resultat, finLog string) string {
 	var b strings.Builder
 	b.WriteString(resultat)
 	for _, l := range strings.Split(finLog, "\n") {
-		if bas := strings.ToLower(l); strings.Contains(bas, "api error") || strings.Contains(bas, `"type":"error"`) || strings.Contains(bas, `"is_error":true`) {
+		var j struct {
+			Type   string `json:"type"`
+			Result string `json:"result"`
+		}
+		if json.Unmarshal([]byte(strings.TrimSpace(l)), &j) == nil && j.Type != "" {
+			if j.Type == "result" {
+				b.WriteString("\n" + j.Result)
+			} else if j.Type == "error" {
+				b.WriteString("\n" + l)
+			}
+			continue
+		}
+		if bas := strings.ToLower(l); strings.Contains(bas, "api error") || strings.Contains(bas, `"type":"error"`) {
 			b.WriteString("\n" + l)
 		}
 	}
@@ -435,10 +449,13 @@ func argsIA(c connexionClaude, args []string, fichierMCP string) []string {
 	return ajouterValeurOption(args, "--disallowedTools", "WebSearch")
 }
 
-// ajouterValeurOption: v given to the option opt of args (right after it when it is there, else at the end).
+// ajouterValeurOption: v given to the option opt of args (after the value it has when it is there, else at the end).
+// After, never before: the pilot in native Windows turns the value that follows --mcp-config into a Windows path
+// (argsNatifs), which must stay the project's file, not this one.
 func ajouterValeurOption(args []string, opt, v string) []string {
 	for i, a := range args {
 		if a == opt {
+			i = min(i+1, len(args)-1)
 			out := append([]string{}, args[:i+1]...)
 			out = append(out, v)
 			return append(out, args[i+1:]...)

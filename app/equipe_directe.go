@@ -243,7 +243,7 @@ func dechiffrerDirect(cle, chiffre string) (string, error) {
 // statsPC: this computer's use of the project, for the others.
 func (s *Serveur) statsPC(p Projet) StatsPC {
 	stats := p.LireStats()
-	g := calculerGains(stats, ponytailDansEnv(s.kitCourant().Env()))
+	g := calculerGains(stats, ponytailDuProjet(s.kitCourant(), p.Nom))
 	st := StatsPC{Cycles: len(stats), CachePct: g.CachePct, RTK: g.RTKEconomise, Ponytail: g.Ponytail, Eco: p.EcoActif()}
 	for _, l := range stats {
 		st.Cout += l.CoutUSD

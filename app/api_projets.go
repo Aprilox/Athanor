@@ -328,7 +328,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Stats = p.LireStats()
 		vue.Journee = journeeProjet(p, time.Now())
 		vue.AttentesQuota = attentesQuota(p)
-		vue.Gains = calculerGains(vue.Stats, ponytailDansEnv(kit.Env()))
+		vue.Gains = calculerGains(vue.Stats, ponytailDuProjet(kit, p.Nom))
 		vue.Eco = p.EcoActif()
 		vue.Rapide = p.modeActif("FAST")
 		vue.Automatisation = p.modeActif("AUTOMATION")
@@ -1024,13 +1024,13 @@ func (p Projet) modeActif(cle string) bool {
 
 func (s *Serveur) apiMode(w http.ResponseWriter, r *http.Request) {
 	// ?defaut=1: the settings of a project not created yet (the New project page shows them beside its form)
-	m := ModeVue{ParalleleMax: 3}
+	m, projetMode := ModeVue{ParalleleMax: 3}, ""
 	if r.URL.Query().Get("defaut") == "" {
 		p, ok := s.projetRequis(w, r)
 		if !ok {
 			return
 		}
-		m = p.LireMode()
+		m, projetMode = p.LireMode(), p.Nom
 	}
 	m.CadrageGlobal, m.DureeMaxGlobal = 25, 0
 	m.ModelesGlobaux, m.ModelesProposes = map[string]string{}, modelesConnus(s.kitCourant())
@@ -1041,6 +1041,16 @@ func (s *Serveur) apiMode(w http.ResponseWriter, r *http.Request) {
 		if n, err := strconv.Atoi(strings.TrimSpace(l.Valeur)); l.Cle == "FRAMING_MAX_MIN" && err == nil && n >= 0 {
 			m.CadrageGlobal = n
 		} else if l.Cle == "MAX_HOURS" && err == nil && n >= 0 {
+			m.DureeMaxGlobal = n
+		}
+	}
+	// a value the project set in "Settings › AI for this project" (before 4.0.2) is what applies when its Working
+	// mode sets none: the card says that one, not Settings'
+	if cf := lireConfig(); projetMode != "" {
+		if n, err := strconv.Atoi(reglagePropre(cf, projetMode, "env:FRAMING_MAX_MIN")); err == nil {
+			m.CadrageGlobal = n
+		}
+		if n, err := strconv.Atoi(reglagePropre(cf, projetMode, "env:MAX_HOURS")); err == nil {
 			m.DureeMaxGlobal = n
 		}
 	}
