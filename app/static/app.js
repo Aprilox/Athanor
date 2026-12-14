@@ -1859,7 +1859,8 @@ function maxModeActif(z = $("#page")) { const actif = z.querySelector(".mode-lig
 // pilot's cycle when it runs (it pauses, then starts again)
 const chat = { modele: (() => { try { return localStorage.getItem("chatModele") ?? "sonnet"; } catch (e) { return "sonnet"; } })(), modif: false, piloteActif: false, signature: "", modeles: null, envoi: false,
   // Internet: Claude may search and read the web, only when the message needs it (remembered on this device)
-  internet: (() => { try { return localStorage.getItem("chatInternet") === "1"; } catch (e) { return false; } })() };
+  internet: (() => { try { return localStorage.getItem("chatInternet") === "1"; } catch (e) { return false; } })(),
+  brouillons: {} }; // what is typed in a project's chat, by project: still there after a visit to another page
 
 // M227b: emojis and pictograms out of the assistant's text, on display only (the conversation keeps them), never in
 // inline code; a space is kept only between two words. ©, ® and ™ stay.
@@ -2107,7 +2108,7 @@ async function action_quota(fenetre, seuil, quoi, connexion) {
 
 async function envoyerChat() {
   const zone = $("#chat-texte"); if (!zone || chat.envoi) return;
-  const message = zone.value.trim(), fichiers = etat.pieces.ct || [];
+  const message = zone.value.trim(), fichiers = etat.pieces.ct || [], projet = etat.projet;
   if (!message && !fichiers.length) return;
   const mode = chat.modif ? "modif" : "";
   if (mode && chat.piloteActif && !(await confirmer(t("The pilot is running. It stops at the end of its current cycle (you see it at the top), then Claude changes the files, Athanor commits them, and the pilot starts again on its own with a note of the change."), { ok: t("Change the files") }))) return;
@@ -2120,7 +2121,7 @@ async function envoyerChat() {
   const r = await action(api("chat", "POST", { message, modele: chat.modele, mode, internet: chat.internet, pieces }));
   chat.envoi = false;
   if (r) {
-    zone.value = ""; zone.style.height = ""; etat.pieces.ct = [];
+    zone.value = ""; zone.style.height = ""; etat.pieces.ct = []; delete chat.brouillons[projet];
     const ul = $("#ct-liste"); if (ul) ul.innerHTML = "";
     replierCapacites("ct", true);
     await majChat(true);
@@ -3153,7 +3154,7 @@ document.addEventListener("change", async (ev) => {
   if (ev.target.matches("#hub-pouvoirs [data-dossier-acces]")) return changerPouvoirs({ dossiers: (etat.hubChat.pouvoirs.dossiers || []).map((x, i) => i === +ev.target.dataset.dossierAcces ? { ...x, ecriture: !!ev.target.value } : x) });
   if (ev.target.matches("#hub-pouvoirs [data-pouvoir]")) changerPouvoirs({ [ev.target.dataset.pouvoir]: ev.target.checked });
 });
-document.addEventListener("input", (ev) => { if (ev.target.id === "accueil-texte") etat.accueilTexte = ev.target.value; if (LISTES_MENTIONS[ev.target.id]) chercherMentions(ev.target); });
+document.addEventListener("input", (ev) => { if (ev.target.id === "accueil-texte") etat.accueilTexte = ev.target.value; if (ev.target.id === "chat-texte") chat.brouillons[etat.projet] = ev.target.value; if (LISTES_MENTIONS[ev.target.id]) chercherMentions(ev.target); });
 
 // Today (3.3.4): the pilot's phases since midnight on one bar (each colour its time), and on a click each
 // change with its hour and its reason (pourquoi.go)
@@ -5449,17 +5450,30 @@ function pleinEcranJalon(projet, vue, cote, apres) {
   if (!ecrans.length) return;
   const v = document.createElement("div"), avant = document.activeElement;
   v.className = "jalon-plein" + (tel ? " telephone" : ""); v.tabIndex = -1; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true"); v.setAttribute("aria-label", t("See it full screen"));
+  // zoom: the image at its real size, the scene scrolls (dragged with the mouse, a finger, the wheel); kept from
+  // Before to After and to the other screens, at the same place, to compare them
+  let zoom = false, glisse = null, aGlisse = false;
+  const zoomer = (oui, e) => {
+    const s = v.querySelector(".jalon-plein-scene"), img = s && s.querySelector("img");
+    if (!img || !img.naturalWidth || oui === zoom) return;
+    const r = img.getBoundingClientRect(), rs = s.getBoundingClientRect();
+    const x = e ? e.clientX : rs.left + rs.width / 2, y = e ? e.clientY : rs.top + rs.height / 2, fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    zoom = oui; v.classList.toggle("zoom", oui);
+    const z = img.getBoundingClientRect(); s.scrollLeft += z.left + fx * z.width - x; s.scrollTop += z.top + fy * z.height - y; // the point clicked stays under the pointer
+  };
   const rendreVue = () => {
-    const n = vue.ecran, im = ecrans[n];
+    const n = vue.ecran, im = ecrans[n], s0 = v.querySelector(".jalon-plein-scene"), place = s0 ? [s0.scrollLeft, s0.scrollTop] : [0, 0];
     if (!im.avant) cote = "apres";
     v.innerHTML = `<div class="jalon-plein-barre"><span class="jalon-plein-titre"><b>${md(titrePlan(x.titre))}</b><span class="muet">${h(t("Screen {0} / {1}", [n + 1, ecrans.length]))} · ${h(nomEcran(im.nom))}</span></span>
         ${im.avant ? `<span class="jalon-plein-choix" role="group"><button type="button" class="btn btn-petit${cote === "avant" ? " actif" : ""}" data-plein-cote="avant" aria-pressed="${cote === "avant"}">${t("Before")}</button><button type="button" class="btn btn-petit${cote === "apres" ? " actif" : ""}" data-plein-cote="apres" aria-pressed="${cote === "apres"}">${t("After")}</button></span>` : `<span class="badge">${t("new screen")}</span>`}
         <button type="button" class="btn btn-petit" data-plein-fermer aria-label="${h(t("Close"))}">${ic("croix")}</button></div>
       <div class="jalon-plein-scene">${ecrans.length > 1 ? `<button type="button" class="jalon-plein-nav" data-plein-ecran="-1"${n <= 0 ? " disabled" : ""} aria-label="${h(t("Previous"))}">${ic("gauche")}</button>` : ""}
-        <img data-image-jalon="${cote}/${h(im.nom)}" alt="${h((cote === "avant" ? t("Before") : t("After")) + " · " + nomEcran(im.nom))}">
+        <img data-image-jalon="${cote}/${h(im.nom)}" draggable="false" alt="${h((cote === "avant" ? t("Before") : t("After")) + " · " + nomEcran(im.nom))}">
         ${ecrans.length > 1 ? `<button type="button" class="jalon-plein-nav" data-plein-ecran="1"${n >= ecrans.length - 1 ? " disabled" : ""} aria-label="${h(t("Next"))}">${ic("droite")}</button>` : ""}</div>
-      <p class="jalon-plein-aide muet petit">${h(ecrans.length > 1 ? t("Space: before / after · ← →: the other screens · Escape: close") : t("Space: before / after · Escape: close"))}</p>`;
+      <p class="jalon-plein-aide muet petit">${h(ecrans.length > 1 ? t("Space: before / after · ← →: the other screens · Click or + −: zoom · Escape: close") : t("Space: before / after · Click or + −: zoom · Escape: close"))}</p>`;
     imagesJalonPreuves(v, projet, vue);
+    const img = v.querySelector(".jalon-plein-scene img");
+    if (img) img.addEventListener("load", () => { img.parentElement.scrollLeft = place[0]; img.parentElement.scrollTop = place[1]; }, { once: true });
     v.focus({ preventScroll: true });
   };
   const fermer = () => {
@@ -5473,16 +5487,34 @@ function pleinEcranJalon(projet, vue, cote, apres) {
   const basculer = () => { if (ecrans[vue.ecran].avant) { cote = cote === "avant" ? "apres" : "avant"; rendreVue(); } };
   // before the milestones' window: Escape closes this view only
   const clavier = (e) => {
-    const k = { Escape: fermer, ArrowLeft: () => aller(-1), ArrowRight: () => aller(1), " ": basculer, ArrowUp: basculer, ArrowDown: basculer }[e.key];
+    const k = { Escape: fermer, ArrowLeft: () => aller(-1), ArrowRight: () => aller(1), " ": basculer, ArrowUp: basculer, ArrowDown: basculer,
+      "+": () => zoomer(true), "=": () => zoomer(true), "-": () => zoomer(false) }[e.key];
     if (!k) return;
     e.preventDefault(); e.stopImmediatePropagation(); k();
   };
   const sortie = () => { if (document.fullscreenElement !== v) fermer(); }; // Escape in full screen leaves it: the view closes with it
   v.addEventListener("click", (e) => {
     const b = e.target.closest("[data-plein-cote], [data-plein-ecran], [data-plein-fermer]");
-    if (!b) { if (!e.target.closest("img")) fermer(); return; }
+    if (!b) {
+      if (aGlisse) { aGlisse = false; return; } // the end of a drag, not a click
+      // the image zooms in or out; beside it, a click zooms out, then closes
+      if (e.target.closest(".jalon-plein-scene img") || zoom) zoomer(!zoom, e); else fermer();
+      return;
+    }
     if (b.dataset.pleinCote) { cote = b.dataset.pleinCote; rendreVue(); } else if (b.dataset.pleinEcran) aller(Number(b.dataset.pleinEcran)); else fermer();
   });
+  v.addEventListener("pointerdown", (e) => {
+    aGlisse = false;
+    if (!zoom || e.pointerType !== "mouse" || e.button || !e.target.matches(".jalon-plein-scene img")) return;
+    glisse = { x: e.clientX, y: e.clientY, d: 0 }; e.target.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  v.addEventListener("pointermove", (e) => {
+    if (!glisse) return;
+    const s = v.querySelector(".jalon-plein-scene"), dx = e.clientX - glisse.x, dy = e.clientY - glisse.y;
+    s.scrollLeft -= dx; s.scrollTop -= dy; glisse.d += Math.abs(dx) + Math.abs(dy); glisse.x = e.clientX; glisse.y = e.clientY;
+  });
+  const lacher = () => { aGlisse = !!glisse && glisse.d > 4; glisse = null; };
+  v.addEventListener("pointerup", lacher); v.addEventListener("pointercancel", lacher);
   window.addEventListener("keydown", clavier, true);
   document.body.append(v);
   rendreVue();
@@ -10439,10 +10471,11 @@ async function rendrePage() {
   if (etat.visite >= 0 && !$("#visite").hidden) { etat.visiteCible = null; placerVoile(); placerBulle(); } // the page rebuilt: the target found again, or the bubble aside
   // text of the Home bar: kept across a live refresh, then handed to the chat or the new project's request
   const barre = $("#accueil-texte"); if (barre) barre.value = etat.accueilTexte || "";
+  const ct = $("#chat-texte"); if (ct) ct.value = chat.brouillons[etat.projet] || "";
   const pre = etat.preRempli;
   if (pre && pre.page === etat.page) {
     const z = $(pre.page === "chat" ? "#chat-texte" : "#np-demande");
-    if (z) { etat.preRempli = null; z.value = pre.texte; z.focus(); }
+    if (z) { etat.preRempli = null; z.value = pre.texte; z.focus(); if (z === ct) chat.brouillons[etat.projet] = pre.texte; }
   } else if (pre && etat.page !== "accueil") etat.preRempli = null; // went elsewhere: the text is not carried to a later visit
   remettreDefil(defils);
   // an approval opened from the bell: its card in view, its first field focused
@@ -10863,7 +10896,8 @@ $("#verrou-form").addEventListener("submit", async (ev) => {
   try {
     const mdp = $("#verrou-mdp").value, r = await api("deverrouiller", "POST", { mot_de_passe: mdp }); etat.verrouille = false; $("#verrou-mdp").value = ""; $("#verrou-erreur").textContent = "";
     // scene on: the padlock opens and the glow spreads while the home page loads underneath, then the lock goes
-    if ("scene" in document.documentElement.dataset) { v.classList.add("ouvre"); setTimeout(() => { if (!etat.verrouille) afficherVerrou(); }, 1150); } // the padlock opens, the fire lights up, the screen fades (app.css) else afficherVerrou();
+    // the padlock opens, the fire lights up, the screen fades (app.css)
+    if ("scene" in document.documentElement.dataset) { v.classList.add("ouvre"); setTimeout(() => { if (!etat.verrouille) afficherVerrou(); }, 1150); } else afficherVerrou();
     rafraichir(); rendrePage(); chargerMenu();
     if (r && r.changer_mdp) exigerNouveauMdp(mdp);
   } catch (e) {

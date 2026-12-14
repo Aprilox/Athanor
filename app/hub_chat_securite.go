@@ -4,6 +4,7 @@ package main
 // the API, and an attached file that holds text addressed to an assistant is flagged, never followed.
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -59,11 +60,40 @@ func (s *Serveur) examinerPiecesAccueil(p Projet, pieces []string) (string, erro
 // model wrote and what the user pasted: neither may show a value).
 func (s *Serveur) ecrireJSONMasque(w http.ResponseWriter, v any) {
 	b, err := json.Marshal(v)
+	secrets := s.secretsMasques()
+	m := []byte(masquerTexte(string(b), secrets))
+	if err == nil && !json.Valid(m) {
+		// a mask that still broke the JSON (a private key cut short masks up to the end of the text): text by
+		// text instead, so the page never gets an answer it cannot read (its log stayed empty)
+		var x any
+		d := json.NewDecoder(bytes.NewReader(b))
+		d.UseNumber()
+		if err = d.Decode(&x); err == nil {
+			m, err = json.Marshal(masquerTextes(x, secrets))
+		}
+	}
 	if err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(s.masquerSecrets(string(b))))
+	_, _ = w.Write(m)
+}
+
+// masquerTextes: every text of a decoded JSON value masked, its lists and objects walked.
+func masquerTextes(x any, secrets []string) any {
+	switch y := x.(type) {
+	case string:
+		return masquerTexte(y, secrets)
+	case []any:
+		for i := range y {
+			y[i] = masquerTextes(y[i], secrets)
+		}
+	case map[string]any:
+		for k := range y {
+			y[k] = masquerTextes(y[k], secrets)
+		}
+	}
+	return x
 }

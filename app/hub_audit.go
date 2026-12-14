@@ -79,7 +79,9 @@ var motifsCles = []*regexp.Regexp{
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|$)`),
 }
 
-var reAffectationSecrete = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)[^\s,;"']+`)
+// a backslash is taken with the character it escapes, never before a quote: run over JSON text, the mask
+// leaves its escapes whole (`JWT_SECRET=x\"` once cut to `***"` and the page's journal no longer parsed)
+var reAffectationSecrete = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)(?:[^\s,;"'\\]|\\[^\s"])+`)
 
 const masqueAudit = "***"
 
@@ -314,7 +316,10 @@ func (s *Serveur) secretsOuverts() []string {
 }
 
 // masquerSecrets: an agent's free text with the vault's readable values masked, as in the audit log.
-func (s *Serveur) masquerSecrets(t string) string {
+func (s *Serveur) masquerSecrets(t string) string { return masquerTexte(t, s.secretsMasques()) }
+
+// secretsMasques: the vault's readable values and their form escaped inside JSON text, longest first.
+func (s *Serveur) secretsMasques() []string {
 	v := s.secretsOuverts()
 	for _, x := range v { // inside JSON text (tool arguments) a value appears escaped: mask that form too
 		if b, _ := json.Marshal(x); string(b[1:len(b)-1]) != x {
@@ -322,7 +327,7 @@ func (s *Serveur) masquerSecrets(t string) string {
 		}
 	}
 	slices.SortFunc(v, func(x, y string) int { return len(y) - len(x) })
-	return masquerTexte(t, v)
+	return v
 }
 
 // ecrireAudit: a line in the hub's audit log (a write failure is reported, never blocks the action).

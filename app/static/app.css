@@ -2349,7 +2349,7 @@ li.nouveau { color: var(--ok); }
 .jalon-loupe:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .jalon-loupe img { transition: filter .15s; }
 .jalon-loupe:hover img { filter: brightness(1.1); }
-.jalon-plein { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px 18px calc(10px + env(safe-area-inset-bottom));
+.jalon-plein { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; padding: 14px 18px calc(10px + env(safe-area-inset-bottom));
   background: #05070c; color: #eef2f7; outline: none;
   --panel-2: rgba(255, 255, 255, .08); --panel-3: rgba(255, 255, 255, .15); --line: rgba(255, 255, 255, .18); --ink: #eef2f7; --muted: #aab4c3; }
 .jalon-plein-barre { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
@@ -2363,6 +2363,12 @@ li.nouveau { color: var(--ok); }
 .jalon-plein-nav:disabled { opacity: .3; cursor: default; }
 .jalon-plein-nav:focus-visible { outline: 2px solid var(--accent); }
 .jalon-plein-aide { text-align: center; margin: 0; }
+/* zoomed: the image at its real size in a scene that scrolls (auto margins: centred while smaller, never cut while larger) */
+.jalon-plein-scene img { cursor: zoom-in; }
+.jalon-plein.zoom .jalon-plein-scene { display: grid; overflow: auto; overscroll-behavior: contain; }
+.jalon-plein.zoom .jalon-plein-scene img { max-width: none; max-height: none; margin: auto; cursor: grab; }
+.jalon-plein.zoom .jalon-plein-scene img:active { cursor: grabbing; }
+.jalon-plein.zoom .jalon-plein-nav { display: none; }
 @media (max-width: 700px) { /* the arrows on the image's edges: the image takes the whole width */
   .jalon-plein { padding: 10px 10px calc(8px + env(safe-area-inset-bottom)); } .jalon-plein-scene { position: relative; } .jalon-plein-aide { display: none; }
   .jalon-plein-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 38px; height: 38px; background: rgba(5, 7, 12, .7); }

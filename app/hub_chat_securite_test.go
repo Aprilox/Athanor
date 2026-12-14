@@ -206,3 +206,32 @@ func TestHubChatSansServeur(t *testing.T) {
 		t.Fatal("the home prompt lost its limits")
 	}
 }
+
+// The log and the chat reach the page as masked JSON: a mask never breaks it, inside an escape (a .env quoted in
+// JSON, `-H \"apikey: …\"`) or up to the end of the text (a private key cut short), and the values stay masked.
+func TestJSONMasqueValide(t *testing.T) {
+	ev := []Evenement{
+		{N: 1, Titre: "Edit .env", Detail: `{"lignes":["+JWT_SECRET=valeur-jwt-1","+PORT=3000"]}`},
+		{N: 2, Titre: "Bash", Detail: `curl -H \"apikey: cle-anon-22\" http://127.0.0.1:54321/ ; echo \"MARIADB_ROOT_PASSWORD=r00t-db-3\\\\n# Base\"`},
+		{N: 3, Detail: "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA"},
+		{N: 4, Titre: "la suite"},
+	}
+	w := httptest.NewRecorder()
+	(&Serveur{}).ecrireJSONMasque(w, map[string]any{"evenements": ev, "contexte": int64(1) << 60})
+	var r struct {
+		Evenements []Evenement
+		Contexte   int64
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil || len(r.Evenements) != 4 || r.Evenements[3].Titre != "la suite" || r.Contexte != 1<<60 {
+		t.Fatalf("unreadable or changed answer (%v): %s", err, w.Body.String())
+	}
+	for _, x := range []string{"valeur-jwt-1", "cle-anon-22", "r00t-db-3", "MIIEow"} {
+		if strings.Contains(w.Body.String(), x) {
+			t.Errorf("%s not masked: %s", x, w.Body.String())
+		}
+	}
+	// the same pattern in plain text (the audit log) still masks the whole value
+	if m := masquerTexte(`password=a\b token: x\"y`, nil); m != `password=*** token: ***\"y` {
+		t.Errorf("plain text: %q", m)
+	}
+}
