@@ -1179,6 +1179,8 @@ function rendreBandeau(v) {
       if (apres && !arrete) boutons.push(`<button class="btn btn-attente" data-arret="annuler" title="${h(t("Click to cancel: the pilot then goes on after this cycle."))}">${v.arret_demande === "relance" ? t(attente.includes("reglages") ? "Restart at the end of the cycle: new settings" : "Restart requested: end of cycle") : t("Stop requested: end of cycle")}</button>`);
       boutons.push(arrete ? `<button class="btn" data-act="arreter" disabled>${t("Stopping…")}</button>`
         : `<button class="btn${apres ? " btn-danger" : ""}" data-act="arreter">${t(apres ? "Stop now" : "Stop")}</button>`);
+    } else if (v.projet.occupe) { // Start is refused until the action under way is over: the button says which
+      boutons.push(`<button class="btn bouton-occupe" disabled>${marqueOccupe(v.projet.occupe)}</button>`);
     } else {
       // right after a click, the pilot takes a few seconds to show up: no second start
       const enDemarrage = (etat.demarrage[v.projet.nom] || 0) > Date.now();
@@ -1226,7 +1228,7 @@ function rendreSelecteur(v) {
   const avaitFocus = document.activeElement && document.activeElement.id === "sel-recherche";
   const pos = avaitFocus ? document.activeElement.selectionStart : 0;
   const html = `<input type="text" id="sel-recherche" placeholder="${h(t("Search a project…"))}" value="${h(etat.rechercheProjet || "")}">
-    <div class="menu-liste">${liste.map((x) => `<a href="#suivi" data-projet="${h(x.nom)}" title="${h(x.nom)}" class="${x.courant ? "actif" : ""}"><span class="dot ${classePhase(x)}"></span><span class="nom">${h(x.nom)}</span><span class="muet petit">${x.actif ? t(x.phase === "quota" || x.phase === "budget" || x.phase === "attente_vous" ? "waiting" : "running") : t("stopped")}${x.attente ? " · " + t("{0} queued", [x.attente]) : ""}${x.pour_vous ? " · " + t("{0} for you", [x.pour_vous]) : ""}</span></a>`).join("") || `<div class="vide">${t("No project.")}</div>`}</div>
+    <div class="menu-liste">${liste.map((x) => `<a href="#suivi" data-projet="${h(x.nom)}" title="${h(x.nom)}" class="${x.courant ? "actif" : ""}${x.occupe ? " occupe" : ""}"><span class="dot ${classePhase(x)}"></span><span class="nom">${h(x.nom)}</span><span class="muet petit">${x.occupe ? h(texteOccupe(x.occupe)) : x.actif ? t(x.phase === "quota" || x.phase === "budget" || x.phase === "attente_vous" ? "waiting" : "running") : t("stopped")}${x.attente ? " · " + t("{0} queued", [x.attente]) : ""}${x.pour_vous ? " · " + t("{0} for you", [x.pour_vous]) : ""}</span></a>`).join("") || `<div class="vide">${t("No project.")}</div>`}</div>
     ${v.projet ? `<a href="#projet" class="menu-nouveau menu-gerer">${t("Manage this project")}</a>` : ""}
     <a href="#nouveau" class="menu-nouveau">+ ${t("New project")}</a>
     <a href="#rejoindre" class="menu-nouveau">${ic("echange")} ${t("Join a project")}</a>
@@ -2400,6 +2402,12 @@ function referencePonytail(g) {
 
 // Projects: every module's elements from /api/hub (the hub knows no module's details), those that need the owner first
 const ETATS_ELEMENT = { actif: ["travaille", "In progress"], termine: ["entre_cycles", "Finished"], inactif: ["", "Idle"] };
+// a project's action under way (occupe, from the server's occuper): said where the project shows, the project greyed
+const OCCUPATIONS = { supprimer: "Deleting…", deplacer: "Moving the folder…", dossier: "Changing folder…", verifier: "Checking the milestones…",
+  archiver: "Archiving…", desarchiver: "Bringing it back…", renommer: "Renaming…", chat: "Claude is changing the files…" };
+const texteOccupe = (q) => t(OCCUPATIONS[q] || "An action is under way…");
+const enCoursHtml = (x) => `<span class="occupe-texte"><span class="mis-anim" aria-hidden="true"></span>${h(x)}</span>`;
+const marqueOccupe = (q) => enCoursHtml(texteOccupe(q));
 function activiteElement(e) {
   const a = e.avancement, j = e.etat === "actif" && a && a.total && a.etape ? t(a.etape, [Math.min(a.fait + 1, a.total), a.total]) : "";
   const quoi = [e.activite ? titreJalon(e.activite) : "", e.action ? t(e.action) : ""].filter(Boolean).join(", ");
@@ -2429,9 +2437,9 @@ function ligneElement(e, modules) {
   const cible = e.attente ? e.attente.page : e.lien;
   // a Dev project: the project is selected before its page opens (cliqueProjet), any other module: a plain link
   const lien = e.projet ? `href="${h(cible)}" data-projet="${h(e.projet)}" data-cible="${h(cible.replace(/^#/, ""))}"` : `href="${h(cible)}"`;
-  return `<a ${lien} class="bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}">
+  return `<a ${lien} class="bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.occupe ? " occupe" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}">
     <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
-    <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>`
+    <div class="el-etat petit">${e.occupe ? marqueOccupe(e.occupe) : e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>`
       : e.raison ? ((r) => `<span class="el-raison muet" title="${h(r)}">${h(r)}</span>`)([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
       : `<span class="muet">${t(TITRES_ARRET[e.arret] || libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
@@ -2481,13 +2489,13 @@ function carteTel(nom, e, x) {
     <div class="tel-boutons">${ap.simple ? bouton(`data-tel-accord="accepter" data-id="${h(ap.id)}"`, t("Accept"), " btn-primaire") : `<a class="btn" href="#pourvous">${t("See")}</a>`}${bouton(`data-tel-accord="refuser" data-id="${h(ap.id)}"`, t("Refuse"))}</div>`).join("");
   if (!e) return `<section class="bloc carte-tel besoin" data-tel-projet="${h(nom)}"><div class="cp-tete"><b class="cp-nom">${h(nom)}</b></div>${accords}</section>`;
   const [classe, libelle] = ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement;
-  const etatTel = e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> ${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}`
+  const etatTel = e.occupe ? marqueOccupe(e.occupe) : e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> ${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}`
     : e.raison ? h([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
     : h(t(TITRES_ARRET[e.arret] || libelle));
-  const pilote = e.etat === "actif" ? bouton('data-tel-pilote="pause"', t("Pause")) + bouton('data-tel-pilote="arreter"', t("Stop"), " btn-danger")
+  const pilote = e.occupe ? "" : e.etat === "actif" ? bouton('data-tel-pilote="pause"', t("Pause")) + bouton('data-tel-pilote="arreter"', t("Stop"), " btn-danger")
     : e.etat === "termine" ? lien("suivi", t("See"))
     : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
-  return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}" data-tel-projet="${h(nom)}">
+  return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}${e.occupe ? " occupe" : ""}" data-tel-projet="${h(nom)}">
     <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
     <div class="el-etat petit">${etatTel}</div>
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
@@ -2626,6 +2634,7 @@ const LISTES_MENTIONS = {
   "dep-srv-q": { liste: "dep-srv-liste", opt: "dep-srv-opt", cle: "depSrvListe", mot: (c) => ({ q: c.value.trim(), debut: 0 }), pris: () => dep.f.serveurs, type: () => "serveur", choisir: choisirDeploiement }, // M292: the Deployment tab
   "dep-api-q": { liste: "dep-api-liste", opt: "dep-api-opt", cle: "depApiListe", mot: (c) => ({ q: c.value.trim(), debut: 0 }), pris: () => dep.f.apis, type: () => "api-deploiement", choisir: choisirDeploiement },
   "cof-q": { filtrer: (q, cat) => filtrerCoffre(q, cat) }, // the vault page: its own cards are the list (every entry, the servers' keys too)
+  "acc-q": { filtrer: (q, cat) => filtrerAcces(q, cat) }, // the Access page: its two lists, rows hidden in place
   "nm-api-q": { liste: "nm-api-liste", opt: "nm-api-opt", cle: "nmApiListe", mot: (c) => ({ q: c.value.trim(), debut: 0 }), pris: () => ((nm.f || {}).apis || []).map((ref) => ({ type: "api", ref })), type: () => "api", choisir: choisirCleMission }, // the New mission form
 };
 // M288: the owner's categories of API (GET /api/coffre/categories), read when a screen that filters by them opens
@@ -3778,7 +3787,7 @@ pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
   if (!etat.projet) return `<div class="vide"><p>${t("No project.")}</p><a class="btn btn-primaire" href="#nouveau">${t("New project")}</a></div>`;
   const cheminGestion = "projets/gestion?nom=" + encodeURIComponent(etat.projet), g = suivreDonnees(cheminGestion, await api(cheminGestion));
-  const p = g.projet, dis = p.actif ? "disabled" : "";
+  const p = g.projet, dis = p.actif || p.occupe ? "disabled" : "";
   const decoches = Object.entries(g.decoches || {});
   setTimeout(() => majGitHub(), 0); // the GitHub block asks WSL: the last state known first, then updated
   const c = await cartesReglagesProjet();
@@ -3787,7 +3796,8 @@ pages.projet = async () => {
   return `<div class="reglages-page"><nav class="reglages-sommaire" aria-label="${h(t("Manage"))}">${sommaire}</nav>
   <div class="gestion gestion-colonnes">
   <p class="muet petit m0 gestion-large">${t("Each setting follows Settings by default. A value chosen here applies to this project only, from its next cycle.")}</p>
-  ${p.actif ? `<div class="bloc gestion-large"><p class="attention">${t("The pilot is running: stop it to rename, move, archive or delete the project.")}</p></div>` : ""}
+  ${p.occupe ? `<div class="bloc gestion-large"><p class="attention m0">${marqueOccupe(p.occupe)} ${t("The project's other actions come back once it is done.")}</p></div>`
+    : p.actif ? `<div class="bloc gestion-large"><p class="attention">${t("The pilot is running: stop it to rename, move, archive or delete the project.")}</p></div>` : ""}
   <div class="gestion-col">
   ${c.mode}${c.connexions}${c.limites}${c.claude}
   </div>
@@ -3827,9 +3837,9 @@ pages.archives = async () => {
   const l = ((etat.vue && etat.vue.projets) || []).filter((x) => x.archive);
   return `<div class="bloc gestion"><h2>${t("Archived projects")}</h2>
     <p class="muet petit">${t("Out of the project list and never restarted. Bring one back to work on it again.")}</p>
-    ${l.length ? `<table class="tab tab-pile"><tbody>${l.map((p) => `<tr><td><b>${h(p.nom)}</b></td><td class="muet">${h(p.dossier)}</td><td class="droite"><div class="ligne fin">
+    ${l.length ? `<table class="tab tab-pile"><tbody>${l.map((p) => `<tr${p.occupe ? ' class="occupe"' : ""}><td><b>${h(p.nom)}</b></td><td class="muet">${h(p.dossier)}</td><td class="droite"><div class="ligne fin">${p.occupe ? marqueOccupe(p.occupe) : `
       <button class="btn btn-petit" data-gestion="desarchiver" data-nom="${h(p.nom)}">${t("Bring back")}</button>
-      <button class="btn btn-petit btn-danger" data-gestion="supprimer" data-nom="${h(p.nom)}" data-dossier="${h(p.dossier)}">${t("Delete")}</button></div></td></tr>`).join("")}</tbody></table>`
+      <button class="btn btn-petit btn-danger" data-gestion="supprimer" data-nom="${h(p.nom)}" data-dossier="${h(p.dossier)}">${t("Delete")}</button>`}</div></td></tr>`).join("")}</tbody></table>`
       : `<div class="vide">${t("No archived project.")}</div>`}
   </div>`;
 };
@@ -3860,9 +3870,14 @@ async function gererProjet(act, nom, bouton) {
     corps.mode = await modeSuppressionProjet(nom, (bouton && bouton.dataset.dossier) || "");
     if (!corps.mode) return;
   }
-  if (bouton) bouton.disabled = true;
-  const r = act === "supprimer" ? await supprimerAvecBloquants(corps) : await action(api("projets/gestion", "POST", corps));
-  if (bouton) bouton.disabled = false;
+  const avant = bouton ? bouton.innerHTML : "";
+  if (bouton) { bouton.disabled = true; if (OCCUPATIONS[corps.action]) bouton.innerHTML = marqueOccupe(corps.action); }
+  const envoi = act === "supprimer" ? supprimerAvecBloquants(corps) : action(api("projets/gestion", "POST", corps));
+  // a long one (a folder to the recycle bin, moved…): the project shows it at once, greyed, here and in the lists
+  const suivi = setTimeout(async () => { await rafraichir(); if (etat.page === "projet" || etat.page === "archives") rendrePage(); }, 400);
+  const r = await envoi;
+  clearTimeout(suivi);
+  if (bouton) { bouton.disabled = false; bouton.innerHTML = avant; }
   if (!r) return;
   if (corps.action === "verifier") {
     const d = (r.decoches || []).length, c = (r.recoches || []).length;
@@ -7425,57 +7440,76 @@ async function enregistrerOptions() {
 let numeroRendu = 0;
 // --- Access (project page): the vault on the left, this project's grants by environment on the right
 // (ARCHITECTURE §Accès); drag an entry onto a column, or tick its box (keyboard, touch). Names only, no value.
-const acc = { projet: "", attente: {} };
+const acc = { projet: "", attente: {}, q: "", cat: "" }; // q, cat: the search and its category filter
 const AUTO_ACCES = { migration: "imported", pourvous: "added automatically (For you)" };
 // M224: environments on screen in plain words, internal ids (dev, staging, prod) unchanged
 // M294: one list of keys. acces.json keeps one line per environment name, as older versions wrote it: the page
 // only says "*" (every one of them), and the pilot receives the lines of d.env, which nothing changes any more
-function ligneAcces(a, refusee) {
+// one row of the page: the key's name and its note (what the owner wrote to remember it), searched by name, note, type,
+// category or variable; the search hides rows without drawing them again, so the boxes ticked stay ticked
+const texteAcces = (x, variable) => [x.nom, noteCoffre(x.note), x.type && typeCoffre(x.type), nomCategorie(x.categorie), variable].join(" ").toLowerCase();
+const gardeAcces = (texte, cat) => texte.includes((acc.q || "").toLowerCase()) && (!acc.cat || (acc.cat === "sans" ? !nomCategorie(cat) : cat === acc.cat));
+const chercheAcces = (x, variable) => { const s = texteAcces(x, variable); return ` data-acc-cherche="${h(s)}" data-acc-cat="${h(x.categorie || "")}"${gardeAcces(s, x.categorie || "") ? "" : " hidden"}`; };
+const texteLigneAcces = (x, nom) => `<span class="acc-texte"><b class="cp-nom" title="${h(nom)}">${h(nom)}</b>${x.note ? `<span class="acc-note" title="${h(noteCoffre(x.note))}">${h(noteCoffre(x.note))}</span>` : ""}</span>`;
+function filtrerAcces(q, cat) {
+  acc.q = q; acc.cat = cat;
+  document.querySelectorAll("[data-acc-cherche]").forEach((li) => { li.hidden = !gardeAcces(li.dataset.accCherche, li.dataset.accCat); });
+  document.querySelectorAll(".acc-rien").forEach((p) => { const l = p.parentElement.querySelectorAll("[data-acc-cherche]"); p.hidden = !l.length || [...l].some((li) => !li.hidden); });
+}
+function ligneAcces(a, x, refusee) {
   const k = h(a.entree + "|" + a.env), auto = AUTO_ACCES[a.auto];
-  return `<li class="acc-acces${refusee ? " acc-refusee" : ""}">
-    <div class="ligne m0"><b class="cp-nom" title="${h(a.nom)}">${h(a.nom)}</b>${auto ? `<span class="badge">${t(auto)}</span>` : ""}${a.ailleurs && a.portee !== "infra" ? `<span class="badge badge-infra">${t("not given to the pilot")}</span><button type="button" class="btn btn-petit" data-acc-donner="${h(a.entree)}">${t("Give")}</button>` : ""}${refusee ? `<span class="badge badge-infra">${t("refused in native mode")}</span>` : ""}<button type="button" class="btn btn-petit" data-acc-retirer="${k}">${t("Remove")}</button></div>
-    ${a.portee === "infra" ? "" : `<label class="acc-var-ligne"><span class="muet petit">${t("Variable name")}</span><input type="text" class="acc-var" data-acc-var="${k}" value="${h(a.variable)}" maxlength="100" spellcheck="false" aria-label="${h(t("Variable name") + " — " + a.nom)}"></label>`}
+  return `<li class="acc-ligne${refusee ? " acc-refusee" : ""}"${chercheAcces(x, a.variable)}>
+    ${texteLigneAcces(x, a.nom)}
+    <span class="acc-badges">${auto ? `<span class="badge">${t(auto)}</span>` : ""}${a.ailleurs && a.portee !== "infra" ? `<span class="badge badge-infra">${t("not given to the pilot")}</span><button type="button" class="btn btn-petit" data-acc-donner="${h(a.entree)}">${t("Give")}</button>` : ""}${refusee ? `<span class="badge badge-infra">${t("refused in native mode")}</span>` : ""}</span>
+    ${a.portee === "infra" ? "" : `<label class="acc-var-ligne"><span class="muet petit">${t("Variable")}</span><input type="text" class="acc-var" data-acc-var="${k}" value="${h(a.variable)}" maxlength="100" spellcheck="false" aria-label="${h(t("Variable name") + " — " + a.nom)}"></label>`}
+    <button type="button" class="btn btn-petit" data-acc-retirer="${k}">${t("Remove")}</button>
   </li>`;
 }
 pages.acces = async () => {
   const projet = (etat.vue && etat.vue.projet && etat.vue.projet.nom) || etat.projet;
   if (!projet) return `<div class="vide">${t("Choose a project")}</div>`;
   const [d, c, dp] = await Promise.all([api("acces?projet=" + encodeURIComponent(projet)), api("coffre"),
-    api("projets/" + encodeURIComponent(projet) + "/deploiement").catch(() => ({}))]);
-  if (acc.projet !== projet) acc.attente = {}; // the boxes ticked or unticked, "entree|*" → given, until Save
+    api("projets/" + encodeURIComponent(projet) + "/deploiement").catch(() => ({})), lireCategories()]);
+  if (acc.projet !== projet) { acc.attente = {}; acc.q = ""; acc.cat = ""; } // the boxes ticked, "entree|*" → given, until Save
+  if (acc.cat && acc.cat !== "sans" && !nomCategorie(acc.cat)) acc.cat = ""; // the category of the filter is gone
   acc.projet = projet; acc.refusee = d.natif && !d.forcer_infra_natif; cof.d = c;
   const entrees = (c.entrees || []).slice().sort((a, b) => a.famille.localeCompare(b.famille) || a.nom.localeCompare(b.nom));
   const inj = d.injection || {}, refusee = acc.refusee; // C-M218-9: infra grants used by nobody until Force is ticked
-  const coche = (k, oui) => (k in acc.attente ? acc.attente[k] : oui) ? " checked" : "";
+  const coche = (k) => acc.attente[k] ? " checked" : "";
   // one line per entry: the one the pilot receives, else the one an older version gave to another environment only
   const par = new Map();
   for (const a of d.acces) if (a.env === d.env || !par.has(a.entree)) par.set(a.entree, { ...a, ailleurs: a.env !== d.env, env: "*" });
   const l = [...par.values()], code = l.filter((a) => a.portee !== "infra"), infra = l.filter((a) => a.portee === "infra");
   const deploi = ((dp.deploiement || {}).apis || []).map((id) => entrees.find((x) => x.id === id)).filter(Boolean); // chosen in the Deployment tab: read only here
-  const carte = (x) => { const pris = deploi.includes(x); return `<li class="acc-entree"${pris ? "" : ' draggable="true"'} data-acc-entree="${h(x.id)}">
-    <div class="ligne m0"><b class="cp-nom" title="${h(noteCoffre(x.note) || x.nom)}">${h(x.nom)}</b><span class="badge">${h(x.famille === "secret" ? typeCoffre(x.type) : t("Variable"))}</span>${x.famille === "secret" ? `<span class="badge${x.portee === "infra" ? " badge-infra" : ""}">${x.portee === "infra" ? "infra" : "code"}</span>` : ""}</div>
-    ${pris ? `<p class="muet petit m0 acc-pris">${t("used by the deployment")}</p>`
-      : `<div class="acc-cases"><label><input type="checkbox" data-acc-case="${h(x.id + "|*")}"${coche(x.id + "|*", par.has(x.id) && !par.get(x.id).ailleurs)}> ${t("Given to this project")}</label></div>`}
-  </li>`; };
+  // each key once: given (right), used by the deployment (right), else in the vault's list (left)
+  const libres = entrees.filter((x) => !par.has(x.id) && !deploi.includes(x)), de = (a) => entrees.find((x) => x.id === a.entree) || { nom: a.nom };
+  const ligneCoffre = (x) => `<li class="acc-ligne" draggable="true" data-acc-entree="${h(x.id)}"${chercheAcces(x)}>
+    <label class="acc-choix"><input type="checkbox" data-acc-case="${h(x.id + "|*")}"${coche(x.id + "|*")}>${texteLigneAcces(x, x.nom)}</label>
+    <span class="acc-badges"><span class="badge">${h(x.famille === "secret" ? typeCoffre(x.type) : t("Variable"))}</span>${x.portee === "infra" ? '<span class="badge badge-infra">infra</span>' : ""}${nomCategorie(x.categorie) ? `<span class="etiquette cof-cat">${h(nomCategorie(x.categorie))}</span>` : ""}</span>
+  </li>`;
+  const garde = (x, v) => gardeAcces(texteAcces(x, v), x.categorie || ""), rien = (vu) => `<p class="muet petit acc-rien"${vu ? " hidden" : ""}>${t("Nothing matches.")}</p>`;
+  const lignesCoffre = libres.map(ligneCoffre), lignesCode = code.map((a) => ligneAcces(a, de(a))), lignesInfra = infra.map((a) => ligneAcces(a, de(a), refusee)), lignesDeploi = deploi.map((x) => `<li class="acc-ligne"${chercheAcces(x)}>${texteLigneAcces(x, x.nom)}</li>`);
+  const natif = d.natif && (d.forcer_infra_natif || entrees.some((x) => x.portee === "infra")); // only says something with keys of servers in the vault
   return `<div class="acces">
     <div class="bloc"><h2>${t("Access")}</h2><p class="intro petit">${t("Tick a key of the vault, or drag it into the list: the project receives it under the variable name shown.")}</p>
       ${inj.etat === "verrouille" ? `<p class="petit attention">${t("The vault is locked: the pilot's file is not updated until you unlock it.")}</p>` : ""}
-      ${d.natif ? `<div class="acc-natif"><p class="petit attention">${t(d.forcer_infra_natif ? "Forced: the keys of your servers and accounts (the infra entries) can be linked to this project, and the build command of its deployments runs with nothing between it and this PC. This choice is logged." : "Athanor runs directly on Windows: nothing separates Claude from the files of this PC. The keys of your servers and accounts (the infra entries) are therefore refused for this project. To use them while keeping them out of Claude's reach, switch to WSL, the Linux built into Windows, in Settings › This computer › Execution mode.")}</p>
-        <label class="petit"><input type="checkbox" data-acc-forcer${d.forcer_infra_natif ? " checked" : ""}> ${t("Force, knowing the risk")}</label> <a class="petit" href="#options">${t("Options")}</a></div>` : ""}</div>
+      ${natif ? `<div class="acc-natif"><p class="petit attention">${t(d.forcer_infra_natif ? "Forced: the keys of your servers and accounts (the infra entries) can be linked to this project, and the build command of its deployments runs with nothing between it and this PC. This choice is logged." : "Athanor runs directly on Windows: nothing separates Claude from the files of this PC. The keys of your servers and accounts (the infra entries) are therefore refused for this project. To use them while keeping them out of Claude's reach, switch to WSL, the Linux built into Windows, in Settings › This computer › Execution mode.")}</p>
+        <label class="petit"><input type="checkbox" data-acc-forcer${d.forcer_infra_natif ? " checked" : ""}> ${t("Force, knowing the risk")}</label> <a class="petit" href="#options">${t("Options")}</a></div>` : ""}
+      ${entrees.length ? choixAPI("acc-q", "Search by name, note or category", acc.q, acc.cat) : ""}</div>
     <div class="acc-grille">
-      <div class="bloc acc-coffre"><h2>${t("Vault")}</h2>
-        ${entrees.length ? `<ul class="acc-liste">${entrees.map(carte).join("")}</ul>` : `<p class="muet">${t("The vault is empty.")} <a href="#coffre">${t("Vault")}</a></p>`}
+      <div class="bloc acc-coffre"><h2>${t("Vault")} <span class="muet">${libres.length}</span></h2>
+        ${!entrees.length ? `<p class="muet">${t("The vault is empty.")} <a href="#coffre">${t("Vault")}</a></p>`
+          : libres.length ? `<ul class="acc-liste">${lignesCoffre.join("")}</ul>${rien(libres.some((x) => garde(x)))}` : `<p class="muet petit">${t("Every key of the vault is given to this project.")}</p>`}
         <div class="ligne acc-attente" id="acc-attente"${Object.keys(acc.attente).length ? "" : " hidden"}><button type="button" class="btn btn-primaire btn-petit" data-acc-enregistrer>${t("Save the changes")}</button><button type="button" class="btn btn-petit" data-acc-annuler>${t("Cancel")}</button></div></div>
-      <div class="bloc acc-projet"><h2>${t("Keys given to this project")}</h2>
-        <div class="acc-envs acc-une"><section class="acc-env acc-courant" data-acc-env="*" aria-label="${h(t("Keys given to this project"))}">
-          ${code.length ? `<ul class="acc-liste">${code.map((a) => ligneAcces(a)).join("")}</ul>` : infra.length ? "" : `<p class="muet petit acc-depot">${t("No key given yet: tick one on the left, or drop it here.")}</p>`}
-          ${infra.length ? `<div class="acc-garde"><b class="petit">${t("Kept by Athanor, never given to the pilot")}</b>
-            <p class="muet petit">${t("The keys of your servers stay with Athanor for its own actions (deployments): the pilot never receives them.")}</p>
-            <ul class="acc-liste">${infra.map((a) => ligneAcces(a, refusee)).join("")}</ul></div>` : ""}
-          ${deploi.length ? `<div class="acc-garde acc-deploi"><b class="petit">${t("Used by the deployment")}</b>
-            <p class="muet petit">${t("Chosen in the Deployment tab, where it is changed.")} <a href="#deploiement">${t("Open the Deployment tab")}</a></p>
-            <ul class="acc-liste">${deploi.map((x) => `<li class="acc-acces"><b class="cp-nom" title="${h(x.nom)}">${h(x.nom)}</b></li>`).join("")}</ul></div>` : ""}
-        </section></div>
+      <div class="bloc acc-projet" data-acc-env="*"><h2>${t("Keys given to this project")} <span class="muet">${code.length + infra.length}</span></h2>
+        ${lignesCode.length ? `<ul class="acc-liste">${lignesCode.join("")}</ul>` : infra.length ? "" : `<p class="muet petit">${t("No key given yet: tick one on the left, or drop it here.")}</p>`}
+        ${infra.length ? `<div class="acc-garde"><b class="petit">${t("Kept by Athanor, never given to the pilot")}</b>
+          <p class="muet petit">${t("The keys of your servers stay with Athanor for its own actions (deployments): the pilot never receives them.")}</p>
+          <ul class="acc-liste">${lignesInfra.join("")}</ul></div>` : ""}
+        ${deploi.length ? `<div class="acc-garde acc-deploi"><b class="petit">${t("Used by the deployment")}</b>
+          <p class="muet petit">${t("Chosen in the Deployment tab, where it is changed.")} <a href="#deploiement">${t("Open the Deployment tab")}</a></p>
+          <ul class="acc-liste">${lignesDeploi.join("")}</ul></div>` : ""}
+        ${l.length || deploi.length ? rien(l.some((a) => garde(de(a), a.variable)) || deploi.some((x) => garde(x))) : ""}
         ${(inj.ignorees || []).length ? `<p class="petit attention acc-ignorees">${t("Not given to the pilot: a value on several lines does not fit its file ({0}).", [inj.ignorees.join(", ")])}</p>` : ""}
         ${(inj.repli || []).length ? `<div class="acc-repli">${inj.repli.map((n) => `<p class="ligne m0 petit"><code>${h(n)}</code><span class="muet croit">${t("in the old file, not in the vault")}</span><button type="button" class="btn btn-petit" data-acc-importer>${t("Import")}</button></p>`).join("")}</div>` : ""}
       </div>
@@ -7844,7 +7878,7 @@ function panneauCategories() {
 function grilleCoffre() {
   const tous = (cof.d.entrees || []).filter((x) => x.famille === cof.onglet), q = cof.q.toLowerCase();
   const liste = tous.filter((x) => (!cof.cat || (cof.cat === "sans" ? !nomCategorie(x.categorie) : x.categorie === cof.cat))
-    && [x.nom, x.type, typeCoffre(x.type), nomCategorie(x.categorie)].some((v) => (v || "").toLowerCase().includes(q))).sort((a, b) => a.nom.localeCompare(b.nom));
+    && [x.nom, x.type, typeCoffre(x.type), nomCategorie(x.categorie), noteCoffre(x.note)].some((v) => (v || "").toLowerCase().includes(q))).sort((a, b) => a.nom.localeCompare(b.nom));
   return liste.length ? `<div class="grille-projets">${liste.map(carteCoffre).join("")}</div>`
     : `<div class="vide">${tous.length ? t("Nothing matches.") : cof.onglet === "secret" ? t("No secret yet.") : t("No variable yet.")}</div>`;
 }
@@ -10615,13 +10649,13 @@ $("#page").addEventListener("click", async (ev) => {
       const nom = $("#np-nom").value.trim() || nomDepuisDepot(depot);
       const branche = $("#rj-branche").value.trim() || "main";
       if (!(etat.ghConnexion || {}).connecte) { toast(t("To join a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub)."), "erreur"); return; }
-      b.disabled = true;
+      b.disabled = true; b.innerHTML = enCoursHtml(t("Creating the project…"));
       const r = await action(api("projets", "POST", { nom, dossier: $("#np-dossier").value, demande: "", rejoindre: true }));
-      b.disabled = false;
+      if (!r) { b.disabled = false; b.textContent = t("Join the project"); }
       if (r) {
         etat.projet = r.nom; etat.evenements = []; etat.dernierJournal = 0;
         const corps = { action: "lier", mode: "existant", valeur: depot, auto: true, atelier: true, branche, equipe: true };
-        b.disabled = true; b.textContent = t("Linking…");
+        b.innerHTML = enCoursHtml(t("Linking to GitHub…"));
         const rl = await action(api("github", "POST", corps));
         b.disabled = false; b.textContent = t("Join the project");
         if (rl && rl.lie_compte) { if (!(await resultatLierCompte(rl, corps))) return; }
@@ -10635,10 +10669,13 @@ $("#page").addEventListener("click", async (ev) => {
       if (b.disabled) return;
       const gh = lireChoixGitHub("np", $("#np-nom").value); if (gh === false) return;
       if (gh && !(etat.ghConnexion || {}).connecte) { toast(t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub)."), "erreur"); return; }
-      b.disabled = true; // one project per click, even on a double-click
+      // one project per click, even on a double-click; each step said on the button until the project's page opens
+      const libelle = b.innerHTML, etape = (x) => { b.innerHTML = enCoursHtml(x); };
+      b.disabled = true; etape(t("Creating the project…"));
       const r = await action(api("projets", "POST", { nom: $("#np-nom").value, dossier: $("#np-dossier").value, demande: $("#np-demande").value }));
-      b.disabled = false;
+      if (!r) { b.disabled = false; b.innerHTML = libelle; }
       if (r) {
+        etape(t("Saving its settings…"));
         etat.projet = r.nom; etat.evenements = []; etat.dernierJournal = 0;
         if ((etat.pieces.np || []).length) await envoyerPieces("np", "demande", r.nom);
         // the settings chosen beside the form, when they differ from the defaults
@@ -10648,7 +10685,7 @@ $("#page").addEventListener("click", async (ev) => {
         for (const corps of Object.values(etat.npReglages || {})) await api("projets/" + encodeURIComponent(r.nom) + "/reglages", "POST", corps).catch((e) => toast(e.message, "erreur"));
         etat.npReglages = null;
         // the sign-in window opens (the link shows under Manage), or, with this computer connected, linked at once
-        if (gh) { const rl = await action(api("github", "POST", gh)); if (rl && rl.lie_compte) await resultatLierCompte(rl, gh); if (rl && rl.cree) toast(t("Private repository created and linked: {0}", [rl.cree]), "ok"); }
+        if (gh) { etape(t("Linking to GitHub…")); const rl = await action(api("github", "POST", gh)); if (rl && rl.lie_compte) await resultatLierCompte(rl, gh); if (rl && rl.cree) toast(t("Private repository created and linked: {0}", [rl.cree]), "ok"); }
         await rafraichir(); location.hash = "#suivi";
       }
       return;

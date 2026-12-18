@@ -147,6 +147,10 @@ html.cadre .dialogue, html.cadre .verrou, html.cadre .assistant { top: var(--bar
 .carte-projet:hover, .carte-projet:focus-visible { border-color: var(--accent); }
 .carte-projet.courant { box-shadow: inset 3px 0 0 var(--accent); }
 .carte-projet.besoin { border-color: var(--attention); }
+/* an action under way on the project (deleted, moved…): greyed, the action said with a turning ring (.mis-anim) */
+:is(.carte-projet, .carte-tel, .menu-liste a, tr).occupe { opacity: .6; }
+.occupe-texte { display: inline-flex; align-items: center; gap: 6px; }
+.occupe-texte .mis-anim { width: 12px; height: 12px; border-color: currentColor; border-right-color: transparent; } /* seen on a button in the accent too */
 .carte-projet .barre { margin: 6px 0 0; }
 .element-distant { cursor: default; }
 .element-distant.hors-ligne { opacity: .55; }
@@ -1440,7 +1444,8 @@ ol.guide-access li { margin: 5px 0; }
 /* its settings in tabs: Manage's cards flat in the panel, their title the tab's */
 .np-onglets { flex-wrap: wrap; margin: 4px 0 0; }
 .np-onglets button { padding: 7px 9px; font-size: 13.5px; }
-.np-reglages [data-np-carte] .bloc { border: 0; padding: 0; background: none; margin: 0; }
+/* :root:root: above 4.0.2's and Glass's card in a card, which tinted this padless card */
+:root:root .np-reglages [data-np-carte] .bloc { border: 0; padding: 0; background: none; box-shadow: none; margin: 0; }
 .np-reglages [data-np-carte] .bloc > h2, .np-reglages [data-np-carte] .mode-grille > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .np-reglages .mode-grille, .gestion-col .mode-grille { grid-template-columns: 1fr; gap: 12px; }
 .np-reglages .mode-grille .mode-suite, .gestion-col .mode-grille .mode-suite { grid-column: 1; }
@@ -1515,33 +1520,36 @@ ol.guide-access li { margin: 5px 0; }
 .cof-verrou input { min-width: 180px; }
 @media (max-width: 640px) { .cof-choix { grid-template-columns: 1fr; } .cof-verrou .ligne { width: 100%; } .cof-verrou input { flex: 1; min-width: 0; } }
 .cof-verrou input[type=password] { width: auto; }
-/* Access (project page): the vault on the left, the three environments on the right */
-.acc-grille { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 16px; align-items: start; }
+/* Access (project page): the vault's free keys on the left, the keys given on the right; one row a key, its note under its name */
+.acc-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .acc-grille > .bloc + .bloc { margin-top: 0; }
-.acc-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.acc-attente { position: sticky; bottom: 0; background: var(--panel); padding-block: 8px; } /* a long vault keeps its Save in view */
-.acc-entree, .acc-acces { border: 1px solid var(--line); border-radius: var(--rayon); padding: 8px 10px; background: var(--bg); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.acc-entree { cursor: grab; }
-.acc-entree .cp-nom, .acc-acces .cp-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, monospace); font-size: 13px; }
-.acc-cases { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
-.acc-cases label { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; cursor: pointer; }
-.acc-envs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.acc-env { border: 1px dashed var(--line); border-radius: var(--rayon); padding: 10px; min-height: 140px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.acc-env h3 { margin: 0; font-size: 14px; }
-.acc-envs.acc-une { grid-template-columns: 1fr; }
-.acc-une .acc-env { min-height: 80px; }
-.acc-courant { border-style: solid; border-color: var(--accent); }
-.acc-survol { background: var(--accent-halo); border-color: var(--accent); }
-.acc-var-ligne { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.acces .choix-api { margin-top: 12px; max-width: 720px; }
+.acc-grille h2 .muet { font-weight: 400; font-size: .8em; margin-left: 4px; }
+.acc-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.acc-ligne { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 8px; border-top: 1px solid var(--line); min-width: 0; }
+.acc-ligne:first-child { border-top: 0; }
+.acc-ligne[hidden] { display: none; }
+.acc-ligne[draggable] { cursor: grab; }
+.acc-ligne:has(input[type=checkbox]:checked) { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--rayon); } /* ticked, waiting for Save */
+.acc-choix { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 200px; min-width: 0; cursor: pointer; margin: 0; }
+.acc-choix input { margin-top: 2px; flex: none; }
+.acc-texte { display: flex; flex-direction: column; gap: 2px; flex: 1 1 150px; min-width: 0; }
+.acc-texte .cp-nom { font-family: var(--mono, monospace); font-size: 13px; overflow-wrap: anywhere; }
+.acc-note { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.acc-badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.acc-badges:empty { display: none; }
+.acc-var-ligne { display: flex; align-items: center; gap: 6px; flex: 0 1 220px; min-width: 140px; margin: 0; }
 .acc-var-ligne > span { flex: none; }
-.acc-var { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12.5px; }
-.acc-garde { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.acc-var { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12.5px; padding-block: 5px; }
+.acc-attente { position: sticky; bottom: 0; background: var(--panel); padding-block: 8px; margin-top: 8px; } /* a long vault keeps its Save in view */
+:root .acc-projet.acc-survol { background: var(--accent-halo); border-color: var(--accent); border-style: dashed; } /* a key dragged over the keys given; :root: above the themes' cards */
+.acc-garde { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .acc-garde p { margin: 0; }
 .acc-garde > b { color: var(--attention); }
-.acc-refusee { opacity: .65; border-style: dashed; }
-.acc-acces .cp-nom { white-space: normal; overflow-wrap: anywhere; flex-basis: 100%; } /* B19: the name on its own line, its badge and button under it */
+.acc-refusee { opacity: .65; }
 .acc-repli { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-@media (max-width: 900px) { .acc-grille, .acc-envs { grid-template-columns: 1fr; } .acc-env { min-height: 0; } }
+@media (max-width: 900px) { .acc-grille { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .acc-projet .acc-texte { flex-basis: 100%; } .acc-var-ligne { flex: 1 1 auto; } } /* the name and its note, then the variable and Remove on one line */
 .env-cartes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .env-cle { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .env-cle h3 { margin: 0; font-size: 14px; }
@@ -2547,9 +2555,9 @@ li.nouveau { color: var(--ok); }
    so that they win over the rules above, and lose to the Glass theme's own. */
 :root { --rayon: 16px; }
 :root[data-theme="verre"] { --rayon: 22px; }
-:root :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) { border-color: transparent; }
+:root :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .ia, .sftp-panneau) { border-color: transparent; }
 /* a card in a card: one step of ink, its corners inside the outer ones */
-:root :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau, .duo-repli) {
+:root :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .ia, .sftp-panneau, .duo-repli) {
   background: color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 12px;
 }
 /* what opens above the page keeps its line (it sits on surfaces of its own colour), rounder */
@@ -2658,16 +2666,16 @@ li.nouveau { color: var(--ok); }
     background-attachment: fixed;
   }
   /* the content: clear glass */
-  :root[data-theme="verre"] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) {
+  :root[data-theme="verre"] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .ia, .sftp-panneau) {
     background: var(--iris), var(--panel); border-color: transparent;
     box-shadow: var(--rebord), var(--porte);
     -webkit-backdrop-filter: var(--verre); backdrop-filter: var(--verre);
   }
-  :root[data-theme="verre"][data-lentille] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) {
+  :root[data-theme="verre"][data-lentille] :is(.bloc, .agent, .carte-demande, .etape, .carte-guide, .aud-liste, .duo-repli, .env-carte, .ia, .sftp-panneau) {
     backdrop-filter: url(#verre-lentille-carte) var(--verre);
   }
   /* a card in a card: the glass around it already blurs, a lighter pane with the rim only */
-  :root[data-theme="verre"] :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .acc-entree, .acc-acces, .ia, .sftp-panneau, .duo-repli) {
+  :root[data-theme="verre"] :is(.bloc, .agent, .etape, .carte-demande, .env-carte, .ia, .sftp-panneau) :is(.bloc, .agent, .etape, .carte-demande, .carte-guide, .env-carte, .ia, .sftp-panneau, .duo-repli) {
     background: rgba(255, 255, 255, .05); border-radius: 14px; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .12);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }

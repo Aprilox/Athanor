@@ -343,7 +343,7 @@ func (s *Serveur) apiGestionVoir(w http.ResponseWriter, r *http.Request) {
 		dec[n] = raison
 	}
 	s.ecrireJSON(w, GestionVue{
-		Projet:     ProjetVue{Nom: p.Nom, Dossier: p.Dossier, Existe: p.Existe(), Actif: p.PiloteActif()},
+		Projet:     ProjetVue{Nom: p.Nom, Dossier: p.Dossier, Existe: p.Existe(), Actif: p.PiloteActif(), Occupe: s.occupation(p.Nom)},
 		Archive:    p.Archive,
 		Vide:       vide,
 		Decoches:   dec,
@@ -395,18 +395,18 @@ func (s *Serveur) cheminCible(d string, p Projet) (string, error) {
 	return d, nil
 }
 
-// occuper reserves a project for an action (refused if another one is under way); the pilot cannot be
-// started meanwhile (see demarrerPilote).
-func (s *Serveur) occuper(nom string) bool {
+// occuper reserves a project for an action, quoi (Manage's action, "chat"…; refused if another one is under way);
+// the pilot cannot be started meanwhile (see demarrerPilote), and the pages show which action it is (occupation).
+func (s *Serveur) occuper(nom, quoi string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.occupes == nil {
-		s.occupes = map[string]bool{}
+		s.occupes = map[string]string{}
 	}
-	if s.occupes[nom] {
+	if s.occupes[nom] != "" {
 		return false
 	}
-	s.occupes[nom] = true
+	s.occupes[nom] = quoi
 	return true
 }
 
@@ -416,7 +416,8 @@ func (s *Serveur) liberer(nom string) {
 	s.mu.Unlock()
 }
 
-func (s *Serveur) estOccupe(nom string) bool {
+// occupation: the action under way on a project, "" when none.
+func (s *Serveur) occupation(nom string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.occupes[nom]
@@ -448,7 +449,7 @@ func (s *Serveur) apiGestion(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusNotFound, "Unknown project")
 		return
 	}
-	if !s.occuper(p.Nom) {
+	if !s.occuper(p.Nom, c.Action) {
 		s.erreur(w, http.StatusBadRequest, "Another action is under way on this project.")
 		return
 	}
@@ -770,7 +771,7 @@ func (s *Serveur) oublierApprobations(nom string) {
 // verifierEnFond: while milestones wait for their files (after a folder change), the current project
 // is checked again now and then, so they are ticked again as soon as the files are back.
 func (s *Serveur) verifierEnFond(p Projet) {
-	if p.PiloteActif() || !p.AVerifier() || s.estOccupe(p.Nom) {
+	if p.PiloteActif() || !p.AVerifier() || s.occupation(p.Nom) != "" {
 		return
 	}
 	s.mu.Lock()

@@ -71,7 +71,7 @@ func TestChatPieces(t *testing.T) {
 	}
 	// a message with files only is accepted (the pilot stopped and "change the files" ticked: Claude may
 	// change files, nothing is run here since the project is held by another action)
-	s.occuper("a")
+	s.occuper("a", "chat")
 	if c, _ := appel("POST", "/api/chat?p=a", map[string]any{"message": "", "pieces": []string{chemin}, "mode": "modif"}); c != http.StatusConflict {
 		t.Errorf("files only: %d", c)
 	}
@@ -269,8 +269,8 @@ func TestChatPauseApresFermeture(t *testing.T) {
 	if r, _ := os.ReadFile(p.Demande()); !strings.Contains(string(r), "abc1234") || !strings.Contains(string(r), "Change le titre") {
 		t.Fatalf("no note for the pilot: %s", r)
 	}
-	if l, _ := filepath.Glob(filepath.Join(d, "*.attente")); len(l) != 0 || s.estOccupe("a") {
-		t.Fatalf("left: %v, held %v", l, s.estOccupe("a"))
+	if l, _ := filepath.Glob(filepath.Join(d, "*.attente")); len(l) != 0 || (s.occupation("a") != "") {
+		t.Fatalf("left: %v, held %v", l, (s.occupation("a") != ""))
 	}
 
 	// 3. Claude had finished the change while Athanor was closed: its turn ends at once, the pilot starts again
@@ -344,7 +344,7 @@ func TestChatPausePilote(t *testing.T) {
 	for i := 0; i < 100 && !fichierExiste(pid); i++ { // (started in the background)
 		time.Sleep(20 * time.Millisecond)
 	}
-	if l, _ := filepath.Glob(filepath.Join(dossierChat(k), "*.attente")); !fichierExiste(pid) || fichierExiste(stop) || s.estOccupe("a") || len(l) != 0 {
+	if l, _ := filepath.Glob(filepath.Join(dossierChat(k), "*.attente")); !fichierExiste(pid) || fichierExiste(stop) || (s.occupation("a") != "") || len(l) != 0 {
 		t.Fatalf("the pilot did not start again, or the project stays held, or the change stays on disk (%v)", l)
 	}
 	if b, _ := os.ReadFile(p.Demande()); !strings.Contains(string(b), "abc1234") || !strings.Contains(string(b), "Change le titre") {

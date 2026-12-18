@@ -33,7 +33,9 @@ type ProjetVue struct {
 	idsPourVous []string // their ids, for the bell (hub_dev.go)
 	Courant     bool     `json:"courant"`
 	Fin         *FinVue  `json:"fin,omitempty"`
-	Archive     bool     `json:"archive,omitempty"`
+	// an action under way on it (Manage's, Claude changing its files from the chat: occuper), "" when none
+	Occupe  string `json:"occupe,omitempty"`
+	Archive bool   `json:"archive,omitempty"`
 	// milestones unticked by the folder check, waiting for their files
 	AVerifier bool `json:"a_verifier,omitempty"`
 	// the plan's progress (the All projects page): milestones done, out of all of them
@@ -71,7 +73,7 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 	s.mu.Unlock()
 	v, relais := []ProjetVue{}, lireRelais()
 	for _, p := range projets {
-		pv := ProjetVue{Nom: p.Nom, Dossier: p.Dossier, Existe: p.Existe(), Actif: p.PiloteActif(), Courant: p.Nom == courant, Archive: p.Archive}
+		pv := ProjetVue{Nom: p.Nom, Dossier: p.Dossier, Existe: p.Existe(), Actif: p.PiloteActif(), Courant: p.Nom == courant, Archive: p.Archive, Occupe: s.occupation(p.Nom)}
 		if p.Archive {
 			v = append(v, pv) // archived: listed (archived projects page), nothing else
 			continue
@@ -749,7 +751,7 @@ func (s *Serveur) apiRetirerProjet(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusBadRequest, "Stop its pilot first")
 		return
 	}
-	if !s.occuper(nom) {
+	if !s.occuper(nom, "supprimer") {
 		s.erreur(w, http.StatusBadRequest, "Another action is under way on this project.")
 		return
 	}
@@ -839,7 +841,7 @@ func (s *Serveur) apiCreerDossier(w http.ResponseWriter, r *http.Request) {
 // the last wsl.exe ends, which would kill a backgrounded pilot: the pilot therefore runs in the
 // foreground of a hidden, detached wsl.exe that survives the application being closed.
 func (s *Serveur) demarrerPilote(p Projet) (string, error) {
-	if s.estOccupe(p.Nom) {
+	if s.occupation(p.Nom) != "" {
 		return "", errors.New("Another action is under way on this project.")
 	}
 	if p.Archive {

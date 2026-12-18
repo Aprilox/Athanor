@@ -100,6 +100,8 @@ type ElementHub struct {
 	NomDistant string `json:"nom_distant,omitempty"`
 	NomAthanor string `json:"nom_athanor,omitempty"`
 	HorsLigne  bool   `json:"hors_ligne,omitempty"`
+	// a Dev project's action under way (ProjetVue.Occupe): the card greyed, the action said
+	Occupe string `json:"occupe,omitempty"`
 }
 
 // Avancement: the module's own words for it (i18n keys), so that a server is not told in milestones.

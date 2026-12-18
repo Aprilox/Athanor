@@ -390,7 +390,7 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 		s.erreur(w, http.StatusConflict, "Claude is still answering: wait for it, or stop it.")
 		return
 	}
-	if mode == "modif" && !pause && !s.occuper(p.Nom) { // no pilot start while Claude changes the files
+	if mode == "modif" && !pause && !s.occuper(p.Nom, "chat") { // no pilot start while Claude changes the files
 		chatMu.Unlock()
 		s.erreur(w, http.StatusConflict, "Another action is under way on this project.")
 		return
@@ -537,7 +537,7 @@ func (s *Serveur) reprendreChatsEnAttente() {
 			continue
 		}
 		// Claude had started on the files: no pilot starts before its turn is over (its session may still be ending)
-		en.attente, en.occupe = false, s.occuper(p.Nom)
+		en.attente, en.occupe = false, s.occuper(p.Nom, "chat")
 		go func() {
 			for i := 0; i < 120; i++ {
 				_, _, final, _, _, _ := lireTour(en.journal)
@@ -625,7 +625,7 @@ func (s *Serveur) attendreFinCycle(k Kit, p Projet, en *chatEnCours, id string) 
 			}
 			continue
 		}
-		if !s.occuper(p.Nom) {
+		if !s.occuper(p.Nom, "chat") {
 			continue // another action on the project: its turn first
 		}
 		if p.PiloteActif() { // started again meanwhile

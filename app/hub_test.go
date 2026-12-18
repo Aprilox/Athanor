@@ -466,6 +466,28 @@ func TestHubElements(t *testing.T) {
 			t.Errorf("Dev element: %+v", e)
 		}
 	}
+	// an action under way (occuper) is said on the project's card and in its state, archived ones included, until it ends
+	if !s.occuper("ma-boutique", "supprimer") || s.occuper("ma-boutique", "deplacer") || !s.occuper("ancien", "supprimer") {
+		t.Fatal("occuper: the first action holds the project, a second one is refused")
+	}
+	occupes := func() string {
+		var l []string
+		for _, e := range (moduleDev{}).Elements(s) {
+			l = append(l, "carte "+e.ID+"="+e.Occupe)
+		}
+		for _, pv := range s.vuesProjets("") {
+			l = append(l, "etat "+pv.Nom+"="+pv.Occupe)
+		}
+		return strings.Join(l, " ")
+	}
+	if g := occupes(); g != "carte ma-boutique=supprimer etat ma-boutique=supprimer etat ancien=supprimer" {
+		t.Errorf("under way: %s", g)
+	}
+	s.liberer("ma-boutique")
+	s.liberer("ancien")
+	if g := occupes(); g != "carte ma-boutique= etat ma-boutique= etat ancien=" {
+		t.Errorf("over: %s", g)
+	}
 }
 
 // TestHubAttenteDev: each reason a project needs the owner has the bell's text and page.

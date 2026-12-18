@@ -55,8 +55,8 @@ type Serveur struct {
 	arretTest       func(Projet) (string, error)
 	// last quick check of the milestones of a project waiting for its files (folder → time)
 	derniereVerif map[string]time.Time
-	occupes       map[string]bool // projects with a management action under way (no pilot start meanwhile)
-	majProjets    sync.Mutex      // one update of the folder lists at a time
+	occupes       map[string]string // projects with an action under way, and which (no pilot start meanwhile; the pages grey them)
+	majProjets    sync.Mutex        // one update of the folder lists at a time
 	// remote access (distance.go): its state, and the routes the tunnel's server shares with the window
 	distOnce sync.Once
 	// external MCP clients (hub_clients.go), read at first use

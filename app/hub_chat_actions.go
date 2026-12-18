@@ -885,7 +885,7 @@ func (s *Serveur) executerActionChat(c CarteActionChat, qui, message string) (st
 		return "Pilot of “{0}” stopped: Start picks it up where it stopped.", []string{p.Nom}, arreterProjetChat(s, p)
 	case "archiver":
 		p, _ := s.projetLocalChat(a.Projet)
-		if !s.occuper(p.Nom) {
+		if !s.occuper(p.Nom, "archiver") {
 			return "", nil, errors.New("Another action is under way on this project.")
 		}
 		defer s.liberer(p.Nom)
