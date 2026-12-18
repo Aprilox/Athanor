@@ -354,7 +354,9 @@ p:last-child { margin-bottom: 0; }
 /* ------------------------------------------------------------------ layout */
 /* the window never scrolls: the menu stays put, only the content area (#page) and the menu's list scroll */
 body { overflow: hidden; }
-.app { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: clip; }
+/* relative: an absolute element with no positioned parent (Manage's hidden Permissions label) stays in .app's clip;
+   it lengthened the window, which a summary's scrollIntoView then slid under the bar, for good */
+.app { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: clip; position: relative; }
 @media (max-width: 1000px) { .app { grid-template-columns: 200px 1fr; } .marque-nom { font-size: 14px; } }
 
 /* --- sidebar */

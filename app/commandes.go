@@ -17,7 +17,7 @@ import (
 )
 
 // versionAthanor: kept equal to ProductVersion of winres/athanor.rc (TestVersionAlignee).
-const versionAthanor = "4.0.3"
+const versionAthanor = "4.0.4"
 
 type sousCommande struct {
 	aide  string
