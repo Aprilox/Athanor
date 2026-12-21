@@ -60,6 +60,30 @@ func TestGardeCheckComplet(t *testing.T) {
 	refuse(true, "passed")
 	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\necho\n"), 0o755)
 	refuse(false, "check.sh changed")
+	// a detached run (a check longer than a command's limit) is seen too, with the file its output goes to
+	for _, cmd := range []string{
+		`nohup bash -c 'bash .athanor/check.sh > .athanor/.verif/full.log 2>&1; echo "EXIT $?" >> .athanor/.verif/full.log' > /dev/null 2>&1 &`,
+		`(bash .athanor/check.sh; echo "EXIT $?") > .athanor/.verif/full.log 2>&1 &`,
+		`nohup bash -c 'bash .athanor/check.sh; echo "EXIT $?"' > .athanor/.verif/full.log 2>&1 < /dev/null &`,
+	} {
+		_ = os.Remove(filepath.Join(projet, ".athanor", ".verif", "athanor-full-check.json"))
+		var vu passageCheck
+		if r := essai(cmd); r != "" {
+			t.Errorf("detached run refused: %q", r)
+		}
+		if b, _ := os.ReadFile(filepath.Join(projet, ".athanor", ".verif", "athanor-full-check.json")); json.Unmarshal(b, &vu) != nil || vu.Journal != journal {
+			t.Errorf("detached run %q: output file %q, want %q", cmd, vu.Journal, journal)
+		}
+	}
+	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
+	refuse(true, "passed, seen from a detached run")
+	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\necho 2\n"), 0o755)
+	refuse(false, "check.sh changed again")
+	// the run noted then keeps when the one before ended (check_cadence.go asks for a long check less often)
+	var note passageCheck
+	if b, _ := os.ReadFile(filepath.Join(projet, ".athanor", ".verif", "athanor-full-check.json")); json.Unmarshal(b, &note) != nil || note.Fini == 0 {
+		t.Errorf("the end of the passed run is not kept: %+v", note)
+	}
 	// a commit on another branch (a port to mc/1.20 that check.sh checks), the current branch unchanged
 	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
 	refuse(true, "passed again")

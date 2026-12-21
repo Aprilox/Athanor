@@ -70,7 +70,7 @@ func TestPointDeDepart(t *testing.T) {
 	b, _ := json.Marshal(map[string]any{"tool_input": map[string]any{"command": "bash .athanor/check.sh > .athanor/.verif/full.log 2>&1"}})
 	_ = gardeBash(b)
 	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
-	p := pointDeDepart(projet, etat, []commandeLente{{cmd: "./gradlew build", n: 2, total: 6 * time.Minute}})
+	p := pointDeDepart(projet, etat, []commandeLente{{cmd: "./gradlew build", n: 2, total: 6 * time.Minute}}, cadenceCheck{})
 	for _, attendu := range []string{"M2 : Contact form — Files: contact.html", "M1: Add the skeleton", "**Not committed:** nothing",
 		"passed on exactly this state", "6 min 00 s (2×): `./gradlew build`", "without testing less"} {
 		if !strings.Contains(p, attendu) {
@@ -79,7 +79,7 @@ func TestPointDeDepart(t *testing.T) {
 	}
 	// a change since: the check is no longer said to hold, and short slow commands are not worth a line
 	_ = os.WriteFile(filepath.Join(projet, "index.html"), []byte("y"), 0o644)
-	p = pointDeDepart(projet, etat, []commandeLente{{cmd: "./gradlew build", n: 1, total: 2 * time.Minute}})
+	p = pointDeDepart(projet, etat, []commandeLente{{cmd: "./gradlew build", n: 1, total: 2 * time.Minute}}, cadenceCheck{})
 	if strings.Contains(p, "exactly this state") || !strings.Contains(p, "the project changed since") || !strings.Contains(p, "index.html") || strings.Contains(p, "cost the most time") {
 		t.Errorf("after a change:\n%s", p)
 	}

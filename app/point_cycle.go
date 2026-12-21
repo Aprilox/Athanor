@@ -105,7 +105,7 @@ func dureeCourte(d time.Duration) string {
 }
 
 // pointDeDepart: the section "Where things stand" of a cycle's instructions.
-func pointDeDepart(projet, etat string, lentes []commandeLente) string {
+func pointDeDepart(projet, etat string, lentes []commandeLente, cadence cadenceCheck) string {
 	var b strings.Builder
 	b.WriteString("\n\n## Where things stand (written by the pilot just before this cycle)\n\n")
 	b.WriteString("What the pilot knows already: trust it, and never run a command or a check only to find out what it says.\n\n")
@@ -142,6 +142,7 @@ func pointDeDepart(projet, etat string, lentes []commandeLente) string {
 			}
 		}
 	}
+	b.WriteString(cadence.consigne()) // a long full check: asked in this cycle or not
 	var total time.Duration
 	for _, l := range lentes {
 		total += l.total

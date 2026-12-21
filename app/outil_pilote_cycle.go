@@ -1837,7 +1837,9 @@ const consignesRapidePilote = `
 
 The user switched on the **fast mode**: in this project speed comes first until the delivery, and the whole verification happens once, at the end. The user knows the project may be buggy or unpolished on the way. These rules come before "Start and end of each cycle", "Working fast and frugally", "Your team (sub-agents)" and the phases wherever they differ.
 
+- **A light start.** "Where things stand" and the milestone's own line, with what it names under ` + "`Read`" + `, are enough to start. Do not read ` + "`.athanor/REQUEST.md`" + `, ` + "`.athanor/BUGS.md`" + ` nor more than the last entry of ` + "`.athanor/LOG.md`" + ` at the start of each cycle: open them only when the milestone needs them, ` + "`grep -n`" + ` first. What the pilot left for you to handle first (` + "`RESUME.md`" + `, ` + "`MERGE_NEEDED.md`" + `, ` + "`REQUEST_CHANGED`" + ` and the others of "Start and end of each cycle") is still handled first.
 - **End of a milestone:** run only ` + "`bash .athanor/check.sh quick <pattern>`" + ` on what the milestone built and see its ` + "`CHECK: PASSED`" + `, then tick, log and commit. Never the full check on the way, not even for a stage line.
+- **One quick check per milestone.** It runs once, when the milestone is built, with the narrowest pattern that covers it. While you build, run only the one test, or the build, of what you are changing: never the quick check after each change. If it fails, fix, run again the failing test alone and go on; a second quick check only when the fix reached something else.
 - **No review on the way.** ` + "`tester`" + ` and ` + "`critic`" + ` do not run at the end of the complete slice, at the end of a stage nor in the polish: they run in the final verification.
 - **Do not chase defects.** A defect that does not block the milestones to come gets one line in ` + "`.athanor/BUGS.md`" + ` (what, where, how to see it) and you move on. Fix at once only what breaks the build, the quick check or a milestone to come. Look only at the screenshots the milestone needs to be built right.
 - **The final verification** starts when every milestone but the delivery is ticked (in a plan in stages: in the last stage). It is long: it is the price of the speed so far.
@@ -2937,13 +2939,19 @@ func lancerPilote(args []string) int {
 			bashMax = strconv.Itoa(bashMaxEco)
 		}
 		_ = os.Setenv("BASH_MAX_OUTPUT_LENGTH", bashMax)
+		// a long full check is no longer asked at every milestone (check_cadence.go); the fast mode and its debt,
+		// a team's milestones and the automation keep their own rules
+		var cadence cadenceCheck
+		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !p.rapide && !detteDue && !p.automatisation && p.jalonPC == nil {
+			cadence = cadenceCheckComplet(p.etat, time.Now()).pourPlan(pl)
+		}
 		mode := "serie"
 		butCycle := but
 		if j := p.jalonPC; j != nil && !cadrage && j.ID != jalonCadragePC && j.ID != jalonLivraisonPC {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
-				if b := butJalonSerie(pl, p.rapide, p.maxTurnsPerCycle, p.phraseLangue); b != "" {
+				if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
 					butCycle = b
 				}
 			}
@@ -3087,7 +3095,12 @@ func lancerPilote(args []string) int {
 			if decision != "" {
 				lentes = nil // no code this cycle: nothing to make faster
 			}
-			point := pointDeDepart(p.projet, p.etat, lentes)
+			point := pointDeDepart(p.projet, p.etat, lentes, cadence)
+			if cadence.espace && cadence.du {
+				p.log(fmt.Sprintf("Full check (about %d min): asked in this cycle, the last one ended at %s.", cadence.minutes(), cadence.fini.Format("15:04")))
+			} else if cadence.espace {
+				p.log(fmt.Sprintf("Full check (about %d min): not asked in this cycle, the quick check closes the milestone (the full one again from %s).", cadence.minutes(), cadence.prochain().Format("15:04")))
+			}
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && decision == "" {
 				point += avertissementDecoupe(pl) // the next milestone split again and again: step back first
 			}
@@ -3536,7 +3549,11 @@ func lancerPilote(args []string) int {
 			p.etatReprise = time.Now().Add(time.Duration(pause) * time.Minute).Format("2006-01-02 15:04")
 			p.log(fmt.Sprintf("Error on cycle %d (code %d, %d in a row). Retrying in %d min.", p.cycle, code, erreurs, pause))
 			p.statut(fmt.Sprintf("Error, retrying in %d min", pause))
-			p.dormir(pause * 60)
+			if erreurReseau(texteResultat) {
+				p.attendreReseau(hoteAPI(cxCycle), pause) // resumes as soon as the network is back (reseau_pilote.go)
+			} else {
+				p.dormir(pause * 60)
+			}
 		}
 		if cxCycle.ia() && (etatCycle == "ok" || etatCycle == "relais") {
 			effacerPanne(p.kit, cxCycle.ID) // it answers again: no longer red

@@ -1313,7 +1313,7 @@ func (p *pilote) butCadrage(fermeture bool, limiteMin string) string {
 // butJalonSerie: a serial cycle's goal, pinned to the milestone that is next when the cycle starts. "The next
 // unticked milestone" moved on as soon as Claude ticked one, and kept the session on the following one until
 // the pilot killed it. "" when the plan has no unticked milestone with an identifier (the generic goal then).
-func butJalonSerie(plan []byte, rapide bool, tours int, langue string) string {
+func butJalonSerie(plan []byte, rapide bool, cadence string, tours int, langue string) string {
 	m := reJalonOuvertPilote.FindSubmatch(plan)
 	if m == nil {
 		return ""
@@ -1324,6 +1324,9 @@ func butJalonSerie(plan []byte, rapide bool, tours int, langue string) string {
 	}
 	id := idm[1] // as written in the plan ("M4.1", not identJalon's "M4_1"): Claude and the evaluator read it there
 	check := "bash .athanor/check.sh has been run"
+	if cadence != "" { // a long full check, not asked at every milestone (check_cadence.go)
+		check = cadence
+	}
 	if rapide {
 		check = "bash .athanor/check.sh has been run (its quick mode during the milestones, the full one in the final verification, as your fast-mode instructions say)"
 	}

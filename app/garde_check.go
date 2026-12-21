@@ -19,17 +19,48 @@ import (
 	"time"
 )
 
-// reCheckComplet: a command that runs .athanor/check.sh (group 1: its quick mode).
-var reCheckComplet = regexp.MustCompile(`(?:^|[\s;&|(])(?:bash|sh)\s+(?:\./)?\.athanor/check\.sh(\s+quick\b)?`)
+// reCheckComplet: a command that runs .athanor/check.sh (group 1: its quick mode), also inside the quotes of a
+// detached run (nohup bash -c 'bash .athanor/check.sh > f 2>&1; echo "EXIT $?" >> f' &): a check longer than a
+// command's limit is always run that way.
+var reCheckComplet = regexp.MustCompile(`(?:^|[\s;&|('"])(?:bash|sh)\s+(?:\./)?\.athanor/check\.sh(\s+quick\b)?`)
 
 // reSortieCheck: the file the check's output goes to (> file, >> file, &> file, | tee file).
 var reSortieCheck = regexp.MustCompile(`\.athanor/check\.sh[^;&|>]*(?:&?>{1,2}|\|\s*tee(?:\s+-a)?)\s*["']?([^\s"';&|]+)`)
+
+// reSortieGroupe: the same when the check runs in a group whose whole output is redirected:
+// (bash .athanor/check.sh; echo "EXIT $?") > file, bash -c 'bash .athanor/check.sh; echo "EXIT $?"' > file.
+var reSortieGroupe = regexp.MustCompile(`\.athanor/check\.sh[^\n>]*?[)'"]\s*&?>{1,2}\s*["']?([^\s"';&|]+)`)
 
 // passageCheck: the last full check started on the project, and on which state of it.
 type passageCheck struct {
 	Empreinte string `json:"empreinte"`
 	Journal   string `json:"journal"`
 	Debut     int64  `json:"debut"`
+	// the last full check that ran to its end before this one: when it ended and how long it took, in seconds
+	// (check_cadence.go)
+	Fini  int64 `json:"fini,omitempty"`
+	Duree int64 `json:"duree,omitempty"`
+}
+
+// dernierFini: the end and the length (seconds) of the last full check that ran to its end: this one when it
+// passed, or failed after about its usual length (a run cut at its first failure checked nothing else); else the
+// one kept from before.
+func (p passageCheck) dernierFini() (fini, duree int64) {
+	if p.Journal == "" {
+		return p.Fini, p.Duree
+	}
+	st, err := os.Lstat(p.Journal)
+	if err != nil || !st.Mode().IsRegular() || st.ModTime().Unix() < p.Debut {
+		return p.Fini, p.Duree
+	}
+	d := st.ModTime().Unix() - p.Debut
+	if checkPasse(p) {
+		return st.ModTime().Unix(), d
+	}
+	if b, err := lireBorne(p.Journal, 20<<20); err == nil && bytes.Contains(b, []byte("CHECK: FAILED")) && p.Duree > 0 && d >= p.Duree*3/4 {
+		return st.ModTime().Unix(), p.Duree
+	}
+	return p.Fini, p.Duree
 }
 
 // gardeCheckComplet: the refusal of a full check that already passed on this exact state of the project; otherwise
@@ -59,7 +90,11 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 			avant.Journal, time.Unix(avant.Debut, 0).Format("15:04"))
 	}
 	journal := ""
-	if m := reSortieCheck.FindStringSubmatch(commande); m != nil {
+	m := reSortieCheck.FindStringSubmatch(commande)
+	if m == nil {
+		m = reSortieGroupe.FindStringSubmatch(commande)
+	}
+	if m != nil {
 		if journal = os.ExpandEnv(m[1]); !filepath.IsAbs(journal) {
 			journal = filepath.Join(projet, journal)
 		}
@@ -68,7 +103,8 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 		return "" // never written through a link placed there
 	}
 	_ = os.MkdirAll(filepath.Dir(f), 0o755)
-	b, _ := json.Marshal(passageCheck{Empreinte: empreinte, Journal: journal, Debut: time.Now().Unix()})
+	fini, duree := avant.dernierFini()
+	b, _ := json.Marshal(passageCheck{Empreinte: empreinte, Journal: journal, Debut: time.Now().Unix(), Fini: fini, Duree: duree})
 	_ = publierFichier(f, b)
 	return ""
 }
