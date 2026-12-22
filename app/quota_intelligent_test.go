@@ -41,6 +41,19 @@ func TestOrdreIntelligent(t *testing.T) {
 	}
 }
 
+// TestOrdreIntelligentIA: the smart quota sorts Claude's keys among themselves, never the AIs the person put in order.
+func TestOrdreIntelligentIA(t *testing.T) {
+	m := int64(1_000_000)
+	l := []ConnexionClaude{{ID: "ds", Type: modeConnexionIA, Fiche: "deepseek"}, {ID: "a", Type: modeConnexionAbonnement}, {ID: "gpt", Type: modeConnexionIA, Fiche: "openai"}, {ID: "b", Type: modeConnexionAbonnement}}
+	quotas := map[string]*EtatQuota{"a": quotaSemaine(0.2, m+6*86400), "b": quotaSemaine(0.6, m+86400)}
+	if o := idsConnexions(ordreIntelligent(l, map[string]bool{"a": true, "b": true}, quotas, m)); o != "ds,b,a,gpt" {
+		t.Fatalf("order %s", o)
+	}
+	if (QuotaIntelligent{Cles: map[string]bool{"ds": true}}).joue(l[0]) {
+		t.Fatal("another AI plays the smart quota")
+	}
+}
+
 // TestModeleLeger: a lighter model only when every key that plays has less than the percent left in a window still open.
 func TestModeleLeger(t *testing.T) {
 	m := int64(1_000_000)

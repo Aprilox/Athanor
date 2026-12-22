@@ -371,6 +371,10 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		return t("API budget or credit used up, Claude is waiting"), t("Raise the budget, count again (API spend, below) or put another API key in Settings: the pilot resumes at once."), p.attention
 	case "attente_vous":
 		return t("Claude is waiting for you"), tuiPluriel(t, v.PourVous, "1 task on the For you page: the pilot resumes as soon as you answer it.", "{0} tasks on the For you page: the pilot resumes as soon as you answer one."), p.attention
+	case "attente":
+		if e.Raison != nil {
+			return t("Waiting until {0}", e.ReprisePrevue), avecRaison(""), p.attention
+		}
 	case "entre_cycles":
 		return t("Between two cycles"), t("Cycle {0} is done, the next one starts with a fresh context.", e.Cycle), p.ok
 	case "erreur":

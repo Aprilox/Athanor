@@ -185,7 +185,7 @@ func (c connexionClaude) environnement(env []string) []string {
 // Connections, the first not at its limit when the quota rules switch (connexions.go).
 func appliquerConnexionProcessus(kit, dossier string, origine map[string]string) {
 	bascule := basculeConnexions(filepath.Join(kit, "logs", "quota-arret.json"), kit, dossier)
-	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, connexionsDuProjet(dossier), dossier, bascule, "").Connexion
+	c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, origine, connexionsPourIA(kit, dossier, iaSession), dossier, bascule, "").Connexion
 	_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
 	_ = os.Unsetenv("ANTHROPIC_API_KEY")
 	if c.ia() {

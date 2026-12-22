@@ -475,6 +475,20 @@ func (f FicheIA) prix(m string) (PrixModele, bool) {
 	return PrixModele{}, false
 }
 
+// prixMoyen: dollars per million tokens of the main model, three read for one written, to compare the services; nil
+// without a price.
+func (f *FicheIA) prixMoyen() *float64 {
+	if f == nil {
+		return nil
+	}
+	p, ok := f.prix(f.modele("sonnet"))
+	if !ok {
+		return nil
+	}
+	m := (3*p.Entree + p.Sortie) / 4
+	return &m
+}
+
 // coutIA: what a run on an AI service cost, from its tokens and the fiche's prices (Claude Code's total_cost_usd uses
 // Claude's prices): each model of modelUsage, else the whole usage at the balanced model's price. A fiche without
 // prices keeps Claude Code's figure (Claude's models through OpenRouter or OpenCode); "*": 0 makes it free.

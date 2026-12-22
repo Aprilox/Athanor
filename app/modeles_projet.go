@@ -1,6 +1,6 @@
 package main
 
-// A project's own models (Manage › Working mode › Models): each of the six model settings can be set for one
+// A project's own models (Manage › Who works?): each of the six model settings can be set for one
 // project, in its .athanor/.env, beside its working modes. Left empty, a project follows Settings › AI.
 // The pilot reads them at the start of each cycle, so a change applies from the next cycle, without a restart.
 // The file is in the workshop, which Claude can write: a value is kept only when it looks like a model name.
@@ -104,7 +104,7 @@ func (p *pilote) appliquerModelesProjet(annoncer bool) {
 	p.modelesLus = resume
 	if annoncer && resume != p.modelesAnnonce {
 		if resume != "" {
-			p.log("This project's own models (Manage › Working mode): " + resume + ". The others as in Settings.")
+			p.log("This project's own models (Manage › Who works?): " + resume + ". The others as in Settings.")
 		} else if p.modelesAnnonce != "" {
 			p.log("This project's own models removed: the models of Settings from this cycle.")
 		}

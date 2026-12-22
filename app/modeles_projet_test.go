@@ -98,7 +98,7 @@ func TestModelesParProjet(t *testing.T) {
 
 	// every text of the block is translated
 	i18n := lireI18nEssai(t)
-	for _, x := range []string{"this project's own; Like Settings follows Settings › AI. Applies from the next cycle.", "Like Settings ({0})",
+	for _, x := range []string{"Who works?", "Other models", "Like Settings ({0})",
 		"no fallback", "same as the sub-agents", "same as the lead", "Models saved for this project: a running pilot uses them from its next cycle.",
 		"Unknown model name: letters, digits and . _ - : / @ [ ] only."} {
 		cle, _ := json.Marshal(x)
@@ -115,4 +115,21 @@ func mustLire(t *testing.T, f string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestModeleDernierCycle(t *testing.T) {
+	d := t.TempDir()
+	init := func(nom, modele string) {
+		ecrireFichier(t, filepath.Join(d, nom), `{"type":"system","subtype":"init","model":"`+modele+`"}`+"\n", 0o644)
+	}
+	if m := modeleDernierCycle(d); m != "" {
+		t.Errorf("no log: %q", m)
+	}
+	init("cycle-20261220-100000-0001.jsonl", "claude-sonnet-5-5")
+	init("cycle-20261221-100000-0002.jsonl", "claude-opus-5-5[1m]")
+	init("cycle-20261222-100000-0003.jsonl", "deepseek-chat")       // another AI's cycle
+	init("cycle-20261222-100000-0003-M2.jsonl", "claude-haiku-5-5") // a worker's
+	if m := modeleDernierCycle(d); m != "claude-opus-5-5" {
+		t.Errorf("got %q", m)
+	}
 }

@@ -307,15 +307,23 @@ func cleCycle(journal string) string {
 	return n
 }
 
+// connexionDuJournal: the connection a log ran on, from its folder's connexions.json: a worker's own when it was not its
+// lead's.
+func connexionDuJournal(cycles map[string]string, journal string) string {
+	return cmp.Or(cycles[strings.TrimSuffix(filepath.Base(journal), ".jsonl")], cycles[cleCycle(journal)])
+}
+
 // noterConnexionCycle: the pilot starts a cycle on the connection id (nothing without a list: a single connection).
-func noterConnexionCycle(journal, id string) {
+func noterConnexionCycle(journal, id string) { noterConnexionJournal(journal, cleCycle(journal), id) }
+
+func noterConnexionJournal(journal, cle, id string) {
 	if id == "" {
 		return
 	}
 	f := fichierConnexionsCycles(filepath.Dir(journal))
 	m := map[string]string{}
 	lireJSONFichier(f, &m)
-	m[cleCycle(journal)] = id
+	m[cle] = id
 	if len(m) > 2*maxJournauxCycle { // the logs purged long ago: forgotten (their names sort by date)
 		cles := slices.Sorted(maps.Keys(m))
 		for _, k := range cles[:len(m)-2*maxJournauxCycle] {
@@ -371,7 +379,7 @@ func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 			lireJSONFichier(fichierConnexionsCycles(d), &m)
 			cycles[d] = m
 		}
-		if id := cycles[d][cleCycle(j.chemin)]; id != "" && out[id] == nil {
+		if id := connexionDuJournal(cycles[d], j.chemin); id != "" && out[id] == nil {
 			if q := quotaDuJournal(j.chemin); q != nil {
 				q.Lu = j.date.Unix()
 				out[id] = q
@@ -488,6 +496,7 @@ type ConnexionVue struct {
 	Modeles   map[string]string `json:"modeles,omitempty"`   // its own models, over its service's (Service.Modeles)
 	Contextes map[string]int    `json:"contextes,omitempty"` // its models' own context, over its service's (Service.Contextes)
 	SansCle   bool              `json:"sans_cle,omitempty"`  // a server of yours, added with no key
+	Prix      *float64          `json:"prix,omitempty"`      // an AI service: dollars per million tokens of its main model (prixMoyen)
 }
 
 // vueConnexions: the list, each secret's end only (montrer: whole, for apiSecrets).
@@ -513,6 +522,7 @@ func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 		v.Seuil, v.Budget = c.Seuil, c.Budget
 		if c.Type == modeConnexionIA {
 			v.Depense = depenseConnexion(kit, c.ID, c.BudgetDepuis)
+			v.Prix = ficheConnexion(kit, c).prixMoyen()
 			v.Service, v.Modeles, v.Contextes = vueService(kit, c.Fiche), c.Modeles, c.Contextes
 			// a server of yours added with no key: its stand-in is its fiche's id (its base's before this view)
 			if c.Secret == c.Fiche || v.Service.Heberge && c.Secret == strings.TrimRight(c.Fiche, "-0123456789") {
@@ -798,9 +808,14 @@ func ecrireConnexions(kit string, l []ConnexionClaude) error {
 // the first not at its limit when the connections switch. dossier: the project it runs for, whose own connections
 // it takes as its pilot does ("": Settings').
 func connexionCourante(kit, dossier string) connexionClaude {
+	return connexionCouranteIA(kit, dossier, iaSession)
+}
+
+// connexionCouranteIA: connexionCourante on the AI ia first (ia_roles.go, connexionsPourIA).
+func connexionCouranteIA(kit, dossier, ia string) connexionClaude {
 	dossier = dossierDeProjet(dossier)
 	f := filepath.Join(kit, "logs", "quota-arret.json")
-	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, connexionsDuProjet(dossier), dossier, basculeConnexions(f, kit, dossier), "").Connexion
+	return choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, connexionsPourIA(kit, dossier, ia), dossier, basculeConnexions(f, kit, dossier), "").Connexion
 }
 
 // dossierDeProjet: the folder when it is a project's, else "" (the home conversation's: Settings' connections, every

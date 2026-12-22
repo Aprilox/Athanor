@@ -55,8 +55,11 @@ func lireQuotaIntelligent(kit string) QuotaIntelligent {
 	return q
 }
 
-// joue: the connection plays the smart quota in Settings.
+// joue: the connection plays the smart quota in Settings: Claude's only, another AI has no week to use up.
 func (q QuotaIntelligent) joue(c ConnexionClaude) bool {
+	if c.Type == modeConnexionIA {
+		return false
+	}
 	if v, ok := q.Cles[c.ID]; ok {
 		return v
 	}
@@ -70,7 +73,7 @@ func clesIntelligentes(kit, dossier string, l []ConnexionClaude) map[string]bool
 	actif, propres := intelligentActif(q, dossier)
 	out := map[string]bool{}
 	for _, c := range l {
-		if actif && (propres == "" && q.joue(c) || propres != "" && slices.Contains(strings.Split(propres, ","), c.ID)) {
+		if actif && c.Type != modeConnexionIA && (propres == "" && q.joue(c) || propres != "" && slices.Contains(strings.Split(propres, ","), c.ID)) {
 			out[c.ID] = true
 		}
 	}
@@ -130,7 +133,7 @@ func fenetreQuota(q *EtatQuota, nom string) *FenetreQuota {
 
 // ordreIntelligent: l in the smart quota's order: the connections of cles first, the one whose week starts again the
 // earliest first; then theirs whose week is not known (or full: nothing left to lose), then the others; each group in
-// l's order.
+// l's order. The AIs keep l's order (ia_roles.go): it only sorts the keys of each.
 func ordreIntelligent(l []ConnexionClaude, cles map[string]bool, quotas map[string]*EtatQuota, maintenant int64) []ConnexionClaude {
 	rang := func(c ConnexionClaude) int64 {
 		if !cles[c.ID] {
@@ -141,8 +144,16 @@ func ordreIntelligent(l []ConnexionClaude, cles map[string]bool, quotas map[stri
 		}
 		return math.MaxInt64 - 1
 	}
+	place := map[string]int{}
+	for i, c := range l {
+		if _, vue := place[iaDe(c)]; !vue {
+			place[iaDe(c)] = i
+		}
+	}
 	out := slices.Clone(l)
-	slices.SortStableFunc(out, func(a, b ConnexionClaude) int { return cmp.Compare(rang(a), rang(b)) })
+	slices.SortStableFunc(out, func(a, b ConnexionClaude) int {
+		return cmp.Or(cmp.Compare(place[iaDe(a)], place[iaDe(b)]), cmp.Compare(rang(a), rang(b)))
+	})
 	return out
 }
 
@@ -228,8 +239,14 @@ func (p *pilote) modeleLegerPilote() (string, int) {
 	if q.Leger <= 0 {
 		return "", 0
 	}
-	cles := clesIntelligentes(p.kit, p.projet, connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet)))
-	if len(cles) == 0 {
+	l := connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet))
+	cles := clesIntelligentes(p.kit, p.projet, l)
+	for _, c := range l {
+		if c.Type != modeConnexionAbonnement {
+			delete(cles, c.ID) // an API key has no quota to spare: it would hold the lighter model off for ever
+		}
+	}
+	if id := p.connexionActuelle().ID; len(cles) == 0 || id != "" && !cles[id] { // the cycle runs on something else
 		return "", 0
 	}
 	return modeleLeger(q, cles, quotasParConnexion(p.kit, projetsQuotas(p.projet)), time.Now().Unix(), p.model, p.fallbackModel), q.Leger
@@ -245,7 +262,7 @@ func (p *pilote) sonderQuotas() {
 	if q.SondeMin <= 0 {
 		return
 	}
-	l := connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet))
+	l := p.connexionsSuivies()
 	cles := clesIntelligentes(p.kit, p.projet, l)
 	if len(cles) == 0 {
 		return
@@ -353,7 +370,7 @@ func (p *pilote) sonderPleines(attend bool) {
 		enService = p.connexionSondee()
 	}
 	var l []ConnexionClaude
-	for _, c := range connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet)) {
+	for _, c := range p.connexionsSuivies() {
 		if c.Type != modeConnexionAbonnement || marques[c.ID].Jusqua <= maintenant.Unix() && c.ID != enService || maintenant.Sub(p.sondesQuota[c.ID]) < pasSondePleine {
 			continue
 		}

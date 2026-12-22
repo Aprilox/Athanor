@@ -744,7 +744,13 @@ func lancerTodo(args []string) int {
 	case "ok", "missing", "resolved":
 		sortie, err = todoJuger(projet, reste, map[string]string{"ok": "verifiee", "missing": "manque", "resolved": "resolue"}[c])
 	case "wait":
-		sortie, err = todoAttendre(projet)
+		if len(reste) == 2 && reste[0] == "--until" {
+			sortie, err = todoAttendreHeure(projet, reste[1])
+		} else if len(reste) > 0 { // never an endless wait for a time badly written
+			err = erreurTache(`usage: athanor todo wait [--until "YYYY-MM-DD HH:MM"]`)
+		} else {
+			sortie, err = todoAttendre(projet)
+		}
 	default:
 		fmt.Print(docTaches + "\n")
 		return 2

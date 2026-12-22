@@ -237,7 +237,10 @@ section.bloc:is(.a-repondre, .en-cours) { display: flex; flex-direction: column;
 .capacites-i.recoit { animation: cap-recoit .7s ease-out; }
 @keyframes cap-recoit { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent); transform: scale(1.15); } 100% { box-shadow: 0 0 0 10px transparent; transform: none; } }
 .chat-vide-actions { flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
-#modele-menu { min-width: 180px; }
+#modele-menu { min-width: 180px; max-height: min(360px, calc(100dvh - 16px)); overscroll-behavior: contain; scroll-padding: 32px 0 4px; }
+.modele-menu-ia { padding: 8px 10px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+#modele-menu [role="group"] + [role="group"] { border-top: 1px solid var(--line); margin-top: 4px; }
+#modele-menu [role="group"] .sftp-menu-item { width: 100%; }
 #modele-menu .sftp-menu-item[aria-selected="true"] { color: var(--accent); font-weight: 600; }
 /* every select's list (app.js ouvrirChoix): over the dialogs and full-screen views, as wide as its select at least */
 #choix-menu { z-index: 400; min-width: 0; }
@@ -717,6 +720,22 @@ details[open] summary { margin-bottom: 10px; }
 .modele-projet { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .modele-projet select { padding: 4px 8px; width: 100%; }
 .modele-projet select.actif { border-color: var(--accent); }
+/* Manage › Who works?: how the AIs are chosen, then one line a role */
+.facons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.facon { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.facon.actif { border-color: var(--accent); background: var(--panel-2); }
+.facon:has(input:disabled) { cursor: default; opacity: .65; }
+.facon:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.facon input { margin-top: 3px; flex: none; }
+.facon span > span { display: block; }
+.roles { margin: 12px 0; }
+.role { display: grid; grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+.role:last-child { border-bottom: 0; }
+.role select { width: 100%; }
+.modele-reel { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.option-modele { text-align: left; }
+.option-chat .modele-reel { font-size: 11px; }
+@media (max-width: 560px) { .facons { grid-auto-flow: row; } .role { grid-template-columns: 80px minmax(0, 1fr); } .role > span:last-child:not(:empty) { grid-column: 2; } }
 .plan li.etape:not(.coche) .jalon-ico { color: var(--accent); }
 .plan .jalon-corps { min-width: 0; flex: 1; }
 .plan li[data-jalon-cle], .plan li[data-plan-archives] { cursor: pointer; }

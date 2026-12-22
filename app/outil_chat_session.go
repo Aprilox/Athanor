@@ -18,6 +18,11 @@ import (
 
 func sessionChat(kit, projet, id, mode, modele, session string) int {
 	kit = abspathOS(kit)
+	if reIdSur.MatchString(id) { // the AI chosen in Chat for this message, before its connection is taken
+		b, _ := os.ReadFile(filepath.Join(kit, "logs", "chat", id+".ia"))
+		iaSession = strings.TrimSpace(string(b))
+		defer func() { iaSession = "" }()
+	}
 	chargerEnvKit(kit, projet)                            // 3.5.10: the project's own connections, as its pilot
 	_ = os.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false") // the connectors of the user's claude.ai account stay out
 	if !reIdSur.MatchString(id) {

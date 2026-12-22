@@ -754,6 +754,10 @@ func TestBancPilote(t *testing.T) {
 		}
 	})
 
+	t.Run("ouvriers_autre_ia", func(t *testing.T) { bancOuvriersAutreIA(t, binTemp) })
+	t.Run("chat_autre_ia", func(t *testing.T) { bancChatAutreIA(t, binTemp) })
+	t.Run("attente_heure", func(t *testing.T) { bancAttenteHeure(t, binTemp) })
+
 	t.Run("relais_et_quota", func(t *testing.T) {
 		kit := preparerKitEssaiPilote(t, binTemp)
 		fakeClaude := filepath.Join(kit, "fake-claude-rq.sh")

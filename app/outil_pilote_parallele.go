@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,6 +101,7 @@ type ouvrier struct {
 	ident, ligne, journal string
 	cmd                   *exec.Cmd
 	fini                  chan struct{}
+	cx                    connexionClaude // the connection it runs on
 }
 
 func (o *ouvrier) enVie() bool {
@@ -136,8 +138,8 @@ func copierSansLiens(src, dst string) {
 }
 
 // lancerOuvrier: parallele_lancer_ouvrier: the worker's worktree, its workshop, settings, MCP servers and
-// instructions, then its Claude session (its stream straight into its log).
-func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, bool) {
+// instructions, then its Claude session on the connection cx (its stream straight into its log).
+func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string, cx connexionClaude) (*ouvrier, bool) {
 	trav := filepath.Join(p.etat, "work", ident)
 	if gitP(p.projet, nil, "worktree", "remove", "--force", trav).Run() != nil {
 		_ = os.RemoveAll(trav)
@@ -249,7 +251,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	a := []string{"-p", but, "--permission-mode", "bypassPermissions", "--settings", fReglages, "--permission-prompts", "none", "--output-format", "stream-json", "--verbose"}
 	a = append(a, p.argsSurs...)
 	a = append(a, "--append-system-prompt", strings.TrimRight(lireTexteBrut(fConsignes), "\r\n"))
-	cx := p.connexionActuelle() // an AI service: the models given for it, a web search of its own (ia_connexion.go)
+	// an AI service: the models given for it, a web search of its own (ia_connexion.go)
 	if agents != "" {
 		a = append(a, "--agents", agentsPourConnexion(p.kit, cx, agents))
 	}
@@ -281,7 +283,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 	cmd := commande(prog[0], append(prog[1:], a...)...)
 	cmd.Dir = trav
 	env := []string{}
-	for _, e := range p.envClaudePour(modele) {
+	for _, e := range p.envClaudeSur(cx) {
 		if !strings.HasPrefix(e, "PROJECT=") {
 			env = append(env, e)
 		}
@@ -302,7 +304,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string) (*ouvrier, 
 			_ = os.WriteFile(filepath.Join(p.prive, "ouvrier_"+ident+".winpid"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644)
 		}
 	}
-	o := &ouvrier{ident: ident, ligne: ligne, journal: journal, cmd: cmd, fini: make(chan struct{})}
+	o := &ouvrier{ident: ident, ligne: ligne, journal: journal, cmd: cmd, fini: make(chan struct{}), cx: cx}
 	go func() {
 		defer p.recupererPanique()
 		err := cmd.Wait()
@@ -393,12 +395,15 @@ func (p *pilote) terminerOuvrier(o *ouvrier, prefixe, modeleOuvrier string) stri
 		etat = "quota"
 	} else if code == 0 {
 		etat = "ok"
+		if o.cx.ia() {
+			effacerPanne(p.kit, o.cx.ID) // it answers again: no longer red in Settings
+		}
 	}
 	ancien := p.modeleCycle
 	if modeleOuvrier != "" {
 		p.modeleCycle = modeleOuvrier
 	}
-	p.enregistrerStats(journal, etat, fmt.Sprintf("%d·%s", p.cycle, ident), "ref:auto/"+ident)
+	p.enregistrerStats(journal, etat, fmt.Sprintf("%d·%s", p.cycle, ident), "ref:auto/"+ident, o.cx)
 	p.modeleCycle = ancien
 	// what the worker learned about the tools or the project: kept for everyone
 	_ = p.exeAthanor(nil, "solutions", "merge", filepath.Join(p.etat, "SOLUTIONS.md"), filepath.Join(trav, ".athanor", "SOLUTIONS.md")).Run()
@@ -451,10 +456,12 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	if modeleOuvrier == "" {
 		modeleOuvrier = template
 	}
-	cxOuvriers := p.connexionActuelle()
+	chef := p.connexionActuelle()
+	cxOuvriers := p.connexionOuvriers() // their own AI, when the project gives them one (ia_roles.go)
 	cxOuvriers.Chef = modeleOuvrier
-	seuilOuvriersK := seuilRelaisConnexion(p.relayContextK, cxOuvriers) // never past their own model's context
 	quotaVu := false
+	var quotaChef []string // the workers the lead's own quota stopped
+	pannes := map[string]int{}
 	var courants, fusionnes, aFusionner, echoues, traites []string
 	ouvriers := map[string]*ouvrier{}
 	lignes, reserves, debuts := map[string]string{}, map[string]string{}, map[string]string{}
@@ -649,7 +656,10 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 				traites = append(traites, ident)
 				lignes[ident] = ligne
 				debuts[ident] = time.Now().Format("15:04")
-				if o, ok := p.lancerOuvrier(ident, ligne, prefixe+"-"+ident+".jsonl", modeleOuvrier); ok {
+				if o, ok := p.lancerOuvrier(ident, ligne, prefixe+"-"+ident+".jsonl", modeleOuvrier, cxOuvriers); ok {
+					if o.cx.ID != chef.ID || pannes[ident] > 0 { // (its log starts again on the next AI)
+						noterConnexionJournal(o.journal, strings.TrimSuffix(filepath.Base(o.journal), ".jsonl"), o.cx.ID)
+					}
 					ouvriers[ident] = o
 					courants = append(courants, ident)
 					p.log(fmt.Sprintf("Worker %s started: %s", ident, avantTiret(ligne)))
@@ -667,6 +677,9 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	avec := ""
 	if modeleOuvrier != "" {
 		avec = ", with " + modeleOuvrier
+	}
+	if cxOuvriers.ID != chef.ID {
+		avec += ", on the " + cxOuvriers.nom()
 	}
 	p.log(fmt.Sprintf("Cycle %d (parallel): %d workers to start with, up to %d%s", p.cycle, limite, p.parallelMax, avec))
 	lancerPrets()
@@ -692,6 +705,7 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 				reservations(ident)
 				// context full: its branch goes to a fresh worker, between two steps (10 min later at most), 3 times a cycle at most
 				fRelais := filepath.Join(p.prive, "relais_ouvrier-"+ident)
+				seuilOuvriersK := seuilRelaisConnexion(p.relayContextK, o.cx) // never past their own model's context
 				if seuilOuvriersK > 0 && relaisN[ident] < 3 && maintenant-ctxVu[ident] >= 60 && !fichierRegulierPilote(fRelais) {
 					ctxVu[ident] = maintenant
 					if ctx := p.relaisContexte(journal); ctx >= seuilOuvriersK*1000 {
@@ -744,6 +758,17 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 			}
 			delete(reserves, ident)
 			delete(resLus, ident)
+			// stopped by an AI that is not the lead's: that one waits, its branch goes on at once with the next one
+			ailleurs := o.cx.ID != chef.ID
+			if ailleurs && issue == "echoue" && p.panneOuvrier(ident, o.cx, journal) {
+				cxOuvriers = p.connexionOuvriers()
+				cxOuvriers.Chef = modeleOuvrier
+				if pannes[ident]++; pannes[ident] <= 3 {
+					traites = slices.DeleteFunc(traites, func(x string) bool { return x == ident })
+					p.log(fmt.Sprintf("The workers go on with the %s.", cxOuvriers.nom()))
+					continue
+				}
+			}
 			switch issue {
 			case "fusionne":
 				fusionnes = append(fusionnes, ident)
@@ -752,7 +777,8 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 			default:
 				echoues = append(echoues, ident)
 			}
-			if journalQuotaPilote(journal) {
+			if !ailleurs && journalQuotaPilote(journal) {
+				quotaChef = append(quotaChef, ident)
 				if !quotaVu {
 					p.log(fmt.Sprintf("Worker %s met the quota: no other worker starts in this cycle.", ident))
 				}
@@ -781,14 +807,7 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	// and its reset time, from a worker's log, then waits as after a serial cycle
 	if quotaVu && len(fusionnes) == 0 && len(aFusionner) == 0 {
 		p.log(fmt.Sprintf("Workers finished: all stopped by the quota (%s). No verification by the lead.", joindre(echoues)))
-		for _, ident := range echoues {
-			journal := prefixe + "-" + ident + ".jsonl"
-			if !journalQuotaPilote(journal) {
-				continue
-			}
-			_ = os.WriteFile(prefixe+".jsonl", []byte(evenementsQuota(journal)), 0o644)
-			break
-		}
+		_ = os.WriteFile(prefixe+".jsonl", []byte(evenementsQuota(prefixe+"-"+quotaChef[0]+".jsonl")), 0o644)
 		p.quotaOuvriers = true
 		p.fichierLog = prefixe + ".jsonl"
 		return 1

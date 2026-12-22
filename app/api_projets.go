@@ -950,6 +950,7 @@ type ModeVue struct {
 	// applies) and the names to propose
 	ModelesGlobaux  map[string]string `json:"modeles_globaux,omitempty"`
 	ModelesProposes []string          `json:"modeles_proposes,omitempty"`
+	ModeleDernier   string            `json:"modele_dernier,omitempty"` // Claude's model the lead last ran on (modeleDernierCycle)
 }
 
 // dureeMaxProjet: the work time limit a project set for itself, in hours (0: unlimited), and whether it set one.
@@ -1033,6 +1034,7 @@ func (s *Serveur) apiMode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m, projetMode = p.LireMode(), p.Nom
+		m.ModeleDernier = modeleDernierCycle(filepath.Join(p.Atelier(), "logs"))
 	}
 	m.CadrageGlobal, m.DureeMaxGlobal = 25, 0
 	m.ModelesGlobaux, m.ModelesProposes = map[string]string{}, modelesConnus(s.kitCourant())

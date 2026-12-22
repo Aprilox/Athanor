@@ -16,6 +16,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -27,6 +28,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +41,7 @@ type MessageChat struct {
 	Outils []string `json:"outils,omitempty"` // what Claude did ("Reads src/x.luau", "Edits …")
 	Mode   string   `json:"mode,omitempty"`   // question, modif
 	Modele string   `json:"modele,omitempty"`
+	IA     string   `json:"ia,omitempty"` // the AI that answered ("claude", or its service's fiche)
 	Quand  string   `json:"quand"`
 	Cout   float64  `json:"cout,omitempty"`   // what this turn cost
 	Commit string   `json:"commit,omitempty"` // the commit of the changes (modif)
@@ -65,6 +68,7 @@ type MessageChat struct {
 
 type conversationChat struct {
 	Session  string        `json:"session"`
+	IA       string        `json:"ia,omitempty"` // the AI Session runs on: another one starts a new session (lancerTourChat)
 	Messages []MessageChat `json:"messages"`
 	// the home conversation's powers (hub_chat.go), kept with it: a new conversation starts with all off
 	Pouvoirs PouvoirsChat `json:"pouvoirs"`
@@ -75,8 +79,12 @@ type chatEnCours struct {
 	journal string
 	mode    string
 	modele  string
-	arrete  bool
-	occupe  bool // the project held (s.occuper) while Claude changes the files
+	// ia: the AI chosen for the message ("": the project's); iaTour: the one its session took; nouvelle: that session
+	// does not resume the conversation's, another AI's
+	ia, iaTour string
+	nouvelle   bool
+	arrete     bool
+	occupe     bool // the project held (s.occuper) while Claude changes the files
 	// attente: waits for the end of the pilot's cycle before changing the files; pause: the pilot was
 	// running when the change was asked (it starts again after it, unless the user stopped it meanwhile)
 	attente, pause, auto bool
@@ -291,6 +299,7 @@ func (s *Serveur) etatChat(p Projet) map[string]any {
 type demandeChat struct {
 	Message string `json:"message"`
 	Modele  string `json:"modele"`
+	IA      string `json:"ia"` // the AI chosen in Chat ("": the project's lead's)
 	// "modif": Claude may change the files (with the pilot running, it stops at the end of its cycle first,
 	// then starts again); anything else: a read-only turn, a change becomes a note for the pilot
 	Mode string `json:"mode"`
@@ -317,6 +326,10 @@ func (s *Serveur) lireDemandeChat(w http.ResponseWriter, r *http.Request, c *dem
 	}
 	if c.Modele != "" && !reModele.MatchString(c.Modele) && !modelesChat[c.Modele] {
 		s.erreur(w, http.StatusBadRequest, "Unknown model")
+		return false
+	}
+	if c.IA != "" && !iaConnectee(s.kitCourant().Racine, c.IA) {
+		s.erreur(w, http.StatusBadRequest, "This AI has no connection any more: choose another one.")
 		return false
 	}
 	return true
@@ -397,7 +410,7 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 	}
 	id := idChat(p) + "-" + time.Now().Format("150405")
 	d := dossierChat(k)
-	en := &chatEnCours{journal: filepath.Join(d, id+".jsonl"), mode: mode, modele: c.Modele, occupe: mode == "modif" && !pause, attente: pause, pause: pause, auto: lancerAuDemarrage(p),
+	en := &chatEnCours{journal: filepath.Join(d, id+".jsonl"), mode: mode, modele: c.Modele, ia: c.IA, occupe: mode == "modif" && !pause, attente: pause, pause: pause, auto: lancerAuDemarrage(p),
 		stopAvant: pause && fichierExiste(filepath.Join(p.Atelier(), "STOP"))}
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		chatMu.Unlock()
@@ -442,6 +455,9 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 	if c.Internet {
 		fichiers[id+".internet"] = "1" // outil_chat_session.go: WebSearch and WebFetch allowed for this turn
 	}
+	if c.IA != "" {
+		fichiers[id+".ia"] = c.IA // outil_chat_session.go: the connection its session takes
+	}
 	if len(c.Dossiers) > 0 {
 		b, _ := json.Marshal(c.Dossiers)
 		fichiers[id+".dossiers"] = string(b) // outil_chat_session.go: --add-dir, and the files guard's folders
@@ -476,7 +492,7 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 }
 
 func nettoyerTourChat(d, id string) {
-	for _, ext := range []string{".msg", ".prompt", ".subject", ".commit", ".settings.json", ".err", ".internet", ".dossiers", ".attente"} {
+	for _, ext := range []string{".msg", ".prompt", ".subject", ".commit", ".settings.json", ".err", ".internet", ".dossiers", ".ia", ".attente"} {
 		os.Remove(filepath.Join(d, id+ext))
 	}
 }
@@ -486,13 +502,14 @@ func nettoyerTourChat(d, id string) {
 type attenteChat struct {
 	Dossier   string `json:"dossier"`
 	Modele    string `json:"modele,omitempty"`
+	IA        string `json:"ia,omitempty"`
 	Sujet     string `json:"sujet"`
 	Auto      bool   `json:"auto"`
 	StopAvant bool   `json:"stop_avant,omitempty"`
 }
 
 func ecrireAttenteChat(d, id string, p Projet, en *chatEnCours) {
-	b, _ := json.Marshal(attenteChat{Dossier: p.Dossier, Modele: en.modele, Sujet: en.sujet, Auto: en.auto, StopAvant: en.stopAvant})
+	b, _ := json.Marshal(attenteChat{Dossier: p.Dossier, Modele: en.modele, IA: en.ia, Sujet: en.sujet, Auto: en.auto, StopAvant: en.stopAvant})
 	_ = os.WriteFile(filepath.Join(d, id+".attente"), b, 0o600)
 }
 
@@ -522,7 +539,7 @@ func (s *Serveur) reprendreChatsEnAttente() {
 			nettoyerTourChat(d, id)
 			continue
 		}
-		en := &chatEnCours{journal: filepath.Join(d, id+".jsonl"), mode: "modif", modele: a.Modele, attente: true, pause: true, auto: a.Auto, stopAvant: a.StopAvant, sujet: a.Sujet}
+		en := &chatEnCours{journal: filepath.Join(d, id+".jsonl"), mode: "modif", modele: a.Modele, ia: a.IA, attente: true, pause: true, auto: a.Auto, stopAvant: a.StopAvant, sujet: a.Sujet}
 		chatMu.Lock()
 		libre := chatsActifs[p.Dossier] == nil
 		if libre {
@@ -563,11 +580,52 @@ func chatEnCoursPour(p Projet) bool {
 
 var errChatArrete = errors.New("Stopped.")
 
+// rappelConversation: the end of the conversation before its last message (the one being sent), for an AI that takes it
+// over; short enough for the command line that carries it with a message of n bytes (32,767 characters on Windows).
+func rappelConversation(l []MessageChat, n int) string {
+	reste := min(6000, 20000-n)
+	var textes []string
+	for i := len(l) - 2; i >= 0; i-- {
+		if l[i].Role != "vous" && l[i].Role != "claude" {
+			continue
+		}
+		qui := "User"
+		if l[i].Role == "claude" {
+			qui = "Assistant"
+		}
+		x := qui + ": " + court(l[i].Texte, 1500)
+		if reste -= len(x); reste < 0 {
+			break
+		}
+		textes = append(textes, x)
+	}
+	if len(textes) == 0 {
+		return ""
+	}
+	slices.Reverse(textes)
+	return "The conversation so far, with another assistant (for context, do not answer it again):\n\n" + strings.Join(textes, "\n\n") + "\n\nThe user's message now:\n\n"
+}
+
 // lancerTourChat: Claude's session for the turn (its files written in logs/chat/), its answer into the
 // conversation when it ends. Nothing starts once the user stopped the turn.
 func (s *Serveur) lancerTourChat(k Kit, p Projet, en *chatEnCours, id string) error {
 	d := dossierChat(k)
-	cmd := commandeKit(k, "chat", "session", k.Racine, p.Dossier, id, en.mode, en.modele, lireConversation(k, p).Session)
+	conv := lireConversation(k, p)
+	en.iaTour = connexionCouranteIA(k.Racine, p.Dossier, en.ia).idIA()
+	// (a conversation from before 4.0.8 does not say its AI: the project's)
+	if conv.Session != "" && cmp.Or(conv.IA, connexionCouranteIA(k.Racine, p.Dossier, "").idIA()) != en.iaTour {
+		// an AI cannot resume another one's session (its reasoning is signed by its own service): a new one, told what was said
+		f := filepath.Join(d, id+".msg")
+		msg, err := os.ReadFile(f)
+		if err == nil {
+			err = os.WriteFile(f, []byte(rappelConversation(conv.Messages, len(msg))+string(msg)), 0o600)
+		}
+		if err != nil {
+			return err
+		}
+		conv.Session, en.nouvelle = "", true
+	}
+	cmd := commandeKit(k, "chat", "session", k.Racine, p.Dossier, id, en.mode, en.modele, conv.Session)
 	cacherFenetre(cmd)
 	chatMu.Lock()
 	if en.arrete {
@@ -681,13 +739,15 @@ func coutTourChat(avant []MessageChat, repris bool, total float64) float64 {
 func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail string) {
 	textes, outils, final, session, cout, erreur := lireTour(en.journal)
 	conv := lireConversation(k, p)
-	repris := conv.Session != "" // this turn resumed the conversation's session (--resume)
+	repris := conv.Session != "" && !en.nouvelle // this turn resumed the conversation's session (--resume)
+	c := connexionCouranteIA(k.Racine, p.Dossier, en.ia)
+	ia := cmp.Or(en.iaTour, c.idIA())
 	if session != "" {
-		conv.Session = session
+		conv.Session, conv.IA = session, ia
 	}
 	total := cout
-	c := connexionCourante(k.Racine, p.Dossier) // the connection its session took (outil_chat_session.go)
-	if c.ia() {                                 // an AI service: its prices, not Claude's
+	// c: the connection its session took (outil_chat_session.go)
+	if c.ia() { // an AI service: its prices, not Claude's
 		// shortcut: priced from the turn's modelUsage, taken as the session's total like total_cost_usd; a resumed
 		// session may then count a little low, check it if a service's chat spend looks off
 		total = coutIAJournal(c.IA, en.journal)
@@ -698,7 +758,7 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 	if texte == "" && len(textes) > 0 {
 		texte = strings.TrimSpace(textes[len(textes)-1])
 	}
-	m := MessageChat{Role: "claude", Texte: texte, Outils: outils, Mode: en.mode, Modele: en.modele, Quand: time.Now().Format(time.RFC3339), Cout: cout, CoutSession: total, Commit: commit}
+	m := MessageChat{Role: "claude", Texte: texte, Outils: outils, Mode: en.mode, Modele: en.modele, IA: ia, Quand: time.Now().Format(time.RFC3339), Cout: cout, CoutSession: total, Commit: commit}
 	switch {
 	case en.arrete:
 		m.Role, m.Texte = "erreur", "Stopped."

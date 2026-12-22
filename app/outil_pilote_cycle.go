@@ -330,10 +330,15 @@ func (p *pilote) progClaude(fWin string) []string {
 	return cibles
 }
 
-func (p *pilote) envClaude() []string { return p.envClaudePour(p.modeleCycle) }
+func (p *pilote) envClaude() []string {
+	c := p.connexionActuelle()
+	c.Chef = p.modeleCycle
+	return p.envClaudeSur(c)
+}
 
-// envClaudePour: envClaude for a session that leads with modele (a worker's): an AI's context is that model's.
-func (p *pilote) envClaudePour(modele string) []string {
+// envClaudeSur: envClaude on the connection c (a worker's), whose Chef is the model the session leads with: an AI's
+// context is that model's.
+func (p *pilote) envClaudeSur(c connexionClaude) []string {
 	var out []string
 	for _, e := range os.Environ() {
 		k, _, _ := strings.Cut(e, "=")
@@ -347,8 +352,6 @@ func (p *pilote) envClaudePour(modele string) []string {
 	if p.natif {
 		out = append(out, "MSYS2_ARG_CONV_EXCL=*")
 	}
-	c := p.connexionActuelle()
-	c.Chef = modele             // an AI's: its context for the model this session leads with
 	return c.environnement(out) // only the chosen connection (the subscription or the API)
 }
 
@@ -2667,7 +2670,7 @@ func lancerPilote(args []string) int {
 	p.travail = time.Duration(entier64Pilote(lireTexteCourt(filepath.Join(p.prive, "temps_travail")), 0)) * time.Second
 	p.ticTravail, p.sommeil = time.Now(), 0
 
-	but := fmt.Sprintf("/goal The next unticked milestone of .athanor/PLAN.md is completed and verified according to your instructions: bash .athanor/check.sh has been run and its output, showing success, is displayed in this conversation; .athanor/PLAN.md ticks this milestone; .athanor/LOG.md has a new entry; git log shows the commit. If .athanor/PLAN.md does not exist yet, this milestone is the framing phase described in your instructions, with no check.sh required. If all milestones are already ticked, the goal is reached when .athanor/FINAL_REPORT.md exists and contains the line STATUS: DONE. A milestone that waits for a task of the user (athanor todo list) is passed over for the next one; if .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved); if every unticked milestone waits for the user, the goal is reached once athanor todo wait has run. Or stop after %d turns. %s", p.maxTurnsPerCycle, p.phraseLangue)
+	but := fmt.Sprintf("/goal The next unticked milestone of .athanor/PLAN.md is completed and verified according to your instructions: bash .athanor/check.sh has been run and its output, showing success, is displayed in this conversation; .athanor/PLAN.md ticks this milestone; .athanor/LOG.md has a new entry; git log shows the commit. If .athanor/PLAN.md does not exist yet, this milestone is the framing phase described in your instructions, with no check.sh required. If all milestones are already ticked, the goal is reached when .athanor/FINAL_REPORT.md exists and contains the line STATUS: DONE. A milestone that waits for a task of the user (athanor todo list) is passed over for the next one; if .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved); if every unticked milestone waits for the user, the goal is reached once athanor todo wait has run (athanor todo wait --until when it waits for a date). Or stop after %d turns. %s", p.maxTurnsPerCycle, p.phraseLangue)
 
 	p.cycle = entierPilote(lireTexteCourt(filepath.Join(p.prive, "cycle")), 0)
 	if p.cycle == 0 {
@@ -2819,6 +2822,7 @@ func lancerPilote(args []string) int {
 		if n := normaliserFinsDeLigne(p.projet, p.plusieursPC()); n > 0 {
 			p.log(fmt.Sprintf("Line endings: %d text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).", n))
 		}
+		_ = os.Remove(filepath.Join(p.etat, fichierAttenteHeure)) // asked by a cycle cut short: this one tries again
 		avant := p.gitHead(p.projet)
 		branchesAvant := tetesBranches(p.projet)
 		cochesCycleDebut := p.cochesPlan()
@@ -3096,7 +3100,7 @@ func lancerPilote(args []string) int {
 			if decision != "" {
 				lentes = nil // no code this cycle: nothing to make faster
 			}
-			point := pointDeDepart(p.projet, p.etat, lentes, cadence)
+			point := pointDeDepart(p.projet, p.etat, lentes, cadence) + noteCleChangee(filepath.Dir(p.fichierLog), time.Now())
 			if cadence.espace && cadence.du {
 				p.log(fmt.Sprintf("Full check (about %d min): asked in this cycle, the last one ended at %s.", cadence.minutes(), cadence.fini.Format("15:04")))
 			} else if cadence.espace {
@@ -3253,7 +3257,7 @@ func lancerPilote(args []string) int {
 		}
 		ancMod := p.modeleCycle
 		p.modeleCycle = modStats
-		p.enregistrerStats(p.fichierLog, etatCycle, strconv.Itoa(p.cycle), p.projet)
+		p.enregistrerStats(p.fichierLog, etatCycle, strconv.Itoa(p.cycle), p.projet, p.connexionActuelle())
 		p.modeleCycle = ancMod
 		// a session that froze right after a large image: the next cycles ask Claude to keep its images
 		// small, until an image as large goes through again
@@ -3346,6 +3350,10 @@ func lancerPilote(args []string) int {
 		if etatCycle != "bloque" {
 			arrets = 0
 		}
+		attenteHeure := int64(0)
+		if etatCycle == "ok" && !attenteVous && !p.estTermine() {
+			attenteHeure = p.prendreAttenteHeure()
+		}
 		// what this cycle (or an earlier one) committed and GitHub does not have yet, whatever way the cycle
 		// ended (a cycle with a new commit that succeeded pushes after its line, below)
 		if etatCycle != "cadre" && (etatCycle != "ok" || avant == apres) {
@@ -3358,8 +3366,11 @@ func lancerPilote(args []string) int {
 			}
 		case "ok":
 			erreurs = 0
-			if avant == apres && (attenteVous || ailleurs) {
+			if avant == apres && (attenteVous || attenteHeure > 0 || ailleurs) {
 				sansProgres = 0
+				if attenteHeure > 0 {
+					_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
+				}
 				if ailleurs {
 					_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
 					sujet, _ := gitSortie(p.projet, "for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(subject) (%(refname:short))", "refs/heads")
@@ -3564,6 +3575,8 @@ func lancerPilote(args []string) int {
 		}
 		if attenteVous {
 			p.attendreUtilisateur()
+		} else if attenteHeure > 0 {
+			p.attendreHeure(attenteHeure)
 		}
 	}
 }

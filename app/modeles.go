@@ -5,6 +5,7 @@ package main
 // results of its cycles, logs/tarifs.json), so a new model shows up as soon as a cycle has run on it.
 
 import (
+	"bufio"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -38,6 +39,41 @@ func modelesConnus(k Kit) []string {
 	// 4.0.0: never another AI service's models here: each key chooses its own for the levels (Settings › AI › AI
 	// connections), which these settings name, whatever the AI
 	return append(append([]string{}, aliasModeles...), noms...)
+}
+
+var reJournalChef = regexp.MustCompile(`^cycle-\d{8}-\d{6}-\d+\.jsonl$`)
+
+// modeleDernierCycle: Claude's model in the init event of the lead's latest cycle, among the last ones ("" when they
+// ran on another AI): what "account default" really gives.
+func modeleDernierCycle(logs string) string {
+	es, _ := os.ReadDir(logs) // sorted by name, so by date
+	for i, vus := len(es)-1, 0; i >= 0 && vus < 5; i-- {
+		if !reJournalChef.MatchString(es[i].Name()) {
+			continue
+		}
+		vus++
+		if m := modeleInit(filepath.Join(logs, es[i].Name())); reModele.MatchString(m) {
+			return m
+		}
+	}
+	return ""
+}
+
+func modeleInit(journal string) string {
+	f, err := os.Open(journal)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 16<<20)
+	for i := 0; i < 50 && sc.Scan(); i++ {
+		var e struct{ Type, Subtype, Model string }
+		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Type == "system" && e.Subtype == "init" {
+			return reSuffixeModele.ReplaceAllString(e.Model, "")
+		}
+	}
+	return ""
 }
 
 func (s *Serveur) apiModeles(w http.ResponseWriter, r *http.Request) {

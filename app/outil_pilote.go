@@ -485,7 +485,7 @@ func arrondirStat(v float64, mult float64) string {
 	return strconv.FormatFloat(r, 'f', -1, 64)
 }
 
-func (p *pilote) enregistrerStats(f, etat, etiquette, depot string) {
+func (p *pilote) enregistrerStats(f, etat, etiquette, depot string, c connexionClaude) {
 	if etiquette == "" {
 		etiquette = strconv.Itoa(p.cycle)
 	}
@@ -556,7 +556,6 @@ func (p *pilote) enregistrerStats(f, etat, etiquette, depot string) {
 		minutes = arrondirStat(dur/60000.0, 10)
 		minutesAPI = arrondirStat(durAPI/60000.0, 10)
 		tours = strconv.FormatInt(nt, 10)
-		c := p.connexionActuelle()
 		if c.ia() { // Claude Code counts with Claude's prices: the service's, from its fiche
 			cost = coutIA(c.IA, res)
 		}
@@ -988,15 +987,14 @@ func journalQuotaPilote(chemin string) bool {
 // wslpath once, not at every check)
 var cheminsProjetsPilote sync.Map
 
-// journauxQuotaCompte: the cycle logs of the app's other projects (logs/projects.txt) run on the connection this
-// pilot uses: with a list of connections, only the cycles noted on it (their logs/connexions.json); with a single
+// journauxQuotaCompte: the cycle logs of the app's other projects (logs/projects.txt) run on the connection id: with a list of connections, only the cycles noted on it (their logs/connexions.json); with a single
 // connection, all of them.
-func (p *pilote) journauxQuotaCompte() []string {
+func (p *pilote) journauxQuotaCompte(id string) []string {
 	b, err := os.ReadFile(filepath.Join(p.kit, "logs", "projects.txt"))
 	if err != nil {
 		return nil
 	}
-	id, propres := p.connexionActuelle().ID, filepath.Clean(filepath.Join(p.etat, "logs"))
+	propres := filepath.Clean(filepath.Join(p.etat, "logs"))
 	var out []string
 	for _, d := range strings.Split(string(b), "\n") {
 		if d = strings.TrimSpace(d); d == "" {
@@ -1017,7 +1015,7 @@ func (p *pilote) journauxQuotaCompte() []string {
 		}
 		fs, _ := filepath.Glob(filepath.Join(logs, "cycle-*.jsonl"))
 		for _, f := range fs {
-			if id == "" || cycles[cleCycle(f)] == id {
+			if id == "" || connexionDuJournal(cycles, f) == id {
 				out = append(out, f)
 			}
 		}
@@ -1041,7 +1039,14 @@ func (p *pilote) seuilQuota() string {
 // depassementQuota: the limit of the connection in use (this project's, else Settings', reglesConnexion) its quota
 // now meets, nil when none.
 func (p *pilote) depassementQuota() *depassementQuota {
-	c := p.connexionActuelle()
+	p.connexionMu.Lock()
+	c, depuis := p.connexion, p.connexionDepuis
+	p.connexionMu.Unlock()
+	return p.depassementQuotaDe(c, depuis)
+}
+
+// depassementQuotaDe: depassementQuota of the connection c, from the logs written after depuis.
+func (p *pilote) depassementQuotaDe(c connexionClaude, depuis time.Time) *depassementQuota {
 	regles := reglesConnexion(filepath.Join(p.kit, "logs", "quota-arret.json"), p.projet, c.ID, c.SeuilPropre)
 	if len(regles) == 0 {
 		return nil
@@ -1051,19 +1056,16 @@ func (p *pilote) depassementQuota() *depassementQuota {
 	if c.ID != "" { // its own cycles on another key of the list report that key's quota (a pilot started again on a key moved first)
 		cycles := map[string]string{}
 		lireJSONFichier(fichierConnexionsCycles(logs), &cycles)
-		fs = slices.DeleteFunc(fs, func(f string) bool { return cycles[cleCycle(f)] != c.ID })
+		fs = slices.DeleteFunc(fs, func(f string) bool { return connexionDuJournal(cycles, f) != c.ID })
 	}
 	// the account's quota now: the newest report of any project on this connection, not this project's last one
 	// (stopped at 80 %, the window started again since: another project saw 2 %, this one must not stay blocked)
-	fs = append(fs, p.journauxQuotaCompte()...)
+	fs = append(fs, p.journauxQuotaCompte(c.ID)...)
 	type j struct {
 		f string
 		t time.Time
 	}
 	var js []j
-	p.connexionMu.Lock()
-	depuis := p.connexionDepuis
-	p.connexionMu.Unlock()
 	for _, f := range fs {
 		if st, err := os.Stat(f); err == nil && st.ModTime().After(depuis) { // another account's quota before
 			js = append(js, j{f, st.ModTime()})
@@ -1336,7 +1338,7 @@ func butJalonSerie(plan []byte, rapide bool, cadence string, tours int, langue s
 	if rapide {
 		check = "bash .athanor/check.sh has been run (its quick mode during the milestones, the full one in the final verification, as your fast-mode instructions say)"
 	}
-	return fmt.Sprintf("/goal Milestone %s of .athanor/PLAN.md is completed and verified according to your instructions: %s and its output, showing success, is displayed in this conversation; .athanor/PLAN.md ticks this milestone; .athanor/LOG.md has a new entry; git log shows the commit. If %s waits for a task of the user (athanor todo list), the first unticked milestone after it that does not wait takes its place; if %s is split into smaller milestones, the first one left takes its place; if every unticked milestone waits for the user, the goal is reached once athanor todo wait has run. If .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved). One milestone only: once it is ticked and committed the goal is reached, and the next one is left to the next cycle. Or stop after %d turns. %s", id, check, id, id, tours, langue)
+	return fmt.Sprintf("/goal Milestone %s of .athanor/PLAN.md is completed and verified according to your instructions: %s and its output, showing success, is displayed in this conversation; .athanor/PLAN.md ticks this milestone; .athanor/LOG.md has a new entry; git log shows the commit. If %s waits for a task of the user (athanor todo list), the first unticked milestone after it that does not wait takes its place; if %s is split into smaller milestones, the first one left takes its place; if every unticked milestone waits for the user, the goal is reached once athanor todo wait has run (athanor todo wait --until when it waits for a date). If .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved). One milestone only: once it is ticked and committed the goal is reached, and the next one is left to the next cycle. Or stop after %d turns. %s", id, check, id, id, tours, langue)
 }
 
 func (p *pilote) consignesCadrage(fermeture bool, limiteMin string) string {
