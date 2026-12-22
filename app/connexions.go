@@ -81,7 +81,7 @@ func budgetPropreAtteint(kit string, c connexionClaude) bool {
 
 // EtatConnexion: a connection at its limit until Jusqua (Unix seconds), and why. Seuil and Fenetre: the percent of the
 // window (five_hour, seven_day, modele) that marked it: a project whose own limit there is higher, or none, goes on with
-// it; 0, Claude's refusal or a spent budget: for every project.
+// it; 0, Claude's refusal (Fenetre: the window as Claude Code names it, when known) or a spent budget: for every project.
 type EtatConnexion struct {
 	Jusqua  int64  `json:"jusqua"`
 	Raison  string `json:"raison"`

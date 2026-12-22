@@ -763,6 +763,7 @@ func (p *pilote) basculer(jusqua int64, seuil int, fenetre, raison string) bool 
 		return false
 	}
 	marquerConnexion(p.kit, c.ID, jusqua, seuil, fenetre, raison)
+	p.noterSonde(c.ID) // known full right now: checked again later (sonderPleines)
 	p.relireConnexion()
 	p.connexionMu.Lock()
 	aLimite, suivante := p.connexionsALimite, p.connexion
@@ -796,6 +797,7 @@ func (p *pilote) attendreConnexionLibre() bool {
 	p.statut("All connections at their limit, resuming around " + quand)
 	for !fichierRegulierPilote(filepath.Join(p.etat, "STOP")) {
 		p.dormir(60)
+		p.sonderPleines(false)
 		p.relireConnexion()
 		p.connexionMu.Lock()
 		aLimite = p.connexionsALimite
@@ -1020,7 +1022,10 @@ func (p *pilote) journauxQuotaCompte() []string {
 			}
 		}
 	}
-	if id != "" && fichierRegulierPilote(fichierSondeQuota(p.kit, id)) { // Settings › AI › Refresh: its quota now
+	if id == "" { // no list: .env's subscription, under the id its quota is asked with
+		id = p.connexionSondee()
+	}
+	if id != "" && fichierRegulierPilote(fichierSondeQuota(p.kit, id)) { // Settings › AI › Refresh, sonderPleines: its quota now
 		out = append(out, fichierSondeQuota(p.kit, id))
 	}
 	return out
@@ -1105,6 +1110,7 @@ func (p *pilote) appliquerSeuilQuota() {
 				break
 			}
 			p.dormir(300)
+			p.sonderPleines(true)
 			if p.seuilQuota() == "" {
 				break
 			}

@@ -247,23 +247,47 @@ func (p *pilote) sonderQuotas() {
 	}
 	l := connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet))
 	cles := clesIntelligentes(p.kit, p.projet, l)
-	exe, err := os.Executable()
-	if len(cles) == 0 || err != nil {
+	if len(cles) == 0 {
 		return
 	}
+	quotas, limite := quotasParConnexion(p.kit, projetsQuotas(p.projet)), time.Now().Add(-time.Duration(q.SondeMin)*time.Minute)
+	faits, echecs := p.sonder(aSonder(l, cles, quotas, p.sondesQuota, limite))
+	if len(faits) > 0 {
+		p.log("Smart quota: quota checked on " + strings.Join(faits, ", ") + ".")
+	}
+	if len(echecs) > 0 {
+		p.log("Smart quota: could not check " + strings.Join(echecs, ", ") + "; the pilot goes on with what it knows.")
+	}
+}
+
+// sondeQuota: athanor quota probe on the connection id, what it printed and its code (a variable for the tests).
+var sondeQuota = func(id string) (string, int) {
+	exe, err := os.Executable()
+	if err != nil {
+		return err.Error(), 1
+	}
+	return sortieDe(2*time.Minute, exe, "quota", "probe", id)
+}
+
+// noterSonde: the quota of the connection id is known now: not asked again before the next interval.
+func (p *pilote) noterSonde(id string) {
 	if p.sondesQuota == nil {
 		p.sondesQuota = map[string]time.Time{}
 	}
-	quotas, limite := quotasParConnexion(p.kit, projetsQuotas(p.projet)), time.Now().Add(-time.Duration(q.SondeMin)*time.Minute)
+	p.sondesQuota[id] = time.Now()
+}
+
+// sonder: the quota of these subscriptions asked now, all at once: the names of those that answered, and the others
+// with why.
+func (p *pilote) sonder(l []ConnexionClaude) (faits, echecs []string) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var faits, echecs []string
-	for _, c := range aSonder(l, cles, quotas, p.sondesQuota, limite) {
-		p.sondesQuota[c.ID] = time.Now()
+	for _, c := range l {
+		p.noterSonde(c.ID)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sortie, code := sortieDe(2*time.Minute, exe, "quota", "probe", c.ID)
+			sortie, code := sondeQuota(c.ID)
 			mu.Lock()
 			defer mu.Unlock()
 			if code == 0 {
@@ -274,15 +298,95 @@ func (p *pilote) sonderQuotas() {
 		}()
 	}
 	wg.Wait()
-	if len(faits)+len(echecs) == 0 {
-		return
+	if len(l) > 0 {
+		oublierQuotasConnexions()
 	}
-	oublierQuotasConnexions()
-	if len(faits) > 0 {
-		p.log("Smart quota: quota checked on " + strings.Join(faits, ", ") + ".")
+	return faits, echecs
+}
+
+// ----------------------------------------------------------------------------- a quota back before its date
+
+// pasSondePleine: how often the quota of a subscription at its limit is asked again: Claude may give it back before
+// the date it announced (a reset, a larger plan).
+const pasSondePleine = 15 * time.Minute
+
+// quotaRevenu: a fresh report q says there is room again where the connection was at its limit: fenetre, the window
+// (five_hour, seven_day, seven_day_<model>, "modele" for every model's; "": not known, all of them), seuil its percent
+// (0: Claude's refusal).
+func quotaRevenu(q *EtatQuota, fenetre string, seuil int, maintenant int64) bool {
+	if q == nil || q.Statut == "rejected" {
+		return false
 	}
-	if len(echecs) > 0 {
-		p.log("Smart quota: could not check " + strings.Join(echecs, ", ") + "; the pilot goes on with what it knows.")
+	plein := float64(cmp.Or(seuil, 100)) / 100
+	// the account's own window left out of the report: Claude answered, so it is open
+	vue := seuil == 0 && (fenetre == "five_hour" || fenetre == "seven_day")
+	for _, f := range q.Fenetres {
+		if fenetre != "" && f.Nom != fenetre && !(fenetre == "modele" && strings.HasPrefix(f.Nom, "seven_day_")) {
+			continue
+		}
+		if f.Reinit > maintenant && (f.Utilisation == nil || *f.Utilisation >= plein) {
+			return false
+		}
+		vue = true
+	}
+	return vue
+}
+
+// connexionSondee: the id the quota of the connection in use is asked with ("" when it cannot be: an API key, Claude
+// Code's own sign-in). No list: .env's own, which the pilot runs on without an id.
+func (p *pilote) connexionSondee() string {
+	id := p.connexionActuelle().ID
+	for _, c := range connexionsEffectives(p.kit, p.origineConn) {
+		if c.Type == modeConnexionAbonnement && (id == "" || c.ID == id) {
+			return c.ID
+		}
+	}
+	return ""
+}
+
+// sonderPleines: the project's subscriptions marked at their limit, with attend the one in use too (the pilot waits for
+// it), asked again every pasSondePleine whatever the smart quota's settings; the probe lifts the mark (quotaSonde). A
+// refused session costs nothing. Several pilots share the reports: one asks for all.
+func (p *pilote) sonderPleines(attend bool) {
+	marques, enService, maintenant := lireEtatsConnexions(p.kit), "", time.Now()
+	if attend {
+		enService = p.connexionSondee()
+	}
+	var l []ConnexionClaude
+	for _, c := range connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet)) {
+		if c.Type != modeConnexionAbonnement || marques[c.ID].Jusqua <= maintenant.Unix() && c.ID != enService || maintenant.Sub(p.sondesQuota[c.ID]) < pasSondePleine {
+			continue
+		}
+		if st, err := os.Stat(fichierSondeQuota(p.kit, c.ID)); err == nil && maintenant.Sub(st.ModTime()) < pasSondePleine {
+			continue
+		}
+		l = append(l, c)
+	}
+	p.sonder(l)
+	apres := lireEtatsConnexions(p.kit)
+	for _, c := range l {
+		if marques[c.ID].Jusqua > maintenant.Unix() && apres[c.ID].Jusqua == 0 {
+			p.log("Quota of " + cmp.Or(c.Nom, c.ID) + " checked again: it has room before its announced reset, the pilot may use it again.")
+		}
+	}
+}
+
+// attendreReinit: Claude refused, the window typeLimite full: waits secondes for its reset, less when a check says it
+// has room again (or another connection is set: dormir).
+func (p *pilote) attendreReinit(secondes int, typeLimite string) {
+	id, debut := p.connexionSondee(), time.Now()
+	p.noterSonde(id)
+	fin := debut.Add(time.Duration(secondes*p.secondsPerMinute/60) * time.Second)
+	for time.Now().Before(fin) {
+		if p.dormir(60) {
+			return
+		}
+		p.sonderPleines(true)
+		f := fichierSondeQuota(p.kit, id)
+		if st, err := os.Stat(f); id != "" && err == nil && st.ModTime().After(debut) && quotaRevenu(quotaDuJournal(f), typeLimite, 0, time.Now().Unix()) {
+			p.log("Quota checked again: it has room before its announced reset, resuming.")
+			return
+		}
 	}
 }
 

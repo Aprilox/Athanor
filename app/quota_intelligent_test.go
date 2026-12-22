@@ -259,3 +259,72 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 		t.Fatalf("continu=2: %d", code)
 	}
 }
+
+// A fresh report frees a connection only where it was full.
+func TestQuotaRevenu(t *testing.T) {
+	const m = 1000
+	q := func(statut string, cinq, semaine, opus float64) *EtatQuota {
+		return &EtatQuota{Statut: statut, Fenetres: []FenetreQuota{{"five_hour", &cinq, m + 1}, {"seven_day", &semaine, m + 1}, {"seven_day_opus", &opus, m + 1}}}
+	}
+	for i, c := range []struct {
+		q       *EtatQuota
+		fenetre string
+		seuil   int
+		veut    bool
+	}{
+		{nil, "five_hour", 0, false},
+		{q("rejected", 0, 0, 0), "five_hour", 0, false},
+		{q("allowed", 0.1, 0.1, 1), "seven_day", 0, true},
+		{q("allowed", 0.1, 1, 0), "seven_day", 0, false},
+		{q("allowed", 0.1, 0.1, 1), "seven_day_opus", 0, false},
+		{q("allowed", 0.1, 0.1, 1), "", 0, false},
+		{q("allowed", 0.1, 0.1, 0.2), "", 0, true},
+		{q("allowed", 0.1, 0.8, 0), "seven_day", 80, false},
+		{q("allowed", 0.1, 0.79, 0), "seven_day", 80, true},
+		{q("allowed", 0.1, 0.1, 0.9), "modele", 80, false},
+		{&EtatQuota{Statut: "allowed", Fenetres: []FenetreQuota{{"five_hour", nil, m + 1}}}, "seven_day_opus", 0, false},
+		{&EtatQuota{Statut: "allowed", Fenetres: []FenetreQuota{{"five_hour", nil, m + 1}}}, "seven_day", 0, true},
+	} {
+		if got := quotaRevenu(c.q, c.fenetre, c.seuil, m); got != c.veut {
+			t.Errorf("%d: %v, want %v", i, got, c.veut)
+		}
+	}
+}
+
+// Every subscription at its limit for days, the quota given back meanwhile: the pilot asks and goes on, and a key just
+// asked is not asked again. Without a list, the wait after Claude's refusal ends the same way.
+func TestQuotaRendu(t *testing.T) {
+	p := essaiPiloteConnexion(t, "CLAUDE_CODE_OAUTH_TOKEN=jeton-un-0001\n")
+	p.secondsPerMinute = 1
+	ancien, demandes := sondeQuota, 0
+	t.Cleanup(func() { sondeQuota = ancien })
+	sondeQuota = func(id string) (string, int) { // as athanor quota probe does
+		demandes++
+		ecrireFichier(t, fichierSondeQuota(p.kit, id), `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"seven_day":{"utilization":0.02,"resetsAt":4102444800}}}}`, 0o644)
+		marquerConnexion(p.kit, id, 0, 0, "", "")
+		return "", 0
+	}
+	// no list
+	debut := time.Now()
+	id := p.connexionSondee()
+	go func() { // the interval gone by, as after 15 minutes
+		time.Sleep(200 * time.Millisecond)
+		ecrireFichier(t, fichierSondeQuota(p.kit, id), `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"seven_day":{"utilization":0.02,"resetsAt":4102444800}}}}`, 0o644)
+	}()
+	if p.attendreReinit(21600, "seven_day"); time.Since(debut) > 30*time.Second {
+		t.Fatal("waited for the announced date")
+	}
+	// a list, its only subscription marked for days
+	ecrireFichier(t, fichierConnexions(p.kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true}]}`, 0o600)
+	ecrireFichier(t, filepath.Join(p.kit, "logs", "quota-arret.json"), `{"seven_day":{"seuil":90,"action":"bascule"}}`, 0o644)
+	marquerConnexion(p.kit, "un", time.Now().Unix()+4*86400, 0, "seven_day", "refused")
+	p.relireConnexion()
+	debut = time.Now()
+	if !p.attendreConnexionLibre() || time.Since(debut) > 30*time.Second || demandes != 1 {
+		t.Fatalf("not back: %v, asked %d times", time.Since(debut), demandes)
+	}
+	marquerConnexion(p.kit, "un", time.Now().Unix()+4*86400, 0, "seven_day", "refused")
+	if p.sonderPleines(false); demandes != 1 {
+		t.Fatal("asked again within the interval")
+	}
+}

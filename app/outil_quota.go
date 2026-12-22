@@ -249,5 +249,8 @@ func quotaSonde(kit, id string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if e, marquee := lireEtatsConnexions(kit)[id]; marquee && quotaRevenu(quotaDuJournal(f), e.Fenetre, e.Seuil, time.Now().Unix()) {
+		marquerConnexion(kit, id, 0, 0, "", "") // back before the date it was marked until: every pilot may use it again
+	}
 	return 0
 }

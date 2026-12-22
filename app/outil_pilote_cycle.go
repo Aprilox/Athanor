@@ -2750,8 +2750,9 @@ func lancerPilote(args []string) int {
 			}
 		}
 
-		p.sonderQuotas()    // the smart quota's keys known before the choice (none when this project does not use it)
-		p.relireConnexion() // a token or a key changed in Settings: this cycle runs with it
+		p.sonderQuotas()       // the smart quota's keys known before the choice (none when this project does not use it)
+		p.sonderPleines(false) // a key marked full whose quota came back before its date
+		p.relireConnexion()    // a token or a key changed in Settings: this cycle runs with it
 		if !p.connexionPresente() {
 			if c := p.connexionActuelle(); c.ia() {
 				pb := "no key"
@@ -3424,7 +3425,7 @@ func lancerPilote(args []string) int {
 				if rq := entier64Pilote(repriseQuota, 0); rq > time.Now().Unix() {
 					jusqua = rq
 				}
-				if p.basculer(jusqua, 0, "", strings.TrimSpace("Claude refused, quota full "+typeLimite)) {
+				if p.basculer(jusqua, 0, typeLimite, strings.TrimSpace("Claude refused, quota full "+typeLimite)) {
 					break
 				}
 			}
@@ -3446,7 +3447,7 @@ func lancerPilote(args []string) int {
 				p.log(fmt.Sprintf("Quota of the account reached (%s): the fallback model shares it, pausing until about %s, then resuming automatically.", nomLim, reprise))
 				p.statut("Quota reached, resuming around " + reprise)
 				_ = os.WriteFile(filepath.Join(p.prive, "sonde_quota"), nil, 0o644)
-				p.dormir(attente)
+				p.attendreReinit(attente, typeLimite)
 			} else if p.fallbackModel != "" && p.modeleCycle != p.fallbackModel {
 				_ = os.WriteFile(filepath.Join(p.prive, "secours_jusqua"), []byte(strconv.FormatInt(time.Now().Unix()+int64(attente), 10)+"\n"), 0o644)
 				_ = os.WriteFile(filepath.Join(p.prive, "sonde_quota"), nil, 0o644)
@@ -3461,7 +3462,7 @@ func lancerPilote(args []string) int {
 				p.log(fmt.Sprintf("Quota reached: pausing until about %s, then resuming automatically.", reprise))
 				p.statut("Quota reached, resuming around " + reprise)
 				_ = os.WriteFile(filepath.Join(p.prive, "sonde_quota"), nil, 0o644)
-				p.dormir(attente)
+				p.attendreReinit(attente, typeLimite)
 			}
 		case "relais":
 			erreurs = 0

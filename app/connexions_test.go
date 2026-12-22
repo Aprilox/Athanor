@@ -199,8 +199,17 @@ func TestQuotaSonde(t *testing.T) {
 	t.Setenv("HOME", maison)
 	ecrireFichier(t, filepath.Join(kit, ".env"), "CLAUDE_AUTH=subscription\nCLAUDE_CODE_OAUTH_TOKEN=jeton-un-0001\nANTHROPIC_API_KEY=sk-ant-cle-0003\n", 0o600)
 	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"deux","type":"subscription","secret":"jeton-deux-0002","actif":false},{"id":"cle","type":"api","secret":"sk-ant-cle-0003","actif":true}]}`, 0o600)
+	marquerConnexion(kit, "deux", 4102444800, 0, "five_hour", "refused") // full until its date: Claude gave it back since
+	marquerConnexion(kit, "un", 4102444800, 0, "five_hour", "refused")
 	if c := quotaSonde(kit, "deux"); c != 0 {
 		t.Fatalf("code %d", c)
+	}
+	if m := lireEtatsConnexions(kit); m["deux"].Jusqua != 0 || m["un"].Jusqua == 0 {
+		t.Fatalf("the mark of the one asked lifted, only that one: %+v", m)
+	}
+	marquerConnexion(kit, "deux", 4102444800, 30, "five_hour", "threshold")
+	if c := quotaSonde(kit, "deux"); c != 0 || lireEtatsConnexions(kit)["deux"].Jusqua == 0 {
+		t.Fatal("33 %, over its limit of 30 %: still marked")
 	}
 	if b, _ := os.ReadFile(trace); !strings.HasPrefix(string(b), "jeton-deux-0002||-p ") || !strings.Contains(string(b), "--model haiku") {
 		t.Fatalf("the session: %q", b)
