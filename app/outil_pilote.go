@@ -945,12 +945,16 @@ func (p *pilote) planPret() bool {
 	return err == nil && reJalonToutPilote.Match(b)
 }
 
-func (p *pilote) jalonsPlan() int {
-	b, err := os.ReadFile(filepath.Join(p.etat, "PLAN.md"))
-	if err != nil {
-		return 0
+// planCadre: what the framing wrote, for the log: its milestones or, when the request is cut into stages, those of
+// the first one, and when the others are planned.
+func (p *pilote) planCadre() (jalons int, etapes string) {
+	b, _ := os.ReadFile(filepath.Join(p.etat, "PLAN.md"))
+	plan := analyserPlan(string(b))
+	_, jalons = progresEtape(plan)
+	if e, n := etapesPlan(plan); n > 0 {
+		etapes = fmt.Sprintf(" for stage %d of %d, each next stage planned in detail when the previous one is done", e, n)
 	}
-	return len(reJalonToutPilote.FindAll(b, -1))
+	return jalons, etapes
 }
 
 func journalQuotaPilote(chemin string) bool {

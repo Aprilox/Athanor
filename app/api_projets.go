@@ -48,6 +48,9 @@ type ProjetVue struct {
 	// a large request cut into stages: the stage under way, out of how many (etapesPlan)
 	Etape  int `json:"etape,omitempty"`
 	Etapes int `json:"etapes,omitempty"`
+	// what the pages show: the milestones done of that stage, out of its own (progresEtape)
+	EtapeFaits  int `json:"etape_faits,omitempty"`
+	EtapeJalons int `json:"etape_jalons,omitempty"`
 	// why its running pilot waits and until when (pourquoi.go); a pilot gone without a stop, and its last words
 	Raison        *MessageMoteur `json:"raison,omitempty"`
 	Reprise       string         `json:"reprise,omitempty"`
@@ -113,6 +116,7 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 			}
 		}
 		pv.Etape, pv.Etapes = etapesPlan(plan)
+		pv.EtapeFaits, pv.EtapeJalons = progresEtape(plan)
 		pv.Besoin = besoinProjet(pv)
 		s.surveillerRelance(p, pv.Actif) // "restart after the cycle" works for every project
 		s.changementsEnAttente(p, pv.Actif)

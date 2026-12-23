@@ -30,6 +30,8 @@ type VoieMission struct {
 	// Studio lane: the milestones done of the plan, the title of the one in progress, what the project lead does
 	Fait     int    `json:"fait,omitempty"`
 	Total    int    `json:"total,omitempty"`
+	Etape    int    `json:"etape,omitempty"` // a plan cut into stages: Fait and Total are the stage under way's
+	Etapes   int    `json:"etapes,omitempty"`
 	Titre    string `json:"titre,omitempty"`
 	Activite string `json:"activite,omitempty"`
 	Env      string `json:"env,omitempty"` // a Servers lane (M249): its "project/env", prepared once the project's plan exists

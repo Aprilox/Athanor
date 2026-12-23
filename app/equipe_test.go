@@ -224,12 +224,12 @@ func TestAgentDepuisLeChat(t *testing.T) {
 	if c, _ := appel(map[string]any{"index": 1, "agent": ag}); c != 400 {
 		t.Fatal("a second sub-agent of the same name")
 	}
-	ag.Consignes = "Model in Blender, export glTF, keep under 5k triangles."
+	ag.Consignes = "Model in Blender, export glTF with a preview image."
 	if c, v := appel(map[string]any{"index": 1, "ancien": "blender-artist", "agent": ag}); c != 200 {
 		t.Fatalf("change: %d %v", c, v)
 	}
 	l, _ = s.agentsDuProjet(a)
-	if len(l) != 1 || len(l[0].Projets) != 1 || !strings.Contains(l[0].Consignes, "5k") {
+	if len(l) != 1 || len(l[0].Projets) != 1 || !strings.Contains(l[0].Consignes, "preview image") {
 		t.Fatalf("after the change: %+v", l)
 	}
 }

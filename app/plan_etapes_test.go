@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,10 @@ func TestPlanEnEtapes(t *testing.T) {
 	if plan[2].ID != "S2" {
 		t.Fatalf("identifier: %q", plan[2].ID)
 	}
+	if plan[2].Titre != "S2: Stage 2/4 — The vault" || plan[2].Detail != "Goal: shared secrets" || plan[2].Acceptation != "the vault tests pass." ||
+		plan[3].Titre != "S3: Stage 3/4 — The bus" || plan[3].Detail != "" {
+		t.Fatalf("a stage's name: %+v", plan[2:4])
+	}
 	if e, n := etapesPlan(plan); e != 1 || n != 4 {
 		t.Fatalf("before any stage line: %d/%d", e, n)
 	}
@@ -32,6 +37,36 @@ func TestPlanEnEtapes(t *testing.T) {
 	// no total written: as many stages as lines, plus stage 1
 	if e, n := etapesPlan(analyserPlan("- [ ] M1 : a\n- [ ] S2: Stage 2 — b\n")); e != 1 || n != 2 {
 		t.Fatalf("without a total: %d/%d", e, n)
+	}
+
+	// the progress shown is the stage's own, its line never counted as one milestone
+	for _, x := range []struct {
+		plan         string
+		faits, total int
+	}{
+		{"", 0, 0},
+		{"- [x] M1 : a\n- [ ] M2 : b\n", 1, 2},
+		{"- [x] M1 : a\n- [ ] M2 : b\n- [ ] S2: Stage 2/3 — c\n- [ ] S3: Stage 3/3 — d\n", 1, 2},
+		{"- [x] M1 : a\n- [x] M2 : b\n- [ ] S2: Stage 2/3 — c\n- [ ] S3: Stage 3/3 — d\n", 2, 2},
+		{"- [x] M1 : a\n- [x] M2 : b\n- [x] S2: Stage 2/3 — c\n- [x] M3 : e\n- [ ] M4 : f\n- [ ] M5 : g\n- [ ] S3: Stage 3/3 — d\n", 1, 3},
+		{"- [x] M1 : a\n- [x] S2: Stage 2/2 — c\n- [x] M3 : e\n", 1, 1},
+		{"- [x] M1 : a\n- [x] S2: Stage 2/3 — c\n- [ ] S3: Stage 3/3 — d\n", 2, 3}, // nothing under the stage opened: the whole plan
+	} {
+		if f, n := progresEtape(analyserPlan(x.plan)); f != x.faits || n != x.total {
+			t.Errorf("progress of %q: %d/%d, expected %d/%d", x.plan, f, n, x.faits, x.total)
+		}
+	}
+
+	// the framing's line in the log
+	c := t.TempDir()
+	for plan, attendu := range map[string]string{
+		"- [ ] M1 : a\n- [ ] M2 : b\n": "2",
+		"- [ ] M1 : a\n- [ ] M2 : b\n- [ ] S2: Stage 2/3 — c\n- [ ] S3: Stage 3/3 — d\n": "2 for stage 1 of 3, each next stage planned in detail when the previous one is done",
+	} {
+		_ = os.WriteFile(filepath.Join(c, "PLAN.md"), []byte(plan), 0o644)
+		if n, e := (&pilote{etat: c}).planCadre(); fmt.Sprint(n)+e != attendu {
+			t.Errorf("framing: %d%s, expected %s", n, e, attendu)
+		}
 	}
 
 	// parallel mode: a stage line whose dependencies are met is still left to the lead

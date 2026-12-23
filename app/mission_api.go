@@ -98,11 +98,10 @@ func (s *Serveur) voiesEnDirect(m Mission) Mission {
 // avancementVoie: v's milestones done of p's plan, the title of milestone jalon in progress and, while its pilot
 // works, what the project lead does (activiteChef, as the home's Studio block).
 func (s *Serveur) avancementVoie(v *VoieMission, p Projet, jalon string) {
-	for _, j := range p.LirePlan() {
-		v.Total++
-		if j.Fait {
-			v.Fait++
-		}
+	plan := p.LirePlan()
+	v.Fait, v.Total = progresEtape(plan)
+	v.Etape, v.Etapes = etapesPlan(plan)
+	for _, j := range plan {
 		if v.Actuel == "travaille" && jalon != "" && v.Titre == "" && (jalon == j.ID || strings.HasPrefix(jalon, j.ID+" ")) {
 			v.Titre = strings.TrimLeft(strings.TrimPrefix(j.Titre, j.ID), " :")
 		}

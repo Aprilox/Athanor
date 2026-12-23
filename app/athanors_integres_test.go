@@ -19,7 +19,7 @@ func TestAthanorsIntegres(t *testing.T) {
 	a, _ := athanorTest(t, "PC")
 	clientsTest(t, srvB)
 	jeu := filepath.Join(t.TempDir(), "jeu")
-	ecrireFichier(t, filepath.Join(jeu, ".athanor", "PLAN.md"), "# Plan\n\n- [x] M1 : Level one\n- [ ] M2 : Level two\n", 0o644)
+	ecrireFichier(t, filepath.Join(jeu, ".athanor", "PLAN.md"), "# Plan\n\n- [x] M1 : Level one\n- [ ] M2 : Level two\n- [ ] S2: Stage 2/3 — More levels\n- [ ] S3: Stage 3/3 — The shop\n", 0o644)
 	b.mu.Lock()
 	b.config.Projets = []Projet{{Nom: "jeu", Dossier: jeu}}
 	b.mu.Unlock()
@@ -41,7 +41,8 @@ func TestAthanorsIntegres(t *testing.T) {
 	}
 	e := el[0]
 	if e.Titre != "jeu" || e.NomAthanor != "Atelier" || e.Distant != lb.ID || e.NomDistant != "jeu" || e.HorsLigne ||
-		e.Lien != "athanors/"+lb.ID+"/?projet=jeu#suivi" || e.Avancement == nil || e.Avancement.Fait != 1 || e.Avancement.Total != 2 {
+		e.Lien != "athanors/"+lb.ID+"/?projet=jeu#suivi" || e.Avancement == nil || e.Avancement.Fait != 1 || e.Avancement.Total != 2 ||
+		e.Avancement.EtapePlan != 1 || e.Avancement.EtapesPlan != 3 {
 		t.Fatalf("the element: %+v %+v", e, e.Avancement)
 	}
 	// the Studio counts it, the hub shows it to the window, never to a device that may not open that Athanor

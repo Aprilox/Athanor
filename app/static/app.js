@@ -32,7 +32,8 @@ function etatDuJalon(j, premierLibre) {
 }
 
 // the milestones the pilot adds itself when a delivered project resumes: said in the page's language (PREFIXES)
-const titrePlan = (s) => s.startsWith("Resume: ") ? t(s) : s;
+// and a stage line's "S2: Stage 2/5 — The vault" too
+const titrePlan = (s) => s.startsWith("Resume: ") ? t(s) : s.replace(/^S\d+\s*:\s*Stage\s+(\d+)\s*\/\s*(\d+)/i, (_, e, n) => t("Stage {0}/{1}", [e, n]));
 function titreJalon(texte) {
   if (!texte) return "";
   texte = texte.replace(/^- \[[ xX]\] +/, "");
@@ -48,7 +49,6 @@ function rendreJalon(j, etatJalon, compact) {
   const cle = "jalon:" + (j.id || j.titre), ouvert = etat.ouverts.has(cle);
   const peutEditer = !j.fait && !(etatJalon === "en-cours" && etat.vue && etat.vue.actif); // "next up" while stopped is still editable
   const details = ouvert ? `<div class="jalon-details">
-      ${j.etape && !j.fait ? `<div class="muet">${t("Next stage: planned in detail when the previous one is done.")}</div>` : ""}
       ${j.detail ? `<div>${md(j.detail)}</div>` : ""}
       ${j.fichiers ? `<div><span class="muet">${t("Files")}</span> <code>${h(j.fichiers)}</code></div>` : ""}
       ${j.depend && j.depend.length ? `<div><span class="muet">${t("Depends on")}</span> ${j.depend.map((d) => `<code>${h(d)}</code>`).join(" ")}</div>` : ""}
@@ -58,11 +58,17 @@ function rendreJalon(j, etatJalon, compact) {
         ${peutEditer ? `<button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="monter" title="${h(t("Move up"))}">${ic("haut")}</button><button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="descendre" title="${h(t("Move down"))}">${ic("descendre")}</button><button class="btn btn-petit btn-danger" data-jalon="${h(j.id)}" data-jalon-action="retirer">${t("Remove from the plan")}</button>` : `${j.fait ? `<button type="button" class="btn btn-petit" data-jalons="${h(j.id)}">${t("See its proofs")}</button>` : ""}<span class="muet petit">${j.fait ? t("Done: it stays in the plan.") : t("Being built: stop after the cycle to change it.")}</span>`}
       </div>` : ""}
     </div>` : "";
-  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${details}</div></li>`;
+  // said without a click: a plan that stops at one line a stage looks unfinished otherwise (not on the compact list, one line each)
+  const suite = j.etape && etatJalon === "a-faire" && (!compact || ouvert) ? `<div class="muet petit">${t("Next stage: planned in detail when the previous one is done.")}</div>` : "";
+  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${suite}${details}</div></li>`;
 }
 
 // A plan in stages (a large request): "Stage 2/5 · " before its progress, from the project's view.
 const texteEtape = (x) => x && x.etapes ? t("Stage {0}/{1}", [x.etape, x.etapes]) + " · " : "";
+// A project's progress: the milestones done of its stage under way, out of that stage's (its whole plan without stages, or
+// from an older Athanor).
+const progresPlan = (x) => x.etape_jalons ? [x.etape_faits || 0, x.etape_jalons] : [x.faits || 0, x.jalons || 0];
+const avancementPlan = (x) => { const [f, n] = progresPlan(x || {}); return n ? texteEtape(x) + t("{0} / {1} milestones done", [f, n]) : ""; };
 
 // The plan's list: the milestones the pilot archived (done long ago) are folded into one line that opens them.
 function listePlan(plan, compact) {
@@ -696,7 +702,6 @@ const TITRES_ARRET = { pause: "Paused", arret: "Project stopped", jalon: "Stoppe
 const avecRaison = (e, ...suite) => [e.raison ? texteMessage(e.raison) : "", ...suite].filter(Boolean).join(" · ");
 // 3.4.0: the header's line also says the key in use and how far the plan is
 const cleEnService = (v) => ((v.quotas_connexions || []).find((c) => c.utilisee) || {}).nom || "";
-const avancementPlan = (v) => { const l = v.plan || [], f = l.filter((j) => j.fait).length; return l.length ? t("{0} / {1} milestones done", [f, l.length]) : ""; };
 function phraseEtatSeule(v) {
   const e = v.etat || {};
   const reprise = e.reprise_prevue ? t("Resumes {0}", [e.reprise_prevue]) : "";
@@ -723,7 +728,7 @@ function phraseEtatSeule(v) {
   switch (e.phase) {
     // the pilot has just stopped (its last heartbeat is still recent): same wording as a stopped pilot
     case "arrete": return arrete();
-    case "travail": return { classe: "travaille", titre: e.ouvriers ? (e.ouvriers.trim().split(/\s+/).length === 1 ? t("One worker in parallel: {0}", [e.ouvriers.trim()]) : t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")])) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
+    case "travail": return { classe: "travaille", titre: e.ouvriers ? (e.ouvriers.trim().split(/\s+/).length === 1 ? t("One worker in parallel: {0}", [e.ouvriers.trim()]) : t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")])) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v.projet), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
     // the seconds of preparation before its first cycle (its tools, the connection): it is starting, not stopped
     case "demarrage": return { classe: "travaille", titre: t("Starting"), sous: t("Athanor prepares the cycle: Claude's tools, the connection, the plan.") };
     case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: avecRaison(e, t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle])) };
@@ -2286,7 +2291,9 @@ function rendreDepense(d) {
 // is anchored on the true count of the plan.
 const PAUSE_AV = 20 * 60000; // Progress: a gap between two cycles longer than this is a pause, not work
 function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
-  const total = plan.length;
+  // a stage still to plan (an "S3: Stage 3/5" line) is not a milestone: left out of the total, counted in the estimate
+  const etapes = plan.filter((j) => j.etape), aPlanifier = etapes.filter((j) => !j.fait).length;
+  const total = plan.length - aPlanifier;
   const lignes = stats.map((s) => ({ ...s, fin: new Date(s.horodatage).getTime() })).filter((s) => !isNaN(s.fin)).sort((a, b) => a.fin - b.fin);
   if (lignes.length < 2 || !total) return "";
   let precedent = "";
@@ -2323,12 +2330,11 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   const jalons = lignes.filter((s) => s.jalon).slice(-8);
   let eta = null, coutReste = null, heuresReste = null, finTc = null;
   const reste = total - faits;
-  // a stage still to plan (an "S3: Stage 3/5" line) becomes several milestones when it comes up: counted as many as the
-  // stages planned so far gave on average (stage 1, the framing's, has no line)
-  const etapes = plan.filter((j) => j.etape), aPlanifier = etapes.filter((j) => !j.fait).length;
+  // it becomes several milestones when it comes up: counted as many as the stages planned so far gave on average
+  // (stage 1, the framing's, has no line), and the cycle that plans it
   const parEtape = aPlanifier ? (plan.length - etapes.length) / (etapes.length - aPlanifier + 1) : 0;
-  const resteEstime = reste + aPlanifier * parEtape;
-  if (reste > 0 && jalons.length >= 2) {
+  const resteEstime = reste + aPlanifier * (parEtape + 1);
+  if (resteEstime > 0 && jalons.length >= 2) {
     const i0 = lignes.indexOf(jalons[0]);
     const t0 = i0 > 0 ? lignes[i0 - 1].tc : jalons[0].tc - (Number(jalons[0].minutes) || 0) * 60000;
     const parJalon = (jalons[jalons.length - 1].tc - t0) / jalons.length;
@@ -2398,7 +2404,7 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
       ${choisi.s.commit ? `<dt>${t("Commit")}</dt><dd><code>${h(choisi.s.commit)}</code></dd>` : ""}
       ${choisi.s.template ? `<dt>${t("Model")}</dt><dd>${h(choisi.s.template)}</dd>` : ""}</dl></div>`
     : infos.length ? `<p class="muet petit mt-1">${t("Click a point to see its milestone; then ‹ › (or the arrow keys) go from one milestone to the next.")}</p>` : "";
-  const resume = reste <= 0 ? t("Every milestone of the plan is done.")
+  const resume = resteEstime <= 0 ? t("Every milestone of the plan is done.")
     : eta ? t("At this pace, the last milestone around {0}: about {1} h of work and ≈ {2} $ more at list price.", [quandLisible(eta / 1000), heuresReste.toLocaleString(lang, { maximumFractionDigits: heuresReste < 10 ? 1 : 0 }), Math.round(coutReste)])
       + (aPlanifier ? " " + t("Each stage still to plan counted as about {0} milestones, as the stages planned so far.", [Math.round(parEtape)]) : "")
     : t("The estimate appears after two milestones.");
@@ -2465,7 +2471,7 @@ function ligneElement(e, modules) {
     <a class="cp-tete" href="${h(e.lien)}" title="${h(ou)}"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom">${h(e.titre)}</b><span class="pastille-module pastille-athanor"><span class="ico ico-athanors" aria-hidden="true"></span>${h(e.nom_athanor || "")}</span></a>
     <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, e.attente.args || []))}">${h(t(e.attente.raison, e.attente.args || []))}</span>` : `<span class="muet">${t(libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
-    ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
+    ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${a.total ? texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan }) : ""}${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
     ${boutonsDistant(e)}
   </div>`;
   }
@@ -2532,7 +2538,7 @@ function carteTel(nom, e, x) {
     : e.etat === "termine" ? lien("suivi", t("See"))
     : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
   return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}${e.occupe ? " occupe" : ""}" data-tel-projet="${h(nom)}">
-    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
+    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan })}${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
     <div class="el-etat petit">${etatTel}</div>
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
     ${tache}${accords}<div class="tel-boutons">${pilote}</div>
@@ -3230,7 +3236,7 @@ pages.suivi = async () => {
   if (!v.kit_installe || !v.projet || v.demande_vide) return rendreGuide(v) + (v.kit_installe && v.projet ? rendreBlocPCs(pcsDuProjet(v.projet.nom)) : "");
   const e = v.etat || {};
   const plan = v.plan || [];
-  const faits = plan.filter((j) => j.fait).length;
+  const faits = plan.filter((j) => j.fait).length, [etapeFaits, etapeJalons] = progresPlan(v.projet);
   const stats = v.stats || [];
   const somme = (k) => stats.reduce((a, s) => a + (Number(s[k]) || 0), 0);
   const cache = somme("cache_lu"), plein = somme("entree_tokens") + somme("cache_ecrit");
@@ -3243,7 +3249,7 @@ pages.suivi = async () => {
         ? t("Athanor {0} is installed and the app already uses it. This pilot keeps running on {1}, the version it started with, until it is started again: it then moves to {0} by itself (to do it now: Stop after cycle, then Start). Nothing to do, nothing is lost.", [h(v.version), h(v.version_pilote)])
         : t("Athanor {0} is installed and the app already uses it. This pilot keeps running on the version it started with until it is started again: it then moves to {0} by itself (to do it now: Stop after cycle, then Start). Nothing to do, nothing is lost.", [h(v.version)])}</p>` : ""}
       <dl class="fiche">
-        <dt>${t("Milestone")}</dt><dd>${e.jalon_en_cours ? `<b>${md(titreJalon(e.jalon_en_cours))}</b>${(() => { const j = plan.find((x) => x.titre === titreJalon(e.jalon_en_cours)); return j && j.detail ? `<div class="muet petit jalon-resume${etat.ouverts.has("jalon-resume") ? " deplie" : ""}" tabindex="0" role="button" aria-expanded="${etat.ouverts.has("jalon-resume")}" title="${h(t("See all"))}">${md(j.detail)}</div>` : ""; })()}` : "—"}</dd>
+        <dt>${t("Milestone")}</dt><dd>${e.jalon_en_cours ? `<b>${md(titreJalon(e.jalon_en_cours))}</b>${(() => { const j = plan.find((x) => titrePlan(x.titre) === titreJalon(e.jalon_en_cours)); return j && j.detail ? `<div class="muet petit jalon-resume${etat.ouverts.has("jalon-resume") ? " deplie" : ""}" tabindex="0" role="button" aria-expanded="${etat.ouverts.has("jalon-resume")}" title="${h(t("See all"))}">${md(j.detail)}</div>` : ""; })()}` : "—"}</dd>
         <dt>${t("Last commit, this computer")}</dt><dd class="muet">${h(e.dernier_commit || "—")}</dd>
         ${ligneGitHubSuivi(v.github, e.dernier_commit)}
         ${v.relais && !(v.jalons_deploiement || []).length ? `<dt>${t("Deployment")}</dt><dd class="relais-suivi">${ligneRelais(v.relais)}</dd>` : ""}
@@ -3262,7 +3268,7 @@ pages.suivi = async () => {
     ${blocJalonsDeploiement(v.jalons_deploiement)}
     ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
     <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${faits ? `<button type="button" class="btn btn-petit" data-jalons="">${t("Milestones and proofs")}</button>` : ""}${plan.length ? boutonDefil("plan") : ""}</div>
-      ${plan.length ? `<div class="barre"><i style="width:${(faits / plan.length) * 100}%"></i></div><div class="muet petit">${texteEtape(v.projet)}${t("{0} / {1} milestones done", [faits, plan.length])}</div>
+      ${plan.length ? `<div class="barre"><i style="width:${etapeJalons ? (etapeFaits / etapeJalons) * 100 : 0}%"></i></div><div class="muet petit">${avancementPlan(v.projet)}</div>
       <ul class="plan">${listePlan(plan, false)}</ul>`
         : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>`}
     </div></div>
@@ -5779,7 +5785,8 @@ const LIGNES_PILOTE = ["=== Athanor starting ===", "Helpers: Go ({0}).", "Skills
   "Cycle {0}: Claude is working with {1}, framing (time box {2} min) (log: {3})", "Cycle {0}: Claude is working with {1}, framing (log: {2})",
   "Cycle {0}: Claude is working with {1} (log: {2})", "Cycle {0}: Claude is working (log: {1})",
   "Ponytail {0} on: Claude builds each milestone with the smallest complete change (never less than the request and the plan). Settings: PONYTAIL.",
-  "Framing done in {0} min: {1} milestones in the plan.", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
+  "Framing done in {0} min: {1} milestones in the plan.", "Framing done in {0} min: {1} milestones for stage {2} of {3}, each next stage planned in detail when the previous one is done.",
+  "Framing time box reached: the plan as it stands goes ahead ({0} milestones for stage {1} of {2}, each next stage planned in detail when the previous one is done).", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
   "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Full check (about {0} min): asked in this cycle, the last one ended at {1}.", "Full check (about {0} min): not asked in this cycle, the quick check closes the milestone (the full one again from {1}).", "No network ({0} out of reach): the pilot looks every minute and resumes as soon as it is back.", "The network is back: the pilot resumes.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
   "Cycle {0} finished without a new commit ({1}/{2}).",
   "DONE: the project is ready in its folder, its report in .athanor/FINAL_REPORT.md. To go on: add a request or a note, then start again.", "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
@@ -6907,7 +6914,7 @@ function carteMesa(c, v) {
 function projetMesa(x) {
   const b = besoinProjet(x), jalon = x.actif ? x.jalon_titre || x.jalon : "";
   return `<li><span class="dot ${classePhase(x)}" aria-hidden="true"></span><span class="mesa-projet-nom">${h(x.nom)}</span>
-    <span class="muet petit">${x.jalons ? h(t("{0} / {1} milestones done", [x.faits || 0, x.jalons])) : ""}</span>
+    <span class="muet petit">${h(avancementPlan(x))}</span>
     <span class="petit mesa-projet-etat ${b ? "attention" : "muet"}">${h(b ? b.texte : phraseProjet(x))}${jalon ? ` · ${md(jalon)}` : ""}</span></li>`;
 }
 // its settings: its projects among this Athanor's (athanors_integres.go), then who may open it (folded: one line with
@@ -8446,7 +8453,7 @@ function cadreMission(m) {
     <div class="ligne m0 tuile-tete"><h3 class="m0 croit" id="mis-t-${id}">${h(m.phrase.split("\n")[0].slice(0, 120))}</h3><span class="badge ${cl}">${t(lib)}</span></div>
     ${taches && m.planif && !a.total ? `<p class="petit m0">${t("Planning the milestones…")}</p>` : ""}
     ${perdue || taches && !a.total ? "" : `<div class="mis-progres" role="progressbar" aria-label="${h(t("Progress"))}" aria-valuemin="0" aria-valuemax="${a.total || 0}" aria-valuenow="${a.fait || 0}"><span style="width:${pct}%"></span></div>
-    <p class="petit m0">${a.total ? h(t("{0}: {1}", [t("Milestones"), a.fait + "/" + a.total])) : t("The plan is being written")}${a.titre ? " · " + h(a.titre) : ""}</p>
+    <p class="petit m0">${a.total ? texteEtape(a) + h(t("{0}: {1}", [t("Milestones"), a.fait + "/" + a.total])) : t("The plan is being written")}${a.titre ? " · " + h(a.titre) : ""}</p>
     ${a.activite && actif ? `<p class="muet petit m0">${h(a.activite)}</p>` : ""}`}
     ${taches && (m.jalons_serveurs || []).length ? jalonsServeursMission(m) : ""}
     ${m.statut === "attente" ? `<p class="petit m0"><a href="#approbations">${t("Accept or refuse its plan on the Approvals page")}</a></p>` : ""}

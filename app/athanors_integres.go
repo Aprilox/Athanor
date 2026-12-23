@@ -66,6 +66,9 @@ func (s *Serveur) elementsAthanorsIntegres() []ElementHub {
 			Distant: x.l.ID, NomDistant: p.Nom, NomAthanor: x.nom, HorsLigne: !x.enLigne, Avancement: &Avancement{Texte: "No plan yet"}}
 		if p.Jalons > 0 && p.Faits >= 0 && p.Faits <= p.Jalons {
 			e.Avancement = &Avancement{Fait: p.Faits, Total: p.Jalons, Texte: "{0} / {1} milestones done", Etape: "Milestone {0}/{1}"}
+			if p.EtapeJalons > 0 && p.EtapeFaits >= 0 && p.EtapeFaits <= p.EtapeJalons {
+				e.Avancement.Fait, e.Avancement.Total, e.Avancement.EtapePlan, e.Avancement.EtapesPlan = p.EtapeFaits, p.EtapeJalons, p.Etape, p.Etapes
+			}
 		}
 		switch {
 		case e.HorsLigne:

@@ -93,6 +93,11 @@ type ProjetAthanor struct {
 	Jalons     int    `json:"jalons,omitempty"`
 	Besoin     string `json:"besoin,omitempty"`
 	PourVous   int    `json:"pour_vous,omitempty"`
+	// its stage under way (none from an older Athanor)
+	Etape       int `json:"etape,omitempty"`
+	Etapes      int `json:"etapes,omitempty"`
+	EtapeFaits  int `json:"etape_faits,omitempty"`
+	EtapeJalons int `json:"etape_jalons,omitempty"`
 }
 
 // EnfantAthanor: an Athanor the linked one opens itself (and this one may open through it).
@@ -246,7 +251,8 @@ func (s *Serveur) resumeMoi() ResumeAthanor {
 			r.Actifs++
 		}
 		r.Liste = append(r.Liste, ProjetAthanor{Nom: p.Nom, Actif: p.Actif, Phase: p.Phase, Arret: p.Arret, Jalon: p.Jalon, JalonTitre: p.JalonTitre,
-			Faits: p.Faits, Jalons: p.Jalons, Besoin: p.Besoin, PourVous: p.PourVous})
+			Faits: p.Faits, Jalons: p.Jalons, Besoin: p.Besoin, PourVous: p.PourVous,
+			Etape: p.Etape, Etapes: p.Etapes, EtapeFaits: p.EtapeFaits, EtapeJalons: p.EtapeJalons})
 	}
 	return r
 }

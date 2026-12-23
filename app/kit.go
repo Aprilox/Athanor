@@ -633,6 +633,12 @@ func decouperJalon(ligne string) Jalon {
 			j.Titre, j.Detail = strings.TrimSpace(ligne[:i]), strings.TrimSpace(ligne[i+len(" — "):])
 		}
 	}
+	// a stage line keeps its name ("S2: Stage 2/5 — The vault"): cut at its dash, only its number was left
+	if reEtapePlan.MatchString(ligne) {
+		if nom, reste, _ := strings.Cut(j.Detail, ". "); nom != "" && len(nom) <= 100 {
+			j.Titre, j.Detail = j.Titre+" — "+nom, strings.TrimSpace(reste)
+		}
+	}
 	for _, m := range []string{"Acceptation :", "Acceptation:", "Acceptance:", "Acceptance :", "Critère :", "Critères :"} {
 		if i := strings.Index(j.Detail, m); i >= 0 {
 			j.Acceptation = strings.TrimSpace(j.Detail[i+len(m):])
@@ -791,6 +797,34 @@ func etapesPlan(plan []Jalon) (int, int) {
 		return 0, 0
 	}
 	return faites + 1, max(total, lignes+1)
+}
+
+// progresEtape: the milestones done of the stage under way, out of all of its own: those after the last ticked
+// stage line and before the next one, the stage lines themselves left out (a whole stage is not one milestone).
+// The whole plan when it has no stage, or when nothing is written yet under the stage just opened.
+func progresEtape(plan []Jalon) (faits, total int) {
+	for _, j := range plan {
+		if j.Etape && !j.Fait {
+			break
+		}
+		if j.Etape {
+			faits, total = 0, 0
+			continue
+		}
+		total++
+		if j.Fait {
+			faits++
+		}
+	}
+	if total > 0 {
+		return faits, total
+	}
+	for _, j := range plan {
+		if j.Fait {
+			faits++
+		}
+	}
+	return faits, len(plan)
 }
 
 func analyserPlan(texte string) []Jalon {

@@ -3313,13 +3313,14 @@ func lancerPilote(args []string) int {
 			sansProgres = 0
 			_ = os.Remove(filepath.Join(p.prive, "cadrage_fin"))
 			_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
+			jalons, etapes := p.planCadre()
 			if strings.Contains(motifArret, "framing time box") {
 				dep := entierPilote(lireTexteCourt(filepath.Join(p.prive, "cadrage_depasse")), 0) + 1
 				_ = os.WriteFile(filepath.Join(p.prive, "cadrage_depasse"), []byte(strconv.Itoa(dep)+"\n"), 0o644)
-				p.log(fmt.Sprintf("Framing time box reached: the plan as it stands goes ahead (%d milestones).", p.jalonsPlan()))
+				p.log(fmt.Sprintf("Framing time box reached: the plan as it stands goes ahead (%d milestones%s).", jalons, etapes))
 			} else {
 				_ = os.Remove(filepath.Join(p.prive, "cadrage_depasse"))
-				p.log(fmt.Sprintf("Framing done in %d min: %d milestones in the plan.", (time.Now().Unix()-debutCycleTime.Unix())/60, p.jalonsPlan()))
+				p.log(fmt.Sprintf("Framing done in %d min: %d milestones%s.", (time.Now().Unix()-debutCycleTime.Unix())/60, jalons, firstNonEmpty(etapes, " in the plan")))
 			}
 			etatCycle = "cadre"
 		} else if issueCadrage == "a_conclure" {

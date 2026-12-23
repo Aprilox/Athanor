@@ -158,6 +158,9 @@ func (a *appTUI) ligneElementTUI(e *ecranT, x, y, l, lt, lm int, el ElementHub, 
 		j, quoi := "", strings.Join(slices.DeleteFunc([]string{el.Activite, t(el.Action)}, func(s string) bool { return s == "" }), ", ")
 		if av := el.Avancement; av != nil && av.Total > 0 && av.Etape != "" {
 			j = t(av.Etape, min(av.Fait+1, av.Total), av.Total)
+			if av.EtapesPlan > 0 {
+				j = t("Stage {0}/{1}", av.EtapePlan, av.EtapesPlan) + " · " + j
+			}
 		}
 		switch {
 		case j != "" && quoi != "":
