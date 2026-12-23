@@ -577,7 +577,7 @@ async function annoncerFins(v) {
   if (!p) return;
   finsAnnoncees.add(p.nom + "|" + p.fin.cle);
   const livre = p.fin.livre || /^DONE/.test(p.fin.message || "");
-  const texte = livre ? t("The deliverable and the final report are in the project folder.")
+  const texte = livre ? t("The project is ready in its folder, with its final report.")
     : /^Maximum duration reached/.test(p.fin.message || "") ? t("It reached its work time limit (in Settings, or in Manage › Working mode for this project). The work in progress is in the project folder: raise the limit or choose Unlimited, then start it again.")
     : t(p.fin.message || "");
   toast((livre ? t("“{0}” is finished", [p.nom]) : t("The pilot of “{0}” has stopped", [p.nom])) + ". " + texte, livre ? "ok" : "", 15000);
@@ -702,7 +702,7 @@ function phraseEtatSeule(v) {
   const reprise = e.reprise_prevue ? t("Resumes {0}", [e.reprise_prevue]) : "";
   // no saved work yet: the project was never started, so "resume" would mislead a newcomer
   // paused or stopped now (relais.pause): the deployment is held too, and the screen says so
-  const termine = { classe: "", titre: t("Project finished"), sous: t("The deliverable and the final report are in the project folder. To go on, add a request or a note, then Start.") };
+  const termine = { classe: "", titre: t("Project finished"), sous: t("The project is ready in its folder, with its final report. To go on, add a request or a note, then Start.") };
   // M315: which stop it was (the owner's choice, api_projets.go), a finished project never "stopped", and a click on Start shows at once
   const arrete = () => {
     const a = (v.projet || {}).arret;
@@ -3256,7 +3256,7 @@ pages.suivi = async () => {
       </div>
       <details class="plus-options"><summary>${t("More options")}</summary><div class="ligne m0">
         <button class="btn btn-petit" data-ouvrir="atelier">${t("Workshop (.athanor)")}</button>
-        <button class="btn btn-petit" data-ouvrir="deliverable">${t("Deliverable")}</button></div></details>
+        ${v.livrable ? `<button class="btn btn-petit" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}</div></details>
     </div>
     ${blocJournee(v.journee)}
     ${blocJalonsDeploiement(v.jalons_deploiement)}
@@ -5465,7 +5465,7 @@ pages.livraison = async () => {
     <div class="ligne livraison-tete"><h2 class="m0">${h(t("Delivery {0}", [x.n]))}</h2><span class="badge ok">${t("delivered")}</span>${x.n > 1 ? `<span class="badge badge-relivraison">${t("redelivery")}</span>` : ""}
       <span class="espace"></span><span class="muet petit">${h(dateLivraison(x.le, true))}${x.commit ? " · " + h(t("commit {0}", [x.commit.slice(0, 7)])) : ""}</span></div>
     ${banniereAlertes(alertes)}<div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
-    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>
+    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>${etat.vue.livrable ? `<button type="button" class="btn" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>
       ${url ? `<span class="muet petit">${h(enLigne.a_la_livraison ? t("{0}, deployed at this delivery", [hote]) : t("{0}, commit {1} online", [hote, String(enLigne.commit || "").slice(0, 7)]))}</span>` : ""}</div>
     ${section(t("In short"), s.bref)}${section(t("How to launch and test"), s.lancer, true)}
     ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n, carte)}</section>` : ""}
@@ -5782,7 +5782,8 @@ const LIGNES_PILOTE = ["=== Athanor starting ===", "Helpers: Go ({0}).", "Skills
   "Framing done in {0} min: {1} milestones in the plan.", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
   "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Full check (about {0} min): asked in this cycle, the last one ended at {1}.", "Full check (about {0} min): not asked in this cycle, the quick check closes the milestone (the full one again from {1}).", "No network ({0} out of reach): the pilot looks every minute and resumes as soon as it is back.", "The network is back: the pilot resumes.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
   "Cycle {0} finished without a new commit ({1}/{2}).",
-  "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
+  "DONE: the project is ready in its folder, its report in .athanor/FINAL_REPORT.md. To go on: add a request or a note, then start again.", "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
+  "Files of the project that name .athanor/ ({0}): {1}. Check that they work without that folder.",
   "Pilot stopped.", "Stop requested (STOP file).", "The pilot stays on standby. To stop it: stop",
   "REQUEST.md has changed: Claude will take it into account on the next cycle.", "Request done: moving on to {0} (queue: {1} remaining).",
   "You answered {0} task(s): Claude checks them first.", "Waiting for you: {0} task(s) on the For you page. The pilot resumes as soon as you answer one.",

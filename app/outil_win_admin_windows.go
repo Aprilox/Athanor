@@ -346,7 +346,7 @@ func pareFeuAdmin(kit string, noter func(string)) {
 	for _, d := range append([]string{filepath.Join(kit, "tools", "windows")}, func() []string {
 		var l []string
 		for _, p := range projetsAdmin(kit) {
-			l = append(l, filepath.Join(p, "deliverable"))
+			l = append(l, filepath.Join(p, ".athanor", "deliverable"), filepath.Join(p, "deliverable"))
 		}
 		return l
 	}()...) {

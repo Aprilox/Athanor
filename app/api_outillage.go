@@ -557,7 +557,9 @@ func (s *Serveur) apiOuvrir(w http.ResponseWriter, r *http.Request) {
 		chemins["log"] = p.PiloteLog()
 		chemins["demande"] = p.Demande()
 		chemins["attente"] = p.FileAttente()
-		chemins["deliverable"] = filepath.Join(p.Dossier, "deliverable")
+		if d := dossierLivrable(p.Dossier); d != "" {
+			chemins["deliverable"] = d
+		}
 	}
 	ch, ok := chemins[c.Quoi]
 	if !ok {

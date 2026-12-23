@@ -99,7 +99,7 @@ Without a folder, the commands use `projet` in Athanor's folder. The request is 
 - `.athanor/STATE.json`: phase, cycle, model, current milestone, planned resume; `stats.tsv`: one line per cycle.
 - `.athanor/PLAN.md`, `LOG.md`; `pilot.log` (cycles, quotas, fallbacks); `logs/` (raw log of each cycle); `logs/phases.tsv` (each change of the pilot's phase with its reason, weeks of them: the Overview's *Today*, the quota waits of *Progress* and the line that says why the pilot waits).
 - `.athanor/jalons/`: the proofs of *Milestones and proofs*, one `<id>.json` per milestone done (its figures, what changed) and its before/after screens in `<id>/avant/` and `<id>/apres/`, taken from the check's screenshots (8 at most per milestone, the images of the last 30 milestones kept).
-- At the end: `.athanor/FINAL_REPORT.md`, `TEST_GUIDE.md`, and the deliverable in `deliverable/`. Each delivery is kept in `.athanor/done/livraisons/` (`N.md`, its report, and `N.json`, its date, commit and figures), read by the *Delivery* tab.
+- At the end: `.athanor/FINAL_REPORT.md`, `TEST_GUIDE.md`, and, for a program, the executable or the archive in `.athanor/deliverable/` (never in git; a project that already had a `deliverable/` folder in git keeps it). Before delivering, Claude clones the project without the workshop, then installs, builds and tests it there. Each delivery is kept in `.athanor/done/livraisons/` (`N.md`, its report, and `N.json`, its date, commit and figures), read by the *Delivery* tab.
 - In Athanor's folder: `logs/` (repairs, sandbox test, `TODO_FOR_YOU.md`; the quota files above, and in `quota-sondes/` the quotas read by *Refresh the quotas* and the quick check).
 
 ---

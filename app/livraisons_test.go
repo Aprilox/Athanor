@@ -208,3 +208,52 @@ func TestAlertesRapport(t *testing.T) {
 		t.Fatalf("no alert: %d %d", n, a)
 	}
 }
+
+// The deliverable: in the workshop, else at the project's root as older projects keep it, never an empty folder.
+func TestDossierLivrable(t *testing.T) {
+	d := t.TempDir()
+	atelier, racine := filepath.Join(d, ".athanor", "deliverable"), filepath.Join(d, "deliverable")
+	if err := os.MkdirAll(atelier, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if x := dossierLivrable(d); x != "" {
+		t.Fatalf("an empty folder: %q", x)
+	}
+	ecrireEssai(t, filepath.Join(racine, "old.zip"), "x")
+	if x := dossierLivrable(d); x != racine {
+		t.Fatalf("an older project: %q", x)
+	}
+	ecrireEssai(t, filepath.Join(atelier, "app.zip"), "x")
+	if x := dossierLivrable(d); x != atelier {
+		t.Fatalf("the workshop first: %q", x)
+	}
+}
+
+// The files git follows that name the workshop, the shared workshop and an old deliverable apart.
+func TestCitentAtelier(t *testing.T) {
+	p := depotLivraisonEssai(t)
+	if l := citentAtelier(p.Dossier); l != nil {
+		t.Fatalf("a clean project: %q", l)
+	}
+	for _, f := range []string{"README.md", "tests/un é.txt", "deliverable/a.txt", ".athanor/PLAN.md"} {
+		ecrireEssai(t, filepath.Join(p.Dossier, filepath.FromSlash(f)), "bash .athanor/check.sh\n")
+	}
+	gitEssai(t, p.Dossier, "add", "-A", "-f")
+	ecrireEssai(t, filepath.Join(p.Dossier, "untracked.txt"), ".athanor/\n")
+	if l := citentAtelier(p.Dossier); !slices.Equal(l, []string{"README.md", "tests/un é.txt"}) {
+		t.Fatalf("%q", l)
+	}
+}
+
+// The instructions: the deliverable in the workshop, its command in the project, the proof from a clone.
+func TestConsignesLivrable(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "template", "CLAUDE.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{"**The project never needs the workshop.**", "`.athanor/deliverable/` (never in git)", "the command that makes it is in the project", "While it fails, the project is not delivered."} {
+		if !strings.Contains(string(b), x) {
+			t.Errorf("the template misses %q", x)
+		}
+	}
+}

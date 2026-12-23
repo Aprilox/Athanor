@@ -1867,7 +1867,7 @@ The user chose **automation**: this project carries out the tasks of ` + "`.atha
 
 - **Nothing is fixed.** Never change the code, the configuration or the data of what you work on to repair what you find, even an obvious bug, unless the request asks for that change by name. Everything that goes wrong, is buggy, does not work as it should or is hard to understand goes into the report.
 - **The report is the deliverable**: the one the request names (its file, its place, its form); with none named, ` + "`REPORT.md`" + ` at the root of the project, in the request's language. Each finding says how serious it is, where, the steps to see it again, what was expected and what happened. Complete it after every task, never only at the end.
-- **A milestone is a task.** The framing plans the request's tasks in the order they need (one task, or a few related ones a session can carry out, per milestone), not product phases: no skeleton, no complete slice, no polish, no ` + "`deliverable/`" + `, no ` + "`TEST_GUIDE.md`" + `. ` + "`.athanor/docs/REQUIREMENTS.md`" + ` lists the tasks and what the report must say, ` + "`ARCHITECTURE.md`" + ` what exists and how the tasks reach it (addresses, accounts, tools). The last milestone rereads the whole report (complete, clear, nothing found left out), puts back what the request asks to put back, then writes ` + "`.athanor/FINAL_REPORT.md`" + ` with ` + "`STATUS: DONE`" + `.
+- **A milestone is a task.** The framing plans the request's tasks in the order they need (one task, or a few related ones a session can carry out, per milestone), not product phases: no skeleton, no complete slice, no polish, no ` + "`.athanor/deliverable/`" + `, no proof from a clone, no ` + "`TEST_GUIDE.md`" + `. ` + "`.athanor/docs/REQUIREMENTS.md`" + ` lists the tasks and what the report must say, ` + "`ARCHITECTURE.md`" + ` what exists and how the tasks reach it (addresses, accounts, tools). The last milestone rereads the whole report (complete, clear, nothing found left out), puts back what the request asks to put back, then writes ` + "`.athanor/FINAL_REPORT.md`" + ` with ` + "`STATUS: DONE`" + `.
 - **The check** (` + "`.athanor/check.sh`" + `, with its ` + "`quick`" + ` mode) checks only what the tasks need: what you work on answers, the tools are there, the report exists. Never a build or a test suite of the project unless the request asks for one.
 - **Each task ends with a commit** of the report and of what the request asked the task to change, nothing else: the pilot counts a task as done by its commit.
 - **What you create or change to carry out the tasks** (test accounts, orders, data, settings) is noted in ` + "`.athanor/LOG.md`" + ` as you go. When the request asks to put things back as they were, take a backup before the first task changes anything (a database dump, a copy of the files, into ` + "`.athanor/`" + `), restore it in the last milestone, then check that nothing of the tasks is left.
@@ -2732,6 +2732,9 @@ func lancerPilote(args []string) int {
 				// 3.3.7: kept before anything reopens it (the Delivery tab; the same report is kept once)
 				if archiverLivraison(p.projet, int64(p.travail/time.Second), time.Now(), false) {
 					p.log("Delivery kept: the Delivery tab shows it.")
+					if l := citentAtelier(p.projet); len(l) > 0 {
+						p.log("Files of the project that name .athanor/ (" + strconv.Itoa(len(l)) + "): " + strings.Join(l[:min(len(l), 5)], ", ") + ". Check that they work without that folder.")
+					}
 				}
 				reprise := p.prochaineDemande() || p.rouvrirApresLivraison()
 				// delivered (the Delivery tab, the phone); nothing else to do: its CI followed until it ends, a request
@@ -2748,7 +2751,7 @@ func lancerPilote(args []string) int {
 					noterLivraison(p.projet) // what this delivery was made against: the next start compares with it
 					_ = os.Remove(filepath.Join(p.etat, "auto"))
 					p.etatPhase = "termine" // M275b: ended on its own after a cycle (not "entre_cycles"): the hub and the missions read it
-					p.terminer("DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.")
+					p.terminer("DONE: the project is ready in its folder, its report in .athanor/FINAL_REPORT.md. To go on: add a request or a note, then start again.")
 				}
 			}
 		}

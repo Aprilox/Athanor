@@ -37,7 +37,7 @@ The line at the top of the project says why and until when: a full quota window 
 <details>
 <summary><b>Where is my delivered project?</b></summary>
 
-In its folder (*Open the folder*), with the deliverable in `deliverable/` when there is one. The *Delivery* tab (in *More*) reads the final report for you: the alerts to read first, the figures, *In short*, *How to launch and test* with a *Copy* button for each command, *What was built*, then *See online* when the project is deployed and *Full report*. Every delivery is kept (Delivery 1, 2…) in `.athanor/done/livraisons/`, and a project reopened later says what changed since the previous one.
+In its folder (*Open the folder*), ready to use: `.athanor/`, the workshop, can be deleted. An executable or an archive, when there is one, is in `.athanor/deliverable/` (*Deliverable* button of the *Delivery* tab): copy it elsewhere before deleting the workshop, or build it again with the command of the project's README. The *Delivery* tab (in *More*) reads the final report for you: the alerts to read first, the figures, *In short*, *How to launch and test* with a *Copy* button for each command, *What was built*, then *See online* when the project is deployed and *Full report*. Every delivery is kept (Delivery 1, 2…) in `.athanor/done/livraisons/`, and a project reopened later says what changed since the previous one.
 </details>
 
 <details>

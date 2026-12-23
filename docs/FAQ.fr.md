@@ -37,7 +37,7 @@ La ligne en haut du projet dit pourquoi et jusqu'à quand : une fenêtre de quot
 <details>
 <summary><b>Où est mon projet livré ?</b></summary>
 
-Dans son dossier (*Ouvrir le dossier*), avec le livrable dans `deliverable/` s'il y en a un. L'onglet *Livraison* (dans *Plus*) vous lit le rapport final : les alertes à lire d'abord, les chiffres, *En bref*, *Comment lancer et tester* avec un bouton *Copier* pour chaque commande, *Ce qui a été construit*, puis *Voir en ligne* quand le projet est déployé et *Rapport complet*. Chaque livraison est gardée (Livraison 1, 2…) dans `.athanor/done/livraisons/`, et un projet rouvert plus tard dit ce qui a changé depuis la précédente.
+Dans son dossier (*Ouvrir le dossier*), prêt à l'emploi : `.athanor/`, l'atelier, peut être supprimé. Un exécutable ou une archive, s'il y en a, est dans `.athanor/deliverable/` (bouton *Livrable* de l'onglet *Livraison*) : copiez-le ailleurs avant de supprimer l'atelier, ou reconstruisez-le avec la commande du README du projet. L'onglet *Livraison* (dans *Plus*) vous lit le rapport final : les alertes à lire d'abord, les chiffres, *En bref*, *Comment lancer et tester* avec un bouton *Copier* pour chaque commande, *Ce qui a été construit*, puis *Voir en ligne* quand le projet est déployé et *Rapport complet*. Chaque livraison est gardée (Livraison 1, 2…) dans `.athanor/done/livraisons/`, et un projet rouvert plus tard dit ce qui a changé depuis la précédente.
 </details>
 
 <details>

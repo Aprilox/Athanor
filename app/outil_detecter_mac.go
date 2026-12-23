@@ -69,7 +69,7 @@ func lignesMac(l func(string), ue, blender, sdk, jdk, roblox, xcode, godot strin
 	if ue != "" {
 		l("- **Unreal Engine**: " + path.Base(ue))
 		l("  - `\"" + ue + "/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" Game.uproject`: the editor; add `-ExecCmds=\"...\" -unattended -nullrhi` for commandlets and tests without a window")
-		l("  - `\"" + ue + "/Engine/Build/BatchFiles/RunUAT.sh\" BuildCookRun -project=$PWD/Game.uproject -platform=Mac -clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory=deliverable`: Mac game")
+		l("  - `\"" + ue + "/Engine/Build/BatchFiles/RunUAT.sh\" BuildCookRun -project=$PWD/Game.uproject -platform=Mac -clientconfig=Shipping -build -cook -stage -pak -archive \"-archivedirectory=$PWD/.athanor/deliverable\"`: Mac game")
 		if os.Getenv("UNREAL_MCP") == "1" {
 			l("  - **Unreal MCP active**: `mcp__unreal__*` tools when the editor is open (the pilot opens it before each cycle if a .uproject exists)")
 		}

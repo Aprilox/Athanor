@@ -435,7 +435,7 @@ func detecter(kitArg string) error {
 			l("- **Unreal Engine**: " + path.Base(ue))
 			l("  - `unreal-editor [--wait-mcp] Game.uproject`: opens the editor (window) without blocking")
 			l("  - `unreal-cmd Game.uproject -ExecCmds=\"...\" -unattended -nullrhi`: commandlets and tests without a window")
-			l("  - `unreal-uat BuildCookRun -project=Game.uproject -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory=deliverable`: Windows game (`-platform=Android -cookflavor=ASTC` for Android)")
+			l("  - `unreal-uat BuildCookRun -project=Game.uproject -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -archive \"-archivedirectory=$PWD/.athanor/deliverable\"`: Windows game (`-platform=Android -cookflavor=ASTC` for Android)")
 			if os.Getenv("UNREAL_MCP") == "1" {
 				l("  - **Unreal MCP active**: `mcp__unreal__*` tools when the editor is open (the pilot opens it before each cycle if a .uproject exists)")
 			}

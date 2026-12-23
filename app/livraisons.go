@@ -64,6 +64,27 @@ func fichierReouverture(dossier string) string {
 	return filepath.Join(dossierLivraisons(dossier), "reouverture.json")
 }
 
+// dossierLivrable: the project's folder of built files to hand over (an executable, an archive): in the workshop,
+// or at the project's root as before; "" when neither holds anything.
+func dossierLivrable(dossier string) string {
+	for _, d := range []string{filepath.Join(dossier, ".athanor", "deliverable"), filepath.Join(dossier, "deliverable")} {
+		if es, err := os.ReadDir(d); err == nil && len(es) > 0 {
+			return d
+		}
+	}
+	return ""
+}
+
+// citentAtelier: the files git follows that name the workshop (the project must work without it); the workshop
+// shared on GitHub and an old deliverable apart.
+func citentAtelier(dossier string) []string {
+	out := sortieGit(dossier, "-c", "core.quotepath=off", "grep", "-lIF", "-e", ".athanor/", "--", ".", ":!.athanor", ":!deliverable")
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
+}
+
 // lireLivraisons: the kept deliveries, the first first.
 func lireLivraisons(dossier string) []Livraison {
 	es, _ := os.ReadDir(dossierLivraisons(dossier))

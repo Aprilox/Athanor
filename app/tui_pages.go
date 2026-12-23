@@ -388,7 +388,7 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		}
 		return t("Connection problem"), t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once."), p.erreur
 	case "termine":
-		return t("Project finished"), t("The deliverable and the final report are in the project folder. To go on, add a request or a note, then Start."), p.ok
+		return t("Project finished"), t("The project is ready in its folder, with its final report. To go on, add a request or a note, then Start."), p.ok
 	}
 	if e.Etat != "" {
 		return t(e.Etat), t("cycle {0}", e.Cycle), p.ok
