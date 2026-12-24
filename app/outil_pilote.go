@@ -59,7 +59,10 @@ type pilote struct {
 	maxCyclesWithoutProgress, maxTurnsPerCycle, framingMaxMin           int
 	relayContextK, idleMaxMin, cycleMaxMin, watchInterval               int
 	secondsPerMinute                                                    int
-	reouvertures                                                        int // a delivered project reopened by this run (livraison.go)
+	reouvertures                                                        int      // a delivered project reopened by this run (livraison.go)
+	notesLues                                                           []string // the notes this cycle reads (remarques.go)
+	notesPlan                                                           string   // the plan before it
+	notesCadrage                                                        bool
 	closeAfterMilestone, stayAliveAtEnd, keepAwake                      string
 	model, fallbackModel, effort, subagentModel, framingModel           string
 	workerModel, cheapModel, language, phraseLangue                     string
@@ -423,11 +426,22 @@ func (p *pilote) synchroniserDemande() {
 	nouveau := hex.EncodeToString(sum[:])
 	shaFile := filepath.Join(p.prive, "demande.sha")
 	ancien := lireTexteCourt(shaFile)
+	attendues, retirees := p.suivreNotes(nouveau == ancien)
+	fChange := filepath.Join(p.etat, "REQUEST_CHANGED")
 	if nouveau != ancien {
 		_ = os.WriteFile(shaFile, []byte(nouveau+"\n"), 0o644)
-		if ancien != "" {
-			_ = os.WriteFile(filepath.Join(p.etat, "REQUEST_CHANGED"), []byte(time.Now().Format("2006-01-02 15:04")+"\n"), 0o644)
+		// ancien "": the first time on this computer; a project with its plan still has its notes to read
+		if ancien != "" || attendues && p.planPret() {
+			if !fichierRegulierPilote(fChange) { // kept as it is otherwise: it may tell a withdrawn note
+				_ = os.WriteFile(fChange, []byte(time.Now().Format("2006-01-02 15:04")+"\n"), 0o644)
+			}
 			p.log("REQUEST.md has changed: Claude will take it into account on the next cycle.")
+		}
+	}
+	if len(retirees) > 0 {
+		if f, err := os.OpenFile(fChange, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			_, _ = fmt.Fprintf(f, "\nThe user withdrew these notes from .athanor/REQUEST.md:\n- %s\n", strings.Join(retirees, "\n- "))
+			f.Close()
 		}
 	}
 }

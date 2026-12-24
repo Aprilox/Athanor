@@ -372,6 +372,8 @@ n=$(( n + 1 ))
 echo "$n" > "$ETAT/appel_test_n"
 if grep -q "^- \\[ \\] Resume: what changed in .athanor/REQUEST.md" "$ETAT/PLAN.md" && grep -q "New in REQUEST.md: .*dark mode" "$ETAT/PLAN.md"; then
   echo "$n reprise" >> "$ETAT/appels_vus"
+  echo "- [ ] M2 : Dark mode" >> "$ETAT/PLAN.md"
+  rm -f "$ETAT/REQUEST_CHANGED"
 else
   echo "$n" >> "$ETAT/appels_vus"
 fi
@@ -932,7 +934,7 @@ func TestBancPilote(t *testing.T) {
 		sorties = append(sorties, out)
 		verifier(vus() == "1" && strings.Contains(out, "To go on: add a request or a note"), "nothing new: %q", vus())
 		// 3. a note: the pilot reopens the project, Claude takes it up, delivers again
-		if err := p.AjouterRemarque("Add a dark mode", "## Notes", "(notes)"); err != nil {
+		if err := p.AjouterRemarque("Add a dark mode", "## Notes along the way", "(notes)"); err != nil {
 			t.Fatal(err)
 		}
 		out = executerPilote(t, binTemp, kit, projet, fakeClaude, nil)
@@ -940,6 +942,11 @@ func TestBancPilote(t *testing.T) {
 		plan, _ := os.ReadFile(filepath.Join(p.Atelier(), "PLAN.md"))
 		verifier(vus() == "1\n2 reprise" && projetLivre(p) && strings.Contains(out, "Delivered project reopened: REQUEST.md changed"), "the note: %q", vus())
 		verifier(strings.Contains(string(plan), "- [x] Resume: what changed in .athanor/REQUEST.md"), "plan: %q", plan)
+		l := p.remarquesDe(lireTexte(p.Demande()))
+		verifier(len(l) == 1 && l[0].Etat == "lue" && l[0].Effet == "ajout" && slices.Equal(l[0].Jalons, []string{"M2"}), "the note followed: %+v", l)
+		if _, err := p.changerRemarque(l[0].ID, "", true); err != nil { // withdrawn: the delivered project is not reopened for it (4.)
+			t.Fatal(err)
+		}
 		// 4. again nothing new
 		sorties = append(sorties, executerPilote(t, binTemp, kit, projet, fakeClaude, nil))
 		verifier(vus() == "1\n2 reprise", "after the second delivery: %q", vus())

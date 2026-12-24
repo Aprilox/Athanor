@@ -738,6 +738,18 @@ details[open] summary { margin-bottom: 10px; }
 @media (max-width: 560px) { .facons { grid-auto-flow: row; } .role { grid-template-columns: 80px minmax(0, 1fr); } .role > span:last-child:not(:empty) { grid-column: 2; } }
 .plan li.etape:not(.coche) .jalon-ico { color: var(--accent); }
 .plan .jalon-corps { min-width: 0; flex: 1; }
+/* a note along the way, waiting on the plan (remarques.go) */
+.plan li.remarque { background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1px dashed var(--accent); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.plan li.remarque .jalon-ico { color: var(--accent); }
+.rq-texte { font-weight: 600; overflow-wrap: anywhere; }
+.rq-outils { display: flex; gap: 4px; flex: none; }
+.rq-badge { color: var(--accent); }
+/* Skills & MCP: the project, above the three tabs */
+.bloc-ext-projet { margin-bottom: 14px; }
+.bloc-ext-projet .ext-projet { margin-top: 0; }
+:root .flux .carte-demande.rq-attente, :root .flux .carte-demande.rq-lecture { border: 1px dashed var(--accent); }
+.carte-demande.rq-attente .num, .carte-demande.rq-lecture .num { color: var(--accent); }
+.carte-demande.rq-lue .num { color: var(--ok); }
 .plan li[data-jalon-cle], .plan li[data-plan-archives] { cursor: pointer; }
 .plan li.plan-archives .jalon-titre { color: var(--muted); }
 .plan li[data-jalon-cle]:hover .jalon-titre { color: var(--accent); }

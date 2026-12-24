@@ -536,40 +536,6 @@ func (p Projet) ReordonnerFile(ordre []string) error {
 
 func DateCourte() string { return time.Now().Format("2006-01-02 15h04") }
 
-// AjouterRemarque adds a timestamped note in the notes section of REQUEST.md
-// (created if absent, in the current language; every variant of the heading is recognised).
-func (p Projet) AjouterRemarque(texte, marque, aide string) error {
-	b, _ := os.ReadFile(p.Demande())
-	s := string(b)
-	ligne := "- " + DateCourte() + " : " + strings.ReplaceAll(strings.TrimSpace(texte), "\n", " ") + "\n"
-	i := -1
-	for _, m := range marqueursRemarques() {
-		if k := strings.Index(s, m); k >= 0 {
-			i = k
-			break
-		}
-	}
-	if i < 0 {
-		s += "\n\n" + marque + "\n" + aide + "\n\n" + ligne
-		return os.WriteFile(p.Demande(), []byte(s), 0o644)
-	}
-	pos := i + strings.Index(s[i:], "\n") + 1
-	for pos < len(s) { // skip the help line in parentheses and the blank line after it
-		fin := strings.Index(s[pos:], "\n")
-		if fin < 0 {
-			break
-		}
-		l := strings.TrimSpace(s[pos : pos+fin])
-		if strings.HasPrefix(l, "(") || l == "" {
-			pos += fin + 1
-			continue
-		}
-		break
-	}
-	s = s[:pos] + ligne + s[pos:]
-	return os.WriteFile(p.Demande(), []byte(s), 0o644)
-}
-
 // ----------------------------------------------------------------------------- plan
 
 // Jalon: a checkable line of the plan. Claude writes "M1 : Title — detail… Acceptance: criterion" on a

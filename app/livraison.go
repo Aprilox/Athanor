@@ -155,6 +155,7 @@ func nouveauDepuisLivraison(projet string) NouveauLivraison {
 		if act.Reponses != e.Reponses {
 			n.Reponses = nbReponses
 		}
+		n.ajouterNotes(projet)
 		return n
 	}
 	// delivered before the record existed: the files' dates (a minute's margin: a merge writes them together)
@@ -173,7 +174,21 @@ func nouveauDepuisLivraison(projet string) NouveauLivraison {
 		n.Plan = nonCochees
 	}
 	n.Reponses = nbReponses
+	n.ajouterNotes(projet)
 	return n
+}
+
+// ajouterNotes: a note written while the last cycle was delivering is newer than what Claude read, whatever the dates
+// and the fingerprint say.
+func (n *NouveauLivraison) ajouterNotes(projet string) {
+	l := notesNonLues(Projet{Dossier: projet})
+	if len(l) == 0 {
+		return
+	}
+	n.Demande = true
+	if len(n.Ajouts) == 0 {
+		n.Ajouts = l[:min(len(l), 30)]
+	}
 }
 
 // raisonsReouverture: the reasons, in English (the pilot's log and the final report).

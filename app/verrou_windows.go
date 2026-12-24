@@ -14,7 +14,7 @@ func verrouillerFichier(chemin string) (func(), error) {
 	if st, err := os.Lstat(chemin); err == nil && st.Mode()&os.ModeSymlink != 0 {
 		return nil, os.ErrPermission
 	}
-	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_RDWR, 0o644) // not O_APPEND alone: Windows refuses to lock a file opened for appending only
 	if err != nil {
 		return nil, err
 	}

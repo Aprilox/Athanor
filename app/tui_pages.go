@@ -347,6 +347,15 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		if e.Modele != "" {
 			sous = append(sous, e.Modele)
 		}
+		attente := 0
+		for _, r := range v.Remarques {
+			if r.Etat != "lue" {
+				attente++
+			}
+		}
+		if attente > 0 {
+			sous = append(sous, tuiPluriel(t, attente, "1 note waiting for Claude", "{0} notes waiting for Claude"))
+		}
 		if v.Eco {
 			sous = append(sous, t("eco mode"))
 		}

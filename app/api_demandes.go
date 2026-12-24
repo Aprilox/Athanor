@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -105,7 +106,7 @@ func (s *Serveur) apiDemandes(w http.ResponseWriter, r *http.Request) {
 	if att == nil {
 		att = []DemandeAttente{}
 	}
-	s.ecrireJSON(w, map[string]any{"demande": string(b), "attente": att, "faites": faites, "plan": p.LirePlan()})
+	s.ecrireJSON(w, map[string]any{"demande": string(b), "attente": att, "faites": faites, "plan": p.LirePlan(), "remarques": p.remarquesDe(string(b))})
 }
 
 func (s *Serveur) apiAjouterDemande(w http.ResponseWriter, r *http.Request) {
@@ -191,9 +192,12 @@ func (s *Serveur) apiSupprimerDemande(w http.ResponseWriter, r *http.Request) {
 
 func (s *Serveur) apiRemarque(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Texte string `json:"texte"`
+		Texte  string   `json:"texte"`
+		Pieces []string `json:"pieces"` // files already sent (api_pieces.go, "remarque"): named in the note, they go with it
 	}
-	if err := lireCorps(r, &c); err != nil || strings.TrimSpace(c.Texte) == "" {
+	err := lireCorps(r, &c)
+	bonnes := !slices.ContainsFunc(c.Pieces, func(x string) bool { return !rePieceNote.MatchString(x) })
+	if err != nil || !bonnes || strings.TrimSpace(c.Texte) == "" && len(c.Pieces) == 0 {
 		s.erreur(w, http.StatusBadRequest, "Missing text")
 		return
 	}
@@ -201,7 +205,8 @@ func (s *Serveur) apiRemarque(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := p.AjouterRemarque(c.Texte, libelle(s.langue(), "remarques"), libelle(s.langue(), "remarques_aide")); err != nil {
+	texte := noteAvecPieces(strings.TrimSpace(c.Texte), []MessageChat{{Role: "vous", Pieces: c.Pieces}}, s.langue())
+	if err := p.AjouterRemarque(texte, libelle(s.langue(), "remarques"), libelle(s.langue(), "remarques_aide")); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -231,7 +236,8 @@ func (s *Serveur) apiEcrireDemande(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = os.MkdirAll(p.Atelier(), 0o755)
-	if err := os.WriteFile(p.Demande(), []byte(c.Texte), 0o644); err != nil {
+	// through the notes' record: a note typed here by hand waits for Claude like the others
+	if err := avecNotes(p, func(string, []noteDemande, *registreNotes) (string, error) { return c.Texte, nil }); err != nil {
 		s.erreur(w, http.StatusInternalServerError, err.Error())
 		return
 	}

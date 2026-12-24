@@ -488,6 +488,8 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/demandes/ordre", s.garde(false, s.apiOrdreDemandes))
 	mux.HandleFunc("DELETE /api/demandes/{fichier}", s.garde(false, s.apiSupprimerDemande))
 	mux.HandleFunc("POST /api/remarque", s.garde(false, s.apiRemarque))
+	mux.HandleFunc("PUT /api/remarque/{id}", s.garde(false, s.apiChangerRemarque))
+	mux.HandleFunc("DELETE /api/remarque/{id}", s.garde(false, s.apiChangerRemarque))
 	mux.HandleFunc("GET /api/modeles", s.garde(false, s.apiModeles))
 	mux.HandleFunc("POST /api/quota/arret", s.garde(false, s.apiReglesQuota))
 	mux.HandleFunc("GET /api/connexions", s.garde(false, s.apiConnexions))

@@ -140,6 +140,7 @@ type EtatVue struct {
 	Etat        *Etat           `json:"etat"`
 	Contexte    int64           `json:"contexte"`
 	Plan        []Jalon         `json:"plan"`
+	Remarques   []Remarque      `json:"remarques,omitempty"` // the notes the plan shows (remarques.go)
 	Attente     int             `json:"attente"`
 	PourVous    int             `json:"pour_vous"`
 	Livraisons  int             `json:"livraisons"`                  // the deliveries kept (livraisons.go): the Delivery tab's count
@@ -348,6 +349,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		}
 		b, err := os.ReadFile(p.Demande())
 		vue.DemandeVide = err != nil || demandeVide(string(b))
+		vue.Remarques = remarquesDuPlan(p.remarquesDe(string(b)), vue.Plan)
 	}
 	s.ecrireJSON(w, vue)
 }

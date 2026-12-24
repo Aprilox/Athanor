@@ -60,7 +60,9 @@ function rendreJalon(j, etatJalon, compact) {
     </div>` : "";
   // said without a click: a plan that stops at one line a stage looks unfinished otherwise (not on the compact list, one line each)
   const suite = j.etape && etatJalon === "a-faire" && (!compact || ouvert) ? `<div class="muet petit">${t("Next stage: planned in detail when the previous one is done.")}</div>` : "";
-  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${suite}${details}</div></li>`;
+  const note = !j.fait && !compact && j.id && ((etat.vue || {}).remarques || []).find((r) => (r.jalons || []).includes(j.id));
+  const deNote = note ? `<div class="rq-badge petit" title="${h(note.texte)}">${ic("crayon")} ${note.avec ? t("added by your notes") : t("added by your note")}</div>` : "";
+  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${deNote}${suite}${details}</div></li>`;
 }
 
 // A plan in stages (a large request): "Stage 2/5 · " before its progress, from the project's view.
@@ -70,14 +72,81 @@ const texteEtape = (x) => x && x.etapes ? t("Stage {0}/{1}", [x.etape, x.etapes]
 const progresPlan = (x) => x.etape_jalons ? [x.etape_faits || 0, x.etape_jalons] : [x.faits || 0, x.jalons || 0];
 const avancementPlan = (x) => { const [f, n] = progresPlan(x || {}); return n ? texteEtape(x) + t("{0} / {1} milestones done", [f, n]) : ""; };
 
+// The notes along the way (remarques.go), on the plan until Claude has read them, and all of them on Requests.
+// when Claude reads one that waits: from what the pilot is doing
+function quandRemarque(v) {
+  const e = v.etat || {};
+  if (!v.actif) return (v.projet || {}).livre ? t("the project is delivered: Start reopens it with this note") : t("Claude reads it when you start the pilot");
+  if (v.arret_demande && v.arret_demande !== "relance") return t("the pilot is stopping: Claude reads it at the next start");
+  if (!(v.plan || []).length) return t("Claude reads it at the next cycle, once the plan is written");
+  if (e.phase === "travail") {
+    if ((e.ouvriers || "").trim()) return t("Claude reads it once the milestones being built in parallel are done");
+    const id = (e.jalon_en_cours || "").match(/^[A-Za-z]+\d+[A-Za-z0-9._-]*/);
+    return id ? t("Claude reads it at the next cycle, normally right after {0}", [h(id[0])]) : t("Claude reads it at the next cycle");
+  }
+  return e.reprise_prevue ? t("Claude reads it as soon as the pilot resumes ({0})", [h(e.reprise_prevue)]) : t("Claude reads it at the next cycle");
+}
+// what the plan became once it was read
+function effetRemarque(r) {
+  const quoi = { ajout: t("{0} added to the plan", [(r.jalons || []).map(h).join(", ")]), adapte: t("plan adapted"), inchange: t("plan unchanged, Claude takes it into account"), cadrage: t("the plan was written with it") }[r.effet] || "";
+  return [quoi, r.avec && r.effet !== "cadrage" ? tn(r.avec, "read together with another note", "read together with {0} other notes", [r.avec]) : ""].filter(Boolean).join(" · ");
+}
+const etatRemarque = (r, v) => r.etat === "attente" ? `<b>${t("Waiting")}</b> · ${quandRemarque(v)}`
+  : r.etat === "lecture" ? `<b>${t("Claude is reading it")}</b> · ${t("cycle {0}", [r.cycle])}`
+  : [`<b>${r.effet === "ajout" || r.effet === "adapte" ? t("Taken into account") : t("Read by Claude")}</b>${r.cycle ? " · " + t("cycle {0}", [r.cycle]) : ""}`, effetRemarque(r)].filter(Boolean).join(" · ");
+const outilsRemarque = (r) => `<div class="rq-outils">${r.etat === "attente" ? `<button type="button" class="btn btn-petit" data-rq="modifier" data-rq-id="${h(r.id)}" title="${h(t("Change the note"))}" aria-label="${h(t("Change the note"))}">${ic("crayon")}</button>` : ""}<button type="button" class="btn btn-petit btn-danger" data-rq="retirer" data-rq-id="${h(r.id)}" title="${h(t("Remove the note"))}" aria-label="${h(t("Remove the note"))}">${ic("croix")}</button></div>`;
+const corpsRemarque = (r, v) => etat.rqModif && etat.rqModif.id === r.id && r.etat === "attente"
+  ? `<textarea id="rq-texte" rows="3" aria-label="${h(t("Change the note"))}">${h(etat.rqModif.texte)}</textarea><div class="ligne m0 mt-1"><button type="button" class="btn btn-petit btn-primaire" data-rq="enregistrer" data-rq-id="${h(r.id)}">${t("Save")}</button><button type="button" class="btn btn-petit" data-rq="annuler">${t("Cancel")}</button></div>`
+  : `<div class="rq-texte">${md(r.texte.replaceAll("`.athanor/attachments/request/", "`"))}</div><div class="muet petit">${etatRemarque(r, v)}</div>`;
+const ligneRemarque = (r, v) => `<li class="remarque"><span class="jalon-ico">${ic(r.etat === "lecture" ? "lecture" : "crayon")}</span><div class="jalon-corps"><div class="muet petit">${t("Your note")}</div>${corpsRemarque(r, v)}</div>${etat.rqModif && etat.rqModif.id === r.id ? "" : outilsRemarque(r)}</li>`;
+function blocRemarques(l, v) {
+  if (!l.length) return "";
+  const carte = (r) => `<div class="carte-demande rq-carte rq-${r.etat}"><div class="num">${ic(r.etat === "lue" ? "ok" : r.etat === "lecture" ? "lecture" : "attente")}</div><div class="corps">${corpsRemarque(r, v)}</div>${etat.rqModif && etat.rqModif.id === r.id ? "" : outilsRemarque(r)}</div>`;
+  const ouvertes = l.filter((r) => r.etat !== "lue"), lues = l.filter((r) => r.etat === "lue"), vues = lues.slice(0, 5), avant = lues.slice(5);
+  return `<div class="bloc"><h2>${t("Your notes")}</h2><div class="flux">${[...ouvertes, ...vues].map(carte).join("")}</div>
+    ${avant.length ? `<details class="plus-options"><summary>${tn(avant.length, "1 older note", "{0} older notes", [avant.length])}</summary><div class="flux">${avant.map(carte).join("")}</div></details>` : ""}</div>`;
+}
+async function actionRemarque(quoi, id) {
+  const l = [...((etat.vue || {}).remarques || []), ...(etat.rqListe || [])], r = l.find((x) => x.id === id);
+  if (quoi === "modifier" && r) { etat.rqModif = { id, texte: r.texte }; await rendrePage(); const z = $("#rq-texte"); if (z) { z.focus(); z.setSelectionRange(z.value.length, z.value.length); } return; }
+  if (quoi === "annuler") { etat.rqModif = null; document.activeElement.blur(); return rendrePage(); }
+  const chemin = "remarque/" + encodeURIComponent(id), projet = etat.projet;
+  const lue = () => confirmer(t("Claude has already read this note. It leaves the request, and Claude adapts the plan at its next cycle; what is already built stays. Remove it?"), { ok: t("Remove"), danger: true });
+  let rep = null;
+  if (quoi === "enregistrer") rep = await action(api(chemin, "PUT", { texte: $("#rq-texte").value }, projet));
+  else {
+    let vue = !!r && r.etat !== "attente";
+    if (!(await (vue ? lue() : confirmer(t("Remove this note? Claude has not read it yet."), { ok: t("Remove"), danger: true })))) return;
+    try { rep = await api(chemin + (vue ? "?confirme=1" : ""), "DELETE", undefined, projet); toast(messageDe(rep), "ok"); } catch (e) {
+      // read between the page and the click: the owner decides again, knowing it
+      if ((e.data || {}).erreur_key !== "Claude has read this note meanwhile.") toast(e.message, "erreur");
+      else if (await lue()) rep = await action(api(chemin + "?confirme=1", "DELETE", undefined, projet));
+    }
+  }
+  if (rep) etat.rqModif = null;
+  document.activeElement.blur();
+  await rafraichir(); rendrePage();
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-rq]"); if (b && !b.disabled) { b.disabled = true; actionRemarque(b.dataset.rq, b.dataset.rqId).finally(() => { b.disabled = false; }); } });
+document.addEventListener("input", (ev) => { if (ev.target.id === "rq-texte" && etat.rqModif) etat.rqModif.texte = ev.target.value; });
+
 // The plan's list: the milestones the pilot archived (done long ago) are folded into one line that opens them.
 function listePlan(plan, compact) {
   let premier = true;
   const archives = plan.filter((j) => j.archive), reste = plan.filter((j) => !j.archive);
   const ouvert = etat.ouverts.has("plan:archives");
-  const ligne = (j) => rendreJalon(j, etatDuJalon(j, () => premier ? (premier = false, true) : false), compact);
+  const etats = new Map(), v = etat.vue || {};
+  const ligne = (j) => { const e = etatDuJalon(j, () => premier ? (premier = false, true) : false); etats.set(j, e); return rendreJalon(j, e, compact); };
   const tete = archives.length ? `<li class="coche plan-archives" data-plan-archives><span class="jalon-ico">${ic("ok")}</span><div class="jalon-corps"><div class="jalon-titre">${tn(archives.length, "1 milestone done earlier", "{0} milestones done earlier", [archives.length])}<span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div></div></li>` : "";
-  return tete + (ouvert ? archives.map(ligne).join("") : "") + reste.map(ligne).join("");
+  const haut = tete + (ouvert ? archives.map(ligne).join("") : ""), lignes = reste.map(ligne);
+  if (!compact) { // your notes where Claude reads them: after what it is building, or before what comes next
+    const enCours = reste.map((j, i) => etats.get(j) === "en-cours" ? i : -1).filter((i) => i >= 0), attente = (v.remarques || []).filter((r) => r.etat !== "lue").reverse();
+    const apres = (r) => r.etat === "attente" && v.actif && (v.etat || {}).phase === "travail";
+    const poser = (i, l) => { if (l.length) lignes.splice(i, 0, l.map((r) => ligneRemarque(r, v)).join("")); };
+    poser(enCours.length ? enCours[enCours.length - 1] + 1 : lignes.length, attente.filter(apres));
+    poser(enCours.length ? enCours[0] : lignes.length, attente.filter((r) => !apres(r)));
+  }
+  return haut + lignes.join("");
 }
 
 // Auto-scroll of the log (follows the new lines) and of the plan (keeps the milestone being built in view):
@@ -3270,7 +3339,7 @@ pages.suivi = async () => {
     <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${faits ? `<button type="button" class="btn btn-petit" data-jalons="">${t("Milestones and proofs")}</button>` : ""}${plan.length ? boutonDefil("plan") : ""}</div>
       ${plan.length ? `<div class="barre"><i style="width:${etapeJalons ? (etapeFaits / etapeJalons) * 100 : 0}%"></i></div><div class="muet petit">${avancementPlan(v.projet)}</div>
       <ul class="plan">${listePlan(plan, false)}</ul>`
-        : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>`}
+        : `<div class="vide">${t("No plan yet: Claude writes it during the first cycle (framing).")}</div>${(v.remarques || []).length ? `<ul class="plan">${listePlan([], false)}</ul>` : ""}`}
     </div></div>
   </div>
   ${rendreBlocPCs(pcsDuProjet(v.projet.nom))}
@@ -4794,11 +4863,20 @@ async function actionAgent(act, b) {
 // A library kept in Athanor (verified catalog, GitHub link, written by hand, pasted configuration) and,
 // for the current project, a switch per skill or server. The pilot applies the choice at the next cycle.
 const ext = { onglet: "skills", lien: "", trouves: null, voir: null, tests: {}, occupe: "", recherche: { skills: { q: "", res: null }, mcp: { q: "", res: null } }, apercu: null, corr: {}, rapports: [], code: "" };
+// the project the switches of Skills, MCP and Plugins are for: chosen once, above the three tabs
+function choixProjetExt(d) {
+  const l = (etat.vue || {}).projets || [];
+  return `<label class="champ ext-projet"><span>${t("For the project")}</span><select id="ext-projet">${d.projet ? "" : `<option value="">${t("Choose a project")}</option>`}${l.map((p) => `<option value="${h(p.nom)}" ${p.nom === d.projet ? "selected" : ""}>${h(p.nom)}</option>`).join("")}</select></label>
+    <p class="muet petit m0">${d.projet ? t("Skills, MCP and plugins switched on below count for “{0}” only: each project has its own.", [h(d.projet)]) : t("Choose a project to switch them on or off.")}</p>`;
+}
+document.addEventListener("change", (ev) => { if (ev.target.id === "ext-projet" && ev.target.value) { const nom = ev.target.value; ev.target.blur(); allerProjet(nom, "extensions"); } });
 pages.extensions = async () => {
   const d = await api("extensions");
+  ext.projet = d.projet;
   ext.rapports = ((await api("extensions/corrections").catch(() => null)) || {}).rapports || [];
   const o = ext.onglet, type = o === "skills" ? "skill" : "mcp";
   const intro = `<p class="intro">${t("Skills give Claude expertise it reads only when it needs it; MCP servers give it new tools (up-to-date documentation, code navigation, a browser…). Install them once in Athanor, then switch on what each project uses: it applies from the next cycle, for the lead and for the parallel workers.")}</p>
+  <div class="bloc bloc-ext-projet">${choixProjetExt(d)}</div>
   <div class="onglets"><button class="${o === "skills" ? "actif" : ""}" data-ext-onglet="skills">Skills <span class="muet">${d.skills.length}</span></button><button class="${o === "mcp" ? "actif" : ""}" data-ext-onglet="mcp">MCP <span class="muet">${d.mcp.length}</span></button><button class="${o === "plugins" ? "actif" : ""}" data-ext-onglet="plugins">Plugins <span class="muet">${d.plugins || 0}</span></button></div>`;
   if (o === "plugins") return intro + await pagePlugins(d);
   const liste = o === "skills" ? d.skills : d.mcp;
@@ -4871,7 +4949,6 @@ pages.extensions = async () => {
       <div class="ligne mt-1"><button class="btn" data-ext-mcp-ajouter>${t("Add the server")}</button></div>`;
   return `${intro}
   <div class="bloc"><h2>${t("In Athanor")}</h2>
-    <p class="muet petit">${d.projet ? t("The switch turns it on or off for “{0}”.", [d.projet]) : t("Choose a project to switch them on or off.")}</p>
     ${lignes || `<div class="vide">${t("Nothing installed yet: pick from the catalog below or add your own.")}</div>`}</div>
   ${blocRapports()}${blocRecherche}
   <div class="bloc"><h2>${t("Verified catalog")}</h2>
@@ -5045,7 +5122,7 @@ async function pagePlugins(d) {
       <button class="btn btn-petit" data-plg-marche="actualiser|${h(m.id)}" ${occ("m|" + m.id)}>${plg.occupe === "m|" + m.id ? t("Loading…") : t("Refresh")}</button>
       ${m.id === "claude-plugins-official" ? "" : `<button class="btn btn-petit btn-danger" data-plg-marche="retirer|${h(m.id)}" title="${h(t("Remove"))}">${ic("croix")}</button>`}</div>`).join("");
   return `<div class="bloc"><h2>${t("In Athanor")}</h2>
-      <p class="muet petit">${d.projet ? t("The switch turns it on or off for “{0}”.", [d.projet]) : t("Choose a project to switch them on or off.")} ${t("A plugin brings skills, commands, sub-agents and MCP servers at once. Keys and sign-ins are given once here, for every project.")}</p>
+      <p class="muet petit">${t("A plugin brings skills, commands, sub-agents and MCP servers at once. Keys and sign-ins are given once here, for every project.")}</p>
       ${installes || `<div class="vide">${t("No plugin installed yet: pick one from the catalog below.")}</div>`}</div>
     <div class="bloc"><h2>${t("Catalog")} <span class="muet petit">${cat.length}</span></h2>
       <p class="muet petit">${t("The plugins of Claude Code's official marketplace and of the marketplaces you add. Not checked by Athanor: install what you trust. Their hooks and LSP servers are always left out; their MCP servers run like the others (local ones in a cage).")}</p>
@@ -5096,7 +5173,7 @@ $("#page").addEventListener("change", async (ev) => {
   if (i.id === "plg-categorie") { plg.categorie = i.value; plg.n = 60; return rendrePage(); }
   if (i.id === "plg-marche") { plg.marche = i.value; plg.n = 60; return rendrePage(); }
   if (!i.dataset.plgActif) return;
-  const r = await action(api("plugins/projet", "POST", { id: i.dataset.plgActif, actif: i.checked }));
+  const r = await action(api("plugins/projet", "POST", { id: i.dataset.plgActif, actif: i.checked }, ext.projet));
   if (!r) i.checked = !i.checked; else rendrePage();
 });
 
@@ -5227,7 +5304,7 @@ $("#page").addEventListener("change", async (ev) => {
   if (ag) { const r = await action(api("equipe/agents", "POST", { action: "activer", ancien: ag.dataset.agActif, actif: ag.checked })); if (!r) ag.checked = !ag.checked; else rendrePage(); return; }
   const c = ev.target.closest("[data-ext-actif]"); if (!c) return;
   const [type, id] = c.dataset.extActif.split("|");
-  const r = await action(api("extensions/projet", "POST", { type, id, actif: c.checked }));
+  const r = await action(api("extensions/projet", "POST", { type, id, actif: c.checked }, ext.projet));
   if (!r) c.checked = !c.checked; else c.closest(".ext-ligne").classList.toggle("actif", c.checked);
 });
 $("#page").addEventListener("keydown", (ev) => {
@@ -5293,6 +5370,7 @@ pages.demandes = async () => {
   const d = suivreDonnees("demandes", await api("demandes"));
   const planTexte = (await api("plan").catch(() => ({ texte: "" }))).texte || "";
   const plan = d.plan || [];
+  etat.rqListe = d.remarques || [];
   const enCours = d.demande && !/^\s*$/.test(d.demande.replace(/^#.*$/gm, "").replace(/^\(.*\)$/gm, ""));
   const titreDemande = (d.demande.match(/^#\s*(.+)$/m) || [])[1] || t("Current request");
   return `
@@ -5319,6 +5397,7 @@ pages.demandes = async () => {
         <div class="ligne mt-1"><button class="btn" id="pl-enregistrer">${t("Save the plan")}</button><button class="btn" data-ouvrir="plan">${t("Open in the editor")}</button></div></details></div>
     </div>
     <div class="colonne colonne-etat">
+      ${blocRemarques(etat.rqListe, etat.vue || {})}
       <div class="bloc"><h2>${t("Where things stand")}</h2>
       <div class="flux">
         ${[...d.faites.filter((f) => f.livree), ...d.faites.filter((f) => !f.livree)].map((f) => `<div class="carte-demande ${f.livree ? "faite" : "integree"}"><div class="num">${f.livree ? ic("ok") : "+"}</div><div class="corps"><div class="titre">${h(f.titre)}</div><div class="meta">${f.livree ? t("done") : t("added to the plan")}${f.date ? " · " + h(f.date) : ""}</div></div></div>`).join("")}
@@ -10876,10 +10955,13 @@ $("#page").addEventListener("click", async (ev) => {
     if (b.id === "nd-ajouter" || b.id === "nd-demarrer") { // nd-demarrer (M315): a stopped project takes the request at once
       if (b.disabled) return; b.disabled = true;
       if (etat.ndVite) { // a note along the way: added to the current request, Claude takes it at the next cycle
-        const texte = $("#nd-texte").value, avecPieces = (etat.pieces.nd || []).length > 0;
-        const r = texte.trim() || !avecPieces ? await action(api("remarque", "POST", { texte })) : true;
-        if (r && avecPieces) await envoyerPieces("nd", "demande", etat.projet);
-        b.disabled = false; if (r) rendrePage(); return;
+        // its files first: the note names them, so they leave with it when it is removed
+        const texte = $("#nd-texte").value, projet = etat.projet, pieces = [];
+        for (const f of etat.pieces.nd || []) {
+          try { pieces.push((await envoyerPiece(f, "remarque", projet)).chemin); } catch (e) { toast(t("{0} could not be attached: {1}", [f.name, e.message]), "erreur"); b.disabled = false; return; }
+        }
+        const r = await action(api("remarque", "POST", { texte, pieces }, projet));
+        b.disabled = false; if (r) { etat.pieces.nd = []; await rafraichir(); rendrePage(); } return;
       }
       const r = await action(api("demandes", "POST", { titre: $("#nd-titre").value, texte: $("#nd-texte").value }));
       if (r && (etat.pieces.nd || []).length) await envoyerPieces("nd", r.ou === "attente" && r.fichier ? r.fichier : "demande", etat.projet);

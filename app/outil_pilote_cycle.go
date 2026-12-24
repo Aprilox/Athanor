@@ -542,6 +542,7 @@ boucleSurveillance:
 			p.log(fmt.Sprintf("The computer was asleep for %d min: the cycle goes on.", saut/60))
 		}
 		precedent = maintenant
+		p.conclureNotes(false)
 		if maintenant-dernierGH >= 60 { // the push failed and was done by hand meanwhile: the yellow line goes
 			dernierGH = maintenant
 			if p.githubRepare() {
@@ -2901,8 +2902,8 @@ func lancerPilote(args []string) int {
 
 		if p.parallel {
 			p.absorberFileParallele()
-			p.synchroniserDemande()
 		}
+		p.synchroniserDemande() // again: a note added while the cycle was being prepared is read by this one
 		// what the cycle runs with (stats.tsv: the Overview compares the cycles with and without)
 		var opts []string
 		if ponytailActif() {
@@ -3176,15 +3177,13 @@ func lancerPilote(args []string) int {
 				cArgs = append(cArgs, "--effort", p.effort)
 			}
 			cArgs = argsIA(cx, cArgs, filepath.Join(p.prive, "mcp.json"))
+			p.commencerNotes(cadrage)
 			code = p.lancerClaudeSurveille(p.fichierLog, cArgs, cadrage, limiteCycleMin, true)
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
 			noterUsageOutils(filepath.Join(p.kit, "tools"), p.projet, cmds) // outils_usage.go
 		}
 		p.etatPhase = "entre_cycles"
-		if planSeul {
-			_ = os.Remove(filepath.Join(p.etat, "REQUEST_CHANGED"))
-		}
 
 		apres := p.gitHead(p.projet)
 		ailleurs := avant == apres && tetesBranches(p.projet) != branchesAvant // committed on another branch only
@@ -3228,6 +3227,10 @@ func lancerPilote(args []string) int {
 		default:
 			etatCycle = "erreur"
 		}
+		if planSeul && etatCycle == "ok" { // cut by the quota or an error: the change is still to fold into the plan
+			_ = os.Remove(filepath.Join(p.etat, "REQUEST_CHANGED"))
+		}
+		p.conclureNotes(true)
 
 		issueCadrage := ""
 		if cadrage && etatCycle != "quota" && etatCycle != "connexion" && etatCycle != "credit" && !strings.HasPrefix(etatCycle, "ia-") { // an AI service's refused key or wait: its own handling below, never a framing without a plan
