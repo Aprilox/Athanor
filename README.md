@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#security-in-short"><b>Security</b></a> ·
   <a href="docs/FAQ.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/4.0.12.md"><b>What's new</b></a> ·
+  <a href="docs/releases/4.1.0.md"><b>What's new</b></a> ·
   <a href="README.fr.md"><b>Français</b></a>
 </p>
 
@@ -69,7 +69,7 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 
 ## What it can do for you
 
-- **Build a whole project while you do something else.** Describe a game, a website, an app or a tool in your own words. Claude Code works cycle after cycle, one milestone each time, tests and commits, for hours or days, until it is delivered: usage limits, errors, restarts and nights included.
+- **Build a whole project while you do something else.** Describe a game, a website, an app or a tool in your own words. Claude Code works cycle after cycle, milestone by milestone, tests and commits, for hours or days, until it is delivered: usage limits, errors, restarts and nights included.
 - **See what was built, milestone by milestone.** Each milestone done keeps its proofs: its figures and its screens before and after, taken from the project's own check, no quota spent. *The code* draws the project as a sky of files that grows commit after commit, and *Replay* plays it again from the first commit. *Delivery* arranges each delivery's final report, its alerts first.
 - **Go faster, or spend less.** Parallel mode puts up to 10 workers on independent milestones at once, eco mode spares the quota, fast mode keeps the full check for the end; several computers can even build one project together through its GitHub repository.
 - **Make the most of your quota.** Several Claude subscriptions and API keys, in your order, each with its quota in sight and its own limit; the smart quota uses first the one whose week starts again the earliest, and a project can keep its own keys.
@@ -89,7 +89,7 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 | Module | What it does | Where |
 |---|---|---|
 | **[The hub](docs/HUB.md#the-hub)** | The home page: a conversation with an assistant that knows Athanor, one tile per module with its live figures, what is in progress and what needs you. One bell for every alert, one *Projects* page for everything under way, the menu in groups (Work, Build, Network), *Search…* or Ctrl K to reach anything, a Guide and a short tutorial for each part. | *Home*, *Projects* |
-| **[Studio](docs/STUDIO.md#studio-projects-claude-builds)** | The projects Claude builds, one milestone per cycle: plan, team of sub-agents, parallel, eco and fast modes, several computers on one project, smart quota, skills and MCP servers, GitHub, tasks for you. Each project's *Overview* shows *The code* beside *Progress*, with *Replay*, and its milestones with their proofs; *Delivery* keeps every delivery's report. | *Studio* |
+| **[Studio](docs/STUDIO.md#studio-projects-claude-builds)** | The projects Claude builds, milestone by milestone: plan, team of sub-agents, parallel, eco and fast modes, several computers on one project, smart quota, skills and MCP servers, GitHub, tasks for you. Each project's *Overview* shows *The code* beside *Progress*, with *Replay*, and its milestones with their proofs; *Delivery* keeps every delivery's report. | *Studio* |
 | **[Vault and access](docs/VAULT.md#vault-and-access)** | Your keys, tokens and settings, encrypted and sorted into your own categories. *Paste* a `.env` block and each key is recognised; *Test* checks it with its own service. Tick a key for a project (or drag it there): the pilot gets exactly that. | *Vault*, *Studio › More › Access* |
 | **[Servers](docs/SERVERS.md#servers)** | Your VPS and home servers: a sheet read in a minute, an ops agent that proposes plans you accept, Cloudflare DNS and HTTPS, deployments with a one-click rollback, health checks every 15 minutes. | *Servers* |
 | **[Missions](docs/HUB.md#missions)** | One form links a Studio project, its servers and API keys (or servers only): what to do, the project, the server with one of three choices (*Needs me*, *Autonomous with the AI* or *Full autonomy*), the key; *Launch*. Each mission has its frame: the project and its milestones, the server and its state (terminal, stop, launch again), the key; pause, stop, resume, edit and delete in any state. | *Missions* |

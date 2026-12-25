@@ -37,7 +37,7 @@ Everything is editable in the app (*Settings*, in five categories: *General*, *A
 | `LANGUAGE` | language Claude works and documents in (set by the app) |
 | `MAX_HOURS` | work time limit, in hours: only the time the pilot works counts (not its waits, nor the time it is stopped); 0 = unlimited, the default, the pilot stopping by itself at the delivery; a project can have its own: *Manage → Working mode* |
 | `QUOTA_WAIT_MIN` | wait when the quota reset time cannot be read |
-| `IDLE_MAX_MIN`, `CYCLE_MAX_MIN`, `CLOSE_AFTER_MILESTONE` | cycle watchdog, one milestone per cycle |
+| `IDLE_MAX_MIN`, `CYCLE_MAX_MIN`, `CLOSE_AFTER_MILESTONE` | cycle watchdog, closing after its milestones (`0`: never closed by the pilot, one milestone per cycle) |
 | `KEEP_AWAKE` | the PC stays awake while a pilot runs: `1` (default; the screen too for Roblox Studio and Unreal), `screen` (the screen always), `0` (off) |
 | `RTK`, `TZ` | command output compression, time zone of the logs (empty = the system's) |
 | `PONYTAIL` | Ponytail's rules for the cycles that build: `1` (default), `0` (off) |

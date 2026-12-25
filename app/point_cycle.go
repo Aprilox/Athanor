@@ -29,8 +29,17 @@ func commandesDuCycle(journal string) []commandeCycle {
 		cmd string
 	}
 	appels := map[string]appel{}
+	fond := map[string]appel{} // in the background: over when the session is told so (travail_fond.go)
 	var out []commandeCycle
 	for _, o := range lignesJSON(journal, 0) {
+		if id, _ := o["tool_use_id"].(string); o["subtype"] == "task_notification" && fond[id].cmd != "" {
+			quand, _ := o["written_at"].(string)
+			if t, err := time.Parse(time.RFC3339Nano, quand); err == nil {
+				out = append(out, commandeCycle{fond[id].cmd, t.Sub(fond[id].t)})
+			}
+			delete(fond, id)
+			continue
+		}
 		quand, _ := o["timestamp"].(string)
 		t, err := time.Parse(time.RFC3339Nano, quand)
 		if err != nil || o["parent_tool_use_id"] != nil {
@@ -42,7 +51,11 @@ func commandesDuCycle(journal string) []commandeCycle {
 			case o["type"] == "assistant" && m["type"] == "tool_use" && m["name"] == "Bash":
 				id, _ := m["id"].(string)
 				cmd, _ := dict(m["input"])["command"].(string)
-				appels[id] = appel{t, cmd}
+				if f, _ := dict(m["input"])["run_in_background"].(bool); f {
+					fond[id] = appel{t, cmd}
+				} else {
+					appels[id] = appel{t, cmd}
+				}
 			case o["type"] == "user" && m["type"] == "tool_result":
 				id, _ := m["tool_use_id"].(string)
 				if a, ok := appels[id]; ok {

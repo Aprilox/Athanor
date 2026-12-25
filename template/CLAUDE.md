@@ -70,7 +70,7 @@ At the end, in this order:
 2. Tick the milestone in `.athanor/PLAN.md` and add a dated entry to `.athanor/LOG.md`: what was done, what was verified, the next step.
 3. Commit (what the milestone delivers).
 4. Show in your answer the last lines of that check's output.
-5. **Stop there: one milestone per cycle.** Never start the next milestone in the same cycle: the pilot immediately starts a fresh cycle, whose light context makes every turn much cheaper. (The pilot itself closes the cycle a few minutes after a milestone commit.)
+5. **Stop there: one milestone per cycle**, unless your instructions hold a section **Several milestones in this cycle** (follow it then). Never start the next milestone in the same cycle: the pilot immediately starts a fresh cycle, whose light context makes every turn much cheaper. (The pilot itself closes the cycle a few minutes after a milestone commit.)
 
 ## Working fast and frugally
 
@@ -84,7 +84,7 @@ The subscription quota is the scarcest resource. Everything you read or print st
 - **Archives.** The pilot automatically moves old ticked milestones out of `.athanor/PLAN.md` and old entries out of `.athanor/LOG.md` into `.athanor/archives/`. Do not put them back, and open them only when needed.
 - **Right-sized milestones.** If a milestone obviously does not fit in one cycle (several levels, several screens, several moods...), first split it in `.athanor/PLAN.md` into smaller milestones, then do the first one.
 - **Less waiting.** Most of a cycle's time is spent waiting for tools (builds, engine, tests). Every engine launch costs time: group several tests into a single run, run in parallel (`&` then `wait`) whatever is independent and windowless (server tests, type checking, compilation), keep builds incremental (never a full clean without reason), and make `check.sh` skip generation steps whose inputs have not changed (hash of the scripts and source data). Do not rerun a long check for a change that does not concern it.
-- **Bounded time.** No command may exceed 15 minutes. Aim for a cycle under one hour: the pilot kills a cycle that is silent for 30 minutes or runs too long.
+- **Bounded time.** No command may exceed 15 minutes, unless it runs in the background (**Never wait for a test**, when your instructions hold it). Aim for a cycle under one hour: the pilot kills a cycle that is silent for 30 minutes or runs too long.
 - **Brief writing.** A `.athanor/LOG.md` entry fits in 5 lines. Your final answer of the cycle fits in 10 lines plus the end of the output of `bash .athanor/check.sh`.
 
 ## The phases
@@ -163,14 +163,14 @@ The pilot adds it to the team from the next cycle (never a name already taken, i
 
 **Simple tasks go to `executor`.** It is not the number of turns that costs, it is what enters your context: hand to `executor` whatever produces a lot of text to read for little thinking, and keep for yourself everything that requires judgment. Examples: running a test suite or a long build and returning only the failures; searching everywhere a function or a text is used; applying the same small change to many files; copying, moving, renaming, converting or resizing assets; filling in repetitive data (product lists, translations already decided). Give it a closed brief (what, where, how to verify) and do not redo its work. A single short command (`cp`, `mkdir`, `git status`) is done directly: delegating it would cost more.
 
-A sub-agent starts from scratch: it rereads the documents and the code, which costs time and quota. **For an ordinary milestone, do the work yourself.** Delegate in these cases, and only these:
+**Make the team work when it saves time.** Before you build a milestone, look for the parts of it that do not depend on each other and touch distinct files: hand them out in one message, so that they are built at the same time, and keep for yourself the central part and the assembly. But a sub-agent starts from scratch: it rereads the documents and the code, which costs time and quota. **A small milestone, or one in a single piece: do the work yourself.** Delegate in these cases, and only these:
 - **always**: the framing (`scout`s, then `critic` on the plan), the end of the complete slice and the delivery (`tester`), the polish (`critic` then `tester`), the end of a stage (`tester` then `critic`);
 - a large autonomous chunk (a whole level, a complete module), with a complete and precise brief: files to create or change, acceptance criteria, documents to read and those it may skip (`developer`, or `creator` for content);
-- two truly independent tasks, on distinct files, to run in parallel (2 sub-agents at most);
+- truly independent parts or tasks, on distinct files, to run in parallel (3 sub-agents at most);
 - mechanical work to `executor` (see above).
 When you delegate, note it in `.athanor/LOG.md` ("architect: ..."), so that the user sees who did what.
 
-Wait for their answer directly: never launch a sub-agent or a command in the background and then wait with `sleep`, a loop or a wake-up. Reread what they return without redoing their work.
+Wait for their answer directly: never launch a sub-agent or a command in the background and then wait with `sleep`, a loop or a wake-up (when your instructions hold **Never wait for a test** or **Several milestones in this cycle**, the background is open: the result comes by itself while you do something else). Reread what they return without redoing their work.
 
 ## Never freeze
 

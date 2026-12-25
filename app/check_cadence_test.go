@@ -33,9 +33,14 @@ func TestCadenceCheck(t *testing.T) {
 	if c := cadenceCheckComplet(etat, maintenant); c.espace || c.consigne() != "" || c.phraseBut() != "" {
 		t.Fatalf("no check noted: want the full check at every milestone, got %+v", c)
 	}
-	noter("ok\nCHECK: PASSED\n", 10*time.Minute, 9*time.Minute, passageCheck{})
+	noter("ok\nCHECK: PASSED\n", 10*time.Minute, 10*time.Minute-50*time.Second, passageCheck{})
 	if c := cadenceCheckComplet(etat, maintenant); c.espace {
-		t.Fatalf("a check of 1 min stays at every milestone: %+v", c)
+		t.Fatalf("a check of 50 s stays at every milestone: %+v", c)
+	}
+	// 2 min 45 s, ended 5 min ago: next one 11 min after its end
+	noter("ok\nCHECK: PASSED\n", 7*time.Minute+45*time.Second, 5*time.Minute, passageCheck{})
+	if c := cadenceCheckComplet(etat, maintenant); !c.espace || c.du || !cadenceCheckComplet(etat, maintenant.Add(6*time.Minute)).du {
+		t.Fatalf("a check of 2 min 45 s: want it spaced out, asked again after 11 min, got %+v", c)
 	}
 	// 16 min, ended 20 min ago: next one 64 min after its end
 	r := noter("ok\nCHECK: PASSED\n", 36*time.Minute, 20*time.Minute, passageCheck{})

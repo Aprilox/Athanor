@@ -2,7 +2,7 @@ package main
 
 // The full check asked less often once it is long. Measured on a real project (62 cycles, a full check that had
 // grown from 54 s to 16 min, run at every milestone and run whole again after each failure): 80 % of the cycles'
-// time went to waiting for it, 18 % to Claude working. A check of a minute stays at every milestone; a long one
+// time went to waiting for it, 18 % to Claude working. A check under a minute stays at every milestone; a longer one
 // is asked once in a while, so that it takes about a fifth of the time, and the quick check closes the
 // milestones in between. A full check that fails is not run whole again: what failed is fixed and run alone.
 
@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	checkLong     = 3 * time.Minute  // from this length on, the full check is no longer asked at every milestone
+	checkLong     = time.Minute      // from this length on, the full check is no longer asked at every milestone
 	checkDureeMax = 30 * time.Minute // a longer measure (the computer asleep in the middle) counts as this much
 	checkFacteur  = 4                // asked again once this many times its length has gone by since the last one
 )
@@ -74,7 +74,7 @@ func (c cadenceCheck) consigne() string {
 		return ""
 	}
 	if c.du {
-		return fmt.Sprintf("- **Full check: asked in this cycle.** It takes about %d min here, so the pilot no longer asks for it at every milestone; the last one ended at %s and this cycle is its turn. Run it once, when the milestone is built (detached when it exceeds the 15 minutes of a command), and write the log entry while it runs. If it fails, fix what fails, whichever milestone it comes from, then run again only what failed (`bash .athanor/check.sh quick <pattern>`, or the failed step alone) and see it pass: never the whole check a second time in this cycle. Then tick, log and commit.\n",
+		return fmt.Sprintf("- **Full check: asked in this cycle.** It takes about %d min here, so the pilot no longer asks for it at every milestone; the last one ended at %s and this cycle is its turn. Run it once, when the milestone is built (in the background, with a limit that lets it end), and write the log entry while it runs. If it fails, fix what fails, whichever milestone it comes from, then run again only what failed (`bash .athanor/check.sh quick <pattern>`, or the failed step alone) and see it pass: never the whole check a second time in this cycle. Then tick, log and commit.\n",
 			c.minutes(), c.fini.Format("15:04"))
 	}
 	return fmt.Sprintf("- **Full check: not asked in this cycle.** It takes about %d min here, so the pilot no longer asks for it at every milestone: the last one ended at %s, the next is asked from %s. In this cycle `bash .athanor/check.sh quick <pattern>`, on what the milestone built and on what it may have broken, takes the place of the full check of \"Start and end of each cycle\": see its `CHECK: PASSED`, then tick, log and commit. Run the full one all the same only if the milestone changes what the quick check cannot cover (`check.sh` itself, the dependencies, something every part of the project rests on).\n",

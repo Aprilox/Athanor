@@ -757,6 +757,8 @@ func TestBancPilote(t *testing.T) {
 	})
 
 	t.Run("ouvriers_autre_ia", func(t *testing.T) { bancOuvriersAutreIA(t, binTemp) })
+	t.Run("jalons_chaines", func(t *testing.T) { bancJalonsChaines(t, binTemp) })
+	t.Run("commande_en_fond", func(t *testing.T) { bancCommandeEnFond(t, binTemp) })
 	t.Run("chat_autre_ia", func(t *testing.T) { bancChatAutreIA(t, binTemp) })
 	t.Run("attente_heure", func(t *testing.T) { bancAttenteHeure(t, binTemp) })
 

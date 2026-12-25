@@ -457,6 +457,9 @@ func gardeBash(entree []byte) string {
 			"own windows. Roblox: roblox-studio --rebuild closes and reopens only this project's Studio; " +
 			"roblox-studio --screen says whether Studio can draw right now."
 	}
+	if r := gardeFond(commande, e); r != "" { // travail_fond.go
+		return r
+	}
 	return gardeCheckComplet(commande, e) // garde_check.go
 }
 

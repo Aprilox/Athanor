@@ -61,8 +61,8 @@ func calculerGains(stats []LigneStat, ponytail bool) *GainsVue {
 		var coutA, coutS float64
 		var sortA, sortS int64
 		for _, s := range stats {
-			// the milestones built by the lead: no framing, no worker line, a commit
-			if s.Etat != "ok" || s.Commit == "" || strings.Contains(s.Cycle, "·") || aOption(s.Options, "cadrage") {
+			// the milestones built by the lead: no framing, no worker line, a commit, one milestone (the eco mode never takes several)
+			if s.Etat != "ok" || s.Commit == "" || strings.Contains(s.Cycle, "·") || aOption(s.Options, "cadrage") || strings.Contains(s.Options, "chain:") {
 				continue
 			}
 			if aOption(s.Options, opt) {

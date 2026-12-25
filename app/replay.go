@@ -300,7 +300,7 @@ func activiteJournal(chemin string) []ActiviteCiel {
 		if k < 0 { // the line being written
 			return out
 		}
-		if l := b[:k]; bytes.Contains(l, []byte(`"tool_use"`)) || len(agents) > 0 && bytes.Contains(l, []byte(`"tool_result"`)) {
+		if l := b[:k]; bytes.Contains(l, []byte(`"tool_use"`)) || len(agents) > 0 && (bytes.Contains(l, []byte(`"tool_result"`)) && !bytes.Contains(l, []byte(agentLance)) || bytes.Contains(l, []byte(`"task_notification"`))) {
 			for i, a := range actionsLigne(l, cwd, qui, agents, dossiers) {
 				a.ID = filepath.Base(chemin) + ":" + strconv.FormatInt(off+int64(i), 10)
 				out = append(out, a)
@@ -316,6 +316,8 @@ func activiteJournal(chemin string) []ActiviteCiel {
 func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]string) []ActiviteCiel {
 	var e struct {
 		Type    string
+		Subtype string
+		Outil   string `json:"tool_use_id"`
 		Parent  string `json:"parent_tool_use_id"`
 		Message struct {
 			Content []struct {
@@ -346,6 +348,12 @@ func actionsLigne(ligne []byte, cwd, qui string, agents, dossiers map[string]str
 			}
 		}
 		return ""
+	}
+	if e.Subtype == "task_notification" { // a sub-agent in the background has answered
+		if _, ok := agents[e.Outil]; !ok {
+			return nil
+		}
+		return []ActiviteCiel{{Q: qui, K: "fin", S: sous(e.Outil)}}
 	}
 	q, nq := qui, ""
 	if e.Parent != "" {

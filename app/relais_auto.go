@@ -38,6 +38,10 @@ func seuilRelaisAuto(stats string) int {
 		if err != nil || ctx <= 0 || len(c) > 15 && strings.Contains(c[15], "cadrage") {
 			continue
 		}
+		if len(c) > 15 && strings.Contains(c[15], "chain:") { // several milestones: says nothing of what one needs
+			avant = 0
+			continue
+		}
 		switch c[3] {
 		case "relais":
 			avant += max(ctx-contexteDepartK*1000, 0)

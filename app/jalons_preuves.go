@@ -76,10 +76,14 @@ func garderPreuvesJalons(dossier string, faitsAvant map[string]bool, avant, apre
 		return
 	}
 	rep := dossierPreuves(dossier)
-	prec := -1 // the cycle of the milestone kept just before: the cycles since then built this one
+	deja := 0.0 // of this cycle, the time its earlier milestones took (jalons_chaine.go)
+	prec := -1  // the cycle of the milestone kept just before: the cycles since then built this one
 	for _, x := range lirePreuves(rep) {
 		if x.Cycle < cycle && x.Cycle > prec {
 			prec = x.Cycle
+		}
+		if x.Cycle == cycle {
+			deja += x.Minutes
 		}
 	}
 	if prec < 0 {
@@ -92,6 +96,7 @@ func garderPreuvesJalons(dossier string, faitsAvant map[string]bool, avant, apre
 			base.Cycles++
 		}
 	}
+	base.Minutes = max(0, base.Minutes-deja)
 	base.Quota = quotaCycles(filepath.Join(dossier, ".athanor", "logs"), prec, cycle)
 	base.Avant = avant
 	if out, err := gitSortie(dossier, "diff", "--name-only", avant, apres); err == nil && out != "" {

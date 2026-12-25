@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/4.0.12.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/4.1.0.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
 
@@ -69,7 +69,7 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 
 ## Ce qu'il permet de faire
 
-- **Construire un projet entier pendant que vous faites autre chose.** Décrivez un jeu, un site, une app ou un outil avec vos mots. Claude Code travaille cycle après cycle, un jalon à chaque fois, teste et committe, des heures ou des jours, jusqu'à la livraison : limites d'usage, erreurs, redémarrages et nuits compris.
+- **Construire un projet entier pendant que vous faites autre chose.** Décrivez un jeu, un site, une app ou un outil avec vos mots. Claude Code travaille cycle après cycle, jalon après jalon, teste et committe, des heures ou des jours, jusqu'à la livraison : limites d'usage, erreurs, redémarrages et nuits compris.
 - **Voir ce qui a été construit, jalon après jalon.** Chaque jalon fait garde ses preuves : ses chiffres et ses écrans avant et après, pris dans la vérification du projet lui-même, sans dépenser de quota. *Le code* dessine le projet en un ciel de fichiers qui grandit commit après commit, et *Rejouer* le rejoue depuis le premier commit. *Livraison* met en forme le rapport final de chaque livraison, ses alertes d'abord.
 - **Aller plus vite, ou dépenser moins.** Le mode parallèle met jusqu'à 10 ouvriers sur des jalons indépendants à la fois, le mode éco ménage le quota, le mode fast garde la vérification complète pour la fin ; plusieurs ordinateurs peuvent même construire un projet ensemble, par son dépôt GitHub.
 - **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API Claude, dans votre ordre, chacun avec son quota sous les yeux et sa propre limite ; le quota intelligent utilise d'abord celui dont la semaine repart le plus tôt, et un projet peut garder ses propres clés.
@@ -89,7 +89,7 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 | Module | Ce qu'il fait | Où |
 |---|---|---|
 | **[Le hub](docs/HUB.fr.md#le-hub)** | La page d'accueil : une conversation avec un assistant qui connaît Athanor, une tuile par module avec ses chiffres en direct, ce qui est en cours et ce qui vous attend. Une seule cloche pour toutes les alertes, une page *Projets* pour tout ce qui est en cours, le menu en groupes (Travail, Construire, Réseau), *Chercher…* ou Ctrl K pour aller partout, un Guide et un court tutoriel pour chaque partie. | *Accueil*, *Projets* |
-| **[Studio](docs/STUDIO.fr.md#studio--les-projets-que-claude-construit)** | Les projets que Claude construit, un jalon par cycle : plan, équipe de sous-agents, modes parallèle, éco et fast, plusieurs ordinateurs sur un même projet, quota intelligent, skills et serveurs MCP, GitHub, tâches pour vous. Le *Suivi* de chaque projet montre *Le code* à côté de l'*Avancement*, avec *Rejouer*, et ses jalons avec leurs preuves ; *Livraison* garde le rapport de chaque livraison. | *Studio* |
+| **[Studio](docs/STUDIO.fr.md#studio--les-projets-que-claude-construit)** | Les projets que Claude construit, jalon après jalon : plan, équipe de sous-agents, modes parallèle, éco et fast, plusieurs ordinateurs sur un même projet, quota intelligent, skills et serveurs MCP, GitHub, tâches pour vous. Le *Suivi* de chaque projet montre *Le code* à côté de l'*Avancement*, avec *Rejouer*, et ses jalons avec leurs preuves ; *Livraison* garde le rapport de chaque livraison. | *Studio* |
 | **[Coffre et accès](docs/VAULT.fr.md#coffre-et-accès)** | Vos clés, jetons et réglages, chiffrés et classés dans vos propres catégories. *Collez* un bloc `.env` et chaque clé est reconnue ; *Tester* la vérifie auprès de son propre service. Cochez une clé pour un projet (ou glissez-la) : le pilote reçoit exactement cela. | *Coffre*, *Studio › Plus › Accès* |
 | **[Serveurs](docs/SERVERS.fr.md#serveurs)** | Vos VPS et serveurs maison : une fiche lue en une minute, un agent d'exploitation qui propose des plans que vous acceptez, DNS et HTTPS Cloudflare, des déploiements avec retour arrière en un clic, des bilans de santé toutes les 15 minutes. | *Serveurs* |
 | **[Missions](docs/HUB.fr.md#missions)** | Un seul formulaire relie un projet Studio, ses serveurs et ses clés API (ou seulement des serveurs) : ce qu'il faut faire, le projet, le serveur avec un choix parmi trois (*A besoin de moi*, *Autonome avec l'IA* ou *Autonomie totale*), la clé ; *Lancer*. Chaque mission a son cadre : le projet et ses jalons, le serveur et son état (terminal, arrêter, relancer), la clé ; pause, arrêt, reprise, modification et suppression dans tout état. | *Missions* |

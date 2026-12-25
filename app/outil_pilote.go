@@ -92,11 +92,13 @@ type pilote struct {
 	verrouVu       bool
 	parallel       bool
 	parallelMax    int
-	eco            bool   // the eco mode (ECO=1 in .athanor/.env): every lever but the model and the effort set for the quota
-	optionsCycle   string // what the current cycle runs with, for stats.tsv: "ponytail,eco,fast,rtk"
-	relaisAuto     bool   // RELAY_CONTEXT_K=auto: the threshold worked out for the project at each cycle (seuilRelaisAuto)
-	relaisBaseK    int    // RELAY_CONTEXT_K as set; relayContextK is it (or auto's) capped for the cycle's AI (seuilRelaisConnexion)
-	seuilCycleK    int    // that threshold for the current cycle, for stats.tsv (0: a fixed setting)
+	eco            bool          // the eco mode (ECO=1 in .athanor/.env): every lever but the model and the effort set for the quota
+	chaine         *chaineJalons // the milestones of the current cycle when it takes several (jalons_chaine.go)
+	fondDefaut     string        // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS outside those cycles
+	optionsCycle   string        // what the current cycle runs with, for stats.tsv: "ponytail,eco,fast,rtk"
+	relaisAuto     bool          // RELAY_CONTEXT_K=auto: the threshold worked out for the project at each cycle (seuilRelaisAuto)
+	relaisBaseK    int           // RELAY_CONTEXT_K as set; relayContextK is it (or auto's) capped for the cycle's AI (seuilRelaisConnexion)
+	seuilCycleK    int           // that threshold for the current cycle, for stats.tsv (0: a fixed setting)
 	// the slowest commands of the last cycle, for the next one's "Where things stand" (point_cycle.go)
 	lentesDernierCycle []commandeLente
 	rtkBin             string // RTK, when Claude's commands go through it (its measures: mesureRTK)
@@ -513,7 +515,9 @@ func (p *pilote) enregistrerStats(f, etat, etiquette, depot string, c connexionC
 	tarifs := filepath.Join(p.kit, "logs", "tarifs.json")
 	var res map[string]any
 	var pic int64
+	var fins finsCycle // travail_fond.go
 	for _, o := range lignesJSON(f, 0) {
+		fins.ligne(o)
 		switch o["type"] {
 		case "result":
 			res = o
@@ -535,6 +539,9 @@ func (p *pilote) enregistrerStats(f, etat, etiquette, depot string, c connexionC
 		}
 	}
 	estime := 0
+	if fins.apresLaFin {
+		res = nil // what followed is not in its figures: counted from the turns
+	}
 	if res != nil {
 		coutApprendre(tarifs, f)
 	} else {

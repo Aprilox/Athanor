@@ -42,6 +42,8 @@ func suivreJournal(journal, fin string, sortie io.Writer, pas, maxSilence time.D
 	defer f.Close()
 	r := bufio.NewReaderSize(f, 1<<20)
 	var reste []byte
+	var attente finEnAttente // travail_fond.go
+	defer attente.finir(sortie)
 	dernier := time.Now()
 	finVue := time.Time{}
 	for {
@@ -50,9 +52,7 @@ func suivreJournal(journal, fin string, sortie io.Writer, pas, maxSilence time.D
 			dernier = time.Now()
 			reste = append(reste, morceau...)
 			if bytes.HasSuffix(reste, []byte("\n")) {
-				for _, l := range lignesEnDirectPilote(string(reste)) {
-					fmt.Fprintln(sortie, l)
-				}
+				attente.ecrire(sortie, lignesEnDirectPilote(string(reste)))
 				reste = reste[:0]
 			}
 		}
@@ -66,9 +66,7 @@ func suivreJournal(journal, fin string, sortie io.Writer, pas, maxSilence time.D
 			} else if time.Since(finVue) > 2*pas {
 				// the very last line may come without its line end
 				if len(reste) > 0 {
-					for _, l := range lignesEnDirectPilote(string(reste)) {
-						fmt.Fprintln(sortie, l)
-					}
+					attente.ecrire(sortie, lignesEnDirectPilote(string(reste)))
 				}
 				return
 			}

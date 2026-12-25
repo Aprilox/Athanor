@@ -330,6 +330,8 @@ type Journal struct {
 	max           int
 	agents        map[string]*Agent
 	ordreAgents   []string
+	fins          finsCycle
+	enFond        bool // the lead has something running in the background: the end of its turn is not the cycle's
 }
 
 func NouveauJournal(k Projet) *Journal {
@@ -398,6 +400,7 @@ func (j *Journal) pousser(e Evenement) {
 }
 
 func (j *Journal) nouveauCycle() {
+	j.enFond, j.fins = false, finsCycle{}
 	j.agents = map[string]*Agent{"chef": {ID: "chef", Nom: "Project lead", Genre: "chef", Mission: "Leads the current milestone: reads the plan, codes, checks, commits.", Statut: "attend", Depuis: heureCourte()}}
 	j.ordreAgents = []string{"chef"}
 }
@@ -414,7 +417,22 @@ func limiter(s string, n int) string {
 // pousserCycle translates a line of a cycle log; ouvrier = "" for the lead, otherwise the worker's
 // milestone (parallel mode), which has its own card in the team.
 func (j *Journal) pousserCycle(l string, ouvrier string) {
-	for _, e := range Traduire(l) {
+	if actif, ok := fondDeLigne(l); ok && ouvrier == "" {
+		j.enFond = actif
+	}
+	if ouvrier == "" {
+		l = j.fins.cumulee(l)
+	}
+	evs := Traduire(l)
+	if e, ok := rapportDeFond(l); ok {
+		if a := j.agents[e.OutilID]; a != nil && a.Genre == "sous_agent" && a.Statut == "travaille" {
+			evs = append(evs, e)
+		}
+	}
+	for _, e := range evs {
+		if e.Genre == "fin" && j.enFond && ouvrier == "" || e.Genre == "resultat" && strings.HasPrefix(e.Detail, agentLance) {
+			continue // the lead waits for what runs beside it; a sub-agent launched, not its report
+		}
 		if e.Contexte > 0 && ouvrier == "" {
 			j.Contexte = e.Contexte
 		}
@@ -515,6 +533,9 @@ func (j *Journal) pousserCycle(l string, ouvrier string) {
 		}
 		if !e.SousAgent && e.Contexte > 0 {
 			a.Contexte = e.Contexte
+		}
+		if k := len(j.evenements) - 1; e.Genre == "fin" && ouvrier == "" && j.fins.n > 1 && k >= 0 && j.evenements[k].Genre == "fin" {
+			j.evenements = j.evenements[:k] // several ends written at once: the last one tells it all
 		}
 		j.pousser(e)
 	}

@@ -68,13 +68,14 @@ func (p *pilote) prendreAttenteHeure() int64 {
 
 // attendreHeure: no cycle before h, unless the owner writes or answers, or the connection changes.
 func (p *pilote) attendreHeure(h int64) {
+	demande := func() string { return lireTexteBrut(filepath.Join(p.etat, "REQUEST.md")) }
+	avant := demande() // before anything else: a note written while the wait starts wakes it too
 	quand := time.Unix(h, 0).Format("2006-01-02 15:04")
 	p.log("Claude has nothing to do before " + quand + ": the pilot waits until then, without using any quota (a note, an answer or another key wakes it).")
 	p.attendre("attente", &MessageMoteur{Cle: "Claude has nothing to do before then: no quota is used, and a note, an answer or another key wakes the pilot."})
 	p.etatReprise = quand
 	p.statut("Waiting until " + quand)
-	demande := func() string { return lireTexteBrut(filepath.Join(p.etat, "REQUEST.md")) }
-	avant, raison := demande(), "the time has come"
+	raison := "the time has come"
 	for time.Now().Unix() < h {
 		if fichierRegulierPilote(filepath.Join(p.etat, "STOP")) {
 			raison = ""

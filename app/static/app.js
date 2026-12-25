@@ -2356,7 +2356,7 @@ function rendreDepense(d) {
 }
 
 // --- progress: the milestones done over time, the projection to the last one (time and cost), the cost of
-// each cycle. A cycle that ends with a new commit is a milestone done (one milestone per cycle); the curve
+// each cycle. A cycle that ends with a new commit is a milestone done, or several (its option "chain:3", jalons_chaine.go); the curve
 // is anchored on the true count of the plan.
 const PAUSE_AV = 20 * 60000; // Progress: a gap between two cycles longer than this is a pause, not work
 function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
@@ -2366,9 +2366,9 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   const lignes = stats.map((s) => ({ ...s, fin: new Date(s.horodatage).getTime() })).filter((s) => !isNaN(s.fin)).sort((a, b) => a.fin - b.fin);
   if (lignes.length < 2 || !total) return "";
   let precedent = "";
-  lignes.forEach((s) => { s.jalon = s.etat === "ok" && s.commit && s.commit !== precedent; if (s.commit) precedent = s.commit; });
+  lignes.forEach((s) => { const lot = Number((/\bchain:(\d+)/.exec(s.options) || [])[1]) || 0; s.jalon = (s.etat === "ok" || lot > 0) && s.commit && s.commit !== precedent; s.nb = lot || 1; if (s.commit) precedent = s.commit; });
   let n = faits;
-  for (let i = lignes.length - 1; i >= 0; i--) { lignes[i].faits = Math.max(0, n); if (lignes[i].jalon) n--; }
+  for (let i = lignes.length - 1; i >= 0; i--) { lignes[i].faits = Math.max(0, n); if (lignes[i].jalon) n -= lignes[i].nb; }
   const dernier = lignes[lignes.length - 1];
   // the working time only: a gap between two cycles longer than PAUSE_AV (Athanor closed, the pilot stopped
   // for days) is a pause: left out of the pace and drawn as a short break on the time axis (the dates under
@@ -2398,7 +2398,7 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   // pace: over the last 8 milestones (their cycles' working time, the pauses left out), and their cost
   const jalons = lignes.filter((s) => s.jalon).slice(-8);
   let eta = null, coutReste = null, heuresReste = null, finTc = null;
-  const reste = total - faits;
+  const reste = total - faits, nbJalons = jalons.reduce((a, s) => a + s.nb, 0);
   // it becomes several milestones when it comes up: counted as many as the stages planned so far gave on average
   // (stage 1, the framing's, has no line), and the cycle that plans it
   const parEtape = aPlanifier ? (plan.length - etapes.length) / (etapes.length - aPlanifier + 1) : 0;
@@ -2406,8 +2406,8 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   if (resteEstime > 0 && jalons.length >= 2) {
     const i0 = lignes.indexOf(jalons[0]);
     const t0 = i0 > 0 ? lignes[i0 - 1].tc : jalons[0].tc - (Number(jalons[0].minutes) || 0) * 60000;
-    const parJalon = (jalons[jalons.length - 1].tc - t0) / jalons.length;
-    const cout = lignes.slice(i0).reduce((a, s) => a + (Number(s.cout_usd) || 0), 0) / jalons.length;
+    const parJalon = (jalons[jalons.length - 1].tc - t0) / nbJalons;
+    const cout = lignes.slice(i0).reduce((a, s) => a + (Number(s.cout_usd) || 0), 0) / nbJalons;
     eta = Math.max(Date.now(), dernier.fin) + parJalon * resteEstime; // from now: a pause since the last cycle is left out too
     finTc = dernier.tc + parJalon * resteEstime;
     heuresReste = (parJalon * resteEstime) / 3600000;
@@ -3545,7 +3545,7 @@ const GUIDE = [
       ["Install and check", "*Setup & health*: *Install everything* once, then *Check everything*. Each problem has its own *Repair* or *Ask Claude* button.", "#sante", "Open the check"],
       ["Add the project", "On the *Projects* page, *New project*: a name, its folder (new or existing, anywhere on the computer) and what you want.", "#nouveau", "Add a project"],
       ["Say what you want", "*Requests*: describe the result you expect and attach what helps (mock-ups, a specification, photos). *Improve with Claude* makes it clearer. Technologies are free unless you impose some.", "#demandes", "Requests"],
-      ["Start", "*Start*, at the top of the window. Claude first writes the plan (the framing), then builds and checks one milestone per cycle."],
+      ["Start", "*Start*, at the top of the window. Claude first writes the plan (the framing), then builds and checks the milestones one after the other."],
       ["Follow and answer", "*Overview* shows the milestone in progress, the plan and your quota. *For you* lists what only you can do (create an account, give a key, read a code received by SMS): answer there, Claude checks it.", "#pourvous", "For you"],
       ["Add along the way", "A new request waits in the queue and joins the plan at the next cycle. *Chat* answers your questions about the project at any time."],
     ],
@@ -5884,7 +5884,7 @@ const LIGNES_PILOTE = ["=== Athanor starting ===", "Helpers: Go ({0}).", "Skills
   "Ponytail {0} on: Claude builds each milestone with the smallest complete change (never less than the request and the plan). Settings: PONYTAIL.",
   "Framing done in {0} min: {1} milestones in the plan.", "Framing done in {0} min: {1} milestones for stage {2} of {3}, each next stage planned in detail when the previous one is done.",
   "Framing time box reached: the plan as it stands goes ahead ({0} milestones for stage {1} of {2}, each next stage planned in detail when the previous one is done).", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
-  "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Full check (about {0} min): asked in this cycle, the last one ended at {1}.", "Full check (about {0} min): not asked in this cycle, the quick check closes the milestone (the full one again from {1}).", "No network ({0} out of reach): the pilot looks every minute and resumes as soon as it is back.", "The network is back: the pilot resumes.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
+  "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Full check (about {0} min): asked in this cycle, the last one ended at {1}.", "Full check (about {0} min): not asked in this cycle, the quick check closes the milestone (the full one again from {1}).", "No network ({0} out of reach): the pilot looks every minute and resumes as soon as it is back.", "The network is back: the pilot resumes.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","{0} took {1} % of the time of the last cycles (about {2} s each time): milestone {3} added to the plan, to make it faster with the same tests.", "{0}: about {1} s each time since milestone {2}, {3} s before.", "Milestones of this cycle: {0}, one after the other, each checked and committed on its own.", "Milestone {0} done and committed ({1} of {2} in this cycle): Claude goes straight on with the next one.", "(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
   "Cycle {0} finished without a new commit ({1}/{2}).",
   "DONE: the project is ready in its folder, its report in .athanor/FINAL_REPORT.md. To go on: add a request or a note, then start again.", "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
   "Files of the project that name .athanor/ ({0}): {1}. Check that they work without that folder.",
@@ -6059,7 +6059,7 @@ const REGLAGES = {
   MODEL: ["modeles", "Model of the lead"], FALLBACK_MODEL: ["modeles", "Fallback model"],
   FRAMING_MODEL: ["modeles", "Model of the framing"], WORKER_MODEL: ["modeles", "Model of the parallel workers"],
   SUBAGENT_MODEL: ["modeles", "Model of the sub-agents"], CHEAP_MODEL: ["modeles", "Small tasks"], EFFORT: ["modeles", "Thinking effort"],
-  CLOSE_AFTER_MILESTONE: ["marche", "One milestone per cycle"], RELAY_CONTEXT_K: ["marche", "Fresh session beyond"],
+  CLOSE_AFTER_MILESTONE: ["marche", "Close the cycle after its milestones"], RELAY_CONTEXT_K: ["marche", "Fresh session beyond"],
   MAX_HOURS: ["marche", "Work time limit"], CYCLE_MAX_MIN: ["marche", "Longest cycle"], IDLE_MAX_MIN: ["marche", "Silent cycle stopped after"],
   FRAMING_MAX_MIN: ["marche", "Longest framing"], RTK: ["marche", "Compressed command outputs"], PONYTAIL: ["marche", "Simplest code (Ponytail)"],
   KEEP_AWAKE: ["marche", "Keep the PC awake"],
@@ -6075,7 +6075,7 @@ const DETAILS_REGLAGES = {
   SUBAGENT_MODEL: ["Empty: the lead's model. auto: the lead picks one for each call (a light model to read, a strong one to review).", "A lighter model here saves a lot: a sub-agent starts from zero and rereads the project every time."],
   CHEAP_MODEL: ["Used by the executor sub-agent for mechanical work (long outputs, searches, edits repeated over many files): the cheapest model is enough.", "Empty: the same model as the other sub-agents, which uses more quota for the same work."],
   EFFORT: ["Higher (high, xhigh, max): Claude thinks longer before acting; better on hard problems, slower, and it uses more quota.", "Lower (low, medium): faster and cheaper, enough for simple or well-planned work. Empty: the model's normal effort."],
-  CLOSE_AFTER_MILESTONE: ["On: the pilot closes the cycle a few minutes after a milestone's commit, and the next milestone starts with a fresh, light context (cheaper turns).", "Off: the session ends when Claude stops on its own, which costs more if it lingers."],
+  CLOSE_AFTER_MILESTONE: ["On: the pilot closes the cycle after its milestones (up to 4 small ones, each checked and committed on its own), and the next ones start with a fresh, light context (cheaper turns).", "Off: the session ends when Claude stops on its own, which costs more if it lingers."],
   RELAY_CONTEXT_K: ["Lower: a fresh session takes over more often; cheaper turns, but each new session rereads its notes.", "Higher: longer sessions that keep more in mind, but every turn costs more as the context grows. 0: never; Claude Code may then compact the context by itself and blur the thread.", "auto: Athanor picks it for each project from its own finished milestones (what three in four of them needed, plus a margin, between 110k and 300k), and shows it in the project's Usage."],
   MAX_HOURS: ["Only the time the pilot works counts: a pause, a quota wait, a stopped pilot or Athanor closed do not count. Past the limit, the pilot stops, whatever the project's state.", "Unlimited (0, the default): the pilot works until the project is delivered, which stops it by itself, or until you stop it.", "A limit only caps what a project can use (720 = 30 days of work). A project can have its own: Manage › Working mode."],
   CYCLE_MAX_MIN: ["Lower: a cycle that drags is cut sooner (the work done stays, the milestone resumes), but a long milestone (a big build, a game engine) may be cut before its end.", "Higher: more patience for long milestones; a stuck cycle wastes more time."],

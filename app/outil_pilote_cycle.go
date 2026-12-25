@@ -52,6 +52,8 @@ func courtPilote(v any, n int) string {
 	return s
 }
 
+const finDirect = "  ■ End of cycle: "
+
 // lignesEnDirectPilote: pilot.sh's afficher_en_direct (turns one JSON line of Claude's stream into readable lines).
 func lignesEnDirectPilote(ligne string) []string {
 	ligne = strings.TrimSpace(ligne)
@@ -147,13 +149,18 @@ func lignesEnDirectPilote(ligne string) []string {
 		} else if obj["subtype"] != nil && obj["subtype"] != false {
 			r = obj["subtype"]
 		}
-		out = append(out, "  ■ End of cycle: "+courtPilote(r, 300))
+		out = append(out, finDirect+courtPilote(r, 300))
 	}
 	return out
 }
 
 func checkReussiPilote(etat, journal string, debut int64) bool {
-	if b, err := os.ReadFile(journal); err == nil && bytes.Contains(b, []byte("CHECK: PASSED")) {
+	return checkReussiDepuis(etat, journal, 0, debut)
+}
+
+// checkReussiDepuis: the same, looked for in the log from this position on (the milestones before have their own).
+func checkReussiDepuis(etat, journal string, pos, debut int64) bool {
+	if b, err := os.ReadFile(journal); err == nil && bytes.Contains(b[min(pos, int64(len(b))):], []byte("CHECK: PASSED")) {
 		return true
 	}
 	seuil := time.Unix(debut, 0)
@@ -388,6 +395,16 @@ func (p *pilote) relaisResume(journal, handoff string) string {
 	return relaisResume(journal, handoff)
 }
 
+// accepterCaptures: the project's screenshots become the reference the next ones are compared with.
+func (p *pilote) accepterCaptures() {
+	if exe, err := os.Executable(); err == nil {
+		c := commande(exe, "screenshots", "--accept")
+		c.Env = append(os.Environ(), "PROJECT="+p.projet)
+		cacherFenetre(c)
+		_ = c.Run()
+	}
+}
+
 func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bool, limiteCycleMin int, relaisOK bool) int {
 	fSid := filepath.Join(p.prive, "claude_sid")
 	fCode := filepath.Join(p.prive, "claude_code")
@@ -498,15 +515,15 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 			defer jf.Close()
 		}
 		br := bufio.NewReaderSize(pr, 64<<10)
+		var fin finEnAttente // travail_fond.go
+		defer fin.finir(os.Stdout)
 		for {
 			b, err := br.ReadBytes('\n')
 			if len(b) > 0 {
 				if jf != nil {
 					_, _ = jf.Write(b)
 				}
-				for _, l := range lignesEnDirectPilote(string(b)) {
-					fmt.Fprintln(os.Stdout, l)
-				}
+				fin.ecrire(os.Stdout, lignesEnDirectPilote(string(b)))
 			}
 			if err != nil {
 				break
@@ -566,12 +583,12 @@ boucleSurveillance:
 		if finVu != 0 && maintenant-finVu >= 30 {
 			arreterSessionClaude(true, fSid, fWin, journalArret)
 			break
-		} else if gel := min(p.idleMaxMin, 10); maintenant-derniere >= int64(gel*p.secondsPerMinute) && imageGeleeOK(journal) {
+		} else if gel := min(p.idleMaxMin, 10); maintenant-derniere >= int64(gel*p.secondsPerMinute) && imageGeleeOK(journal) && !commandeEnFond(journal) {
 			// Claude Code silent right after receiving an image: it froze on it (large images, athanor images);
 			// 10 minutes are enough to tell, a session that works writes something long before
 			kb, _ := imageGelee(journal)
 			motif = fmt.Sprintf("no activity for %d min, right after an image of %d KB", gel, kb)
-		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) {
+		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) && !commandeEnFond(journal) {
 			motif = fmt.Sprintf("no activity for %d min", p.idleMaxMin)
 		} else if maintenant-debut-dormi >= int64(limiteMin*p.secondsPerMinute) {
 			if limiteCycleMin > 0 {
@@ -584,13 +601,23 @@ boucleSurveillance:
 				h := p.gitHead(p.projet)
 				c := p.cochesPlan()
 				if h != tete && c > cochesDebut {
-					jalonVu = maintenant
+					clos, toutDeSuite := p.clotCycle(journal, tete, h, c-cochesDebut, debut, maintenant-debut-dormi)
+					if toutDeSuite {
+						motif = "milestone delivered and committed"
+						_ = os.WriteFile(filepath.Join(p.prive, "cycle_clos"), nil, 0o644)
+					} else if clos {
+						jalonVu = maintenant
+					}
 				}
 			}
 			if jalonVu != 0 {
 				ecart := maintenant - jalonVu
 				verifie := true
-				if fichierRegulierPilote(filepath.Join(p.etat, "check.sh")) && produitChangePilote(p.projet, tete, p.gitHead(p.projet)) && !checkReussiPilote(p.etat, journal, debut) {
+				teteJ, posJ, debutJ := tete, int64(0), debut // the last milestone alone, in a cycle of several
+				if ch := p.chaine; ch != nil && ch.faits > 0 {
+					teteJ, posJ, debutJ = ch.tete, ch.pos, ch.depuis
+				}
+				if fichierRegulierPilote(filepath.Join(p.etat, "check.sh")) && produitChangePilote(p.projet, teteJ, p.gitHead(p.projet)) && !checkReussiDepuis(p.etat, journal, posJ, debutJ) {
 					verifie = false
 				}
 				propre := func() bool {
@@ -2251,7 +2278,8 @@ func lancerPilote(args []string) int {
 		}
 	}
 	p.appliquerModelesProjet(false) // the project's own models from the start (the guide of SUBAGENT_MODEL=auto)
-	_ = os.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", defEnv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"))
+	p.fondDefaut = defEnv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")
+	_ = os.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", p.fondDefaut)
 	_ = os.Setenv("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
 	p.bashMax = defEnv("BASH_MAX_OUTPUT_LENGTH", "20000")
 	_ = os.Setenv("BASH_MAX_OUTPUT_LENGTH", p.bashMax)
@@ -2948,6 +2976,10 @@ func lancerPilote(args []string) int {
 			bashMax = strconv.Itoa(bashMaxEco)
 		}
 		_ = os.Setenv("BASH_MAX_OUTPUT_LENGTH", bashMax)
+		if !cadrage && !detteDue && !p.eco && !p.automatisation && !p.parallel && p.jalonPC == nil && p.equipePC == nil &&
+			tailleFichierPilote(filepath.Join(p.prive, "relais.md")) == 0 {
+			p.accelerer() // the command that costs the most time: one milestone to make it faster (acceleration.go)
+		}
 		// a long full check is no longer asked at every milestone (check_cadence.go); the fast mode and its debt,
 		// a team's milestones and the automation keep their own rules
 		var cadence cadenceCheck
@@ -2956,11 +2988,15 @@ func lancerPilote(args []string) int {
 		}
 		mode := "serie"
 		butCycle := but
+		p.chaine = nil
 		if j := p.jalonPC; j != nil && !cadrage && j.ID != jalonCadragePC && j.ID != jalonLivraisonPC {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
-				if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
+				if ids := jalonsChaines(pl); ids != nil && !detteDue && p.peutEnchainer() {
+					p.chaine = &chaineJalons{ids: ids, vus: faitsCycleDebut}
+					butCycle = butChaine(ids, p.rapide, cadence, p.maxTurnsPerCycle, p.phraseLangue)
+				} else if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
 					butCycle = b
 				}
 			}
@@ -3031,6 +3067,7 @@ func lancerPilote(args []string) int {
 					noterDemandeDecoupe(p.prive, racine, n) // the owner is already asked about it
 				} else if racine != "" {
 					mode, decision, decisionN = "serie", racine, n
+					p.chaine = nil
 					butCycle = butDecisionDecoupe(id, racine, n, p.phraseLangue)
 					p.log(fmt.Sprintf("Milestone %s split again and again (%s, %d levels): this cycle writes no code and asks you what to do with it (page For you).", racine, id, n))
 				}
@@ -3042,6 +3079,14 @@ func lancerPilote(args []string) int {
 			mode = "serie"
 			p.log("After the quota stop: one milestone by the lead first, to check that the quota is back before starting workers.")
 		}
+
+		// the lead's long commands, and its sub-agents, run beside it (travail_fond.go); never the parallel workers'
+		fond := p.fondDefaut
+		if mode == "serie" && !cadrage && !p.automatisation {
+			fond = "0"
+			_ = os.Setenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", defEnv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "3600000")) // 1 h for the last ones (10 min by default)
+		}
+		_ = os.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", fond)
 
 		p.quotaOuvriers = false
 		p.modeleVerif = ""
@@ -3113,6 +3158,13 @@ func lancerPilote(args []string) int {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && decision == "" {
 				point += avertissementDecoupe(pl) // the next milestone split again and again: step back first
 			}
+			if decision == "" && !p.automatisation {
+				point += consigneFond(lentes, p.chaine != nil)
+			}
+			if p.chaine != nil {
+				point += consigneChaine(p.chaine.ids, p.rapide, p.agentsParJSON)
+				p.log(fmt.Sprintf("Milestones of this cycle: %s, one after the other, each checked and committed on its own.", strings.Join(p.chaine.ids, ", ")))
+			}
 			_ = os.WriteFile(consignesCycle, append(b1, point...), 0o644)
 		}
 		// Ponytail (ponytail.go): the smallest complete change; the framing plans, so its lean work
@@ -3181,6 +3233,9 @@ func lancerPilote(args []string) int {
 			code = p.lancerClaudeSurveille(p.fichierLog, cArgs, cadrage, limiteCycleMin, true)
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
+			if !cadrage {
+				p.noterDurees(dureesCycle(p.cycle, p.fichierLog, cmds))
+			}
 			noterUsageOutils(filepath.Join(p.kit, "tools"), p.projet, cmds) // outils_usage.go
 		}
 		p.etatPhase = "entre_cycles"
@@ -3263,6 +3318,10 @@ func lancerPilote(args []string) int {
 		}
 		ancMod := p.modeleCycle
 		p.modeleCycle = modStats
+		cochesFin := p.cochesPlan()
+		if n := cochesFin - cochesCycleDebut; p.chaine != nil && (n > 1 || n == 1 && etatCycle != "ok") {
+			p.optionsCycle = optionChaine(p.optionsCycle, n)
+		}
 		p.enregistrerStats(p.fichierLog, etatCycle, strconv.Itoa(p.cycle), p.projet, p.connexionActuelle())
 		p.modeleCycle = ancMod
 		// a session that froze right after a large image: the next cycles ask Claude to keep its images
@@ -3281,16 +3340,22 @@ func lancerPilote(args []string) int {
 			p.log("Large images go through again: the cycles no longer ask Claude to shrink them.")
 		}
 
-		cochesFin := p.cochesPlan()
-		if cochesFin > cochesCycleDebut {
-			_ = os.Remove(filepath.Join(p.etat, "HANDOFF.md"))
-			if len(serveursMCP) > 0 && !produitChangePilote(p.projet, avant, apres) {
+		// the milestone the cycle ended on, alone: those before it in the cycle were looked at on the way (clotCycle)
+		avantJ, faitsJ, cochesJ, posJ, debutJ := avant, faitsCycleDebut, cochesCycleDebut, int64(0), debutCycleTime.Unix()
+		if ch := p.chaine; ch != nil && ch.faits > 0 {
+			avantJ, faitsJ, cochesJ, posJ, debutJ = ch.tete, ch.vus, cochesCycleDebut+ch.faits, ch.pos, ch.depuis
+		}
+		if cochesFin > cochesJ {
+			if p.chaine == nil || p.dossierPropre() { // else it tells of the next milestone, already begun
+				_ = os.Remove(filepath.Join(p.etat, "HANDOFF.md"))
+			}
+			if len(serveursMCP) > 0 && !produitChangePilote(p.projet, avantJ, apres) {
 				_ = os.WriteFile(filepath.Join(p.etat, "SAVE_CHECK"), []byte(strings.Join(serveursMCP, "\n")+"\n"), 0o644)
 				p.log(fmt.Sprintf("The milestone used MCP servers (%s) but its commit changed no file: Claude first saves their work into the project on the next cycle.", strings.Join(serveursMCP, " ")))
 			}
 		}
-		if produitChangePilote(p.projet, avant, apres) && cochesFin > cochesCycleDebut &&
-			fichierRegulierPilote(filepath.Join(p.etat, "check.sh")) && !checkReussiPilote(p.etat, p.fichierLog, debutCycleTime.Unix()) {
+		if produitChangePilote(p.projet, avantJ, apres) && cochesFin > cochesJ &&
+			fichierRegulierPilote(filepath.Join(p.etat, "check.sh")) && !checkReussiDepuis(p.etat, p.fichierLog, posJ, debutJ) {
 			_ = os.WriteFile(filepath.Join(p.etat, "RECHECK"), []byte(time.Now().Format("2006-01-02 15:04")+"\n"), 0o644)
 			p.log("Warning: milestone ticked without a visible successful full check; Claude will recheck first on the next cycle.")
 		}
@@ -3399,13 +3464,8 @@ func lancerPilote(args []string) int {
 				sansProgres = 0
 				_ = os.Remove(filepath.Join(p.etat, "ALERT.md"))
 				// the milestones ticked keep their proofs, before the screenshots become the reference
-				garderPreuvesJalons(p.projet, faitsCycleDebut, avant, apres, p.cycle, texteResultat, time.Now())
-				if exe, err := os.Executable(); err == nil {
-					c := commande(exe, "screenshots", "--accept")
-					c.Env = append(os.Environ(), "PROJECT="+p.projet)
-					cacherFenetre(c)
-					_ = c.Run()
-				}
+				garderPreuvesJalons(p.projet, faitsJ, avantJ, apres, p.cycle, texteResultat, time.Now())
+				p.accepterCaptures()
 				sujet, _ := gitP(p.projet, nil, "log", "-1", "--pretty=%s").Output()
 				p.log(fmt.Sprintf("Cycle %d succeeded: %s", p.cycle, strings.TrimSpace(string(sujet))))
 				if clos {
