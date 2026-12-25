@@ -10,6 +10,7 @@ const RELAIS = location.pathname !== "/";
 const $ = (s, r = document) => r.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // M239: a sober icon drawn by a CSS mask in the text colour (no emoji, no symbol font), hidden from screen readers
+const SVG_CLOCHE = `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ic = (n) => `<i class="ic ic-${n}" aria-hidden="true"></i>`;
 // what this page may do: everything on the computer; on a paired device, what Remote › Permissions allows
 const permis = (n) => !(etat.vue || {}).distant || !!((etat.vue || {}).permis_distance || {})[n];
@@ -640,7 +641,7 @@ const finsAnnoncees = new Set();
 // a new task for the user in the current project: a short notice (once per task and round), unless already on the page
 async function annoncerTaches(v) {
   if (v.verrouille || !v.projet || !$("#dialogue").hidden || !$("#assistant").hidden) return;
-  const n = v.pour_vous || 0, cle = v.projet.nom;
+  const n = tachesAVoir(v), cle = v.projet.nom;
   const avant = etat.pvAnnonces[cle];
   etat.pvAnnonces[cle] = n;
   if (avant === undefined || n <= avant || etat.page === "pourvous") return;
@@ -1001,10 +1002,12 @@ window.athanorFermeture = (noms) => {
 
 // ----------------------------------------------------------------------------- every project at once: the bell, the All projects page
 // what a project waits for from the user (null: nothing): its For you tasks, a connection to fix, the API budget
+// marked as seen (vus.go), a task waits on For you without ringing; changed by Claude, it counts again
+const tachesAVoir = (x) => Math.max(0, (x.pour_vous || 0) - (x.pour_vous_vus || 0));
 function besoinProjet(x) {
   // the rule lives in Go (besoinProjet, hub_dev.go): only its text and its page here
   switch (x.besoin) {
-    case "pour_vous": return { texte: tn(x.pour_vous, "1 task on the For you page", "{0} tasks on the For you page", [x.pour_vous]), page: "pourvous" };
+    case "pour_vous": return { texte: tn(tachesAVoir(x), "1 task on the For you page", "{0} tasks on the For you page", [tachesAVoir(x)]), page: "pourvous" };
     case "attente_vous": return { texte: t("Claude is waiting for you"), page: "pourvous" };
     case "connexion": return { texte: t("Connection problem"), page: "suivi" };
     case "budget": return { texte: t("API budget or credit used up, Claude is waiting"), page: "suivi" };
@@ -1036,7 +1039,7 @@ function boutonCloche(v, classe) {
   const n = alertesComptees().length;
   if (!n && !projetsVisibles(v).length && !((etat.hub || {}).ignorees || []).length) return "";
   const titre = etat.coupe ? t("Athanor no longer answers.") : n ? alertesVous(n) : t("Nothing needs you right now.");
-  return `<button type="button" class="${classe} cloche${n ? " sonne" : ""}" data-notifs aria-haspopup="true" aria-expanded="${etat.notifsOuvert ? "true" : "false"}" aria-label="${h(titre)}" title="${h(titre)}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${n ? `<span class="cloche-n">${n}</span>` : ""}</button>`;
+  return `<button type="button" class="${classe} cloche${n ? " sonne" : ""}" data-notifs aria-haspopup="true" aria-expanded="${etat.notifsOuvert ? "true" : "false"}" aria-label="${h(titre)}" title="${h(titre)}">${SVG_CLOCHE}${n ? `<span class="cloche-n">${n}</span>` : ""}</button>`;
 }
 // beside the bell, on the computer only and while a device is connected from afar: how many; a click lists them,
 // and a device opens the Remote page on its line (rename it, remove it)
@@ -1139,6 +1142,7 @@ $("#notifs").addEventListener("click", async (ev) => {
     if (r && r.page) { fermerNotifs(); return allerProjet(r.projet, r.page.slice(1)); } // I take over: the server's sheet
     etat.hub = await api("hub").catch(() => etat.hub);
     if (etat.vue) rendreBandeau(etat.vue);
+    if (r && x.id === "vu") { await rafraichir(); if (etat.page === "pourvous") rendrePage(); }
     const suite = $("#notifs .alerte-actions .btn") || document.querySelector("[data-notifs]"); if (suite) suite.focus();
     return;
   }
@@ -1302,7 +1306,7 @@ function rendreSelecteur(v) {
   const avaitFocus = document.activeElement && document.activeElement.id === "sel-recherche";
   const pos = avaitFocus ? document.activeElement.selectionStart : 0;
   const html = `<input type="text" id="sel-recherche" placeholder="${h(t("Search a project…"))}" value="${h(etat.rechercheProjet || "")}">
-    <div class="menu-liste">${liste.map((x) => `<a href="#suivi" data-projet="${h(x.nom)}" title="${h(x.nom)}" class="${x.courant ? "actif" : ""}${x.occupe ? " occupe" : ""}"><span class="dot ${classePhase(x)}"></span><span class="nom">${h(x.nom)}</span><span class="muet petit">${x.occupe ? h(texteOccupe(x.occupe)) : x.actif ? t(x.phase === "quota" || x.phase === "budget" || x.phase === "attente_vous" ? "waiting" : "running") : t("stopped")}${x.attente ? " · " + t("{0} queued", [x.attente]) : ""}${x.pour_vous ? " · " + t("{0} for you", [x.pour_vous]) : ""}</span></a>`).join("") || `<div class="vide">${t("No project.")}</div>`}</div>
+    <div class="menu-liste">${liste.map((x) => `<a href="#suivi" data-projet="${h(x.nom)}" title="${h(x.nom)}" class="${x.courant ? "actif" : ""}${x.occupe ? " occupe" : ""}"><span class="dot ${classePhase(x)}"></span><span class="nom">${h(x.nom)}</span><span class="muet petit">${x.occupe ? h(texteOccupe(x.occupe)) : x.actif ? t(x.phase === "quota" || x.phase === "budget" || x.phase === "attente_vous" ? "waiting" : "running") : t("stopped")}${x.attente ? " · " + t("{0} queued", [x.attente]) : ""}${tachesAVoir(x) ? " · " + t("{0} for you", [tachesAVoir(x)]) : ""}</span></a>`).join("") || `<div class="vide">${t("No project.")}</div>`}</div>
     ${v.projet ? `<a href="#projet" class="menu-nouveau menu-gerer">${t("Manage this project")}</a>` : ""}
     <a href="#nouveau" class="menu-nouveau">+ ${t("New project")}</a>
     <a href="#rejoindre" class="menu-nouveau">${ic("echange")} ${t("Join a project")}</a>
@@ -1542,6 +1546,7 @@ function menuOnglets(ouvrir) {
 document.addEventListener("click", (ev) => { const b = ev.target.closest(".onglet-plus-bouton"); menuOnglets(!!b && b.getAttribute("aria-expanded") !== "true"); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") menuOnglets(false); });
 document.addEventListener("scroll", () => menuOnglets(false), { capture: true, passive: true });
+const livraisonAVoir = (v) => !!(v.livraison_alertes || v.livraison_neuve);
 // the counters on the menu and the tabs: Requests queued, For you, the projects that need the user, Remote
 function marquerNav(v) {
   const nb = (sel, n, alerte, titre) => {
@@ -1554,14 +1559,14 @@ function marquerNav(v) {
   const besoins = etat.hub ? alertesComptees().length : projetsVisibles(v).filter(besoinProjet).length; // every module, as the bell counts
   nb('#nav-menu a[data-page="global"]', besoins, true, alertesVous(besoins));
   nb('#onglets-module a[data-page="demandes"]', v.attente);
-  // a count, neutral (app.css); orange when the last delivery's report holds an alert (3.4.0)
-  nb('#onglets-module a[data-page="livraison"]', v.livraisons, !!v.livraison_alertes, v.livraison_alertes === 1 ? t("1 alert in the last delivery") : t("{0} alerts in the last delivery", [v.livraison_alertes]));
-  nb('#onglets-module a[data-page="pourvous"]', v.pour_vous, true);
+  // a count, neutral (app.css); orange until the last delivery is marked as seen: a new one, or its report's alerts (3.4.0)
+  nb('#onglets-module a[data-page="livraison"]', v.livraisons, livraisonAVoir(v), !v.livraison_alertes ? (v.livraison_neuve ? t("New delivery") : "") : v.livraison_alertes === 1 ? t("1 alert in the last delivery") : t("{0} alerts in the last delivery", [v.livraison_alertes]));
+  nb('#onglets-module a[data-page="pourvous"]', tachesAVoir(v), true);
   // 4.0.0: an AI connection whose key was refused or has no credit: red on Settings, then AI › AI connections
   nb('#nav-bas a[data-module="reglages"]', v.pannes_ia, "erreur", t("An AI connection needs you: Settings › AI › AI connections"));
   // More: what needs the user in the tabs it holds (For you, a delivery's alerts), so it is seen without opening it
   const dansPlus = (p) => !!document.querySelector(`.onglet-plus-menu a[data-page="${p}"]`);
-  nb(".onglet-plus-bouton", (dansPlus("pourvous") ? v.pour_vous || 0 : 0) + (dansPlus("livraison") ? v.livraison_alertes || 0 : 0), true);
+  nb(".onglet-plus-bouton", (dansPlus("pourvous") ? tachesAVoir(v) : 0) + (dansPlus("livraison") ? v.livraison_alertes || (v.livraison_neuve ? 1 : 0) : 0), true);
   marquerDistance(v);
 }
 // the menu keeps the HTML's entries if it fails (locked: loaded again once unlocked)
@@ -3311,7 +3316,7 @@ pages.suivi = async () => {
   const cache = somme("cache_lu"), plein = somme("entree_tokens") + somme("cache_ecrit");
   const ratio = cache + plein ? Math.round((cache / (cache + plein)) * 100) : 0;
   const g = v.gains;
-  return `${v.pour_vous ? `<a class="bloc pv-bandeau" href="#pourvous"><strong>${t("Claude needs you")}</strong> · ${tn(v.pour_vous, "1 task on the For you page", "{0} tasks on the For you page", [v.pour_vous])} →</a>` : ""}
+  return `${tachesAVoir(v) ? `<a class="bloc pv-bandeau" href="#pourvous"><strong>${t("Claude needs you")}</strong> · ${tn(tachesAVoir(v), "1 task on the For you page", "{0} tasks on the For you page", [tachesAVoir(v)])} →</a>` : ""}
   <div class="grille grille-2">
     <div class="colonne"><div class="bloc"><h2>${t("Right now")}</h2>
       ${v.actif && v.pilote_ancien ? `<p class="muet petit">${v.version_pilote
@@ -4528,9 +4533,11 @@ const ETATS_TACHE = () => ({
   pour_vous: [t("Waits for you"), "pv-vous"],
   a_verifier: [t("Claude checks it"), "pv-claude"],
   a_contourner: [t("Claude looks for another way"), "pv-claude"],
+  a_lire: [t("Note left"), "pv-claude"],
 });
 function etiquetteTache(x) {
   if (x.etat === "close") return x.statut === "verifiee" ? [t("Verified"), "pv-ok"] : [t("Resolved"), "pv-ok"];
+  if (x.vu) return [t("Seen"), "muet"];
   if (x.etat === "pour_vous" && x.statut === "manque") return [t("Something is missing"), "pv-vous"];
   return ETATS_TACHE()[x.etat] || [x.etat, ""];
 }
@@ -4554,7 +4561,10 @@ function carteTache(x) {
     if (x.details) corps += `<div class="pv-details">${avecLiens(x.details)}</div>`;
     if (x.attendu) corps += `<p class="petit"><strong>${t("What Claude needs back:")}</strong> ${avecLiens(x.attendu)}</p>`;
   }
-  if (x.etat === "pour_vous") {
+  // a note left on it (neither done nor skipped): what the user said, then what Claude answered; the task can still be done
+  const note = derniere && derniere.action === "remarque" && x.etat !== "close" ? derniere : null;
+  if (note) corps += `<div class="pv-note"><strong>${t("Your note")}</strong><div>${avecLiens(note.texte)}</div>${x.etat === "a_lire" ? `<div class="muet petit">${t("Claude reads it at the start of its next cycle.")}</div>` : x.statut === "notee" && x.note ? `<div class="mt-1"><strong>Claude</strong> · ${avecLiens(x.note)}</div>` : ""}</div>`;
+  if (x.etat === "pour_vous" || x.etat === "a_lire") {
     corps += `<div class="pv-form">
       ${(x.secrets || []).map((n) => `<label class="champ"><span><code>${h(n)}</code> ${x.donnes && x.donnes[n] ? `<span class="pv-donne">${ic("ok")} ${t("already given: leave empty to keep it")}</span>` : ""}</span>
         <input type="password" autocomplete="off" spellcheck="false" data-pv-secret="${h(x.id)}|${h(n)}" value="${h(b.secrets[n] || "")}" placeholder="${h(t("paste it here: it goes into Athanor's vault on this PC, never into git"))}"></label>`).join("")}
@@ -4563,7 +4573,10 @@ function carteTache(x) {
       <div class="ligne mt-1">
         <button class="btn btn-primaire" data-pv="fait" data-id="${h(x.id)}">${ic("ok")} ${t("It's done")}</button>
         <button class="btn" data-pv="passer" data-id="${h(x.id)}" title="${h(t("Claude will not ask again: it finds another way, guided by your text if you wrote one."))}">${t("Skip: find another way")}</button>
+        <button class="btn" data-pv="remarque" data-id="${h(x.id)}" title="${h(t("Neither done nor skipped: write what you want to say. The task stays here without alerting you, and Claude reads your note."))}">${t("Leave a note")}</button>
       </div></div>`;
+    // apart from the answers above: it changes the alert, nothing for Claude
+    if (x.etat === "pour_vous" && x.statut !== "notee") corps += `<div class="pv-alerte petit muet">${x.vu ? `<span>${t("Alert off. It is not an answer: the task still waits for you.")}</span>` : `<button type="button" class="btn btn-petit" data-vu="${h(x.id)}">${SVG_CLOCHE} ${t("Mark as seen")}</button><span>${t("It only turns the alert off: it is not an answer, and Claude is told nothing. If Claude changes the task, it alerts you again.")}</span>`}</div>`;
   } else if (derniere && x.etat !== "close") {
     corps += `<p class="muet petit">${x.etat === "a_contourner" ? t("You skipped it: Claude finds another way at the start of its next cycle.") : t("You said it is done: Claude checks it at the start of its next cycle.")}${derniere.texte ? " " + h(t("Your answer: {0}", [derniere.texte])) : ""}</p>`;
   } else if (x.etat === "close" && x.note) {
@@ -4572,7 +4585,7 @@ function carteTache(x) {
   // the rounds so far: the user's answers and Claude's verdicts
   const tours = [];
   rep.forEach((r) => {
-    tours.push(`<li><strong>${t("You")}</strong> · ${h(heureMaj(r.le))} · ${r.action === "passer" ? t("skipped") : t("done")}${r.texte ? ": " + avecLiens(r.texte) : ""}${(r.fichiers || []).length ? ` <span class="muet">(${r.fichiers.map((f) => h(f.split("/").pop())).join(", ")})</span>` : ""}${(r.secrets || []).length ? ` <span class="muet">(${h(t("secret given: {0}", [r.secrets.join(", ")]))})</span>` : ""}</li>`);
+    tours.push(`<li><strong>${t("You")}</strong> · ${h(heureMaj(r.le))} · ${r.action === "passer" ? t("skipped") : r.action === "remarque" ? t("note") : t("done")}${r.texte ? ": " + avecLiens(r.texte) : ""}${(r.fichiers || []).length ? ` <span class="muet">(${r.fichiers.map((f) => h(f.split("/").pop())).join(", ")})</span>` : ""}${(r.secrets || []).length ? ` <span class="muet">(${h(t("secret given: {0}", [r.secrets.join(", ")]))})</span>` : ""}</li>`);
     (x.historique || []).filter((j) => j.tour === r.tour).forEach((j) => tours.push(`<li><strong>Claude</strong> · ${h(heureMaj(j.le))} · ${avecLiens(j.note)}</li>`));
   });
   const historique = tours.length > 1 || (tours.length && x.etat === "pour_vous") ? `<details class="mt-1"><summary class="petit">${t("History ({0})", [tours.length])}</summary><ul class="pv-histo petit">${tours.join("")}</ul></details>` : "";
@@ -4713,15 +4726,29 @@ pages.pourvous = async () => {
   const l = r.taches || [];
   const actives = l.filter((x) => x.etat !== "close"), closes = l.filter((x) => x.etat === "close");
   etat.pvSignature = JSON.stringify(l);
-  return `${appr}<div class="bloc"><h2>${t("For you")}</h2>
+  etat.pvTaches = { projet: etat.projet, l: l.filter((x) => x.etat === "pour_vous" && !x.vu) };
+  return `${appr}<div class="bloc"><div class="ligne m0"><h2 class="m0">${t("For you")}</h2>${etat.pvTaches.l.length > 1 ? `<span class="espace"></span><button type="button" class="btn btn-petit" data-vu="">${t("Mark all as seen")}</button>` : ""}</div>
       <p class="intro petit">${t("What Claude cannot do itself: create an account, pay, receive a code by email or SMS, generate a key… Do it, then answer here: Claude checks it at the start of its next cycle and tells you whether it works. Or skip it, and Claude finds another way.")}</p></div>
     ${actives.length ? actives.map(carteTache).join("") : `<div class="vide">${t("Nothing for you right now: Claude manages on its own. When it needs you, the task appears here and the menu shows it.")}</div>`}
     ${closes.length ? `<details class="bloc"><summary>${t("Done ({0})", [closes.length])}</summary>${closes.map(carteTache).join("")}</details>` : ""}`;
 };
 
+// "Mark as seen": a task (data-vu: its id), every one ("") or the last delivery ("livraison"), as the page shows them
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-vu]"); if (!b) return;
+  const id = b.dataset.vu, d = etat.livraisonDonnees, pv = etat.pvTaches;
+  const projet = id === "livraison" ? d.projet : pv.projet;
+  const corps = id === "livraison" ? { livraison: d.detail.le } : { taches: Object.fromEntries(pv.l.filter((x) => !id || x.id === id).map((x) => [x.id, x.empreinte])) };
+  b.disabled = true;
+  if (!(await action(api("projets/" + encodeURIComponent(projet) + "/vu", "POST", corps)))) { b.disabled = false; return; }
+  await rafraichir();
+  if (["pourvous", "livraison"].includes(etat.page)) rendrePage();
+});
+
 async function repondreTache(b) {
   const p = etat.projet, id = b.dataset.id, act = b.dataset.pv, br = brouillonTache(id);
   if (etat.pvProjet !== p) return;
+  if (act === "remarque" && !br.texte.trim()) { toast(t("Write your note first."), "erreur"); document.querySelector(`[data-pv-texte="${id}"]`)?.focus(); return; }
   if (act === "passer" && !(await confirmer(t("Skip this task? Claude will not ask for it again and finds another way, guided by your answer if you wrote one."), { ok: t("Skip it") }))) return;
   b.disabled = true;
   try {
@@ -4741,7 +4768,7 @@ async function repondreTache(b) {
       if (!(await confirmer(e.message, { titre: t("Infrastructure key"), ok: t("Give it to the pilot"), annuler: t("Cancel") }))) return null;
       return api("pourvous", "POST", { ...corps, confirme: true });
     }));
-    if (r) { delete etat.pvForm[id]; etat.pieces["pv-" + id] = []; await rafraichir(); rendrePage(); }
+    if (r) { if (act === "remarque") br.texte = ""; else delete etat.pvForm[id]; etat.pieces["pv-" + id] = []; await rafraichir(); rendrePage(); }
   } catch (e) { toast(e.message, "erreur"); }
   finally { b.disabled = false; }
 }
@@ -5568,7 +5595,7 @@ pages.livraison = async () => {
     <div class="ligne livraison-tete"><h2 class="m0">${h(t("Delivery {0}", [x.n]))}</h2><span class="badge ok">${t("delivered")}</span>${x.n > 1 ? `<span class="badge badge-relivraison">${t("redelivery")}</span>` : ""}
       <span class="espace"></span><span class="muet petit">${h(dateLivraison(x.le, true))}${x.commit ? " · " + h(t("commit {0}", [x.commit.slice(0, 7)])) : ""}</span></div>
     ${banniereAlertes(alertes)}<div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
-    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>${etat.vue.livrable ? `<button type="button" class="btn" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>
+    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>${etat.vue.livrable ? `<button type="button" class="btn" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>${x.derniere && livraisonAVoir(etat.vue || {}) ? `<button type="button" class="btn" data-vu="livraison" title="${h(t("It stops alerting you. The next delivery alerts you again."))}">${t("Mark as seen")}</button>` : ""}
       ${url ? `<span class="muet petit">${h(enLigne.a_la_livraison ? t("{0}, deployed at this delivery", [hote]) : t("{0}, commit {1} online", [hote, String(enLigne.commit || "").slice(0, 7)]))}</span>` : ""}</div>
     ${section(t("In short"), s.bref)}${section(t("How to launch and test"), s.lancer, true)}
     ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n, carte)}</section>` : ""}

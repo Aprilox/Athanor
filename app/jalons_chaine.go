@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,12 +39,13 @@ type chaineJalons struct {
 
 // jalonsChaines: the next milestones of the plan one cycle takes. It stops before a stage line and before the
 // plan's last milestone: those have a cycle of their own, with the full check. nil: one milestone, as ever.
-func jalonsChaines(plan []byte) []string {
+// maxi: how many at most (tailleChaine).
+func jalonsChaines(plan []byte, maxi int) []string {
 	ouverts := reJalonOuvertPilote.FindAllSubmatch(plan, -1)
 	var ids []string
 	for i, m := range ouverts {
 		id := reIdentJalon.FindSubmatch(m[1])
-		if i == len(ouverts)-1 || len(ids) == chaineMax || id == nil || reEtapePlan.Match(m[1]) {
+		if i == len(ouverts)-1 || len(ids) == maxi || id == nil || reEtapePlan.Match(m[1]) {
 			break
 		}
 		ids = append(ids, string(id[1]))
@@ -52,6 +54,23 @@ func jalonsChaines(plan []byte) []string {
 		return nil
 	}
 	return ids
+}
+
+// tailleChaine: how many milestones one cycle may announce, from the context the project's last ones took: the last
+// of them must start before chaineContexK of the threshold (clotCycle ends the cycle past it). 1: one at a time.
+// Fewer than 5 cycles known, or no threshold: chaineMax.
+func tailleChaine(stats string, seuilK int) int {
+	var travail []int // what one milestone adds to the context a session starts with
+	for _, c := range cyclesFinis(stats) {
+		travail = append(travail, max(c.contexte-contexteDepartK*1000, 1)/max(c.enchaines, 1))
+	}
+	if len(travail) < 5 || seuilK <= 0 {
+		return chaineMax
+	}
+	travail = travail[max(0, len(travail)-20):]
+	slices.Sort(travail)
+	place := seuilK*1000*chaineContexK/100 - contexteDepartK*1000
+	return min(chaineMax, 1+max(place, 0)/max(travail[len(travail)/2], 1))
 }
 
 // peutEnchainer: the modes with rules of their own keep one milestone per cycle (parallel, eco, automation,
@@ -81,13 +100,14 @@ func consigneChaine(ids []string, rapide, equipe bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n\n## Several milestones in this cycle\n\nThis cycle takes **%s**, in that order. These rules replace \"one milestone per cycle\" and come before \"Your team (sub-agents)\" wherever they differ.\n\n", strings.Join(ids, ", "))
 	b.WriteString("- **Each milestone is closed on its own**, by the steps of \"At the end\": its check passed, then ticked, logged and committed, before the first edit of the next one. Never two milestones in one commit. The pilot looks for a `CHECK: PASSED` for each of them and ends the cycle when one is missing.\n")
+	b.WriteString("- **Only the milestone under way:** read, prepare and hand out nothing for the ones after it before its commit, not even while a test runs: the context they fill is the one it needs, and a full context ends the session before anything is finished. Their lines in the plan are enough to know what comes.\n")
 	b.WriteString("- When **Where things stand** asks for the full check, it closes the first milestone; the quick check closes the others.\n")
 	fmt.Fprintf(&b, "- **Then go straight on with the next one**, up to %s. Start `.athanor/HANDOFF.md` afresh for it. Never hurry or cut a milestone short to fit more of them: the pilot ends the cycle by itself, at a milestone's commit, when the context fills up, when it has lasted long enough or when the user wrote something.\n", dernier)
 	if !equipe {
 		return b.String()
 	}
 	b.WriteString("- **Sub-agents work beside you in this cycle:** launched with `run_in_background: true`, they leave you free, and their report reaches you by itself while you work. Never wait for one with `sleep` or a loop: do something else, or, with nothing left to do, end your turn; the report wakes you up. \n")
-	b.WriteString("- **Hand out the parts of a milestone that do not depend on each other:** before you build one, look for the pieces that touch distinct files (a screen, a module and its tests, content, assets) and give them to `developer` or `creator`, two at a time at most, with a complete brief (files, acceptance, what to read, what not to touch), while you build the central part. Never edit a file you handed out, and check and commit the milestone only once they are all back. A small milestone, or one in a single piece: do it yourself, handing it out would be slower.\n")
+	b.WriteString("- **Hand out the parts of a milestone that do not depend on each other:** before you build one, look for the pieces that touch distinct files (a screen, a module and its tests, content, assets) and give them to `developer` or `creator`, two at a time at most, with a complete brief (files, acceptance, what to read, what not to touch), while you build the central part. A brief covers this milestone alone, never a part of a later one. Never edit a file you handed out, and check and commit the milestone only once they are all back. A small milestone, or one in a single piece: do it yourself, handing it out would be slower.\n")
 	if !rapide {
 		fmt.Fprintf(&b, "- **Each finished milestone is reviewed while you build the next one:** right after its commit, launch `critic` in the background with the commit, the milestone's line and the words \"review of a commit\", then go on without waiting. When its report arrives: what does not work or misses the acceptance is fixed before you commit the milestone under way, in a commit of its own; the rest is one line each in `.athanor/BUGS.md`. Note it in `.athanor/LOG.md` (`critic: M4 …`). Not for a milestone that changes only documents or settings, nor for %s, the last one of this cycle: the next cycle launches its review. So, at the start of this one: if `.athanor/LOG.md` has no `critic:` line for the last ticked milestone, launch that review first, the same way.\n", dernier)
 	}
@@ -95,7 +115,8 @@ func consigneChaine(ids []string, rapide, equipe bool) string {
 }
 
 // clotCycle: the plan has more ticks than at the start of the cycle and there is a new commit; does the cycle
-// end there? maintenant: at once (Claude would otherwise start another milestone), else after the usual delay,
+// end there? maintenant: at once (Claude would otherwise start another milestone; what runs in the background, a
+// review most often, is waited for first: attendFond), else after the usual delay,
 // which leaves it the time to finish its answer. A milestone the cycle goes on after gets here what a cycle's
 // end gives it: its proofs, and its place as the new reference.
 func (p *pilote) clotCycle(journal, avant, tete string, faits int, debut, ecoule int64) (clos, maintenant bool) {

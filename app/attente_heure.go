@@ -25,7 +25,7 @@ const (
 func todoAttendreHeure(projet, quand string) (string, error) {
 	f, rep := lireTachesUtil(projet), lireReponsesUtil(projet)
 	for _, t := range f.taches {
-		if e := etatTacheUtil(t, rep[t.id]); e == "a_verifier" || e == "a_contourner" {
+		if e := etatTacheUtil(t, rep[t.id]); e == "a_verifier" || e == "a_contourner" || e == "a_lire" {
 			return "", erreurTache("the user answered tasks: handle them first (athanor todo list)")
 		}
 	}

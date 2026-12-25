@@ -57,7 +57,7 @@ type TacheUtilisateur struct {
 	Attendu    string          `json:"attendu"`
 	Secrets    []string        `json:"secrets"`
 	Jalons     []string        `json:"jalons"`
-	Statut     string          `json:"statut"` // ouverte | manque | verifiee | resolue
+	Statut     string          `json:"statut"` // ouverte | manque | notee | verifiee | resolue
 	Tour       int             `json:"tour"`   // the user's round Claude last judged
 	Note       string          `json:"note"`
 	Cree       string          `json:"cree"`
@@ -75,7 +75,7 @@ type JugementTache struct {
 // ReponseTache: one answer of the user.
 type ReponseTache struct {
 	Tour     int      `json:"tour"`
-	Action   string   `json:"action"` // fait | passer
+	Action   string   `json:"action"` // fait | passer | remarque
 	Texte    string   `json:"texte"`
 	Fichiers []string `json:"fichiers"`
 	Secrets  []string `json:"secrets"` // names only: the values are in .athanor/secrets.env
@@ -85,9 +85,12 @@ type ReponseTache struct {
 // TacheUtilVue: a task with its answers and its state, for the interface.
 type TacheUtilVue struct {
 	TacheUtilisateur
-	Etat     string          `json:"etat"` // pour_vous | a_verifier | a_contourner | close
+	Etat     string          `json:"etat"` // pour_vous | a_verifier | a_contourner | a_lire | close
 	Reponses []ReponseTache  `json:"reponses"`
 	Donnes   map[string]bool `json:"donnes"` // secrets already given
+	// waiting for the user: its fingerprint, and whether it was marked as seen (vus.go)
+	Empreinte string `json:"empreinte,omitempty"`
+	Vu        bool   `json:"vu,omitempty"`
 }
 
 func etatTache(t TacheUtilisateur, rep []ReponseTache) string {
@@ -96,8 +99,11 @@ func etatTache(t TacheUtilisateur, rep []ReponseTache) string {
 		return "close"
 	}
 	if n > t.Tour {
-		if rep[n-1].Action == "passer" {
+		switch rep[n-1].Action {
+		case "passer":
 			return "a_contourner"
+		case "remarque": // neither done nor skipped: Claude reads it, the task stays
+			return "a_lire"
 		}
 		return "a_verifier"
 	}
@@ -329,6 +335,7 @@ func secretsDonnes(p Projet) map[string]bool {
 func (p Projet) TachesVues() []TacheUtilVue {
 	rep := lireReponses(p)
 	donnes := secretsDonnes(p)
+	vus := vusDe(p)
 	l := []TacheUtilVue{}
 	for _, t := range lireTaches(p) {
 		r := rep[t.ID]
@@ -339,10 +346,15 @@ func (p Projet) TachesVues() []TacheUtilVue {
 		for _, n := range t.Secrets {
 			d[n] = donnes[n]
 		}
-		l = append(l, TacheUtilVue{TacheUtilisateur: t, Etat: etatTache(t, r), Reponses: r, Donnes: d})
+		x := TacheUtilVue{TacheUtilisateur: t, Etat: etatTache(t, r), Reponses: r, Donnes: d}
+		if x.Etat == "pour_vous" {
+			x.Empreinte = empreinteTache(t)
+			x.Vu = vus.vue(t)
+		}
+		l = append(l, x)
 	}
 	// waiting for the user first, then waiting for Claude, then closed (most recent first)
-	rang := map[string]int{"pour_vous": 0, "a_verifier": 1, "a_contourner": 1, "close": 2}
+	rang := map[string]int{"pour_vous": 0, "a_verifier": 1, "a_contourner": 1, "a_lire": 1, "close": 2}
 	sort.SliceStable(l, func(i, j int) bool {
 		if rang[l[i].Etat] != rang[l[j].Etat] {
 			return rang[l[i].Etat] < rang[l[j].Etat]
@@ -356,18 +368,20 @@ func (p Projet) TachesVues() []TacheUtilVue {
 }
 
 // PourVous: the number of tasks waiting for the user (badge of the menu).
-func (p Projet) PourVous() int { return len(p.IDsPourVous()) }
+func (p Projet) PourVous() int { l, _ := p.tachesAttendues(); return len(l) }
 
-// IDsPourVous: the ids of the tasks waiting for the user (what a bell alert is about).
-func (p Projet) IDsPourVous() []string {
-	rep := lireReponses(p)
-	var ids []string
+// tachesAttendues: the tasks waiting for the user, and those not marked as seen (what a bell alert is about).
+func (p Projet) tachesAttendues() (toutes, neuves []TacheUtilisateur) {
+	rep, vus := lireReponses(p), vusDe(p)
 	for _, t := range lireTaches(p) {
 		if etatTache(t, rep[t.ID]) == "pour_vous" {
-			ids = append(ids, t.ID)
+			toutes = append(toutes, t)
+			if !vus.vue(t) {
+				neuves = append(neuves, t)
+			}
 		}
 	}
-	return ids
+	return toutes, neuves
 }
 
 func (s *Serveur) apiPourVousVoir(w http.ResponseWriter, r *http.Request) {
@@ -517,19 +531,23 @@ func (s *Serveur) apiPourVous(w http.ResponseWriter, r *http.Request) {
 	}
 	var c struct {
 		ID       string            `json:"id"`
-		Action   string            `json:"action"` // fait | passer
+		Action   string            `json:"action"` // fait | passer | remarque
 		Texte    string            `json:"texte"`
 		Fichiers []string          `json:"fichiers"`
 		Secrets  map[string]string `json:"secrets"`
 		Confirme bool              `json:"confirme"` // the user agreed to give an infra key to the pilot
 	}
-	if err := lireCorps(r, &c); err != nil || !reIDTache.MatchString(c.ID) || (c.Action != "fait" && c.Action != "passer") {
+	if err := lireCorps(r, &c); err != nil || !reIDTache.MatchString(c.ID) || (c.Action != "fait" && c.Action != "passer" && c.Action != "remarque") {
 		s.erreur(w, http.StatusBadRequest, "Invalid request")
 		return
 	}
 	c.Texte = strings.TrimSpace(strings.ReplaceAll(c.Texte, "\r\n", "\n"))
 	if utf8.RuneCountInString(c.Texte) > 4000 {
 		s.erreur(w, http.StatusBadRequest, "Your answer is too long (4,000 characters at most).")
+		return
+	}
+	if c.Action == "remarque" && c.Texte == "" {
+		s.erreur(w, http.StatusBadRequest, "Write your note first.")
 		return
 	}
 	verrouReponses.Lock()
@@ -542,7 +560,7 @@ func (s *Serveur) apiPourVous(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rep := lireReponsesSansVerrou(p)
-	if tache == nil || etatTache(*tache, rep[c.ID]) != "pour_vous" {
+	if tache == nil || !slices.Contains([]string{"pour_vous", "a_lire"}, etatTache(*tache, rep[c.ID])) { // after a note, still to do
 		s.erreur(w, http.StatusConflict, "This task is no longer waiting for you: refresh.")
 		return
 	}
@@ -563,7 +581,7 @@ func (s *Serveur) apiPourVous(w http.ResponseWriter, r *http.Request) {
 		}
 		valeurs[n] = v
 	}
-	if c.Action == "passer" {
+	if c.Action != "fait" {
 		valeurs = map[string]string{}
 	}
 	// a recognised infra key answered here becomes a code entry the pilot reads: refused in native mode
@@ -644,6 +662,8 @@ func (s *Serveur) apiPourVous(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case c.Action == "passer":
 		s.msg(w, "Skipped: Claude looks for another way at the start of its next cycle.")
+	case c.Action == "remarque":
+		s.msg(w, "Note left: the task no longer alerts you, and Claude reads your note at the start of its next cycle.")
 	case auCoffre:
 		if _, err := s.injecterSansVerrou(p, nil); err != nil {
 			fmt.Fprintln(os.Stderr, "access injection:", p.Nom+":", err) // a file write error, no value
@@ -699,6 +719,8 @@ func (s *Serveur) surveillerTaches() {
 			for _, t := range p.TachesVues() {
 				var titre string
 				switch {
+				case t.Vu:
+					continue
 				case t.Etat == "pour_vous" && t.Statut == "manque":
 					titre = "encore"
 				case t.Etat == "pour_vous":
@@ -708,7 +730,7 @@ func (s *Serveur) surveillerTaches() {
 				default:
 					continue
 				}
-				cle := fmt.Sprintf("%s|%s|%s|%d", p.Dossier, t.ID, t.Statut, t.Tour)
+				cle := fmt.Sprintf("%s|%s|%s|%d|%s", p.Dossier, t.ID, t.Statut, t.Tour, t.Empreinte) // a task Claude changed is told again
 				if vus[cle] {
 					continue
 				}

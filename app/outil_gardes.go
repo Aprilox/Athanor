@@ -336,6 +336,11 @@ func gardeFichiers(args []string, entree []byte) string {
 		if !dedansGarde(chemin, racines) {
 			return fmt.Sprintf("Refused by the guard: '%s' is outside the allowed folders (%s). Work only inside the project or in $TOOLS.", c, strings.Join(racines, ", "))
 		}
+		if outilsEcriture[outil] {
+			if r := gardeFinCycle(e, chemin); r != "" { // fond_arret.go
+				return r
+			}
+		}
 		if outilsEcriture[outil] && strings.Contains(chemin+"/", "/.git/") {
 			return "Refused by the guard: do not modify the inside of .git; use the git commands."
 		}

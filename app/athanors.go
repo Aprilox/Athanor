@@ -92,7 +92,7 @@ type ProjetAthanor struct {
 	Faits      int    `json:"faits,omitempty"`
 	Jalons     int    `json:"jalons,omitempty"`
 	Besoin     string `json:"besoin,omitempty"`
-	PourVous   int    `json:"pour_vous,omitempty"`
+	PourVous   int    `json:"pour_vous,omitempty"` // not marked as seen
 	// its stage under way (none from an older Athanor)
 	Etape       int `json:"etape,omitempty"`
 	Etapes      int `json:"etapes,omitempty"`
@@ -251,7 +251,7 @@ func (s *Serveur) resumeMoi() ResumeAthanor {
 			r.Actifs++
 		}
 		r.Liste = append(r.Liste, ProjetAthanor{Nom: p.Nom, Actif: p.Actif, Phase: p.Phase, Arret: p.Arret, Jalon: p.Jalon, JalonTitre: p.JalonTitre,
-			Faits: p.Faits, Jalons: p.Jalons, Besoin: p.Besoin, PourVous: p.PourVous,
+			Faits: p.Faits, Jalons: p.Jalons, Besoin: p.Besoin, PourVous: p.PourVous - p.PourVousVus,
 			Etape: p.Etape, Etapes: p.Etapes, EtapeFaits: p.EtapeFaits, EtapeJalons: p.EtapeJalons})
 	}
 	return r

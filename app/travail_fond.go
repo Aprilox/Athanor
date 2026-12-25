@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,8 @@ func gardeFond(commande string, e map[string]any) string {
 	switch {
 	case fond && sousAgent != "":
 		return "Refused by the pilot: a sub-agent runs its commands in the foreground (its report would leave before the result)."
+	case fond && gardeFinCycle(e, "") != "":
+		return gardeFinCycle(e, "") // fond_arret.go
 	case fond && !reLimite.MatchString(commande):
 		return "Refused by the pilot: a command in the background needs a limit, or it could keep the session open for " +
 			"good. Launch it again with timeout N before the program (twice its usual length) and its output in a file."
@@ -49,7 +52,7 @@ func gardeFond(commande string, e map[string]any) string {
 }
 
 // consigneFond: the rules of a cycle where the long commands run in the background; lentes: the last cycle's.
-func consigneFond(lentes []commandeLente, enchaine bool) string {
+func consigneFond(lentes []commandeLente) string {
 	var connues []string
 	for _, l := range lentes {
 		if moyenne := l.total / time.Duration(max(l.n, 1)); moyenne >= longueCommande {
@@ -63,10 +66,7 @@ func consigneFond(lentes []commandeLente, enchaine bool) string {
 		b.WriteString(" Known here: " + strings.Join(connues, ", ") + ".")
 	}
 	b.WriteString("\n- **While it runs, do the next useful thing for the project**, in this order: the parts of this milestone the test does not cover; its tests still to write, its documents, its log entry; a careful reread of your own changes (a mistake found now saves a whole run)")
-	if enchaine {
-		b.WriteString("; the next milestone of this cycle (read its code, write its first files)")
-	}
-	b.WriteString("; an open line of `.athanor/BUGS.md`.\n")
+	b.WriteString("; an open line of `.athanor/BUGS.md`. Never the next milestone: what you read for it fills the context this one needs.\n")
 	b.WriteString("- **Never change what the running test still reads:** its result would mean nothing. A build reads the sources at its start: once its output says that it is over, they are free again; a script, a page or a module loaded along the way is not. In doubt, write the new version under `.athanor/next/` and put it in place once the test has ended.\n")
 	b.WriteString("- **What is committed is what was checked:** stage the milestone (`git add`) before the check that closes it; once its `CHECK: PASSED` is there, commit what is staged and nothing you wrote meanwhile. After a failure, stage the fix and run again what failed.\n")
 	b.WriteString("- **One heavy run at a time:** two of them fight over the processor, a port, the screen or the game, and fail for no reason. Light ones that share nothing run together.\n")
@@ -198,16 +198,5 @@ func (f *finsCycle) cumulee(l string) string {
 // commandeEnFond: a command of the lead is still running in the background: the session is silent because it has
 // nothing else to do, not because it froze. (A sub-agent writes in the log as it works: its silence is one.)
 func commandeEnFond(journal string) bool {
-	actif := false
-	for _, o := range lignesJSON(journal, 8<<20) {
-		if o["type"] != "system" || o["subtype"] != "background_tasks_changed" {
-			continue
-		}
-		actif = false
-		taches, _ := o["tasks"].([]any)
-		for _, x := range taches {
-			actif = actif || dict(x)["task_type"] == "local_bash"
-		}
-	}
-	return actif
+	return slices.ContainsFunc(tachesEnFond(journal), func(t tacheFond) bool { return t.genre == "local_bash" })
 }

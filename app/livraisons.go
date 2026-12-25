@@ -49,6 +49,7 @@ type Livraison struct {
 	Empreinte string           `json:"empreinte"`         // the report without its STATUS line
 	Raison    *Reouverture     `json:"raison,omitempty"`
 	Depuis    *DepuisLivraison `json:"depuis,omitempty"`
+	Annoncee  bool             `json:"annoncee,omitempty"` // kept since 4.1.1: shown as new until it is seen (an older one only when it holds alerts)
 }
 
 const (
@@ -170,7 +171,7 @@ func archiverLivraison(dossier string, travail int64, le time.Time, ancienne boo
 	if len(l) > 0 && l[len(l)-1].Empreinte == empreinte && raison == nil {
 		return false
 	}
-	x := Livraison{N: 1, Le: le.Format(time.RFC3339), Travail: travail, Empreinte: empreinte, Raison: raison, Tests: testsRapport(sectionsRapport(texte)["chiffres"])}
+	x := Livraison{N: 1, Le: le.Format(time.RFC3339), Travail: travail, Empreinte: empreinte, Raison: raison, Annoncee: !ancienne, Tests: testsRapport(sectionsRapport(texte)["chiffres"])}
 	if len(l) > 0 {
 		x.N = l[len(l)-1].N + 1
 	}
@@ -420,6 +421,20 @@ func etatLivraisons(p Projet) (n, alertes int) {
 		n, rapport = 1, filepath.Join(p.Atelier(), "FINAL_REPORT.md")
 	}
 	return n, alertesAVoir(alertesRapport(lireTexteLivraison(rapport)))
+}
+
+// livraisonsAVoir: etatLivraisons, without what was marked as seen (vus.go); neuve: a delivery not seen yet.
+func livraisonsAVoir(p Projet) (n, alertes int, neuve bool) {
+	n, alertes = etatLivraisons(p)
+	l := lireLivraisons(p.Dossier)
+	if len(l) == 0 {
+		return n, alertes, false
+	}
+	x := l[len(l)-1]
+	if x.Le != "" && vusDe(p).Livraison == x.Le {
+		return n, 0, false
+	}
+	return n, alertes, x.Annoncee
 }
 
 // AlerteRapport (3.4.0): a part of the report that must be seen, never folded away: a GitHub alert block

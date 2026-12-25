@@ -412,7 +412,7 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 	journalArret := filepath.Join(p.prive, "arret.log")
 	args = p.argsNatifs(args, filepath.Join(p.prive, "claude"))
 	prog := p.progClaude(fWin)
-	for _, f := range []string{fSid, fCode, filepath.Join(p.prive, "cycle_arrete"), filepath.Join(p.prive, "cycle_clos"), filepath.Join(p.prive, "cycle_relais")} {
+	for _, f := range []string{fSid, fCode, filepath.Join(p.prive, "cycle_arrete"), filepath.Join(p.prive, "cycle_clos"), filepath.Join(p.prive, "cycle_relais"), fichierFinCycle(p.etat)} {
 		_ = os.Remove(f)
 	}
 	tete := p.gitHead(p.projet)
@@ -532,6 +532,8 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 	}()
 
 	debut := time.Now().Unix()
+	defer os.Remove(fichierFinCycle(p.etat))
+	var aClore, fondVu int64 // the cycle ends as soon as nothing runs in the background any more; waited for since (fond_arret.go)
 	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou, dernierGH int64
 	// the computer put to sleep: its sleep counts neither as Claude's silence nor in the cycle's time
 	var precedent, reveil, dormi int64
@@ -597,17 +599,24 @@ boucleSurveillance:
 				motif = fmt.Sprintf("cycle longer than %d min", p.cycleMaxMin)
 			}
 		} else if p.closeAfterMilestone == "1" {
-			if jalonVu == 0 {
+			if jalonVu == 0 && aClore == 0 {
 				h := p.gitHead(p.projet)
 				c := p.cochesPlan()
 				if h != tete && c > cochesDebut {
 					clos, toutDeSuite := p.clotCycle(journal, tete, h, c-cochesDebut, debut, maintenant-debut-dormi)
 					if toutDeSuite {
-						motif = "milestone delivered and committed"
-						_ = os.WriteFile(filepath.Join(p.prive, "cycle_clos"), nil, 0o644)
+						aClore = maintenant
 					} else if clos {
 						jalonVu = maintenant
 					}
+				}
+			}
+			if aClore != 0 {
+				if p.attendFond(journal, aClore, maintenant) {
+					fondVu = aClore
+				} else {
+					motif = "milestone delivered and committed"
+					_ = os.WriteFile(filepath.Join(p.prive, "cycle_clos"), nil, 0o644)
 				}
 			}
 			if jalonVu != 0 {
@@ -623,7 +632,11 @@ boucleSurveillance:
 				propre := func() bool {
 					return gitP(p.projet, nil, "diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD").Run() == nil
 				}
-				if ecart >= 1200 || (verifie && (ecart >= 600 || (ecart >= 120 && propre()))) {
+				if ecart < 1200 && !(verifie && (ecart >= 600 || (ecart >= 120 && propre()))) {
+					// Claude finishes its answer
+				} else if p.attendFond(journal, jalonVu, maintenant) {
+					fondVu = jalonVu
+				} else {
 					motif = "milestone delivered and committed"
 					_ = os.WriteFile(filepath.Join(p.prive, "cycle_clos"), nil, 0o644)
 				}
@@ -643,7 +656,7 @@ boucleSurveillance:
 				}
 			}
 		}
-		if motif == "" && p.relayContextK > 0 && relaisOK && !cadrage && jalonVu == 0 && maintenant-dernierCtx >= 60 {
+		if motif == "" && p.relayContextK > 0 && relaisOK && !cadrage && jalonVu == 0 && aClore == 0 && (maintenant-dernierCtx >= 60 || relaisVu != 0 && maintenant-dernierCtx >= 15) {
 			ctx := p.relaisContexte(journal)
 			if ctx > 0 { // a session that has not answered yet is read again at the next tick: its log is still tiny
 				dernierCtx = maintenant
@@ -652,13 +665,18 @@ boucleSurveillance:
 				if relaisVu == 0 {
 					relaisVu = maintenant
 				}
-				if p.relaisSur(journal) || maintenant-relaisVu >= 600 {
+				if p.attendFond(journal, relaisVu, maintenant) {
+					fondVu = relaisVu
+				} else if p.relaisSur(journal) || maintenant-relaisVu >= int64(10*p.secondsPerMinute) {
 					res := p.relaisResume(journal, filepath.Join(p.etat, "HANDOFF.md"))
 					_ = os.WriteFile(filepath.Join(p.prive, "relais.md"), []byte(res), 0o644)
 					_ = os.WriteFile(filepath.Join(p.prive, "relais_k"), []byte(strconv.Itoa(ctx/1000)+"\n"), 0o644)
 					_ = os.WriteFile(filepath.Join(p.prive, "cycle_relais"), nil, 0o644)
 					motif = fmt.Sprintf("context full (%dk tokens): a fresh session takes over", ctx/1000)
 				}
+			} else if relaisVu != 0 && ctx > 0 { // compacted while the pilot waited: the session goes on
+				relaisVu = 0
+				_ = os.Remove(fichierFinCycle(p.etat))
 			}
 		}
 		if (p.robloxMCP || p.unrealMCP || p.blenderMCP || p.mcpProgrammes) && maintenant-dernierVerrou >= 300 {
@@ -683,6 +701,7 @@ boucleSurveillance:
 		}
 		if motif != "" {
 			_ = os.WriteFile(filepath.Join(p.prive, "cycle_arrete"), []byte(motif+"\n"), 0o644)
+			p.transmettreFond(journal, fondVu)
 			arreterSessionClaude(false, fSid, fWin, journalArret)
 			select {
 			case <-fluxDone:
@@ -2993,7 +3012,7 @@ func lancerPilote(args []string) int {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
-				if ids := jalonsChaines(pl); ids != nil && !detteDue && p.peutEnchainer() {
+				if ids := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK)); ids != nil && !detteDue && p.peutEnchainer() {
 					p.chaine = &chaineJalons{ids: ids, vus: faitsCycleDebut}
 					butCycle = butChaine(ids, p.rapide, cadence, p.maxTurnsPerCycle, p.phraseLangue)
 				} else if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
@@ -3123,6 +3142,13 @@ func lancerPilote(args []string) int {
 			_ = os.WriteFile(consignesCycle, append(append(b1, '\n', '\n'), b2...), 0o644)
 			_ = os.Remove(filepath.Join(p.prive, "relais.md"))
 		}
+		if f := filepath.Join(p.prive, "fond.md"); mode == "serie" && !cadrage && tailleFichierPilote(f) > 0 { // fond_arret.go
+			b1, _ := os.ReadFile(consignesCycle)
+			b2, _ := os.ReadFile(f)
+			consignesCycle = filepath.Join(p.prive, "CLAUDE.fond.md")
+			_ = os.WriteFile(consignesCycle, append(append(b1, '\n', '\n'), b2...), 0o644)
+			_ = os.Remove(f)
+		}
 		if mode == "serie" && fichierRegulierPilote(filepath.Join(p.prive, "mcp.json")) && tailleFichierPilote(filepath.Join(p.prive, "mcp.json.sauvegarde.md")) > 0 {
 			b1, _ := os.ReadFile(consignesCycle)
 			b2, _ := os.ReadFile(filepath.Join(p.prive, "mcp.json.sauvegarde.md"))
@@ -3159,7 +3185,7 @@ func lancerPilote(args []string) int {
 				point += avertissementDecoupe(pl) // the next milestone split again and again: step back first
 			}
 			if decision == "" && !p.automatisation {
-				point += consigneFond(lentes, p.chaine != nil)
+				point += consigneFond(lentes)
 			}
 			if p.chaine != nil {
 				point += consigneChaine(p.chaine.ids, p.rapide, p.agentsParJSON)

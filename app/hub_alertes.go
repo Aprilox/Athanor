@@ -22,7 +22,7 @@ import (
 // ActionAlerte: one button of an alert; Page (and Projet, the Dev project to select first) for "voir",
 // else the POST the client sends as is (Route under /api/, Corps); Distance: allowed from a paired device.
 type ActionAlerte struct {
-	ID       string         `json:"id"`      // "voir" | "ignorer" | "rouvrir" | "accepter" | "refuser" | "toujours"
+	ID       string         `json:"id"`      // "voir" | "vu" | "ignorer" | "rouvrir" | "accepter" | "refuser" | "toujours"
 	Libelle  string         `json:"libelle"` // i18n key
 	Page     string         `json:"page,omitempty"`
 	Projet   string         `json:"projet,omitempty"`
@@ -61,11 +61,12 @@ func alertesDe(el []ElementHub) []AlerteHub {
 		if e.Attente == nil || strings.HasPrefix(e.Attente.Cle, "relais:") { // a failed deployment: alertesRelais or its incident rings already
 			continue
 		}
+		actions := append(slices.Clone(e.Attente.Actions), ActionAlerte{ID: "voir", Libelle: "View", Page: e.Attente.Page, Projet: e.Projet})
+		if !slices.ContainsFunc(actions, func(a ActionAlerte) bool { return a.ID == "vu" }) { // seen (vus.go) does what Ignore does, on every page
+			actions = append(actions, ignorerOuRouvrir(empreinteAlerte(e), true))
+		}
 		out = append(out, AlerteHub{Empreinte: empreinteAlerte(e), Module: e.Module, Element: e.ID, Titre: e.Titre,
-			Raison: e.Attente.Raison, Args: e.Attente.Args, Actions: append(slices.Clone(e.Attente.Actions),
-				ActionAlerte{ID: "voir", Libelle: "View", Page: e.Attente.Page, Projet: e.Projet},
-				ignorerOuRouvrir(empreinteAlerte(e), true),
-			)})
+			Raison: e.Attente.Raison, Args: e.Attente.Args, Actions: actions})
 	}
 	return out
 }

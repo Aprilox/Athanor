@@ -1220,6 +1220,8 @@ input.large { flex: 1; min-width: 200px; width: auto; }
 .appr-champs > details > summary { grid-column: 1 / -1; }
 .alerte.alerte-appr { border-left: 3px solid var(--attention); }
 .pv-form { margin-top: 10px; }
+.pv-alerte { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pv-alerte span { flex: 1 1 220px; }
 .pv-form textarea, .pv-form input[type=password] { width: 100%; }
 .pv-histo { margin: 6px 0 0 0; padding-left: 18px; }
 .pv-histo li { margin: 3px 0; white-space: pre-wrap; }

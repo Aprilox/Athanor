@@ -119,8 +119,8 @@ func (a *appTUI) barreHaut(e *ecranT) {
 	x += e.texte(x, 0, 0, " ◆ Athanor Hub ", a.gras(p.surAccent, p.accent))
 	x += e.texte(x, 0, 0, " v"+v.Version+" ", a.st(p.muet, p.panneau))
 	droite := ""
-	if v.PourVous > 0 {
-		droite = "🙋 " + strconv.Itoa(v.PourVous) + "  "
+	if n := v.PourVous - v.PourVousVus; n > 0 {
+		droite = "🙋 " + strconv.Itoa(n) + "  "
 	}
 	if v.Distant || v.Connectes > 0 {
 		droite += "📱 " + strconv.Itoa(v.Connectes) + "  "

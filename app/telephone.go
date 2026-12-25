@@ -393,7 +393,7 @@ func (s *Serveur) apiTelephone(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		for _, t := range p.TachesVues() {
-			if t.Etat != "pour_vous" {
+			if t.Etat != "pour_vous" || t.Vu {
 				continue
 			}
 			x := de(p.Nom)

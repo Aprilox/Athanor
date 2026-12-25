@@ -281,8 +281,11 @@ func etatTacheUtil(t *tacheUtil, r []reponseUtil) string {
 		return "close"
 	}
 	if n > t.tour {
-		if r[len(r)-1].action == "passer" {
+		switch r[len(r)-1].action {
+		case "passer":
 			return "a_contourner"
+		case "remarque":
+			return "a_lire"
 		}
 		return "a_verifier"
 	}
@@ -541,6 +544,9 @@ func todoModifier(projet string, args []string) (string, error) {
 	if len(o.jalons) > 0 {
 		t.jalons = o.jalons
 	}
+	if t.statut == "notee" { // changed: the user sees it again
+		t.statut = "ouverte"
+	}
 	t.maj = maintenantTache()
 	if err := ecrireJSONTaches(filepath.Join(d, "tasks.json"), f.objet()); err != nil {
 		return "", err
@@ -549,7 +555,7 @@ func todoModifier(projet string, args []string) (string, error) {
 }
 
 func todoJuger(projet string, args []string, statut string) (string, error) {
-	nom := map[string]string{"verifiee": "ok", "manque": "missing", "resolue": "resolved"}[statut]
+	nom := map[string]string{"verifiee": "ok", "manque": "missing", "resolue": "resolved", "notee": "noted"}[statut]
 	if len(args) < 2 || stripPython(strings.Join(args[1:], " ")) == "" {
 		return "", erreurTache(`usage: athanor todo ` + nom + ` ID "message for the user"`)
 	}
@@ -582,7 +588,7 @@ func todoJuger(projet string, args []string, statut string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf(map[string]string{"verifiee": "%s closed as verified: the user is told.", "resolue": "%s closed: the user is told.",
-		"manque": "%s back with the user, with your message."}[statut], t.id), nil
+		"manque": "%s back with the user, with your message.", "notee": "%s stays open without alerting the user, your message under their note. Go on with what does not need it."}[statut], t.id), nil
 }
 
 func todoAttendre(projet string) (string, error) {
@@ -590,7 +596,7 @@ func todoAttendre(projet string) (string, error) {
 	pour := false
 	for _, t := range f.taches {
 		switch etatTacheUtil(t, rep[t.id]) {
-		case "a_verifier", "a_contourner":
+		case "a_verifier", "a_contourner", "a_lire":
 			return "", erreurTache("the user answered tasks: handle them first (athanor todo list)")
 		case "pour_vous":
 			pour = true
@@ -614,7 +620,8 @@ func todoAttendre(projet string) (string, error) {
 }
 
 var etiquettesTaches = map[string]string{"pour_vous": "waits for the user", "a_verifier": "THE USER SAYS IT IS DONE: check it now",
-	"a_contourner": "THE USER SKIPPED IT: find another way without it", "close": "closed"}
+	"a_contourner": "THE USER SKIPPED IT: find another way without it",
+	"a_lire":       "THE USER LEFT A NOTE, neither done nor skipped: read it and answer it", "close": "closed"}
 
 func todoLister(projet string, args []string) string {
 	f, rep := lireTachesUtil(projet), lireReponsesUtil(projet)
@@ -663,17 +670,20 @@ func todoLister(projet string, args []string) string {
 		if t.note != "" && e != "a_verifier" {
 			lignes = append(lignes, "Your last message: "+t.note)
 		}
-		if len(r) > 0 {
-			x := r[len(r)-1]
+		for i := min(max(int(t.tour), 0), len(r)-1); i >= 0 && i < len(r); i++ { // the last answer, and those Claude has not read before it (a note, then done)
+			x := r[i]
 			action := "done"
-			if x.action == "passer" {
+			switch x.action {
+			case "passer":
 				action = "skip, find another way"
+			case "remarque":
+				action = "a note: not done, not skipped"
 			}
 			txt := x.texte
 			if txt == "" {
 				txt = "(no text)"
 			}
-			lignes = append(lignes, fmt.Sprintf("User's answer (round %d, %s, %s): %s", len(r), action, x.le, courtPython(txt, 4000)))
+			lignes = append(lignes, fmt.Sprintf("User's answer (round %d, %s, %s): %s", i+1, action, x.le, courtPython(txt, 4000)))
 			if len(x.fichiers) > 0 {
 				var l []string
 				for _, p := range x.fichiers {
@@ -709,7 +719,7 @@ func etatTachesJSON(projet string) string {
 	}
 	var o objetJSON
 	o.mettre("pour_vous", n["pour_vous"])
-	o.mettre("a_traiter", n["a_verifier"]+n["a_contourner"])
+	o.mettre("a_traiter", n["a_verifier"]+n["a_contourner"]+n["a_lire"])
 	o.mettre("attente", attente)
 	return string(jsonPython(o, "", true))
 }
@@ -741,8 +751,8 @@ func lancerTodo(args []string) int {
 		sortie, err = todoModifier(projet, reste)
 	case "list":
 		sortie = todoLister(projet, reste)
-	case "ok", "missing", "resolved":
-		sortie, err = todoJuger(projet, reste, map[string]string{"ok": "verifiee", "missing": "manque", "resolved": "resolue"}[c])
+	case "ok", "missing", "resolved", "noted":
+		sortie, err = todoJuger(projet, reste, map[string]string{"ok": "verifiee", "missing": "manque", "resolved": "resolue", "noted": "notee"}[c])
 	case "wait":
 		if len(reste) == 2 && reste[0] == "--until" {
 			sortie, err = todoAttendreHeure(projet, reste[1])

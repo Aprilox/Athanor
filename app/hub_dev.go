@@ -5,6 +5,7 @@ package main
 
 import (
 	"math"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -51,6 +52,9 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 			e.Etat = "termine"
 		}
 		e.Attente = attenteDev(pv)
+		if pv.Besoin == "pour_vous" { // read and left there: it rings no more, in the bell and everywhere (vus.go)
+			e.Attente.Actions = []ActionAlerte{{ID: "vu", Libelle: "Mark as seen", Route: "projets/" + url.PathEscape(pv.Nom) + "/vu", Corps: map[string]any{"taches": pv.aVoir}, Distance: true}}
+		}
 		if !pv.Existe { // its folder is gone (moved, deleted, a drive unplugged): find it again or remove it
 			e.Avancement = &Avancement{Texte: "Folder not found"}
 			e.Attente = &AttenteElement{Raison: "The folder {0} is no longer there: on Manage, point the project to where it is now (Use another folder) or remove it from the list.", Args: []any{pv.Dossier}, Page: "#projet", Cle: pv.Dossier}
@@ -85,11 +89,11 @@ func (s *Serveur) activiteChef(p Projet) string {
 func attenteDev(pv ProjetVue) *AttenteElement {
 	switch pv.Besoin {
 	case "pour_vous":
-		raison := "{0} tasks on the For you page"
-		if pv.PourVous == 1 {
+		n, raison := pv.PourVous-pv.PourVousVus, "{0} tasks on the For you page"
+		if n == 1 {
 			raison = "1 task on the For you page"
 		}
-		return &AttenteElement{Raison: raison, Args: []any{pv.PourVous}, Page: "#pourvous", Cle: strings.Join(pv.idsPourVous, ",")}
+		return &AttenteElement{Raison: raison, Args: []any{n}, Page: "#pourvous", Cle: strings.Join(pv.idsPourVous, ",")}
 	case "attente_vous":
 		return &AttenteElement{Raison: "Claude is waiting for you", Page: "#pourvous"}
 	case "connexion":
@@ -165,12 +169,12 @@ func valeurQuota(q *EtatQuota) any {
 }
 
 // besoinProjet: why a project needs the user ("" = it does not), the only place of this rule (the web
-// interface reads the besoin field): tasks on the For you page, or a pilot waiting for them.
+// interface reads the besoin field): tasks on the For you page not marked as seen, or a pilot waiting for them.
 func besoinProjet(pv ProjetVue) string {
 	if pv.Archive {
 		return ""
 	}
-	if pv.PourVous > 0 {
+	if pv.PourVous > pv.PourVousVus {
 		return "pour_vous"
 	}
 	if pv.Actif && (pv.Phase == "attente_vous" || pv.Phase == "connexion" || pv.Phase == "budget") {

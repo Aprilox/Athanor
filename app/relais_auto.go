@@ -23,31 +23,10 @@ const (
 // milestones fit under, plus 15 % (each milestone's need: the context of the cycle that finished it, plus the
 // work of the sessions that relayed it before), between 110 and 300; 200 until 8 milestones are known.
 func seuilRelaisAuto(stats string) int {
-	b, err := lireBorne(stats, 32<<20)
-	if err != nil {
-		return seuilRelaisDefautK
-	}
 	var besoins []int
-	avant := 0 // the work of the relayed sessions of the milestone being finished
-	for i, l := range strings.Split(string(b), "\n") {
-		c := strings.Split(strings.TrimRight(l, "\r"), "\t")
-		if i == 0 || len(c) < 13 || strings.Contains(c[1], "·") { // a parallel worker's line apart
-			continue
-		}
-		ctx, err := strconv.Atoi(strings.TrimSpace(c[12]))
-		if err != nil || ctx <= 0 || len(c) > 15 && strings.Contains(c[15], "cadrage") {
-			continue
-		}
-		if len(c) > 15 && strings.Contains(c[15], "chain:") { // several milestones: says nothing of what one needs
-			avant = 0
-			continue
-		}
-		switch c[3] {
-		case "relais":
-			avant += max(ctx-contexteDepartK*1000, 0)
-		case "ok":
-			besoins = append(besoins, avant+ctx)
-			avant = 0
+	for _, c := range cyclesFinis(stats) {
+		if c.enchaines == 0 { // several milestones: says nothing of what one needs
+			besoins = append(besoins, c.contexte)
 		}
 	}
 	if len(besoins) < 8 {
@@ -60,6 +39,47 @@ func seuilRelaisAuto(stats string) int {
 	k := besoins[len(besoins)*3/4] * 115 / 100 / 1000
 	k = (k + 9) / 10 * 10 // up to the next ten
 	return min(max(k, seuilRelaisMinK), seuilRelaisMaxK)
+}
+
+// cycleFini: the context it took to finish a cycle's milestone, the work of the sessions relayed before it
+// included; enchaines: how many milestones it ticked when it took several (0: a cycle of one).
+type cycleFini struct{ contexte, enchaines int }
+
+// cyclesFinis: the project's finished cycles, from stats.tsv; the framing and the parallel workers apart.
+func cyclesFinis(stats string) []cycleFini {
+	b, err := lireBorne(stats, 32<<20)
+	if err != nil {
+		return nil
+	}
+	var l []cycleFini
+	avant := 0 // the work of the relayed sessions of the milestone being finished
+	for i, x := range strings.Split(string(b), "\n") {
+		c := strings.Split(strings.TrimRight(x, "\r"), "\t")
+		if i == 0 || len(c) < 13 || strings.Contains(c[1], "·") { // a parallel worker's line apart
+			continue
+		}
+		ctx, err := strconv.Atoi(strings.TrimSpace(c[12]))
+		if err != nil || ctx <= 0 || len(c) > 15 && strings.Contains(c[15], "cadrage") {
+			continue
+		}
+		if len(c) > 15 && strings.Contains(c[15], "chain:") {
+			_, n, _ := strings.Cut(c[15], "chain:")
+			n, _, _ = strings.Cut(n, ",")
+			if faits, _ := strconv.Atoi(n); faits > 0 && c[3] == "ok" {
+				l = append(l, cycleFini{avant + ctx, faits})
+			}
+			avant = 0
+			continue
+		}
+		switch c[3] {
+		case "relais":
+			avant += max(ctx-contexteDepartK*1000, 0)
+		case "ok":
+			l = append(l, cycleFini{avant + ctx, 0})
+			avant = 0
+		}
+	}
+	return l
 }
 
 // consigneTailleJalons: the framing's rule for the size of a milestone, from the context a session may reach.

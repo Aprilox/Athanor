@@ -29,10 +29,12 @@ type ProjetVue struct {
 	// the title of the milestone in progress, when the plan has it (Jalon is what the pilot wrote)
 	JalonTitre  string   `json:"jalon_titre,omitempty"`
 	Attente     int      `json:"attente"`
-	PourVous    int      `json:"pour_vous,omitempty"` // tasks waiting for the user (api_pourvous.go)
-	idsPourVous []string // their ids, for the bell (hub_dev.go)
-	Courant     bool     `json:"courant"`
-	Fin         *FinVue  `json:"fin,omitempty"`
+	PourVous    int      `json:"pour_vous,omitempty"`     // tasks waiting for the user (api_pourvous.go)
+	PourVousVus int      `json:"pour_vous_vus,omitempty"` // those marked as seen: they no longer ring (vus.go)
+	idsPourVous []string // the others' ids, for the bell (hub_dev.go), and their fingerprints
+	aVoir       map[string]string
+	Courant     bool    `json:"courant"`
+	Fin         *FinVue `json:"fin,omitempty"`
 	// an action under way on it (Manage's, Claude changing its files from the chat: occuper), "" when none
 	Occupe  string `json:"occupe,omitempty"`
 	Archive bool   `json:"archive,omitempty"`
@@ -103,8 +105,12 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 			pv.DerniereLigne = derniereLignePilote(p)
 		}
 		pv.Attente = len(p.LireFileAttente())
-		pv.idsPourVous = p.IDsPourVous()
-		pv.PourVous = len(pv.idsPourVous)
+		toutes, neuves := p.tachesAttendues()
+		pv.PourVous, pv.PourVousVus, pv.aVoir = len(toutes), len(toutes)-len(neuves), map[string]string{}
+		for _, t := range neuves {
+			pv.idsPourVous = append(pv.idsPourVous, t.ID)
+			pv.aVoir[t.ID] = empreinteTache(t)
+		}
 		plan := p.LirePlan()
 		for _, j := range plan {
 			pv.Jalons++
@@ -143,8 +149,10 @@ type EtatVue struct {
 	Remarques   []Remarque      `json:"remarques,omitempty"` // the notes the plan shows (remarques.go)
 	Attente     int             `json:"attente"`
 	PourVous    int             `json:"pour_vous"`
+	PourVousVus int             `json:"pour_vous_vus,omitempty"`     // those marked as seen (vus.go)
 	Livraisons  int             `json:"livraisons"`                  // the deliveries kept (livraisons.go): the Delivery tab's count
-	LivAlertes  int             `json:"livraison_alertes,omitempty"` // the alerts of the last one (3.4.0): its badge turns orange
+	LivAlertes  int             `json:"livraison_alertes,omitempty"` // the alerts of the last one (3.4.0), until it is seen: its badge turns orange
+	LivNeuve    bool            `json:"livraison_neuve,omitempty"`   // the last one was not marked as seen (vus.go): orange too
 	Livrable    bool            `json:"livrable,omitempty"`          // something to open in its deliverable folder (dossierLivrable)
 	Stats       []LigneStat     `json:"stats"`
 	Bureau      EtatBureau      `json:"bureau"`
@@ -329,8 +337,9 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		_, vue.Contexte, _ = s.journalDe(p).Lire(1 << 62)
 		vue.Plan = p.LirePlan()
 		vue.Attente = len(p.LireFileAttente())
-		vue.PourVous = p.PourVous()
-		vue.Livraisons, vue.LivAlertes = etatLivraisons(p)
+		toutes, neuves := p.tachesAttendues()
+		vue.PourVous, vue.PourVousVus = len(toutes), len(toutes)-len(neuves)
+		vue.Livraisons, vue.LivAlertes, vue.LivNeuve = livraisonsAVoir(p)
 		vue.Livrable = dossierLivrable(p.Dossier) != ""
 		vue.Relais = s.etatRelais(p.Nom)
 		vue.JalonsDeploiement = s.jalonsDeploiement(p.Nom)

@@ -19,7 +19,7 @@ func TestJalonsChaines(t *testing.T) {
 		{"- [ ] M1 : a\n- [ ] no name\n- [ ] M3 : c\n", ""},
 		{"", ""},
 	} {
-		if ids := strings.Join(jalonsChaines([]byte(c.plan)), " "); ids != c.veut {
+		if ids := strings.Join(jalonsChaines([]byte(c.plan), chaineMax), " "); ids != c.veut {
 			t.Errorf("%q: %q, want %q", c.plan, ids, c.veut)
 		}
 	}

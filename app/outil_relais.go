@@ -3,7 +3,8 @@ package main
 // athanor handoff context LOG | idle LOG | summary LOG [HANDOFF]: what a fresh session needs to take over a
 // milestone when the previous one's context was full (replaces system/relais.py, same outputs).
 //   contexte  the size of the lead's context at its latest turn (tokens)
-//   sur       exit 0 when the session is between two steps (no tool call of the lead waits), 1 otherwise
+//   sur       exit 0 when the session is between two steps (no tool call of the lead waits, nothing runs in the
+//             background), 1 otherwise
 //   resume    the relay notes in Markdown: the session's HANDOFF file, its last actions and messages
 // Everything read from the log was written by the model: it is quoted, never run.
 
@@ -54,7 +55,8 @@ func relaisContexte(journal string) int64 {
 	return n
 }
 
-// relaisSur: no tool call of the lead waits for its result.
+// relaisSur: no tool call of the lead waits for its result, and nothing it launched in the background still runs
+// (a sub-agent launched that way is answered at once: fond_arret.go).
 func relaisSur(journal string) bool {
 	enCours := map[string]bool{}
 	for _, o := range lignesRelais(journal) {
@@ -78,7 +80,7 @@ func relaisSur(journal string) bool {
 			}
 		}
 	}
-	return len(enCours) == 0
+	return len(enCours) == 0 && len(tachesEnFond(journal)) == 0
 }
 
 // courtRelais: whitespace folded, at most n characters (the last one an ellipsis), as relais.py.
