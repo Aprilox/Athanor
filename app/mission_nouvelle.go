@@ -51,7 +51,8 @@ type MissionDemande struct {
 	SansPousse bool              `json:"sans_pousse,omitempty"`
 	Atelier    bool              `json:"atelier,omitempty"`
 	Reglages   map[string]string `json:"reglages,omitempty"`
-	Index      *int              `json:"index,omitempty"` // the home conversation's message whose proposal this launches
+	Groupe     *GroupeDemande    `json:"groupe,omitempty"` // several linked projects (groupe_api.go); the fields above stay empty
+	Index      *int              `json:"index,omitempty"`  // the home conversation's message whose proposal this launches
 }
 
 // MachineVue: a server of a mission as its frame names it; Site: the project is deployed there (else another role).
@@ -78,6 +79,9 @@ type VueMission struct {
 	URL          string         `json:"url,omitempty"`
 	APINoms      []string       `json:"api_noms"`
 	Bilan        string         `json:"bilan,omitempty"` // a servers mission: what its task answered once over
+	// a multi-project mission: its projects, and its principal lead at work now
+	Membres   []MembreGroupeVue `json:"membres,omitempty"`
+	ChefActif bool              `json:"chef_actif,omitempty"`
 }
 
 var missionMu sync.Mutex // one change of a mission file at a time
@@ -263,6 +267,9 @@ func (s *Serveur) lancerTacheMission(m Mission) (TacheServeurs, error) {
 
 // lancerMission: the mission launched as d says; the mission and what its launch said (an i18n key and its args).
 func (s *Serveur) lancerMission(d MissionDemande, qui string) (Mission, string, []string, error) {
+	if d.Groupe != nil {
+		return s.lancerGroupe(d, qui)
+	}
 	if err := s.nettoyerDemande(&d); err != nil {
 		return Mission{}, "", nil, err
 	}
@@ -374,7 +381,7 @@ func (s *Serveur) apiLancerMission(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusBadRequest, "Unknown message")
 			return
 		}
-		if a, ok := lireActionChat(conv.Messages[*i].Texte); !ok || a.Type != "projet" && a.Type != "serveur" {
+		if a, ok := lireActionChat(conv.Messages[*i].Texte); !ok || !slices.Contains([]string{"projet", "serveur", "groupe"}, a.Type) {
 			s.erreur(w, http.StatusBadRequest, "This message proposes no action")
 			return
 		}
@@ -396,7 +403,11 @@ func (s *Serveur) apiLancerMission(w http.ResponseWriter, r *http.Request) {
 		conv = lireConversation(k, h)
 		if *i < len(conv.Messages) {
 			a, _ := lireActionChat(conv.Messages[*i].Texte)
-			conv.Messages[*i].Action = &CarteActionChat{ActionChat: ActionChat{Type: a.Type, Projet: m.Projet}, Etat: "lancee", Resultat: "Mission launched: follow it in Missions.", Acces: []string{}}
+			nom := m.Projet
+			if m.Groupe != nil {
+				nom = m.Groupe.Nom
+			}
+			conv.Messages[*i].Action = &CarteActionChat{ActionChat: ActionChat{Type: a.Type, Projet: nom}, Etat: "lancee", Resultat: "Mission launched: follow it in Missions.", Acces: []string{}}
 			ecrireConversation(k, h, conv)
 		}
 	}
@@ -410,7 +421,7 @@ func (s *Serveur) missionSuivie(id string) (Mission, Projet, error) {
 		return m, Projet{}, err
 	}
 	switch {
-	case m.Projet == "" && m.Tache != "":
+	case m.Projet == "" && m.Tache != "" || m.Groupe != nil:
 		return m, Projet{}, nil
 	case m.Projet == "":
 		return m, Projet{}, erreurMission{http.StatusConflict, "An old mission is read only: delete it, or launch a new one."}
@@ -436,9 +447,21 @@ func (s *Serveur) apiModifierMission(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := c.MissionDemande
+	if d.Groupe != nil {
+		m, err := s.modifierDemandeGroupe(r.PathValue("id"), d, deQui(r))
+		if err != nil {
+			s.erreurMissionHTTP(w, err)
+			return
+		}
+		s.ecrireJSON(w, map[string]any{"mission": s.vueMission(m), "message_key": "Mission saved."})
+		return
+	}
 	missionMu.Lock()
 	defer missionMu.Unlock()
 	m, p, err := s.missionSuivie(r.PathValue("id"))
+	if err == nil && m.Groupe != nil {
+		err = erreurEntree("Invalid request")
+	}
 	if err == nil {
 		d.SansProjet = m.Projet == ""
 		err = s.nettoyerDemande(&d)
@@ -598,6 +621,15 @@ func (s *Serveur) apiAgirMission(w http.ResponseWriter, r *http.Request) {
 	}
 	action, cle := r.PathValue("action"), ""
 	switch {
+	case m.Groupe != nil:
+		sorte, ok := map[string]string{"pause": "pause", "arreter": "arreter", "reprendre": ""}[action]
+		if !ok {
+			s.erreur(w, http.StatusNotFound, "Unknown action")
+			return
+		}
+		err = s.tenirGroupe(m.ID, sorte)
+		cle = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "reprendre": "The group goes on."}[action]
+		action = map[string]string{"pause": "pause", "arreter": "arretee", "reprendre": "reprise"}[action]
 	case m.Projet == "":
 		cle, action, err = s.agirTacheMission(&m, action)
 	case action == "pause" || action == "arreter":
@@ -683,6 +715,10 @@ func (s *Serveur) nomsAPIs(ids []string) []string {
 // vueMission: m as the page shows it, its project, servers and task read now.
 func (s *Serveur) vueMission(m Mission) VueMission {
 	v := VueMission{Mission: m, Suivie: m.Projet != "" || m.Tache != "", Machines: []MachineVue{}, APINoms: []string{}}
+	if m.Groupe != nil {
+		s.vueGroupe(m, &v, false)
+		return v
+	}
 	if !v.Suivie {
 		v.Mission = s.voiesEnDirect(m)
 		return v

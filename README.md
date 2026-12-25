@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#security-in-short"><b>Security</b></a> ·
   <a href="docs/FAQ.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/4.1.2.md"><b>What's new</b></a> ·
+  <a href="docs/releases/5.0.0.md"><b>What's new</b></a> ·
   <a href="README.fr.md"><b>Français</b></a>
 </p>
 
@@ -77,6 +77,7 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 - **A real team, real tools.** A project lead with scouts, an architect, developers, a tester and a critic; skills and MCP servers from a verified catalog; your PC's software (Unreal Engine, Blender, the Android SDK, Docker) through a controlled bridge.
 - **Put it online on your own servers.** Add a VPS: Athanor reads it, prepares it, sets its DNS and HTTPS through Cloudflare, deploys after each milestone or at delivery, checks the site every 15 minutes and goes back to the previous version in one click.
 - **Run your servers by asking.** A mission on servers alone (*install nginx on web-1 and PostgreSQL on db-1, and link them*): a servers pilot cuts it into milestones, proposes each change and asks you before anything risky, or works on its own if you allow it.
+- **Build several projects that work together.** A panel and its daemon, an API and its apps, each in its own repository: a principal lead cuts your goal, writes how they talk to each other and settles their questions, and each project has its own pilot.
 - **Keep every key out of the AI's reach.** API keys, tokens and SSH keys live in an encrypted vault; each project gets exactly the keys you tick; the AI asks, Athanor acts with the key, and every action goes into an audit log.
 - **Follow everything from anywhere.** One home page and one bell for all of it; your phone, paired by a code, opens on *My projects* and tells you when Claude needs you or a project is delivered (on Android, the notification's buttons answer it); *My Athanors* opens your other Athanors, a laptop or a VPS, from this one; Claude Desktop can drive Athanor through its MCP.
 - **What Claude cannot do, it asks you.** Creating an account, paying, a code received by SMS become tasks with exact steps on *For you*, while Claude carries on with the rest.
@@ -92,7 +93,7 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 | **[Studio](docs/STUDIO.md#studio-projects-claude-builds)** | The projects Claude builds, milestone by milestone: plan, team of sub-agents, parallel, eco and fast modes, several computers on one project, smart quota, skills and MCP servers, GitHub, tasks for you. Each project's *Overview* shows *The code* beside *Progress*, with *Replay*, and its milestones with their proofs; *Delivery* keeps every delivery's report. | *Studio* |
 | **[Vault and access](docs/VAULT.md#vault-and-access)** | Your keys, tokens and settings, encrypted and sorted into your own categories. *Paste* a `.env` block and each key is recognised; *Test* checks it with its own service. Tick a key for a project (or drag it there): the pilot gets exactly that. | *Vault*, *Studio › More › Access* |
 | **[Servers](docs/SERVERS.md#servers)** | Your VPS and home servers: a sheet read in a minute, an ops agent that proposes plans you accept, Cloudflare DNS and HTTPS, deployments with a one-click rollback, health checks every 15 minutes. | *Servers* |
-| **[Missions](docs/HUB.md#missions)** | One form links a Studio project, its servers and API keys (or servers only): what to do, the project, the server with one of three choices (*Needs me*, *Autonomous with the AI* or *Full autonomy*), the key; *Launch*. Each mission has its frame: the project and its milestones, the server and its state (terminal, stop, launch again), the key; pause, stop, resume, edit and delete in any state. | *Missions* |
+| **[Missions](docs/HUB.md#missions)** | One form links a Studio project, its servers and API keys, servers only, or several linked projects under a principal lead: what to do, the project, the server with one of three choices (*Needs me*, *Autonomous with the AI* or *Full autonomy*), the key; *Launch*. Each mission has its frame: the project and its milestones, the server and its state (terminal, stop, launch again), the key; pause, stop, resume, edit and delete in any state. | *Missions* |
 | **[Deployment and approvals](docs/SERVERS.md#deployment-and-approvals)** | Each project has one *Deployment* tab: a server, an address, a plan in your words and when to deploy; Athanor prepares the server and puts the project online. Every agent request comes to you as an approval; everything is written to a chained audit log; one red button stops it all. | *Studio › Deployment*, *Studio › More › For you*, *Audit log* |
 | **[My Athanors and MCP](docs/REMOTE.md)** | *My Athanors* opens your other Athanors (a laptop, a VPS running Servers alone) from this one and can bring their projects among yours; Claude Desktop or Claude Code drive Athanor through its MCP. Always paired by a code **and** your yes on screen. | *My Athanors*, *Settings › Integrations* |
 

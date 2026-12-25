@@ -2527,6 +2527,7 @@ func lancerPilote(args []string) int {
 		cb.WriteString(consigneCommitsJalon)
 	}
 	_ = os.WriteFile(p.consignes, cb.Bytes(), 0o644)
+	groupe := ""
 
 	if b, err := os.ReadFile(filepath.Join(p.modeles, "PC_TOOLS_GUIDE.md")); err == nil {
 		_ = os.WriteFile(filepath.Join(p.etat, "PC_TOOLS_GUIDE.md"), b, 0o644)
@@ -2759,6 +2760,10 @@ func lancerPilote(args []string) int {
 
 	for {
 		p.compterFileAttente()
+		if g := consigneGroupe(p.etat); g != groupe { // its group of linked projects as it is now, or left (groupe_fichiers.go)
+			groupe = g
+			_ = os.WriteFile(p.consignes, []byte(cb.String()+g), 0o644)
+		}
 		if fichierRegulierPilote(filepath.Join(p.etat, "STOP")) {
 			p.etatPhase = "arrete"
 			p.terminer("Stop requested (STOP file). Delete it, then restart with start.")

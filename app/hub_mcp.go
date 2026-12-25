@@ -99,7 +99,7 @@ func (s *Serveur) apiMCP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		outils := []map[string]any{}
-		for _, nom := range x.Outils {
+		for _, nom := range outilsSession(x) {
 			if o, ok := outilsHub[nom]; ok {
 				outils = append(outils, map[string]any{"name": nom, "description": o.Description, "inputSchema": o.Schema})
 			}
@@ -155,7 +155,7 @@ func (s *Serveur) appelOutilMCP(w http.ResponseWriter, x SessionHub, q requeteMC
 	ligne := LigneAudit{Type: "demande", De: x.Agent, Vers: "hub", Projet: x.Projet, Mission: x.Mission, Agent: x.Agent, Action: "mcp " + p.Name}
 	o, connu := outilsHub[p.Name]
 	permis := false
-	for _, n := range x.Outils {
+	for _, n := range outilsSession(x) {
 		permis = permis || n == p.Name
 	}
 	if !connu || !permis {

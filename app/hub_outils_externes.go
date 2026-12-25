@@ -252,6 +252,11 @@ func projetsMission(m Mission) []string {
 			l = append(l, v.Ref)
 		}
 	}
+	if m.Groupe != nil {
+		for _, p := range m.Groupe.Projets {
+			l = append(l, p.Nom)
+		}
+	}
 	return l
 }
 

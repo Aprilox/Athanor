@@ -2128,6 +2128,7 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 
 /* Missions (3.1): one frame per mission, its project, server and API key; the New mission form */
 .mis-cadres { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-top: 12px; }
+.mis-cadres > .bloc + .bloc { margin-top: 0; }
 .mis-cadre { display: flex; flex-direction: column; gap: 8px; margin: 0; min-width: 0; }
 .mis-cadre h3 { overflow-wrap: anywhere; }
 .mis-progres { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
@@ -2215,6 +2216,21 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .cof-p-portee { max-width: 100%; }
 .mis-jalons-srv { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 4px; }
 .mis-jalons-srv li { overflow-wrap: anywhere; }
+/* multi-project (5.0.0): the form's lines, a group's frame and page, its projects side by side on All projects */
+.nm-gps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nm-gp { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.nm-gp-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nm-gp-tete > input[type=text] { flex: 1 1 10em; min-width: 0; }
+.nm-gp-tete > select { min-width: 0; max-width: 100%; }
+.nm-gps { margin: 6px 0; } #nm-gp-chefs { margin: 4px 0; } label[for=nm-gp-chefs] { display: block; }
+.gp-membres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.gp-membre { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.gp-membre:first-child { border-top: 0; }
+#gp-accord { display: flex; flex-direction: column; gap: 14px; } #gp-accord h2 { margin: 0; }
+.gp-texte { overflow-wrap: anywhere; } .gp-texte pre { overflow-x: auto; }
+.gp-reponse { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--accent); }
+.pre { white-space: pre-line; }
+.groupe-projets { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 16px; display: flex; flex-direction: column; gap: 10px; }
 .tuile-machine #machine-corps { display: grid; gap: 8px; margin-top: 12px; }
 .machine-ligne { min-width: 0; }
 .machine-ligne .quota-ligne { display: block; padding: 0; }

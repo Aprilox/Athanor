@@ -38,6 +38,8 @@ type ProjetVue struct {
 	// an action under way on it (Manage's, Claude changing its files from the chat: occuper), "" when none
 	Occupe  string `json:"occupe,omitempty"`
 	Archive bool   `json:"archive,omitempty"`
+	// the projects it is linked with (groupe_store.go)
+	Groupe *LienGroupe `json:"groupe,omitempty"`
 	// milestones unticked by the folder check, waiting for their files
 	AVerifier bool `json:"a_verifier,omitempty"`
 	// the plan's progress (the All projects page): milestones done, out of all of them
@@ -82,6 +84,9 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 		if p.Archive {
 			v = append(v, pv) // archived: listed (archived projects page), nothing else
 			continue
+		}
+		if g, ok := groupeDe(p.Nom); ok {
+			pv.Groupe = &g
 		}
 		if pv.Courant {
 			s.verifierEnFond(p)

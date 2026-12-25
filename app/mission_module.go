@@ -4,6 +4,8 @@ package main
 // #missions shows one frame per mission, #nouvelle-mission the form that launches or changes one. The API is in
 // mission_api.go and mission_nouvelle.go.
 
+import "slices"
+
 func init() { enregistrerModule(moduleMissions{}) }
 
 type moduleMissions struct{}
@@ -27,7 +29,8 @@ func (moduleMissions) Resume(s *Serveur) ResumeModule {
 	}
 	n := 0
 	for _, m := range l {
-		if p, ok := s.projetParNom(m.Projet); ok && m.Projet != "" && p.PiloteActif() || m.Projet == "" && tacheEnCoursID(m.Tache) {
+		if p, ok := s.projetParNom(m.Projet); ok && m.Projet != "" && p.PiloteActif() || m.Projet == "" && tacheEnCoursID(m.Tache) ||
+			m.Groupe != nil && slices.ContainsFunc(s.suivreGroupe(m.Groupe), func(x suiviProjet) bool { return x.actif }) {
 			n++
 		}
 	}

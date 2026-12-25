@@ -91,6 +91,8 @@ type Mission struct {
 	Jalons  []JalonServeurs `json:"jalons_serveurs,omitempty"`
 	Planif  bool            `json:"planif,omitempty"`
 	Replans int             `json:"replans,omitempty"`
+	// a multi-project mission (groupe_store.go): its linked projects; Projet and Tache stay empty
+	Groupe *Groupe `json:"groupe,omitempty"`
 }
 
 var (

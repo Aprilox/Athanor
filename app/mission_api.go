@@ -127,5 +127,10 @@ func (s *Serveur) apiMission(w http.ResponseWriter, r *http.Request) {
 		s.erreur(w, http.StatusNotFound, err.Error())
 		return
 	}
-	s.ecrireJSON(w, map[string]any{"mission": s.vueMission(m), "suppression": s.apercuSuppression(m)})
+	v := s.vueMission(m)
+	if m.Groupe != nil { // the common contract, the requests and the messages, on its own page only
+		v.Mission = m
+		s.vueGroupe(m, &v, true)
+	}
+	s.ecrireJSON(w, map[string]any{"mission": v, "suppression": s.apercuSuppression(m)})
 }

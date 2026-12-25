@@ -1338,6 +1338,7 @@ async function arreterPilote(b) {
     if (c === "maintenant") await arreterMaintenant(b, "pilote/arreter");
     return;
   }
+  if (!(await arretDuSeul((etat.vue || {}).projet))) return rafraichir();
   // M298: three ways, as the request asks: the pause keeps the server tasks of the project's deployment, a stop cancels them
   const c = await choisirArret(t("Stop the pilot?"), ["jalon", "pause", "immediat"], {
     jalon: "Finish the current milestone: Claude completes it and saves it, then the pilot stops. Nothing is lost. A deployment set after each milestone still puts this milestone online.",
@@ -1345,6 +1346,17 @@ async function arreterPilote(b) {
     immediat: "Stop immediately: the current cycle is cut off and the server tasks of the project's deployment are cancelled. Start does again what was not saved." });
   if (c === "immediat" || c === "pause") await arreterMaintenant(b, c === "pause" ? "pilote/pause" : "pilote/arreter");
   if (c === "jalon") return arreterApresCycle(b);
+}
+// a project linked with others (groupe_store.go): this one only (the others go on with what does not need it), or the
+// whole group; true: this one only, the way to stop it is asked next
+async function arretDuSeul(p) {
+  const g = p && p.groupe; if (!g || !g.autres.length) return true;
+  const l = (x) => new Intl.ListFormat(document.documentElement.lang || "en").format(x);
+  const c = await choisir([t("“{0}” is linked to {1}, in the group “{2}”.", [p.nom, l(g.autres), g.nom]), g.besoins.length ? t("Needs it: {0}.", [l(g.besoins)]) : "",
+    t("Stopped alone, the others go on with what does not depend on it, and wait for it when nothing else is left.")].filter(Boolean).join(" "), [
+    { id: "", texte: t("Cancel") }, { id: "seul", texte: t("Stop {0} only", [p.nom]), primaire: true }, { id: "groupe", texte: t("Stop the whole group"), danger: true }], { titre: t("Stop a linked project"), large: true });
+  if (c === "groupe") await action(api(`missions/${encodeURIComponent(g.mission)}/arreter`, "POST"));
+  return c === "seul";
 }
 // M251: the ways to stop offered (jalon, pause, immediat), each said in one paragraph; the choice, or null
 const LIBELLES_ARRET = { jalon: "Finish the current milestone", pause: "Put on pause", immediat: "Stop immediately" }; // M258: the request's words
@@ -1953,8 +1965,8 @@ async function changerMode(changement, de) {
   const z = (de && de.closest(".mode-ligne")) || $("#page"), coche = (id) => z.querySelector("#md-" + id).checked;
   const corps = { parallele: coche("parallele"), parallele_max: maxModeActif(z), eco: coche("eco"), rapide: coche("rapide"), automatisation: !!z.querySelector(".mode-ligne button.actif[data-type-projet='auto']"), ...changement };
   if (z.closest("#nm-mode") && nm.f) { // the New mission form: kept with the form, sent at Launch
-    nm.f.modes = { ...nm.f.modes, ...corps };
-    z.closest("#nm-mode").innerHTML = blocMode({ cadrage_global: 25, duree_max_global: 0, ...etat.modeDefaut, parallele_max: 3, ...nm.f.modes }, true);
+    const c = cibleReglagesNm(); c.modes = { ...c.modes, ...corps };
+    z.closest("#nm-mode").innerHTML = blocMode({ cadrage_global: 25, duree_max_global: 0, ...etat.modeDefaut, parallele_max: 3, ...c.modes }, true);
     return;
   }
   if (etat.page === "nouveau") {
@@ -2577,8 +2589,15 @@ pages.global = async () => {
   const barre = `<div class="filtres-projets" role="group" aria-label="${h(t("Filter"))}">${filtres.map(([k, lib]) => `<button type="button" class="filtre${k === f ? " actif" : ""}" data-filtre-projets="${h(k)}" aria-pressed="${k === f}">${h(lib)} <span class="muet">${nb(k)}</span></button>`).join("")}</div>`;
   const liste = tous.filter(garde);
   if (!tous.length) return `<div class="projets">${actions}<div class="vide">${t("No project.")}</div></div>`;
-  return `<div class="projets">${actions}${barre}${liste.length ? `<div class="grille-projets">${liste.map((e) => ligneElement(e, modules)).join("")}</div>` : `<div class="vide">${t("Nothing here right now.")}</div>`}</div>`;
+  return `<div class="projets">${actions}${barre}${liste.length ? grilleParGroupe(liste, modules) : `<div class="vide">${t("Nothing here right now.")}</div>`}</div>`;
 };
+// the linked projects of a group side by side under its name, then the others
+function grilleParGroupe(liste, modules) {
+  const seuls = liste.filter((e) => !e.groupe), lies = liste.filter((e) => e.groupe), groupes = [...new Set(lies.map((e) => e.groupe.mission))].map((id) => lies.filter((e) => e.groupe.mission === id));
+  const grille = (l) => `<div class="grille-projets">${l.map((e) => ligneElement(e, modules)).join("")}</div>`;
+  return groupes.map((l) => { const g = l[0].groupe; return `<section class="groupe-projets" aria-label="${h(g.nom)}"><div class="ligne m0">${ic("lien")}<h3 class="m0">${h(g.nom)}</h3><span class="muet petit">${h(t("{0} linked projects", [g.autres.length + 1]))}</span><span class="espace"></span><a class="btn btn-petit btn-fantome" href="#missions/${encodeURIComponent(g.mission)}">${t("Open the mission")}</a></div>${grille(l)}</section>`; }).join("")
+    + (seuls.length ? grille(seuls) : "");
+}
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pilote-distant]"); if (!b) return;
   const c = b.closest("[data-distant-id]"); b.disabled = true;
@@ -2613,6 +2632,7 @@ function carteTel(nom, e, x) {
     : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
   return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}${e.occupe ? " occupe" : ""}" data-tel-projet="${h(nom)}">
     <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan })}${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
+    ${e.groupe ? `<div class="muet petit">${h(t("Group {0}", [e.groupe.nom]))}</div>` : ""}
     <div class="el-etat petit">${etatTel}</div>
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
     ${tache}${accords}<div class="tel-boutons">${pilote}</div>
@@ -2636,6 +2656,7 @@ pages.telephone = async () => {
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-tel-pv], [data-tel-accord], [data-tel-pilote]"); if (!b) return;
   const nom = b.closest("[data-tel-projet]").dataset.telProjet;
+  if (["arreter", "pause"].includes(b.dataset.telPilote) && !(await arretDuSeul(((etat.vue || {}).projets || []).find((x) => x.nom === nom)))) return;
   if (b.dataset.telPilote === "arreter" && !(await confirmer(t("Stop the pilot of {0} now? Start picks it up where it stopped.", [nom]), { ok: t("Stop"), danger: true }))) return;
   b.disabled = true;
   if (b.dataset.telPv) await action(api("pourvous", "POST", { id: b.dataset.id, action: b.dataset.telPv }, nom));
@@ -2981,6 +3002,7 @@ function resumeMission(c) {
   const role = (id, l) => (m.roles || {})[id] ? ` <span class="muet">${h(m.roles[id])}</span>` : m.sans_projet ? "" : ` <span class="muet">${t(l)}</span>`;
   const serveurs = [...(m.serveurs || []).map((id) => nom(id) + role(id, "receives the project")), ...(m.autres || []).map((id) => nom(id) + role(id, "another role"))];
   const ligne = (lib, val) => val ? `<div><dt>${t(lib)}</dt><dd>${val}</dd></div>` : "";
+  if (m.groupe) return `<dl class="mis-liens petit mis-resume">${ligne("Group", h(m.groupe.nom))}${ligne("Projects", m.groupe.projets.map((p) => `<b>${h(p.nom)}</b>${p.role ? " : " + h(court(p.role, 160)) : ""}`).join("<br>") || `<span class="muet">${t("The principal lead proposes them")}</span>`)}</dl>`;
   return `<dl class="mis-liens petit mis-resume">
       ${ligne("Project", m.sans_projet ? `<span class="muet">${t("None: servers only")}</span>` : h(m.projet || "") + (existant ? ` <span class="muet">${t("(one of your projects: the mission becomes its next request)")}</span>` : ` <span class="muet">${t("(new)")}</span>`))}
       ${ligne("Servers", serveurs.join(", "))}
@@ -3006,7 +3028,7 @@ const ouvrirMissionProposee = (i) => { const c = ((etat.hubChat || {}).actions |
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-nm-proposee]"); if (b) ouvrirMissionProposee(b.dataset.nmProposee); });
 function carteActionHub(c, i) {
   const v = (x) => h(String(x || "")), ty = c.type;
-  if (ty === "projet" || ty === "serveur" && (c.mission || c.resultat === "Mission launched: follow it in Missions.")) return bulleMission(c, i);
+  if (ty === "projet" || ty === "groupe" || ty === "serveur" && (c.mission || c.resultat === "Mission launched: follow it in Missions.")) return bulleMission(c, i);
   const projets = (etat.mentionsSugg || []).filter((m) => m.type === "projet" && !m.detail).map((m) => m.nom);
   if (c.projet && !projets.includes(c.projet)) projets.unshift(c.projet);
   const choixProjet = `<label class="champ"><span>${t("Project")}</span><select data-cact="projet">${projets.map((n) => `<option ${n === c.projet ? "selected" : ""}>${h(n)}</option>`).join("")}</select></label>`;
@@ -3323,6 +3345,7 @@ pages.suivi = async () => {
         ? t("Athanor {0} is installed and the app already uses it. This pilot keeps running on {1}, the version it started with, until it is started again: it then moves to {0} by itself (to do it now: Stop after cycle, then Start). Nothing to do, nothing is lost.", [h(v.version), h(v.version_pilote)])
         : t("Athanor {0} is installed and the app already uses it. This pilot keeps running on the version it started with until it is started again: it then moves to {0} by itself (to do it now: Stop after cycle, then Start). Nothing to do, nothing is lost.", [h(v.version)])}</p>` : ""}
       <dl class="fiche">
+        ${v.projet.groupe ? `<dt>${t("Linked with")}</dt><dd><a href="#missions/${encodeURIComponent(v.projet.groupe.mission)}">${h(v.projet.groupe.autres.join(", ") || v.projet.groupe.nom)}</a></dd>` : ""}
         <dt>${t("Milestone")}</dt><dd>${e.jalon_en_cours ? `<b>${md(titreJalon(e.jalon_en_cours))}</b>${(() => { const j = plan.find((x) => titrePlan(x.titre) === titreJalon(e.jalon_en_cours)); return j && j.detail ? `<div class="muet petit jalon-resume${etat.ouverts.has("jalon-resume") ? " deplie" : ""}" tabindex="0" role="button" aria-expanded="${etat.ouverts.has("jalon-resume")}" title="${h(t("See all"))}">${md(j.detail)}</div>` : ""; })()}` : "—"}</dd>
         <dt>${t("Last commit, this computer")}</dt><dd class="muet">${h(e.dernier_commit || "—")}</dd>
         ${ligneGitHubSuivi(v.github, e.dernier_commit)}
@@ -4004,7 +4027,7 @@ pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
   if (!etat.projet) return `<div class="vide"><p>${t("No project.")}</p><a class="btn btn-primaire" href="#nouveau">${t("New project")}</a></div>`;
   const cheminGestion = "projets/gestion?nom=" + encodeURIComponent(etat.projet), g = suivreDonnees(cheminGestion, await api(cheminGestion));
-  const p = g.projet, dis = p.actif || p.occupe ? "disabled" : "";
+  const p = g.projet, dis = p.actif || p.occupe ? "disabled" : "", lie = (projetsVisibles(etat.vue || {}).find((x) => x.nom === p.nom) || {}).groupe;
   const decoches = Object.entries(g.decoches || {});
   setTimeout(() => majGitHub(), 0); // the GitHub block asks WSL: the last state known first, then updated
   const c = await cartesReglagesProjet();
@@ -4019,6 +4042,10 @@ pages.projet = async () => {
   ${c.connexions}${c.mode}
   </div>
   <div class="gestion-col">
+  ${lie ? `<div class="bloc" id="gerer-lies" data-mission="${h(lie.mission)}"><h2>${t("Linked projects")}</h2>
+    <p class="m0">${h(t("This project works with {0}, in the group “{1}”.", [lie.autres.join(", ") || "—", lie.nom]))}</p>
+    <p class="muet petit">${t("Unlinked, it keeps its folder, its repository, its plan and a copy of the common contract, and goes on alone. You can link it again later.")}</p>
+    <div class="ligne m0"><a class="btn" href="#missions/${encodeURIComponent(lie.mission)}">${t("Open the mission")}</a><button type="button" class="btn" data-gp-faire="delier" data-gp-projet="${h(p.nom)}">${t("Unlink")}</button></div></div>` : ""}
   ${c.permission}
   <div class="bloc" id="gh-bloc">${blocGitHubInitial()}</div>
   <div class="bloc" id="gerer-nom"><h2>${t("Name")}</h2>
@@ -8457,6 +8484,7 @@ const phraseMission = (s) => { const noms = projetsVisibles(etat.vue || {}).map(
 pages.mission = async () => {
   const cheminMission = "missions/" + encodeURIComponent(etat.missionId || ""), d = suivreDonnees(cheminMission, await api(cheminMission));
   etat.missionVue = d;
+  if (d.mission.groupe) return pageGroupe(d.mission);
   if (d.mission.suivie) return `<div class="missions mis-detail"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>${cadreMission(d.mission)}</div>`; // a mission of 3.1: its frame
   const m = d.mission, titre = (m.carte || {}).titre, fin = m.etat === "echec" ? raisonEchec(m) : {};
   if (etat.missionJournalDe !== m.id) { etat.missionJournalDe = m.id; etat.missionJournalN = 50; }
@@ -8534,7 +8562,7 @@ document.addEventListener("click", (ev) => {
   const a = ev.target.closest("[data-mis-projet]"); if (!a) return;
   ev.preventDefault();
   allerProjet(a.dataset.misProjet, a.dataset.page || "suivi");
-});
+}, true); // before the links' own handler: the page opened first would put the former project back
 document.addEventListener("click", (ev) => {
   if (!ev.target.closest("[data-mis-plus]") || !etat.missionVue) return;
   etat.missionJournalN = (etat.missionJournalN || 50) + 50;
@@ -8553,7 +8581,8 @@ const MODES_MISSION = [["manuel", "Needs me", "Claude reads the server freely an
   ["ignorer", "Full autonomy", "No human action needed: Claude never asks you anything on the server, dangerous commands and putting it online included. For a server you can rebuild."]];
 const nomModeMission = (m) => t((MODES_MISSION.find(([x]) => x === m) || MODES_MISSION[0])[1]);
 const EVENEMENTS_MISSION = { lancee: "Launched", modifiee: "Changed", pause: "Paused", arretee: "Stopped", reprise: "Resumed", serveur_arrete: "Server work stopped", serveur_relance: "Server work launched again",
-  planification: "Planning the milestones", jalons: "Milestones planned", jalon: "Milestone started", terminee: "Finished", attente: "Waiting for you", echec: "Failed", erreur: "Error" };
+  groupe_decoupe: "The cut of the projects is ready", groupe_projet: "Project created: {0}", groupe_decision: "The principal lead decided: {0}", groupe_essai: "{0} tries the projects together", groupe_essai_ok: "The projects work together",
+  groupe_essai_ko: "The projects do not work together yet", groupe_lie: "{0} linked", groupe_delie: "{0} unlinked", planification: "Planning the milestones", jalons: "Milestones planned", jalon: "Milestone started", terminee: "Finished", attente: "Waiting for you", echec: "Failed", erreur: "Error" };
 // a servers mission's milestones (mission_serveurs.go), drawn like a project's
 const ETATS_JALON_SRV = { a_faire: ["", "To do"], en_cours: ["pv-claude", "In progress"], fait: ["pv-ok", "Done"], echec: ["pv-vous", "Failed"] };
 const jalonsServeursMission = (m) => `<ol class="mis-jalons-srv">${m.jalons_serveurs.map((j) => { const [cl, lib] = ETATS_JALON_SRV[j.etat] || ["", j.etat];
@@ -8562,6 +8591,7 @@ const dateMission = (x) => new Date(x).toLocaleString(document.documentElement.l
 // a mission's servers: each with its role and its terminal, one click away
 const machinesMission = (m, perdue) => (m.machines || []).map((x) => `<span class="mis-machine"><b>${h(x.nom)}</b> ${m.projet || x.role ? `<span class="muet petit">${x.role ? h(x.role) : t(x.site ? "receives the project" : "another role")}</span>` : ""}${perdue ? "" : ` <a class="btn btn-petit local-seul" href="#terminal/${encodeURIComponent(x.id)}" aria-label="${h(t("Terminal") + " " + x.nom)}">${t("Terminal")}</a>`}</span>`).join("");
 function cadreMission(m) {
+  if (m.groupe) return cadreGroupe(m);
   const id = h(m.id);
   if (!m.suivie) return `<section class="bloc mis-cadre mis-ancienne" data-mission="${id}"><div class="ligne m0 tuile-tete"><a class="croit" href="#missions/${encodeURIComponent(m.id)}"><b>${h((m.carte || {}).titre || (m.phrase.length > 140 ? m.phrase.slice(0, 140) + "…" : m.phrase))}</b></a>${badgeMission(m)}</div>
     <div class="ligne m0"><span class="muet petit">${h(dateMission(m.cree))}</span><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${id}">${t("Delete")}</button></div></section>`;
@@ -8610,7 +8640,7 @@ pages.missions = async () => {
   return `<div class="missions">
     <div class="ligne cof-tete"><h2 class="m0 croit">${t("Missions")} <span class="muet">${l.length}</span></h2><button type="button" class="btn btn-primaire si-missions" data-nm-nouvelle>${t("New mission")}</button></div>
     <p class="petit muet m0 distant-seul sans-missions">${t("From this device the missions are read only. To create, change or stop one from here, allow it on the computer: Remote › Permissions.")}</p>
-    <p class="muet m0">${t("A mission links a Studio project, servers and API keys, or servers only. Follow and manage each one in its frame.")}</p>
+    <p class="muet m0">${t("A mission links a Studio project, servers and API keys, servers only, or several projects that work together. Follow and manage each one in its frame.")}</p>
     ${l.length ? `<div class="mis-cadres">${l.map(cadreMission).join("")}</div>` : `<div class="vide">${t("No mission yet: launch one with New mission, or ask the assistant of the home page.")}</div>`}
   </div>`;
 };
@@ -8627,6 +8657,7 @@ document.addEventListener("click", async (ev) => {
   if (b.dataset.misModifier) {
     const d = await api("missions/" + encodeURIComponent(id)).catch((e) => { toast(e.message, "erreur"); return null; });
     const m = d && d.mission; if (!m) return;
+    if (m.groupe) return nouvelleMission({ id: m.id, texte: m.phrase, groupe: m.groupe });
     return nouvelleMission({ id: m.id, texte: m.phrase, plan: m.plan || "", projet: m.projet || "", sans_projet: !m.projet, serveurs: m.serveurs || [], autres: m.autres || [], apis: m.apis || [],
       plan_deploiement: m.plan_serveurs || "", mode: m.mode || "manuel", modeAvant: m.mode || "manuel", url: m.url || "", roles: m.roles || {} });
   }
@@ -8643,7 +8674,11 @@ document.addEventListener("click", async (ev) => {
 // Launch, Save or Cancel; index: the home conversation's proposal it comes from
 const nm = { f: null };
 const MISSION_VIDE = () => ({ texte: "", plan: "", projet: "", dossier: "", sans_projet: false, serveurs: [], autres: [], roles: {}, apis: [], url: "", plan_deploiement: "", moment: "livraison", mode: "manuel",
-  modes: null, github: "", depot: "", sans_pousse: false, atelier: false, reglages: {} });
+  modes: null, github: "", depot: "", sans_pousse: false, atelier: false, reglages: {}, multi: false, groupe: GROUPE_VIDE() });
+// several linked projects (groupe_api.go): what the block Multi-project holds; onglet: whose settings are shown ("": the common ones)
+const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, onglet: "" });
+const PROJET_VIDE = (github = "") => ({ nom: "", role: "", github, depot: "", sans_pousse: false, modes: null, reglages: {} });
+const cibleReglagesNm = () => { const f = nm.f, g = f.groupe; return !f.multi ? f : g.onglet === "" ? g : g.projets[g.onglet] || g; };
 function nouvelleMission(pre) {
   nm.f = { ...MISSION_VIDE(), ...(pre || {}) };
   for (const k of ["serveurs", "autres", "apis"]) nm.f[k] = [...(nm.f[k] || [])];
@@ -8652,6 +8687,10 @@ function nouvelleMission(pre) {
   delete nm.f.serveur; delete nm.f.api;
   if (nm.f.gestion === undefined) nm.f.gestion = !!(nm.f.sans_projet || nm.f.serveurs.length || nm.f.autres.length); // Server management ticked when servers come with it
   nm.f.reglages = { ...(nm.f.reglages || {}) }; nm.f.roles = { ...(nm.f.roles || {}) };
+  if (pre && pre.groupe) { // a proposal of the assistant, or the group to change
+    const g = nm.f.groupe = { ...GROUPE_VIDE(), ...pre.groupe }; nm.f.multi = true; nm.f.gestion = false;
+    g.reglages = { ...(g.reglages || {}) }; g.projets = (g.projets || []).map((p) => ({ ...PROJET_VIDE(), ...p, reglages: { ...(p.reglages || {}) } }));
+  }
   if (etat.page === "nouvelle-mission") { $("#nm-form")?.remove(); rendrePage(); } else location.hash = "#nouvelle-mission"; // the form shown is not read into the new one
 }
 // a new project's name from the mission's first words (the owner can change it)
@@ -8659,7 +8698,7 @@ const nomMissionPropose = (texte) => String(texte || "").split("\n")[0].replace(
 pages["nouvelle-mission"] = async () => {
   if (!nm.f) nm.f = MISSION_VIDE();
   lireFormMission(); // drawn again (a choice, an answer): what is typed now, Claude's rewrite included
-  const f = nm.f, edition = !!f.id, distant = !permis("missions"), studio = !f.sans_projet, gestion = !!f.gestion;
+  const f = nm.f, multi = !!f.multi, edition = !!f.id, distant = !permis("missions"), studio = !multi && !f.sans_projet, gestion = !multi && !!f.gestion;
   const [sv, cof, mis, mod, md, , , cx] = await Promise.all([api("serveurs").catch(() => ({})), api("coffre").catch(() => ({})), api("missions").catch(() => ({})),
     etat.cpModeles ? { modeles: etat.cpModeles } : api("modeles").catch(() => ({})), etat.modeDefaut && etat.modeDefaut.cadrage_global !== undefined ? etat.modeDefaut : api("mode?defaut=1").catch(() => ({})), lireCategories(), connexionConnueGH(), api("connexions").catch(() => ({}))]);
   etat.nmConnexion = (cx.liste || []).find((c) => c.actif); // a new project starts on the first one on
@@ -8669,8 +8708,8 @@ pages["nouvelle-mission"] = async () => {
   const projets = projetsVisibles(etat.vue || {}).map((p) => p.nom), existant = projets.find((n) => n.toLowerCase() === f.projet.trim().toLowerCase());
   const pris = [...f.serveurs, ...f.autres], srvInconnus = gestion ? pris.filter((x) => !serveurs.some((s) => s.id === x)) : [], clesInconnues = f.apis.filter((x) => !apis.some((a) => a.id === x));
   const avecServeurs = gestion && pris.some((x) => serveurs.some((s) => s.id === x)), recoit = studio && gestion && f.serveurs.some((x) => serveurs.some((s) => s.id === x));
-  etat.rp = { reglages: (mis.reglages || []).filter((r) => r.cle !== "permission").map((r) => ({ ...r, propre: f.reglages[r.cle] || "" })) };
-  const v = (x) => h(String(x || "")), mdv = { cadrage_global: 25, duree_max_global: 0, ...md, parallele_max: 3, ...(f.modes || {}) };
+  etat.rp = { reglages: (mis.reglages || []).filter((r) => r.cle !== "permission").map((r) => ({ ...r, propre: (cibleReglagesNm().reglages || {})[r.cle] || "" })) };
+  const v = (x) => h(String(x || "")), mdv = { cadrage_global: 25, duree_max_global: 0, ...md, parallele_max: 3, ...(cibleReglagesNm().modes || {}) };
   const ligneServeur = (x) => { const coche = pris.includes(x.id), autre = f.autres.includes(x.id);
     return `<div class="nm-choix"><label class="case m0"><input type="checkbox" name="nm-srv" id="nm-srv-${h(x.id)}" value="${h(x.id)}"${coche ? " checked" : ""}> <span><b>${h(x.nom)}</b> <span class="muet petit">${h(x.hote || "")}</span></span></label>
       ${coche && studio ? `<select id="nm-role-${h(x.id)}" aria-label="${h(t("Role of {0}", [x.nom]))}"><option value="site"${autre ? "" : " selected"}>${t("The project is deployed here")}</option><option value="autre"${autre ? " selected" : ""}>${t("Another role (database, worker…)")}</option></select>` : ""}
@@ -8684,12 +8723,14 @@ pages["nouvelle-mission"] = async () => {
       <h2 class="m0">${t(edition ? "Edit the mission" : "New mission")}</h2>
       ${f.index !== undefined ? `<p class="muet petit m0" role="note">${t("Filled by the assistant from your request: check it, change what you want, then launch it.")}</p>` : ""}
       <div class="champ nm-but"><label for="nm-texte"><b>${t("Goal of the mission")}</b></label>
-        <p class="muet petit m0" id="nm-texte-aide">${t("The end result you want, in your words. Improve with Claude turns it into a clear brief.")}${edition && studio ? " " + t("A changed text is added to the project as a new request.") : ""}</p>
-        <textarea id="nm-texte" rows="5" maxlength="20000" required aria-describedby="nm-texte-aide" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nm-texte-liste">${v(f.texte)}</textarea>${listeMentionMission("nm-texte")}${barreAmeliorer("nm-texte", studio ? "" : "serveurs")}</div>
+        <p class="muet petit m0" id="nm-texte-aide">${t("The end result you want, in your words. Improve with Claude turns it into a clear brief.")}${edition && studio ? " " + t("A changed text is added to the project as a new request.") : edition && multi ? " " + t("A changed text goes to the principal lead, who tells each project what changes for it.") : ""}</p>
+        <textarea id="nm-texte" rows="5" maxlength="20000" required aria-describedby="nm-texte-aide" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nm-texte-liste">${v(f.texte)}</textarea>${listeMentionMission("nm-texte")}${barreAmeliorer("nm-texte", studio || multi ? "" : "serveurs")}</div>
       <div class="nm-blocs" role="group" aria-label="${h(t("What the mission uses"))}">
-        ${bloc("nm-studio", studio, "Studio project", "Claude develops a project of any kind: plan, milestones, code, tests.", edition)}
-        ${bloc("nm-gestion", gestion, "Server management", "Claude installs, configures and links your servers, and deploys the project there when there is one.", false)}
+        ${edition && multi ? "" : bloc("nm-studio", studio, "Studio project", "Claude develops a project of any kind: plan, milestones, code, tests.", edition)}
+        ${edition && multi ? "" : bloc("nm-gestion", gestion, "Server management", "Claude installs, configures and links your servers, and deploys the project there when there is one.", false)}
+        ${edition && !multi ? "" : bloc("nm-multi", multi, "Multi-project", "Several linked projects, each with its own repository and its own lead, under one principal lead.", edition)}
       </div>
+      ${multi ? formGroupe(f.groupe, { edition, distant, projets, mdv }) : ""}
       <div class="nm-colonnes">
         ${studio ? `<section class="nm-col nm-bloc" aria-labelledby="nm-t-studio"><h3 class="m0" id="nm-t-studio">${t("Studio project")}</h3>
           <div class="champ"><label for="nm-nom">${t("Project")}</label>
@@ -8720,22 +8761,28 @@ pages["nouvelle-mission"] = async () => {
             ${[["livraison", "At delivery"], ["jalon", "After each milestone"]].map(([x, l]) => `<label class="radio"><input type="radio" name="nm-moment" value="${x}"${(f.moment || "livraison") === x ? " checked" : ""}> ${t(l)}</label>`).join("")}</fieldset>` : ""}
         </section>` : ""}
       </div>
-      <section class="nm-coffre" aria-labelledby="nm-t-coffre"><div class="ligne m0"><h3 class="m0 croit" id="nm-t-coffre">${t("API keys for this mission")}</h3>${apis.length ? `<span class="muet petit">${h(tn(apis.length, "1 key in the vault", "{0} keys in the vault", [apis.length]))}</span>` : ""}</div>
+      ${multi ? "" : `<section class="nm-coffre" aria-labelledby="nm-t-coffre"><div class="ligne m0"><h3 class="m0 croit" id="nm-t-coffre">${t("API keys for this mission")}</h3>${apis.length ? `<span class="muet petit">${h(tn(apis.length, "1 key in the vault", "{0} keys in the vault", [apis.length]))}</span>` : ""}</div>
         <p class="muet petit m0">${t("The keys this mission may use. Their values are never shown to Claude: Athanor's tools use them.")}</p>
         ${apis.length ? `<div class="ligne m0 mis-res-puces" id="nm-cles-choisies" role="group" aria-labelledby="nm-t-coffre">${pucesClesMission()}</div>
         ${distant ? "" : choixAPI("nm-api-q", "Find an API")}`
-        : `<p class="muet petit m0">${t("No API key in the vault yet.")}</p>`}</section>
-      ${srvInconnus.length || clesInconnues.length ? `<p class="attention petit m0" role="alert">${h([srvInconnus.length ? tn(srvInconnus.length, "1 proposed server is not among your servers any more.", "{0} proposed servers are not among your servers any more.", [srvInconnus.length]) : "",
+        : `<p class="muet petit m0">${t("No API key in the vault yet.")}</p>`}</section>`}
+      ${!multi && (srvInconnus.length || clesInconnues.length) ? `<p class="attention petit m0" role="alert">${h([srvInconnus.length ? tn(srvInconnus.length, "1 proposed server is not among your servers any more.", "{0} proposed servers are not among your servers any more.", [srvInconnus.length]) : "",
         clesInconnues.length ? tn(clesInconnues.length, "1 proposed API key is no longer in the vault.", "{0} proposed API keys are no longer in the vault.", [clesInconnues.length]) : ""].filter(Boolean).join(" "))}
         <button type="button" class="btn btn-petit" data-nm-retirer-inconnus>${t("Remove them")}</button></p>` : ""}
-      <p class="petit attention m0" id="nm-erreur" role="alert"${studio || gestion ? " hidden" : ""}>${studio || gestion ? "" : t("Tick Studio project, Server management, or both.")}</p>
-      ${distant ? `<p class="muet petit">${t("From this device the missions are read only. To create, change or stop one from here, allow it on the computer: Remote › Permissions.")}</p>` : `<div class="ligne mt-1"><button type="submit" class="btn btn-primaire" id="nm-lancer"${studio || gestion ? "" : " disabled"}>${t(edition ? "Save" : "Launch")}</button><a class="btn" href="#missions" data-nm-annuler>${t("Cancel")}</a></div>`}
+      <p class="petit attention m0" id="nm-erreur" role="alert"${studio || gestion || multi ? " hidden" : ""}>${studio || gestion || multi ? "" : t("Tick what the mission uses.")}</p>
+      ${distant ? `<p class="muet petit">${t("From this device the missions are read only. To create, change or stop one from here, allow it on the computer: Remote › Permissions.")}</p>` : `<div class="ligne mt-1"><button type="submit" class="btn btn-primaire" id="nm-lancer"${studio || gestion || multi ? "" : " disabled"}>${t(edition ? "Save" : "Launch")}</button><a class="btn" href="#missions" data-nm-annuler>${t("Cancel")}</a></div>`}
     </form></div>`;
 };
 // every change is kept in nm.f at once: a refresh of the page (a choice, the GitHub connection) loses nothing
 function lireFormMission() {
   const f = nm.f, z = $("#nm-form"); if (!f || !z) return f;
   const val = (id) => ($("#" + id) || {}).value;
+  if (f.multi) {
+    const g = f.groupe; f.texte = val("nm-texte") ?? f.texte;
+    Object.assign(g, { nom: val("nm-gp-groupe") ?? g.nom, dossier: (val("nm-gp-dossier") ?? g.dossier).trim(), chefs: Number(val("nm-gp-chefs") ?? g.chefs), autonome: (z.querySelector("[name=nm-gp-autonome]:checked") || {}).value === "1" });
+    z.querySelectorAll("[data-gp]").forEach((i) => { const p = g.projets[i.closest("[data-gp-ligne]").dataset.gpLigne]; if (p) p[i.dataset.gp] = i.type === "checkbox" ? !i.checked : i.value; });
+    return f;
+  }
   const studio = $("#nm-studio") ? $("#nm-studio").checked : !f.sans_projet, gestion = $("#nm-gestion") ? $("#nm-gestion").checked : !!f.gestion;
   const coches = [...z.querySelectorAll("[name=nm-srv]")].filter((x) => x.checked).map((x) => x.value), affiches = [...z.querySelectorAll("[name=nm-srv]")].map((x) => x.value);
   const garde = (l) => l.filter((x) => !affiches.includes(x)); // a proposed server not found here (or the block not shown) stays
@@ -8782,16 +8829,22 @@ document.addEventListener("change", (ev) => {
   const i = ev.target; if (!i.closest("#nm-form")) return;
   const f = lireFormMission();
   // a choice that shows or hides a part of the form: drawn again from nm.f
-  if (i.id === "nm-studio" || i.id === "nm-gestion" || i.name === "nm-srv" || i.id.startsWith("nm-role-") || i.id === "nm-nom") rendrePage();
+  if (i.id === "nm-multi" && i.checked || (i.id === "nm-studio" || i.id === "nm-gestion") && i.checked && f.multi) { // several projects, or one project and its servers: never both
+    f.multi = i.id === "nm-multi"; f.sans_projet = f.multi ? f.sans_projet : i.id !== "nm-studio"; f.gestion = !f.multi && i.id === "nm-gestion";
+    $("#nm-form").remove(); rendrePage();
+  } else if (i.id === "nm-gp-propre") { // a project's own settings start from the common ones
+    const g = f.groupe, p = g.projets[g.onglet]; Object.assign(p, i.checked ? { modes: { ...(g.modes || {}) }, reglages: { ...g.reglages } } : { modes: null, reglages: {} }); rendrePage();
+  } else if (i.id === "nm-multi" || i.dataset.gp === "github" || i.dataset.gp === "nom") rendrePage();
+  else if (i.id === "nm-studio" || i.id === "nm-gestion" || i.name === "nm-srv" || i.id.startsWith("nm-role-") || i.id === "nm-nom") rendrePage();
   else if (i.name === "nm-gh") { Object.assign(f, { github: i.value === "existant" ? "lier" : i.value, depot: "" }); rendrePage(); } // the connection's notice only with a repository chosen
   else if (i.id === "nm-gh-auto") f.sans_pousse = !i.checked;
   else if (i.id === "nm-gh-atelier") f.atelier = i.checked;
   else if (i.id === "nm-gh-nom" || i.id === "nm-gh-depot") Object.assign(f, i.id === "nm-gh-depot" ? { github: "lier", depot: depotSaisi(i.value) || i.value.trim() } : { github: "creer", depot: i.value.trim() ? nomDepot(i.value) : "" });
-  else if (i.closest(".nm-reglages")) f.reglages = { ...f.reglages, [i.id.slice(3)]: i.value };
+  else if (i.closest(".nm-reglages")) { const c = cibleReglagesNm(); c.reglages = { ...c.reglages, [i.id.slice(3)]: i.value }; }
 });
 document.addEventListener("focusout", (ev) => { // the goal written first: the new project's name proposed from it
   if (ev.target.id !== "nm-texte" || !nm.f || nm.f.id) return;
-  const p = $("#nm-nom"); if (p && !p.value.trim()) { p.value = nomMissionPropose(ev.target.value); lireFormMission(); }
+  const p = $("#nm-nom") || $("#nm-gp-groupe"); if (p && !p.value.trim()) { p.value = nomMissionPropose(ev.target.value); lireFormMission(); }
 });
 document.addEventListener("click", (ev) => { if (ev.target.closest("[data-nm-annuler]")) nm.f = null; });
 // @ in the goal and the servers' plan, as on the home page: a server or a key of the vault, its name written in the
@@ -8816,7 +8869,8 @@ document.addEventListener("submit", async (ev) => {
   if (ev.target.id !== "nm-form") return;
   ev.preventDefault();
   const f = lireFormMission(), err = $("#nm-erreur"), b = $("#nm-lancer");
-  if (f.sans_projet && !f.gestion) { err.textContent = t("Tick Studio project, Server management, or both."); err.hidden = false; return; }
+  if (f.multi) return lancerGroupeUI(f, err, b);
+  if (f.sans_projet && !f.gestion) { err.textContent = t("Tick what the mission uses."); err.hidden = false; return; }
   if (!f.sans_projet && !f.projet.trim() && !f.id) { f.projet = nomMissionPropose(f.texte); $("#nm-nom").value = f.projet; }
   const sansRole = f.gestion && !f.sans_projet && f.autres.find((id) => !(f.roles[id] || "").trim());
   if (sansRole) { err.textContent = t("Say what each server with another role does."); err.hidden = false; $("#nm-fait-" + CSS.escape(sansRole))?.focus(); return; }
@@ -8825,7 +8879,7 @@ document.addEventListener("submit", async (ev) => {
   corps.moment = corps.serveurs.length ? f.moment : "";
   if (f.sans_projet) Object.assign(corps, { projet: "", plan: "", dossier: "", autres: [], serveurs: [...corps.serveurs, ...corps.autres] }); // the Studio block's fields stay in the form
   corps.roles = Object.fromEntries([...corps.serveurs, ...corps.autres].map((id) => [id, (f.roles[id] || "").trim()]).filter(([, r]) => r));
-  delete corps.id; delete corps.modeAvant; delete corps.gestion;
+  for (const k of ["id", "modeAvant", "gestion", "multi", "groupe"]) delete corps[k];
   if (corps.mode === "ignorer" && f.modeAvant !== "ignorer" && (corps.serveurs.length || corps.apis.length)) { // full autonomy: confirmed once, with Athanor's password, when it is chosen
     const p = await confirmerIgnorer(t("Full autonomy: Claude will do everything on these servers without asking you, dangerous commands and putting it online included. Choose it only for servers you can rebuild."));
     if (!p) return;
@@ -8840,6 +8894,170 @@ document.addEventListener("submit", async (ev) => {
   toast(t(r.message_key || "Mission saved.", (r.args || []).map((x) => t(x))), "ok");
   nm.f = null;
   location.hash = "#missions";
+});
+
+// --- Multi-project (5.0.0, groupe_api.go): the form's block, the group's frame on Missions, its own page
+function formGroupe(g, { edition, distant, projets, mdv }) {
+  const connecte = (etat.ghConnexion || {}).connecte, existant = (nom) => projets.find((n) => n.toLowerCase() === nom.trim().toLowerCase()), nomDe = (p, i) => p.nom.trim() || t("Project {0}", [i + 1]);
+  const ligne = (p, i) => { const deja = existant(p.nom);
+    return `<li class="nm-gp" data-gp-ligne="${i}"><div class="nm-gp-tete">
+        <input type="text" id="nm-gp-nom-${i}" data-gp="nom" list="nm-projets" maxlength="60" value="${h(p.nom)}" autocomplete="off" spellcheck="false" placeholder="${h(t("Project name"))}" aria-label="${h(t("Name of project {0}", [i + 1]))}">
+        <button type="button" class="btn btn-petit" data-gp-retirer="${i}" aria-label="${h(t("Remove {0}", [nomDe(p, i)]))}">×</button></div>
+      ${deja ? "" : `<div class="nm-gp-tete"><select id="nm-gp-gh-${i}" class="croit" data-gp="github" aria-label="${h(t("GitHub repository of {0}", [nomDe(p, i)]))}">${choixDepotGroupe(p.github)}</select>
+        <button type="button" class="btn btn-petit" data-gp-reglages="${i}">${t("Settings")}</button></div>`}
+      ${!deja && p.github === "lier" ? `<input type="text" id="nm-gp-depot-${i}" data-gp="depot" value="${h(p.depot)}" autocomplete="off" spellcheck="false" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" aria-label="${h(t("GitHub repository of {0}", [nomDe(p, i)]))}">` : ""}
+      <textarea id="nm-gp-role-${i}" data-gp="role" rows="2" maxlength="500" placeholder="${h(t("What this project holds, in one or two sentences"))}" aria-label="${h(t("What {0} holds", [nomDe(p, i)]))}">${h(p.role)}</textarea>
+      ${deja ? `<p class="muet petit m0">${t("One of your projects: Claude reads its code first, and adapts the others to what it really does.")}</p>` : ""}</li>`; };
+  const neufs = g.projets.map((p, i) => [p, i]).filter(([p]) => !existant(p.nom));
+  if (g.onglet !== "" && !neufs.some(([, i]) => i === g.onglet)) g.onglet = "";
+  const p = g.onglet === "" ? null : g.projets[g.onglet];
+  const reglages = `<div id="nm-mode">${blocMode(mdv, true)}</div><div class="nm-reglages">${lignesReglagesProjet()}</div>`;
+  const onglet = (i, nom) => `<button type="button" class="filtre${g.onglet === i ? " actif" : ""}" data-gp-onglet="${i}" aria-pressed="${g.onglet === i}">${h(nom)}</button>`;
+  return `<div class="nm-colonnes"><section class="nm-col nm-bloc" aria-labelledby="nm-t-multi"><h3 class="m0" id="nm-t-multi">${t("The group and its projects")}</h3>
+      <div class="champ"><label for="nm-gp-groupe">${t("Name of the group")}</label><input type="text" id="nm-gp-groupe" value="${h(g.nom)}" maxlength="60" autocomplete="off" spellcheck="false"></div>
+      ${edition ? `<p class="muet petit m0">${t("Its projects are linked and unlinked on the mission's page.")}</p>` : `<div class="champ"><b>${t("Projects")}</b><p class="muet petit m0">${t("One line per project, each with its own repository. Leave the list empty and the principal lead proposes them. Type the name of one of yours to link it.")}</p>
+        <datalist id="nm-projets">${projets.map((n) => `<option value="${h(n)}">`).join("")}</datalist>
+        <ol class="nm-gps">${g.projets.map(ligne).join("")}</ol>
+        <div class="ligne m0"><button type="button" class="btn btn-petit" data-gp-ajouter${g.projets.length >= 8 ? " disabled" : ""}>+ ${t("Add a project")}</button></div>
+        ${g.projets.some((p) => p.github) && !connecte ? `<p class="attention petit m0" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}</div>
+      <div class="champ"><label for="nm-gp-dossier">${t("Folder of the group (optional)")}</label><div class="ligne m0"><input type="text" id="nm-gp-dossier" class="croit" value="${h(g.dossier)}"${distant ? " readonly" : ""} aria-describedby="nm-gp-dossier-aide">${distant ? "" : `<button type="button" class="btn btn-petit" data-parcourir="nm-gp-dossier" data-titre="${h(t("Choose the group's folder"))}">${t("Choose…")}</button>`}</div>
+        <p class="muet petit m0" id="nm-gp-dossier-aide">${t("One folder per project is created in it. By default, a folder with the group's name next to your other projects.")}</p></div>`}
+    </section>
+    <section class="nm-col nm-bloc" aria-labelledby="nm-t-gp-reglages"><h3 class="m0" id="nm-t-gp-reglages">${t("Settings")}</h3>
+      <div class="champ"><label for="nm-gp-chefs">${t("Project leads at work at the same time")}</label><select id="nm-gp-chefs" aria-describedby="nm-gp-chefs-aide">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === g.chefs ? " selected" : ""}>${n}</option>`).join("")}</select>
+        <p class="muet petit m0" id="nm-gp-chefs-aide">${t("Each one uses your quota: two finish sooner than one, and use it up faster.")}</p></div>
+      <fieldset class="m0"><legend>${t("A new project along the way")}</legend>
+        ${[["0", "Ask me", "The principal lead proposes it, you accept it or not."], ["1", "Autonomous", "The principal lead creates it itself, in a private repository when the others have one."]].map(([x, nom, aide]) => `<label class="radio"><input type="radio" name="nm-gp-autonome" value="${x}"${(g.autonome ? "1" : "0") === x ? " checked" : ""}> <span><b>${t(nom)}</b><br><span class="muet petit">${t(aide)}</span></span></label>`).join("")}</fieldset>
+      <div class="champ"><b>${t("Settings of the projects")}</b>
+        <p class="muet petit m0">${t("What each new project starts with. Every one keeps its own Manage page, where you change them at any time.")}</p>
+        ${edition || !neufs.length ? "" : `<div class="filtres-projets" role="group" aria-label="${h(t("Settings of the projects"))}">${onglet("", t("All projects"))}${neufs.map(([p, i]) => onglet(i, nomDe(p, i))).join("")}</div>`}
+        ${p ? `<label class="interrupteur m0"><input type="checkbox" id="nm-gp-propre"${p.modes ? " checked" : ""}><span>${h(t("{0} has its own settings", [nomDe(p, g.onglet)]))}</span></label>` : ""}
+        ${p && p.github ? `<label class="interrupteur m0" data-gp-ligne="${g.onglet}"><input type="checkbox" id="nm-gp-auto" data-gp="sans_pousse"${p.sans_pousse ? "" : " checked"}><span>${t("Push automatically after each milestone")}</span></label>` : ""}</div>
+      ${p && !p.modes ? "" : reglages}
+    </section></div>`;
+}
+const choixDepotGroupe = (github) => [["", "No GitHub for now"], ["creer", "Create a private repository"], ["lier", "Use one of my repositories"]].map(([x, l]) => `<option value="${x}"${x === (github || "") ? " selected" : ""}>${h(t(l))}</option>`).join("");
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-gp-ajouter], [data-gp-retirer], [data-gp-onglet], [data-gp-reglages]"); if (!b || !nm.f) return;
+  const g = lireFormMission().groupe, d = b.dataset, z = $("#nm-form");
+  let cible = "";
+  if (d.gpAjouter !== undefined) { const der = g.projets[g.projets.length - 1]; g.projets.push(PROJET_VIDE(der ? (der.github === "lier" ? "creer" : der.github) : "")); cible = `#nm-gp-nom-${g.projets.length - 1}`; }
+  if (d.gpRetirer !== undefined) { g.projets.splice(Number(d.gpRetirer), 1); g.onglet = ""; z.querySelector(".nm-gps").remove(); cible = "[data-gp-ajouter]"; } // the lines left are not read under their old rank
+  if (d.gpOnglet !== undefined || d.gpReglages !== undefined) { const i = d.gpOnglet ?? d.gpReglages; $("#nm-gp-auto")?.closest("label").remove(); g.onglet = i === "" ? "" : Number(i); cible = `[data-gp-onglet="${i}"]`; }
+  await rendrePage();
+  const c = $(cible); if (c) { c.focus(); if (d.gpReglages !== undefined) c.scrollIntoView({ block: "center" }); }
+});
+async function lancerGroupeUI(f, err, b) {
+  const g = f.groupe, dire = (m, id) => { err.textContent = m; err.hidden = false; $(id)?.focus(); };
+  if (!g.nom.trim()) { g.nom = nomMissionPropose(f.texte); const c = $("#nm-gp-groupe"); if (c) c.value = g.nom; }
+  if (!f.texte.trim()) return dire(t("Write what it must do."), "#nm-texte");
+  const projets = f.id ? [] : g.projets.filter((p) => p.nom.trim() || p.role.trim()), sansNom = projets.findIndex((p) => !p.nom.trim());
+  if (sansNom >= 0) return dire(t("Give each project a name."), "#nm-gp-nom-" + g.projets.indexOf(projets[sansNom]));
+  const { onglet, ...groupe } = g;
+  b.disabled = true; err.hidden = true;
+  const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, projets: projets.map(ligneGroupe) } };
+  const r = await api(f.id ? "missions/" + encodeURIComponent(f.id) : "missions", "POST", { ...corps, ...(f.index !== undefined ? { index: f.index } : {}) }).catch((e) => { const d = e.data || {}; dire(d.args ? t(d.erreur_key, d.args.map((x) => t(x))) : e.message, "#nm-lancer"); return null; });
+  b.disabled = false;
+  if (!r) return;
+  toast(t(r.message_key || "Mission saved."), "ok");
+  nm.f = null; location.hash = "#missions/" + encodeURIComponent(r.mission.id);
+}
+// what the owner sets of a project, as the server takes it
+const ligneGroupe = (p) => ({ nom: p.nom, role: p.role, dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
+
+const STATUTS_GROUPE = { ...STATUTS_MISSION, decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
+const STATUTS_MEMBRE = { a_creer: ["", "To create"], propose: ["attention", "Proposed by the principal lead"], en_cours: ["travaille", "In progress"], vous: ["attention", "Needs you"], attend: ["", "Waits for {0}"], attente: ["", "Its turn comes"], pause: ["", "Paused"], arretee: ["", "Pilot stopped"], terminee: ["entre_cycles", "Finished"], perdue: ["attention", "No longer in Studio"] };
+const quiGroupe = (x) => ({ chef: t("the principal lead"), vous: t("you"), tous: t("everyone"), athanor: "Athanor" })[x] || x;
+function membreGroupe(m, b, entier) {
+  const [cl, lib] = STATUTS_MEMBRE[b.statut] || ["", b.statut], a = { fait: 0, ...b.avance }, ouvre = b.etat === "lie" && b.statut !== "perdue";
+  const faire = (quoi, texte, plus = "") => `<button type="button" class="btn btn-petit${plus}" data-gp-faire="${quoi}" data-gp-projet="${h(b.nom)}">${t(texte)}</button>`;
+  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${entier && b.etat === "lie" ? `<span class="si-missions">${faire("delier", "Unlink")}</span>` : ""}</div>
+    ${a.total ? `<div class="mis-progres" role="progressbar" aria-label="${h(b.nom)}" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round(100 * a.fait / a.total)}%"></span></div>` : ""}
+    ${b.statut === "attend" && b.raison ? `<p class="petit m0">${h(b.raison)}</p>` : a.titre || a.activite ? `<p class="muet petit m0">${h([a.titre, a.activite].filter(Boolean).join(" · "))}</p>` : ""}
+    ${b.erreur ? `<div class="ligne m0 mis-avert"><span class="petit croit">${h(t(b.erreur))}</span><span class="si-missions">${faire("reessayer", "Try again")}</span></div>` : ""}
+    ${entier || b.etat === "propose" ? `<p class="petit m0">${h(b.role)}</p>` : ""}
+    ${entier && b.depend.length ? `<p class="muet petit m0">${h(t("Needs: {0}", [b.depend.join(", ")]))}</p>` : ""}
+    ${entier && b.fiche ? `<details class="plus-options"><summary>${t("What it offers now")}</summary><p class="petit m0 pre">${h(b.fiche)}</p></details>` : ""}
+    ${b.etat === "propose" ? `<div class="ligne m0 si-missions">${faire("creer", "Create it", " btn-primaire")}${faire("refuser", "Refuse")}</div>` : ""}</li>`;
+}
+// what the principal lead does or needs, above the projects
+function chefGroupe(m) {
+  const g = m.groupe, occupe = m.chef_actif && !g.erreur || g.etat === "decoupage" && !g.erreur;
+  if (g.erreur && !m.chef_actif) return `<div class="ligne m0 mis-avert"><span class="petit croit">${h(t("The principal lead could not answer: {0}", [t(g.erreur)]))}${g.prochain ? " " + h(t("Tried again at {0}.", [heureMaj(g.prochain)])) : ""}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="reessayer">${t("Try again")}</button></div>`;
+  return occupe ? `<p class="petit m0">${enCoursHtml(t(g.etat === "decoupage" ? "The principal lead reads your goal and cuts it into projects…" : "The principal lead settles what the projects ask…"))}</p>` : "";
+}
+const actionsGroupe = (m) => { const arrete = !!m.groupe.arret;
+  return `<div class="ligne m0 si-missions">${["decoupage", "accord"].includes(m.groupe.etat) && !arrete ? "" : arrete ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Start the group")}</button>` : `<button type="button" class="btn btn-petit" data-mis-act="pause">${t("Pause the group")}</button><button type="button" class="btn btn-petit" data-mis-act="arreter">${t("Stop the group")}</button>`}
+    <button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
+function cadreGroupe(m) {
+  const id = h(m.id), g = m.groupe, [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], lien = `#missions/${encodeURIComponent(m.id)}`, questions = g.messages || [];
+  return `<section class="bloc mis-cadre gp-cadre" data-mission="${id}" aria-labelledby="mis-t-${id}">
+    <div class="ligne m0 tuile-tete"><h3 class="m0 croit" id="mis-t-${id}"><a href="${lien}">${h(g.nom)}</a></h3><span class="badge ${cl}">${t(lib)}</span></div>
+    <p class="muet petit m0">${h(m.phrase.split("\n")[0].slice(0, 160))}</p>
+    ${chefGroupe(m)}
+    ${g.etat === "accord" ? `<div class="mis-question"><p class="m0">${t("The cut of the projects is ready: read it and accept it.")}</p><div class="ligne m0"><a class="btn btn-petit btn-primaire" href="${lien}">${t("Read the cut")}</a></div></div>` : ""}
+    ${questions.length ? `<div class="mis-question"><p class="m0">${h(questions[0].texte)}</p><div class="ligne m0"><a class="btn btn-petit btn-primaire" href="${lien}">${t("Answer")}</a></div></div>` : ""}
+    ${m.membres.length ? `<ul class="gp-membres">${m.membres.map((b) => membreGroupe(m, b, false)).join("")}</ul>` : ""}
+    ${actionsGroupe(m)}
+  </section>`;
+}
+// the group's own page: the cut to accept, or the projects, what the owner is asked, the contract and the messages
+function pageGroupe(m) {
+  const g = m.groupe, id = h(m.id), [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], messages = [...(g.messages || [])].reverse(), questions = messages.filter((x) => x.a === "vous" && !x.reponse);
+  const libres = projetsVisibles(etat.vue || {}).filter((p) => !p.groupe && !(g.delies || []).some((d) => d.nom === p.nom)).map((p) => p.nom), histo = [...(m.historique || [])].reverse().slice(0, 30);
+  const contrat = g.contrat ? `<details class="bloc plus-options"${g.etat === "accord" ? " open" : ""}><summary>${t("Common contract: how the projects talk to each other")}${g.version > 1 ? ` <span class="muet">· ${h(t("version {0}", [g.version]))}</span>` : ""}</summary><div class="gp-texte">${mdChat(g.contrat, true)}</div></details>` : "";
+  const accord = g.etat !== "accord" ? "" : `<form class="bloc" id="gp-accord"><h2>${t("The cut to accept")}</h2><div class="gp-texte">${mdChat(g.resume || "", true)}</div>
+      <ol class="nm-gps">${g.projets.map((p, i) => { const deja = projetsVisibles(etat.vue || {}).some((x) => x.nom === p.nom);
+        return `<li class="nm-gp" data-gp-ligne="${i}"><div class="nm-gp-tete"><b class="croit">${h(p.nom)}</b>${deja ? `<span class="muet petit">${t("one of your projects")}</span>` : `<select id="gp-gh-${i}" data-gp="github" aria-label="${h(t("GitHub repository of {0}", [p.nom]))}">${choixDepotGroupe(p.github)}</select>`}</div>
+        ${deja ? "" : `<input type="text" id="gp-depot-${i}" data-gp="depot" value="${h(p.depot || "")}"${p.github === "lier" ? "" : " hidden"} autocomplete="off" spellcheck="false" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" aria-label="${h(t("GitHub repository of {0}", [p.nom]))}">`}
+        <p class="m0">${h(p.role)}</p>${(p.depend || []).length ? `<p class="muet petit m0">${h(t("Needs: {0}", [p.depend.join(", ")]))}</p>` : ""}
+        <details class="plus-options"><summary>${t("Its request")}</summary><div class="gp-texte petit">${mdChat(p.demande || "", true)}</div></details></li>`; }).join("")}</ol>
+      <div class="ligne si-missions"><button type="submit" class="btn btn-primaire">${t("Accept and start")}</button></div>
+      <div class="champ si-missions"><label for="gp-remarque">${t("Something to change?")}</label><textarea id="gp-remarque" rows="3" maxlength="2000" placeholder="${h(t("For example: put the site and its API together, no third project."))}"></textarea>
+        <div class="ligne m0"><button type="button" class="btn" data-gp-faire="refaire" data-gp-texte="gp-remarque">${t("Make the cut again")}</button></div></div></form>`;
+  const enCours = !["decoupage", "accord"].includes(g.etat);
+  const ligneMsg = (x) => { const a = x.a === "tous" ? "" : " → " + quiGroupe(x.a);
+    const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.texte;
+    return `<li><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><span class="croit"><b>${h(quiGroupe(x.de) + a)}</b><br><span class="pre">${h(texte)}</span>${x.reponse && x.reponse !== "—" ? `<span class="gp-reponse pre">${h(x.reponse)}</span>` : x.a !== "tous" && !x.reponse ? ` <span class="muet petit">${t("waits for an answer")}</span>` : ""}</span></li>`; };
+  return `<div class="missions mis-detail" data-mission="${id}"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>
+    <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)}</h2><span class="badge ${cl}">${t(lib)}</span></div>
+      <details class="plus-options"><summary>${h(m.phrase.split("\n")[0].slice(0, 200))}</summary><p class="petit m0 pre">${h(m.phrase)}</p></details>${chefGroupe(m)}${actionsGroupe(m)}</section>
+    ${questions.map((x) => `<section class="bloc mis-question"><p class="m0 pre"><b>${t(x.genre === "essai" ? "The projects still fail together after several tries:" : "The principal lead asks you:")}</b> ${h(x.texte)}</p>
+      <textarea id="gp-rep-${h(x.id)}" rows="2" maxlength="2000" aria-label="${h(t("Your answer"))}"></textarea><div class="ligne m0 si-missions"><button type="button" class="btn btn-primaire" data-gp-faire="repondre" data-gp-id="${h(x.id)}" data-gp-texte="gp-rep-${h(x.id)}">${t("Send")}</button></div></section>`).join("")}
+    ${accord}
+    ${enCours ? `<section class="bloc" aria-labelledby="gp-t-projets"><div class="ligne m0"><h2 class="m0 croit" id="gp-t-projets">${t("Projects")}</h2><button type="button" class="btn btn-petit si-missions" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button></div>
+      <ul class="gp-membres">${m.membres.map((b) => membreGroupe(m, b, true)).join("")}</ul>
+      ${(g.delies || []).length ? `<h3>${t("Unlinked")}</h3><ul class="gp-membres">${g.delies.map((p) => `<li class="gp-membre"><div class="ligne m0"><b class="croit">${h(p.nom)}</b><span class="muet petit">${h(t("unlinked on {0}", [new Date(p.delie).toLocaleDateString(document.documentElement.lang || "en")]))}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="relier" data-gp-projet="${h(p.nom)}">${t("Link again")}</button></div></li>`).join("")}</ul>` : ""}
+      ${libres.length ? `<div class="champ si-missions mt-1"><label for="gp-lier">${t("Link one of your projects")}</label><div class="ligne m0"><select id="gp-lier" class="croit">${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
+        <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></div>` : ""}</section>
+    <section class="bloc si-missions"><div class="champ m0"><label for="gp-dire"><b>${t("Tell the principal lead")}</b></label><textarea id="gp-dire" rows="2" maxlength="2000" placeholder="${h(t("A change that touches several projects, a decision, a new project…"))}"></textarea>
+      <div class="ligne m0"><button type="button" class="btn" data-gp-faire="dire" data-gp-texte="gp-dire">${t("Send")}</button></div></div></section>` : ""}
+    ${contrat}
+    ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")}</h2><ol class="mis-journal">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
+    <details class="bloc plus-options"><summary>${t("Journal")}</summary><ol class="mis-journal">${histo.map((e) => `<li><time datetime="${h(e.t)}">${h(dateMission(e.t))}</time><span>${h(t(EVENEMENTS_MISSION[e.etat] || e.etat, [e.detail || ""]))}</span></li>`).join("")}</ol></details>
+  </div>`;
+}
+const faireGroupe = (id, corps) => action(api(`missions/${encodeURIComponent(id)}/groupe`, "POST", corps));
+document.addEventListener("change", (ev) => { const i = ev.target; if (i.dataset.gp === "github" && i.closest("#gp-accord")) $("#gp-depot-" + i.closest("[data-gp-ligne]").dataset.gpLigne).hidden = i.value !== "lier"; });
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "gp-accord") return;
+  ev.preventDefault();
+  const z = ev.target, g = etat.missionVue.mission.groupe, b = z.querySelector("[type=submit]");
+  const projets = g.projets.map((p, i) => { const l = { ...p }; z.querySelectorAll(`[data-gp-ligne="${i}"] [data-gp]`).forEach((c) => { l[c.dataset.gp] = c.value; }); if (l.github !== "lier" && l.github !== p.github) l.depot = ""; return ligneGroupe(l); });
+  b.disabled = true;
+  if (await faireGroupe(etat.missionId, { faire: "valider", projets })) rendrePage(); else b.disabled = false;
+});
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-gp-faire]"); if (!b) return;
+  const d = b.dataset, id = b.closest("[data-mission]").dataset.mission, champ = d.gpTexte ? $("#" + d.gpTexte) : null, projet = d.gpChoix ? $("#" + d.gpChoix).value : d.gpProjet || "";
+  if (champ && !champ.value.trim()) return champ.focus();
+  if (d.gpFaire === "delier" && !(await confirmer(t("Unlink “{0}”? It keeps its folder, its repository, its plan and a copy of the common contract, and goes on alone. The other projects are told. You can link it again later.", [projet]), { ok: t("Unlink") }))) return;
+  b.disabled = true;
+  const r = await faireGroupe(id, { faire: d.gpFaire, projet, texte: champ ? champ.value : "", id: d.gpId || "" });
+  b.disabled = false;
+  if (!r) return;
+  if (champ) champ.value = "";
+  await rafraichir(); rendrePage();
 });
 
 pages.serveurs = async () => {

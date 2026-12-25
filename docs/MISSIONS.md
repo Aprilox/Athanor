@@ -2,7 +2,7 @@
 
 <sub>Part of the [Athanor Hub README](../README.md) · [Français](MISSIONS.fr.md)</sub>
 
-A mission links what Athanor manages: a **Studio project**, its **servers** and **API keys** of the vault, with one permission choice for the servers; or **servers only**, without a project. [The hub](HUB.md#missions) describes the form and the frame; this page says what a mission is made of and what becomes of the missions of earlier versions.
+A mission links what Athanor manages: a **Studio project**, its **servers** and **API keys** of the vault, with one permission choice for the servers; or **servers only**, without a project; or **several linked projects** that work together. [The hub](HUB.md#missions) describes the form and the frame; this page says what a mission is made of and what becomes of the missions of earlier versions.
 
 ## What a mission is
 
@@ -15,6 +15,20 @@ A mission links what Athanor manages: a **Studio project**, its **servers** and 
 - **Servers only: the servers pilot.** Without a project, the mission works like the dev pilot. A first task reads the servers and cuts your goal into milestones (prepare the servers, install the platform on each, link them, deploy from the repository, update on push, document…), each with its servers and acceptance criteria; then each milestone runs as its own task (plans, critic, your accord as your permission says, external check, corrections), in turn. A milestone that fails is planned again another way (twice at most); what only you can do waits in *For you*, marked *Servers*. The frame shows the milestones like a project's. Where things live follows your plan for the servers, then each tool's conventions, and a README on the server says what was set up.
 - **Your keys on the servers.** A key of the vault you give the mission (a GitHub token for a private repository, an app's API key) can be put on a server by the agent: it writes `{{coffre:NAME}}` in a file of an accepted plan, Athanor puts the value there when the step runs and leaves the file 0600. The agent never sees the value; an *infra* key leaving Athanor always needs your own accord.
 - **The server from the frame.** *Terminal* opens the server's terminal; *Stop the server's work* cancels the preparation or the first deployment in progress; *Launch the server's work again* makes the first deployment, or deploys the project's last commit again.
+
+## Several linked projects (multi-project)
+
+For something made of several programs, each with its own repository: a site and its API, a panel and the program it drives, a library and the apps that use it. Any kind of project.
+
+- **The form.** Tick **Multi-project**: one goal for the whole, the group's name, then one line per project: its name, its GitHub repository (create a private one, use one of yours, or none for now) and what it holds in a sentence or two. The name of one of your projects links that project, finished or not. Leave the list empty and the principal lead proposes it. The settings on the right are what every new project starts with; a project can have its own. *Project leads at work at the same time* (2 by default) decides how fast your quota goes.
+- **The cut.** The **principal lead** reads your goal and the code of the projects that already exist, then answers a cut: who does what, who needs whom, the request of each project, and the **common contract**, which says exactly how they talk to each other. Nothing is created before you accept it; *Make the cut again* with your remark as often as you want.
+- **Then each project is an ordinary project.** Its own folder, repository, plan, pilot, *Manage*, *Deployment* and *Access* pages. *Projects* shows the linked ones side by side under the group's name. The principal lead is not a pilot that runs all the time: it is a short session, which reads the code and never writes in it, called only when there is something to settle.
+- **How they talk.** A lead asks another one a question, says what its project offers now, or asks the principal lead for a decision or a change of the contract. It gets the others' last commit as a read-only copy in its workshop (`.athanor/group/`, never on GitHub), without what git ignores: no key, no `.env`. A lead that has nothing left without another project says so and leaves its turn; it starts again once that project has delivered.
+- **What waits for you** is on the mission's page and in the bell: the cut, a question only you can answer, a new project proposed along the way (or created on its own if you chose *Autonomous*, in a private repository when the others have one). *Tell the principal lead* sends it a remark that touches several projects.
+- **The whole test.** Once every project is delivered, one of them runs them all and checks that they work together. What fails goes back to the project at fault. The group is finished when this test passes.
+- **Stopping one project never stops the others.** *Stop* on a linked project says who needs it and offers *Stop this one only* or *Stop the whole group*. The others are told, go on with what does not depend on it, then wait.
+- **Unlink, link again.** *Unlink* (the mission's page, or the project's *Manage* page): the project keeps its folder, repository, plan and a copy of the contract, and goes on alone. *Link again* later, or link any project you already have: the principal lead reads its real code first and rewrites the contract as it really is. A finished project is the reference, the others adapt to it, and the whole is tested again.
+- **Limits.** Eight projects in a group, and a project is in one group at a time. The servers and the API keys are set project by project, on their *Deployment* and *Access* pages. The terminal interface shows the linked projects as ordinary ones. Deleting the mission stops their pilots and keeps every project.
 
 ## Missions of earlier versions
 

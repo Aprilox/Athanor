@@ -491,6 +491,7 @@ func (s *Serveur) apiGestion(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		deplacerReglagesProjet(p.Nom, nouveau)
 		deplacerRelais(p.Nom, nouveau)
+		renommerDansGroupes(p.Nom, nouveau)
 		if s.acces != nil {
 			_ = s.acces.RenommerProjet(p.Nom, nouveau)
 		}
@@ -612,6 +613,7 @@ func (s *Serveur) archiverProjet(p Projet, archive bool) error {
 	}
 	if archive {
 		marqueAuto(p, false) // an archived project is never restarted when the application opens
+		s.oublierDansGroupes(p.Nom, true)
 		s.mu.Lock()
 		delete(s.relancer, p.Nom)
 		s.mu.Unlock()
@@ -726,6 +728,8 @@ func (s *Serveur) retirerProjet(p Projet) error {
 	s.arreterTachesProjet(p.Nom) // M312c: before its relay goes, which names them: no agent stays at work for a removed project
 	deplacerReglagesProjet(p.Nom, "")
 	deplacerRelais(p.Nom, "")
+	s.oublierDansGroupes(p.Nom, false) // the other projects of its group are told it left
+	s.retirerFichiersGroupe(p)
 	if s.acces != nil {
 		s.oublierCleDeploiement(p.Nom) // the vault entry goes with the grants (the repository: oublierGitHub)
 		_ = s.acces.SupprimerProjet(p.Nom)

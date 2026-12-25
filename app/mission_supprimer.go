@@ -83,6 +83,11 @@ func (s *Serveur) apercuSuppression(m Mission) ApercuSuppression {
 	if c.Projet.Distant != "" {
 		return a
 	}
+	if m.Groupe != nil {
+		a.DossierNon = "The projects of the group stay in Studio, each on its own: remove one from its Manage page."
+		a.Arrete = slices.ContainsFunc(s.suivreGroupe(m.Groupe), func(x suiviProjet) bool { return x.actif })
+		return a
+	}
 	p, non := s.projetSupprimable(m)
 	a.Projet, a.Dossier, a.DossierNon, a.DossierOK = p.Nom, p.Dossier, non, non == ""
 	a.Arrete = m.Projet == "" && tacheEnCoursID(m.Tache)
@@ -121,6 +126,17 @@ func (s *Serveur) supprimerMission(id, qui string, o OptionsSuppression) ([]stri
 		return nil, err
 	}
 	retire := []string{"mission " + id}
+	if m.Groupe != nil { // the group only: its leads stopped, its projects stay in Studio, each on its own
+		if err := s.tenirGroupe(id, "arreter"); err != nil {
+			return nil, err
+		}
+		for _, p := range m.Groupe.Projets {
+			if pr, ok := s.projetLocalChat(p.Nom); ok && p.Etat == "lie" {
+				s.retirerFichiersGroupe(pr)
+				retire = append(retire, "project "+pr.Nom+" unlinked")
+			}
+		}
+	}
 	if m.Projet == "" && tacheEnCoursID(m.Tache) { // a servers mission still working: its task stopped first
 		s.arreterTache(m.Tache)
 		retire = append(retire, "task "+m.Tache+" stopped")

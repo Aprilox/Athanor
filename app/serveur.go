@@ -409,6 +409,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/missions/{id}", s.garde(false, s.apiSupprimerMission))
 	mux.HandleFunc("POST /api/missions", s.garde(false, s.apiLancerMission))
 	mux.HandleFunc("POST /api/missions/{id}", s.garde(false, s.apiModifierMission))
+	mux.HandleFunc("POST /api/missions/{id}/groupe", s.garde(false, s.apiGroupe))
 	mux.HandleFunc("POST /api/missions/{id}/{action}", s.garde(false, s.apiAgirMission))
 	mux.HandleFunc("GET /api/serveurs", s.garde(false, s.apiServeurs))
 	mux.HandleFunc("GET /api/serveurs/{id}", s.garde(false, s.apiServeur))

@@ -25,7 +25,7 @@ import (
 
 // ActionChat: what the assistant proposes (and the user may change on the card before launching it).
 type ActionChat struct {
-	Type    string `json:"type"`              // projet (a new one, or an existing one's deployment) | serveur (a task on servers, with API keys) | pilote | arreter | archiver | cle (vault entries given to a project) | serveur_projet (servers added to its deployment) | demande | remarque | mission
+	Type    string `json:"type"`              // projet (a new one, or an existing one's deployment) | serveur (a task on servers, with API keys) | pilote | arreter | archiver | cle (vault entries given to a project) | serveur_projet (servers added to its deployment) | demande | remarque | mission | groupe (several linked projects)
 	Projet  string `json:"projet,omitempty"`  // the project it acts on (projet: the new project's name)
 	Dossier string `json:"dossier,omitempty"` // projet: its folder (empty: next to the latest project)
 	Titre   string `json:"titre,omitempty"`   // demande: its title
@@ -64,6 +64,8 @@ type ActionChat struct {
 	// them); always the proposal's, never the request's. cle: the vault entries given; serveur_projet: the servers added
 	Serveurs []string `json:"serveurs,omitempty"`
 	APIs     []string `json:"apis,omitempty"`
+	// 5.0.0, groupe: several linked projects, their names and what each holds (missionProposee keeps nothing else)
+	Groupe *GroupeDemande `json:"groupe,omitempty"`
 }
 
 // CarteActionChat: the card the page shows, computed here (Quoi and Acces are i18n keys, Sur is data).
@@ -103,11 +105,12 @@ const consigneActionsAccueil = `
 
 Actions: you never act yourself. When the user wants one of these done, propose it: write it once, at the end
 of your answer, between <action> and </action>, as JSON, and say in one sentence what happens next. A "projet"
-action is a mission: Athanor shows its summary under your answer, with a button that opens the New mission form
+or "groupe" action is a mission: Athanor shows its summary under your answer, with a button that opens the New mission form
 filled with what you wrote; the user checks it, changes it if they want and launches it. The other actions are a
 card the user launches or refuses. Nothing runs before the user launches it:
 - {"type": "projet", "projet": "the new project's name (letters, digits, spaces, dashes), or the exact name of an existing project", "texte": "what the mission must do, complete, in the user's words", "plan": "the steps the user gave, or empty", "dossier": "its full folder path, or empty: Athanor picks one next to the other projects", "deploiement": {"serveurs": ["the servers the project is deployed on, by their name"], "autres": ["the project's other servers the user named (a database, a worker…), by their name"], "roles": {"the name of each server of autres": "what it does there, in a few words (required for each of autres)"}, "apis": ["the API keys of the vault the user named, by their name"], "url": "the project's public address if it answers on the web, or empty", "plan": "how to deploy it and what each server does, in the user's words, or empty", "moment": "jalon" (after each milestone) or "livraison" (at delivery, the default)}, "permission": "auto" when the user wants its server handled without being asked for each change, or "ignorer" only when they ask for full autonomy with no human action at all (they confirm it with Athanor's password), else left out}: a mission: a project built by its pilot, with its servers and API keys. "deploiement" only when the request names a server, an API key or an address (a project built on this PC only has none), and never a server or a key the user did not name. With an existing project, the mission becomes its next request.
   Two plans, never mixed, nothing said in both: "texte" and "plan" are the code only, what the pilot builds (the pages, the features, the data it keeps and in which database, the look, the tests); "plan" of "deploiement" is the servers only, what runs where (the web server and its ports, the database server and who may reach it, which server does what and how they are linked, copies of the project, the domain and its certificate, the firewall, backups, monitoring, uptime checks). Each sentence of the user goes to the one it is about; a server's name never appears in "texte" nor "plan". Example: "a shop in Next.js with Stripe, nginx on port 8080 on @web, PostgreSQL on @db reachable from web only, and an uptime check" gives "texte": "A shop in Next.js with Stripe payments, its data in PostgreSQL", "deploiement": {"serveurs": ["web"], "autres": ["db"], "roles": {"db": "PostgreSQL database"}, "plan": "nginx on web, port 8080. PostgreSQL on db, reachable from web only. An uptime check of the site."};
+- {"type": "groupe", "texte": "the whole goal, complete, in the user's words", "groupe": {"nom": "the group's name (letters, digits, spaces, dashes)", "projets": [{"nom": "a new project's name, or the exact name of an existing project", "role": "what it holds, in one or two sentences", "github": "creer" (a new private repository), "lier" (one of theirs) or empty, "depot": "OWNER/NAME when github is lier"}]}}: a multi-project mission: several projects that work together, each with its own repository and its own lead, under a principal lead who writes their common contract and settles their questions. When the user wants separate repositories or programs that talk to each other (a panel and its daemon, an API and its apps…) or links existing projects; one program stays one "projet". "projets" may be empty: the principal lead then proposes the cut, and the user accepts it before anything is created;
 - {"type": "pilote", "projet": "an existing project"}: start the pilot of a project;
 - {"type": "arreter", "projet": "an existing project"}: stop the pilot of a project now, as its Stop button (Start picks it up where it stopped);
 - {"type": "archiver", "projet": "an existing project"}: archive a project: out of the lists, its folder and files kept, brought back from Projects › Archived projects. Its pilot must be stopped: when it runs, propose "arreter" first;
@@ -400,6 +403,12 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 				c.Erreur = err.Error()
 			}
 		}
+	case "groupe":
+		a.Projet, a.Dossier, a.Titre = "", "", ""
+		if a.Groupe != nil {
+			c.Sur = a.Groupe.Nom
+		}
+		c.Quoi, c.Erreur = "Launch several linked projects", "This mission is launched from its form: review it there first."
 	case "serveur":
 		a.Projet, a.Dossier, a.Titre, a.Permission = "", "", "", strings.TrimSpace(a.Permission)
 		d := DeploiementDemande{Serveurs: a.Serveurs, APIs: a.APIs}
@@ -745,7 +754,7 @@ func (s *Serveur) cartesConversation(conv conversationChat) map[string]CarteActi
 			continue
 		}
 		c := s.carteActionChat(a)
-		if (c.Type == "projet" || c.Type == "serveur") && m.Action == nil {
+		if slices.Contains([]string{"projet", "serveur", "groupe"}, c.Type) && m.Action == nil {
 			c.Mission, c.Noms = s.missionProposee(a)
 		}
 		if m.Action != nil { // decided: the card as it was launched or refused
@@ -761,6 +770,44 @@ func (s *Serveur) cartesConversation(conv conversationChat) map[string]CarteActi
 		l[strconv.Itoa(i)] = c
 	}
 	return l
+}
+
+func (s *Serveur) deployerCarte(projet string, a ActionChat, qui string) error {
+	if _, err := s.accesPretErr(projet); err != nil {
+		return err
+	}
+	return s.definirDeploiementProjet(projet, *a.Deploiement, qui)
+}
+
+// creerProjetCarte: the new project of a card (or of a group, groupe_moteur.go) with everything the card says, its
+// pilot not started; cree: it is there, even when err says that its settings were not all saved.
+func (s *Serveur) creerProjetCarte(a ActionChat, qui string) (p Projet, cree bool, err error) {
+	p, _, err = s.ajouterProjet(a.Projet, a.Dossier, a.Texte, false)
+	if err != nil {
+		return p, false, err
+	}
+	if md := a.Modes; md != nil { // before its pilot starts: its first cycle reads them
+		err = p.ecrireMode(ModeVue{Parallele: md.Parallele, ParalleleMax: md.ParalleleMax, Eco: md.Eco, Rapide: md.Rapide, Automatisation: md.Automatisation, CadrageMax: md.CadrageMax, DureeMax: md.DureeMax, Modeles: md.Modeles})
+	}
+	if err == nil && a.Deploiement != nil {
+		err = s.deployerCarte(p.Nom, a, qui)
+	}
+	for _, cle := range clesReglagesProjet {
+		v := a.Reglages[cle]
+		if cle == "permission" {
+			v = a.Permission
+		}
+		if err != nil || v == "" {
+			continue
+		}
+		if _, err = definirReglageProjet(p.Nom, cle, v); err == nil {
+			s.ecrireAudit(LigneAudit{Type: "evenement", De: qui, Vers: "hub", Projet: p.Nom, Action: "reglage du projet: " + cle, Resultat: "defaut → " + v})
+		}
+	}
+	if err == nil && a.GitHub != "" {
+		err = githubProjet(s, p, ProjetCarte{Nom: p.Nom, GitHub: a.GitHub, Depot: a.Depot, SansPousse: a.SansPousse, Atelier: a.Atelier})
+	}
+	return p, true, err
 }
 
 // executerActionChat: does what the card says (message: the assistant's message that proposed it); the result as an
@@ -824,39 +871,12 @@ func (s *Serveur) executerActionChat(c CarteActionChat, qui, message string) (st
 		}
 		return "“{0}” switched on in: {1}.", []string{a.Nom, strings.Join(a.Projets, ", ")}, nil
 	case "projet":
-		deployer := func(projet string) error {
-			if _, err := s.accesPretErr(projet); err != nil {
-				return err
-			}
-			return s.definirDeploiementProjet(projet, *a.Deploiement, qui)
-		}
 		if p, ok := s.projetLocalChat(a.Projet); ok && a.Deploiement != nil { // an existing project: its deployment only
-			return "Deployment of “{0}” saved.", []string{p.Nom}, deployer(p.Nom)
+			return "Deployment of “{0}” saved.", []string{p.Nom}, s.deployerCarte(p.Nom, a, qui)
 		}
-		p, _, err := s.ajouterProjet(a.Projet, a.Dossier, a.Texte, false)
-		if err != nil {
+		p, cree, err := s.creerProjetCarte(a, qui)
+		if err != nil && !cree {
 			return "", nil, err
-		}
-		if md := a.Modes; md != nil { // before its pilot starts: its first cycle reads them
-			err = p.ecrireMode(ModeVue{Parallele: md.Parallele, ParalleleMax: md.ParalleleMax, Eco: md.Eco, Rapide: md.Rapide, Automatisation: md.Automatisation, CadrageMax: md.CadrageMax, DureeMax: md.DureeMax, Modeles: md.Modeles})
-		}
-		if err == nil && a.Deploiement != nil {
-			err = deployer(p.Nom)
-		}
-		for _, cle := range clesReglagesProjet {
-			v := a.Reglages[cle]
-			if cle == "permission" {
-				v = a.Permission
-			}
-			if err != nil || v == "" {
-				continue
-			}
-			if _, err = definirReglageProjet(p.Nom, cle, v); err == nil {
-				s.ecrireAudit(LigneAudit{Type: "evenement", De: qui, Vers: "hub", Projet: p.Nom, Action: "reglage du projet: " + cle, Resultat: "defaut → " + v})
-			}
-		}
-		if err == nil && a.GitHub != "" {
-			err = githubProjet(s, p, ProjetCarte{Nom: p.Nom, GitHub: a.GitHub, Depot: a.Depot, SansPousse: a.SansPousse, Atelier: a.Atelier})
 		}
 		if err != nil { // never a pilot that would run without what the card said
 			return "Project “{0}” added, but its settings were not all saved and its pilot was not started: {1}", []string{p.Nom, err.Error()}, nil
@@ -1033,6 +1053,16 @@ func (s *Serveur) apiHubChatAction(w http.ResponseWriter, r *http.Request) {
 // its name; and their names by id, for the summary the conversation shows.
 func (s *Serveur) missionProposee(a ActionChat) (*MissionDemande, map[string]string) {
 	noms := map[string]string{}
+	if a.Type == "groupe" {
+		g := &GroupeDemande{Projets: []ProjetGroupe{}}
+		if a.Groupe != nil {
+			g.Nom = strings.TrimSpace(a.Groupe.Nom)
+			for _, p := range a.Groupe.Projets {
+				g.Projets = append(g.Projets, ProjetGroupe{Nom: strings.TrimSpace(p.Nom), Role: strings.TrimSpace(p.Role), GitHub: p.GitHub, Depot: p.Depot})
+			}
+		}
+		return &MissionDemande{Texte: strings.TrimSpace(a.Texte), Groupe: g, Serveurs: []string{}, APIs: []string{}}, noms
+	}
 	d := &MissionDemande{Texte: strings.TrimSpace(a.Texte), Plan: strings.TrimSpace(a.Plan), Projet: strings.TrimSpace(a.Projet), Dossier: strings.TrimSpace(a.Dossier), Mode: "manuel",
 		Serveurs: []string{}, APIs: []string{}}
 	if a.Type == "serveur" { // a task on servers or keys: a mission without a project

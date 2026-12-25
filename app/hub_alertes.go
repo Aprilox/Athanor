@@ -126,7 +126,7 @@ func alertesApprobations(l []Approbation) []AlerteHub {
 
 // alertesIgnorables: every alert the owner may ignore: the elements', the relays', the incidents', the older sites'.
 func (s *Serveur) alertesIgnorables(el []ElementHub) []AlerteHub {
-	return slices.Concat(alertesDe(el), s.alertesRelais(), s.alertesIncidents(), s.alertesAnciensSites())
+	return slices.Concat(alertesDe(el), s.alertesRelais(), s.alertesIncidents(), s.alertesAnciensSites(), s.alertesGroupes())
 }
 
 // alertesHub: the bell (the pending approvals first, then the modules' alerts not ignored) and the
