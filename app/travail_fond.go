@@ -51,8 +51,9 @@ func gardeFond(commande string, e map[string]any) string {
 	return ""
 }
 
-// consigneFond: the rules of a cycle where the long commands run in the background; lentes: the last cycle's.
-func consigneFond(lentes []commandeLente) string {
+// consigneFond: the rules of a cycle where the long commands run in the background; lentes, outils: the last
+// cycle's commands and MCP tools (outilsLents).
+func consigneFond(lentes, outils []commandeLente) string {
 	var connues []string
 	for _, l := range lentes {
 		if moyenne := l.total / time.Duration(max(l.n, 1)); moyenne >= longueCommande {
@@ -70,6 +71,15 @@ func consigneFond(lentes []commandeLente) string {
 	b.WriteString("- **Never change what the running test still reads:** its result would mean nothing. A build reads the sources at its start: once its output says that it is over, they are free again; a script, a page or a module loaded along the way is not. In doubt, write the new version under `.athanor/next/` and put it in place once the test has ended.\n")
 	b.WriteString("- **What is committed is what was checked:** stage the milestone (`git add`) before the check that closes it; once its `CHECK: PASSED` is there, commit what is staged and nothing you wrote meanwhile. After a failure, stage the fix and run again what failed.\n")
 	b.WriteString("- **One heavy run at a time:** two of them fight over the processor, a port, the screen or the game, and fail for no reason. Light ones that share nothing run together.\n")
+	b.WriteString("- **A tool of an MCP server cannot run in the background:** a long call holds you up until its answer. When the tool can start the work and answer at once, its result kept for later, do that, go on with something useful, and read the result in another call.")
+	var bloquants []string
+	for _, o := range outils {
+		bloquants = append(bloquants, fmt.Sprintf("`%s` (%d times, about %s each)", o.cmd, o.n, dureeCourte(o.total/time.Duration(max(o.n, 1)))))
+	}
+	if len(bloquants) > 0 {
+		b.WriteString(" Those that held the last cycle up: " + strings.Join(bloquants, ", ") + ".")
+	}
+	b.WriteString("\n")
 	b.WriteString("- Nothing useful left: end your turn, the end of the command wakes you up. Never fill the time with work the request and the plan do not ask for.\n")
 	return b.String()
 }

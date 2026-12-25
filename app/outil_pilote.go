@@ -98,16 +98,18 @@ type pilote struct {
 	optionsCycle   string        // what the current cycle runs with, for stats.tsv: "ponytail,eco,fast,rtk"
 	relaisAuto     bool          // RELAY_CONTEXT_K=auto: the threshold worked out for the project at each cycle (seuilRelaisAuto)
 	relaisBaseK    int           // RELAY_CONTEXT_K as set; relayContextK is it (or auto's) capped for the cycle's AI (seuilRelaisConnexion)
+	relaisMaxK     int           // auto only: how far a session that has changed nothing yet may go (0: no further)
 	seuilCycleK    int           // that threshold for the current cycle, for stats.tsv (0: a fixed setting)
 	// the slowest commands of the last cycle, for the next one's "Where things stand" (point_cycle.go)
 	lentesDernierCycle []commandeLente
-	rtkBin             string // RTK, when Claude's commands go through it (its measures: mesureRTK)
-	ecoAnnonce         string // "1"/"0": the eco state last logged
-	rapide             bool   // the fast mode (FAST=1 in .athanor/.env): quick checks only, the whole verification at the end
-	rapideAnnonce      string // "1"/"0": the fast state last logged
-	automatisation     bool   // the automation kind (AUTOMATION=1 in .athanor/.env): tasks and a report, nothing fixed
-	automatisationVue  string // "1"/"0": the kind last logged
-	refusRapide        int    // deliveries reopened by this run because the fast mode's verification was owed
+	outilsDernierCycle []commandeLente // its MCP tools that held Claude up (outilsLents)
+	rtkBin             string          // RTK, when Claude's commands go through it (its measures: mesureRTK)
+	ecoAnnonce         string          // "1"/"0": the eco state last logged
+	rapide             bool            // the fast mode (FAST=1 in .athanor/.env): quick checks only, the whole verification at the end
+	rapideAnnonce      string          // "1"/"0": the fast state last logged
+	automatisation     bool            // the automation kind (AUTOMATION=1 in .athanor/.env): tasks and a report, nothing fixed
+	automatisationVue  string          // "1"/"0": the kind last logged
+	refusRapide        int             // deliveries reopened by this run because the fast mode's verification was owed
 	// what this pilot read, told to the app in STATE.json (reglages_pris.go): the tool's settings at its start,
 	// the project's working modes at the start of its cycle
 	empreinteReglages string

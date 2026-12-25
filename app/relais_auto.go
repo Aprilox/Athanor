@@ -115,6 +115,16 @@ func consigneTailleJalons(seuilK int) string {
 	return fmt.Sprintf("\n\n**Size of a milestone.** Each milestone must fit in one session: about %dk tokens of work (what Claude reads, writes and runs, its checks included) once the session has started. Past that, the pilot hands the milestone to a fresh session, which loses time finding its way again. Split a milestone that would not fit (several screens, several levels, a whole subsystem) into smaller ones; never drop any part of the request.\n", seuilK-contexteDepartK)
 }
 
+// consigneLecture: how much a session may read before it starts writing, a quarter of its room for work (measured on a
+// real project, 2026-12-25: the sessions that read more were full before their milestone had begun).
+func consigneLecture(seuilK int) string {
+	if seuilK <= contexteDepartK {
+		return ""
+	}
+	k := max((seuilK-contexteDepartK)/4, 1)
+	return fmt.Sprintf("\n\n**Write early.** This session has room for about %dk tokens of work. Past about %dk tokens read (some %d,000 characters) with nothing written yet, stop reading: write the part you already understand, then read for the next one.\n", seuilK-contexteDepartK, k, k*3)
+}
+
 // consigneDecoupageRelais: after a relay, what is left of the milestone is split when it will not fit in this session.
 func consigneDecoupageRelais(seuilK int) string {
 	if seuilK <= contexteDepartK {

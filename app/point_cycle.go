@@ -117,6 +117,55 @@ func dureeCourte(d time.Duration) string {
 	return fmt.Sprintf("%d min %02d s", int(d.Minutes()), int(d.Seconds())%60)
 }
 
+// outilsLents: the MCP tools, whatever they are, that held the lead up for a minute or more in a cycle's log, the
+// longest in all first, four at most. Calls made together are answered together: nothing tells which one was slow,
+// so only those made alone count.
+func outilsLents(journal string) []commandeLente {
+	type appel struct {
+		t    time.Time
+		nom  string
+		seul bool
+	}
+	enCours, par := map[string]*appel{}, map[string]*commandeLente{}
+	for _, o := range lignesJSON(journal, 0) {
+		quand, _ := o["timestamp"].(string)
+		t, err := time.Parse(time.RFC3339Nano, quand)
+		if err != nil || o["parent_tool_use_id"] != nil {
+			continue
+		}
+		for _, b := range contenuMessage(o) {
+			m := dict(b)
+			switch m["type"] {
+			case "tool_use":
+				id, _ := m["id"].(string)
+				nom, _ := m["name"].(string)
+				for _, a := range enCours {
+					a.seul = false
+				}
+				enCours[id] = &appel{t, nom, len(enCours) == 0}
+			case "tool_result":
+				id, _ := m["tool_use_id"].(string)
+				a := enCours[id]
+				delete(enCours, id)
+				if a == nil || !a.seul || !strings.HasPrefix(a.nom, "mcp__") || t.Sub(a.t) < longueCommande {
+					continue
+				}
+				if par[a.nom] == nil {
+					par[a.nom] = &commandeLente{cmd: a.nom}
+				}
+				par[a.nom].n++
+				par[a.nom].total += t.Sub(a.t)
+			}
+		}
+	}
+	var out []commandeLente
+	for _, l := range par {
+		out = append(out, *l)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].total > out[j].total })
+	return out[:min(len(out), 4)]
+}
+
 // pointDeDepart: the section "Where things stand" of a cycle's instructions.
 func pointDeDepart(projet, etat string, lentes []commandeLente, cadence cadenceCheck) string {
 	var b strings.Builder

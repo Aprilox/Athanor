@@ -395,6 +395,12 @@ func (p *pilote) relaisResume(journal, handoff string) string {
 	return relaisResume(journal, handoff)
 }
 
+// rienEcrit: the session that started at the commit tete has changed nothing in the project.
+func (p *pilote) rienEcrit(tete string) bool {
+	s, err := gitSortie(p.projet, "status", "--porcelain")
+	return err == nil && strings.TrimSpace(s) == "" && p.gitHead(p.projet) == tete
+}
+
 // accepterCaptures: the project's screenshots become the reference the next ones are compared with.
 func (p *pilote) accepterCaptures() {
 	if exe, err := os.Executable(); err == nil {
@@ -660,6 +666,10 @@ boucleSurveillance:
 			ctx := p.relaisContexte(journal)
 			if ctx > 0 { // a session that has not answered yet is read again at the next tick: its log is still tiny
 				dernierCtx = maintenant
+			}
+			if ctx >= p.relayContextK*1000 && relaisVu == 0 && p.relaisMaxK > p.relayContextK && p.rienEcrit(tete) {
+				p.log(fmt.Sprintf("Context at %dk tokens, but this session has only read so far: it goes on, up to %dk, rather than have a fresh one read it all again.", ctx/1000, p.relaisMaxK))
+				p.relayContextK = p.relaisMaxK
 			}
 			if ctx >= p.relayContextK*1000 {
 				if relaisVu == 0 {
@@ -1925,11 +1935,17 @@ The user chose **automation**: this project carries out the tasks of ` + "`.atha
 // consignesDetteRapide: the fast mode was switched off (or the project came from a fast run) while the whole
 // verification is owed: it is done before anything else, or at the delivery in the eco mode (its single review).
 func consignesDetteRapide(eco bool) string {
-	quand := "Do it before any new milestone"
+	quand := "Do it before any new milestone, even if the plan or the log leaves it to the delivery (a milestone already begun is finished first)"
 	if eco {
 		quand = "In the eco mode, do it at the delivery, as its single review (`tester` and `critic` once each)"
 	}
 	return "\n\n## Verification owed (the fast mode was switched off)\n\nMilestones of this project were built in the fast mode: quick checks only, no review, known defects left in `.athanor/BUGS.md`. `.athanor/" + detteRapide + "` says that the whole verification is still owed. " + quand + ": the full `bash .athanor/check.sh`, fixed until it passes; `tester`, then `critic`, on what exists against `.athanor/REQUEST.md`; every open line of `.athanor/BUGS.md` fixed, the small ones too; the full check again. Then delete `.athanor/" + detteRapide + "`, add the log entry and commit. If it does not fit in one cycle, carry on at the next one: the file stays until it is done, and the pilot reopens a delivery made while it exists.\n"
+}
+
+// butDette: the goal of a cycle that owes that verification. The goal of an ordinary cycle names the next milestone,
+// and Claude followed it: the verification was put off to the delivery (seen on a real project, 2026-12-25).
+func butDette(tours int, langue string) string {
+	return fmt.Sprintf("/goal The verification owed since the fast mode (.athanor/%s) is done, according to \"Verification owed\" in your instructions, before any new milestone: tester, then critic, have run; no line of .athanor/BUGS.md is left open, but those that need the user or cannot be fixed here, each saying so; bash .athanor/check.sh has been run after the last fix and its output, showing success, is displayed in this conversation; .athanor/%s is deleted; .athanor/LOG.md has a new entry; git log shows the commit. If a milestone was already begun (.athanor/RESUME.md, .athanor/HANDOFF.md, a Relay section, uncommitted work), finish it first: once it is verified, ticked and committed the goal is reached, and the verification is left to the next cycle. If .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved). Or stop after %d turns. %s", detteRapide, detteRapide, tours, langue)
 }
 
 func trouverBashNatifPilote() string {
@@ -2979,8 +2995,10 @@ func lancerPilote(args []string) int {
 		cxSeuil := p.connexionActuelle()
 		cxSeuil.Chef = p.modeleCycle
 		p.relayContextK = seuilRelaisConnexion(p.relayContextK, cxSeuil) // a small AI's window (Ollama: 64K), its model's
+		p.relaisMaxK = 0
 		if p.relaisAuto {
 			p.seuilCycleK = p.relayContextK
+			p.relaisMaxK = seuilRelaisConnexion(seuilRelaisMaxK, cxSeuil)
 		}
 		// the fast mode: what its cycles build is owed a whole verification (consignesRapidePilote); with the
 		// mode off, the lead pays that debt first, alone
@@ -3017,6 +3035,9 @@ func lancerPilote(args []string) int {
 					butCycle = butChaine(ids, p.rapide, cadence, p.maxTurnsPerCycle, p.phraseLangue)
 				} else if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
 					butCycle = b
+					if detteDue && !p.eco && !p.automatisation { // these two verify at the delivery
+						butCycle = butDette(p.maxTurnsPerCycle, p.phraseLangue)
+					}
 				}
 			}
 		}
@@ -3185,7 +3206,10 @@ func lancerPilote(args []string) int {
 				point += avertissementDecoupe(pl) // the next milestone split again and again: step back first
 			}
 			if decision == "" && !p.automatisation {
-				point += consigneFond(lentes)
+				point += consigneFond(lentes, p.outilsDernierCycle)
+			}
+			if decision == "" {
+				point += consigneLecture(p.relayContextK)
 			}
 			if p.chaine != nil {
 				point += consigneChaine(p.chaine.ids, p.rapide, p.agentsParJSON)
@@ -3259,6 +3283,7 @@ func lancerPilote(args []string) int {
 			code = p.lancerClaudeSurveille(p.fichierLog, cArgs, cadrage, limiteCycleMin, true)
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
+			p.outilsDernierCycle = outilsLents(p.fichierLog)
 			if !cadrage {
 				p.noterDurees(dureesCycle(p.cycle, p.fichierLog, cmds))
 			}

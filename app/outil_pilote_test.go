@@ -47,6 +47,32 @@ func TestButJalonSerie(t *testing.T) {
 	}
 }
 
+// TestRienEcrit: a session that only read is told from one that changed, added or committed something.
+func TestRienEcrit(t *testing.T) {
+	d := dossierEssaiPilote(t)
+	git := func(a ...string) {
+		if s, err := gitSortie(d, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, a...)...); err != nil {
+			t.Fatal(a, s, err)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "a")
+	p := &pilote{projet: d}
+	tete := p.gitHead(d)
+	if !p.rienEcrit(tete) {
+		t.Fatal("nothing changed yet")
+	}
+	_ = os.WriteFile(filepath.Join(d, "x"), []byte("x"), 0o644)
+	if p.rienEcrit(tete) {
+		t.Fatal("a new file is work")
+	}
+	git("add", "x")
+	git("commit", "-q", "-m", "b")
+	if p.rienEcrit(tete) {
+		t.Fatal("a commit is work")
+	}
+}
+
 func TestLignesEnDirectPilote(t *testing.T) {
 	cas := []struct {
 		json string
@@ -467,7 +493,7 @@ echo "$n" > "$ETAT/appel_test_n"
 auto=non
 printf '%s' "$prompt_txt" | grep -q "## Automation (the kind of this project)" && auto=oui
 goal=generic
-case "$but" in "/goal Milestone M1 of "*) goal=M1 ;; esac
+case "$but" in "/goal Milestone M1 of "*) goal=M1 ;; "/goal The verification owed "*) goal=debt ;; esac
 echo "$n $auto $goal" >> "$ETAT/auto_vu"
 rapide=non
 printf '%s' "$prompt_txt" | grep -q "## Fast mode (active for this project)" && rapide=oui
@@ -1003,6 +1029,24 @@ func TestBancPilote(t *testing.T) {
 	})
 	// the fast mode with the eco mode: its rules reach Claude, the debt file is written, a delivery made while
 	// the whole verification is owed is reopened, with the mode on or switched off
+	t.Run("dette_objectif", func(t *testing.T) { // the fast mode switched off: the goal is the verification owed, not M1
+		kit := preparerKitEssaiPilote(t, binTemp)
+		fakeClaude := filepath.Join(kit, "fake-claude-rapide.sh")
+		if err := os.WriteFile(fakeClaude, []byte(strings.ReplaceAll(scriptFauxClaudeRapide, "\r\n", "\n")), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		projet := filepath.Join(dossierEssaiPilote(t), "projet")
+		_ = os.MkdirAll(filepath.Join(projet, ".athanor"), 0o755)
+		_ = os.WriteFile(filepath.Join(projet, ".athanor", "REQUEST.md"), []byte("# Request\n\nBuild feature M1.\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(projet, ".athanor", "PLAN.md"), []byte("# Plan\n\n- [ ] M1 : Core feature\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(projet, ".athanor", ".env"), []byte("FAST=1\n"), 0o644)
+		sortie := executerPilote(t, binTemp, kit, projet, fakeClaude, nil)
+		vu, _ := os.ReadFile(filepath.Join(projet, ".athanor", "auto_vu"))
+		if strings.TrimSpace(string(vu)) != "1 non M1\n2 non debt\n3 non generic" {
+			sautSiQuarantaine(t, binTemp)
+			t.Errorf("goals: %q\npilot output:\n%s", vu, sortie)
+		}
+	})
 	t.Run("mode_rapide", func(t *testing.T) {
 		kit := preparerKitEssaiPilote(t, binTemp)
 		fakeClaude := filepath.Join(kit, "fake-claude-rapide.sh")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,33 @@ func TestCommandesLentes(t *testing.T) {
 	l := commandesLentes(cmds)
 	if len(l) != 2 || l[0].cmd != "./gradlew build" || l[1].cmd != "bash .athanor/check.sh quick n3" || l[1].n != 2 || l[1].total != 100*time.Second {
 		t.Fatalf("slow commands: %+v", l)
+	}
+}
+
+// TestOutilsLents: the slow MCP tools are measured, whatever their server; quick calls, calls made together and the
+// sub-agents' do not count, and what was measured reaches the instructions.
+func TestOutilsLents(t *testing.T) {
+	ligne := func(sec int, genre, bloc, parent string) string {
+		return fmt.Sprintf(`{"type":%q,"timestamp":"2026-12-25T10:%02d:%02dZ","parent_tool_use_id":%s,"message":{"content":[%s]}}`+"\n", genre, sec/60, sec%60, parent, bloc)
+	}
+	appel := func(debut, fin int, id, nom, parent string) string {
+		return ligne(debut, "assistant", fmt.Sprintf(`{"type":"tool_use","id":%q,"name":%q,"input":{}}`, id, nom), parent) +
+			ligne(fin, "user", fmt.Sprintf(`{"type":"tool_result","tool_use_id":%q,"content":"ok"}`, id), parent)
+	}
+	j := filepath.Join(t.TempDir(), "cycle.jsonl")
+	ensemble := ligne(900, "assistant", `{"type":"tool_use","id":"f","name":"mcp__any__slow","input":{}},{"type":"tool_use","id":"g","name":"mcp__any__quick","input":{}}`, "null") +
+		ligne(1100, "user", `{"type":"tool_result","tool_use_id":"f"},{"type":"tool_result","tool_use_id":"g"}`, "null")
+	_ = os.WriteFile(j, []byte(appel(0, 100, "a", "mcp__any__render", "null")+appel(100, 300, "b", "mcp__any__render", "null")+
+		appel(300, 305, "c", "mcp__other__look", "null")+appel(305, 500, "d", "Bash", "null")+appel(500, 700, "e", "mcp__other__look", `"x"`)+ensemble), 0o644)
+	l := outilsLents(j)
+	if len(l) != 1 || l[0] != (commandeLente{cmd: "mcp__any__render", n: 2, total: 5 * time.Minute}) {
+		t.Fatalf("slow tools: %+v", l)
+	}
+	if c := consigneFond(nil, l); !strings.Contains(c, "`mcp__any__render` (2 times, about 2 min 30 s each)") {
+		t.Fatal(c)
+	}
+	if a, b := consigneLecture(210), consigneLecture(48); !strings.Contains(a, "about 45k tokens read") || !strings.Contains(b, "about 4k tokens read") || consigneLecture(0) != "" {
+		t.Fatal(a, b)
 	}
 }
 
