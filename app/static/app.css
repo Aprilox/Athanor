@@ -928,6 +928,9 @@ textarea.en-attente { opacity: .55; }
 
 /* --- requests */
 .flux { display: flex; flex-direction: column; gap: 8px; }
+.flux-etat { max-height: 70vh; overflow-y: auto; } /* Requests: a long plan scrolls in its block, the page keeps its size */
+.flux-etat > * { flex: none; }
+@media (max-width: 1150px) { .flux-etat { max-height: 50vh; } } /* above the form: a finger can still scroll the page */
 .carte-demande { background: var(--panel); border: 1px solid var(--line); border-radius: var(--rayon); padding: 12px 14px; display: flex; gap: 12px; align-items: flex-start; }
 .carte-demande.en-cours { border-color: var(--attention); }
 .carte-demande.faite { opacity: .7; }

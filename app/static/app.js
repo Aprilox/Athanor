@@ -4873,6 +4873,11 @@ document.addEventListener("change", (ev) => { if (ev.target.id === "ext-projet" 
 pages.extensions = async () => {
   const d = await api("extensions");
   ext.projet = d.projet;
+  if (ext.onglet !== "skills" && d.mcp.some((x) => x.type === "http" || x.type === "sse")) {
+    const cx = (await api("extensions/connexions").catch(() => null)) || {};
+    d.mcp.forEach((x) => { x.connexion = cx[x.id]; });
+    if (cx[ext.attend]) ext.attend = "";
+  }
   ext.rapports = ((await api("extensions/corrections").catch(() => null)) || {}).rapports || [];
   const o = ext.onglet, type = o === "skills" ? "skill" : "mcp";
   const intro = `<p class="intro">${t("Skills give Claude expertise it reads only when it needs it; MCP servers give it new tools (up-to-date documentation, code navigation, a browser…). Install them once in Athanor, then switch on what each project uses: it applies from the next cycle, for the lead and for the parallel workers.")}</p>
@@ -4898,10 +4903,10 @@ pages.extensions = async () => {
         <div class="ext-nom">${h(x.nom)}${x.scripts ? ` <span class="etiquette" title="${h(t("Contains scripts: Claude runs them inside its sandbox."))}">${t("scripts")}</span>` : ""}${!x.source && !x.catalogue ? ` <span class="etiquette">${t("yours")}</span>` : ""}${x.type ? ` <span class="etiquette" ${x.type === "windows" ? `title="${h(t("Runs on Windows, outside the cage, with your rights: Claude only sees its tools."))}"` : ""}>${genreServeur(x.type)}</span>` : ""}${x.plugin ? ` <span class="etiquette" title="${h(t("On and off with its plugin (Plugins tab)"))}">${t("plugin {0}", [h(x.plugin)])}</span>` : ""}</div>
         ${x.description ? `<div class="ext-desc">${h(x.description)}</div>` : ""}
         <div class="muet petit ext-source">${[x.source ? h(x.source.startsWith("registry:") ? t("MCP Registry") + " · " + x.source.slice(9) : x.source.replace(/^github\.com\/https?:\/\//, "")) : x.catalogue ? "" : h(t("written in Athanor")), x.resume ? `<code>${h(x.resume)}</code>` : ""].filter(Boolean).join(" · ")}</div>
-        ${secrets(x)}${x.mode_blender ? choixModeBlender(x) : ""}${correctionFaite(x, type)}${test(x)}${voir(x)}
+        ${etatConnexionMCP(x)}${secrets(x)}${x.mode_blender ? choixModeBlender(x) : ""}${correctionFaite(x, type)}${test(x)}${voir(x)}
       </div>
       <div class="ext-actions"><button class="btn btn-petit" data-ext-voir="${type}|${h(x.id)}">${ext.voir && ext.voir.id === x.id && ext.voir.type === type ? t("Close") : type === "skill" || !x.plugin ? t("View / edit") : t("View")}</button>
-        ${type === "mcp" && (x.type === "http" || x.type === "sse") && !/^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.resume || "") ? `<button class="btn btn-petit" data-ext-connexion="${h(x.id)}" title="${h(t("For a server that asks you to sign in (OAuth): once, valid for every project."))}">${t("Sign in")}</button>` : ""}
+        ${type === "mcp" && (x.type === "http" || x.type === "sse") && !/^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.resume || "") ? boutonConnexionMCP(x) : ""}
         ${type === "mcp" ? `<button class="btn btn-petit" data-ext-tester="${h(x.id)}" ${d.projet ? "" : "disabled"} ${ext.tests[x.id] === "…" ? "disabled" : ""}>${t("Test")}</button>`
           : `<button class="btn btn-petit" data-ext-tester-skill="${h(x.id)}" ${ext.tests["skill|" + x.id] === "…" ? "disabled" : ""}>${t("Test")}</button>`}
         <button class="btn btn-petit btn-danger" data-ext-retirer="${type}|${h(x.id)}" title="${h(t("Remove"))}">${ic("croix")}</button></div>
@@ -4984,11 +4989,19 @@ function champsServeur(x) {
       <input type="password" autocomplete="off" data-ext-cle="${h(x.id)}|${h(sc.nom)}" placeholder="${h(sc.defini ? t("Replace the key") : t("Paste the key"))}">
       <button class="btn btn-petit" data-ext-cle-ok="${h(x.id)}|${h(sc.nom)}">${t("Save")}</button>${sc.lien ? ` <span class="muet petit">${h(sc.lien.replace(/^https:\/\//, ""))}</span>` : ""}</div>`).join("");
 }
+// a remote server's sign-in: who is signed in (when the server says it), and Disconnect or Sign in
+const etatConnexionMCP = (x) => x.connexion ? `<span class="ok petit">${ic("ok")} ${x.connexion.compte ? t("Connected as {0}", [h(x.connexion.compte)]) : t("Connected")}</span>` : "";
+function boutonConnexionMCP(x) {
+  if (x.connexion) return `<button class="btn btn-petit" data-ext-deconnexion="${h(x.id)}">${t("Disconnect")}</button>`;
+  return `<button class="btn btn-petit" data-ext-connexion="${h(x.id)}" title="${h(t("For a server that asks you to sign in (OAuth): once, valid for every project."))}">${t("Sign in")}</button>`;
+}
+// the sign-in ends in another window: back in this one, the page reads it again
+window.addEventListener("focus", () => { if (ext.attend && etat.page === "extensions" && !enSaisie()) rendrePage(); });
 function serveurPlugin(x, d) {
   const sc = champsServeur(x);
   const distant = x.type === "http" || x.type === "sse";
   return `<div class="plg-serveur"><div class="ligne"><span><b>${h(x.nom)}</b> <span class="etiquette">${genreServeur(x.type)}</span></span>
-      <span class="espace"></span>${distant ? `<button class="btn btn-petit" data-ext-connexion="${h(x.id)}" title="${h(t("For a server that asks you to sign in (OAuth): once, valid for every project."))}">${t("Sign in")}</button>` : ""}
+      <span class="espace"></span>${distant ? etatConnexionMCP(x) + boutonConnexionMCP(x) : ""}
       <button class="btn btn-petit" data-ext-tester="${h(x.id)}" ${d.projet && ext.tests[x.id] !== "…" ? "" : "disabled"}>${t("Test")}</button></div>${sc}${testExt(x)}</div>`;
 }
 function testExt(x) {
@@ -5139,10 +5152,15 @@ async function pagePlugins(d) {
 }
 $("#page").addEventListener("click", async (ev) => {
   if (etat.page !== "extensions") return;
-  const b = ev.target.closest("[data-plg-installer], [data-plg-retirer], [data-plg-marche], [data-plg-plus], [data-ext-connexion]"); if (!b) return;
+  const b = ev.target.closest("[data-plg-installer], [data-plg-retirer], [data-plg-marche], [data-plg-plus], [data-ext-connexion], [data-ext-deconnexion]"); if (!b) return;
   const d = b.dataset;
   if (d.plgPlus !== undefined) { plg.n += 60; return rendrePage(); }
-  if (d.extConnexion) return action(api("extensions/connexion", "POST", { id: d.extConnexion }));
+  if (d.extConnexion) { ext.attend = d.extConnexion; return action(api("extensions/connexion", "POST", { id: d.extConnexion })); }
+  if (d.extDeconnexion) {
+    if (!(await confirmer(t("Sign out of “{0}”? Claude can no longer use it, in any project, until you sign in again.", [d.extDeconnexion]), { ok: t("Disconnect"), danger: true }))) return;
+    b.disabled = true;
+    await action(api("extensions/deconnexion", "POST", { id: d.extDeconnexion })); return rendrePage();
+  }
   if (d.plgInstaller) {
     const [marche, ...nom] = d.plgInstaller.split("|");
     plg.occupe = "i|" + d.plgInstaller; await rendrePage();
@@ -5395,11 +5413,11 @@ pages.demandes = async () => {
         <p class="muet petit">${t("Claude's working document: milestones, files, dependencies, acceptance criteria. Edit it here when the buttons on the milestones are not enough; Claude follows it from the next cycle.")}</p>
         <textarea id="pl-texte" class="code" rows="18">${h(planTexte)}</textarea>
         <div class="ligne mt-1"><button class="btn" id="pl-enregistrer">${t("Save the plan")}</button><button class="btn" data-ouvrir="plan">${t("Open in the editor")}</button></div></details></div>
+      ${blocRemarques(etat.rqListe, etat.vue || {})}
     </div>
     <div class="colonne colonne-etat">
-      ${blocRemarques(etat.rqListe, etat.vue || {})}
       <div class="bloc"><h2>${t("Where things stand")}</h2>
-      <div class="flux">
+      <div class="flux flux-etat">
         ${[...d.faites.filter((f) => f.livree), ...d.faites.filter((f) => !f.livree)].map((f) => `<div class="carte-demande ${f.livree ? "faite" : "integree"}"><div class="num">${f.livree ? ic("ok") : "+"}</div><div class="corps"><div class="titre">${h(f.titre)}</div><div class="meta">${f.livree ? t("done") : t("added to the plan")}${f.date ? " · " + h(f.date) : ""}</div></div></div>`).join("")}
         ${enCours ? `<div class="carte-demande en-cours"><div class="num">${ic("lecture")}</div><div class="corps"><div class="titre">${h(titreDemande)}</div><div class="meta">${etat.vue && etat.vue.actif ? t("in progress") : t("current request, pilot stopped")}</div>
           ${plan.length ? `<ul class="plan jalons-mini">${listePlan(plan, true)}</ul>` : ""}

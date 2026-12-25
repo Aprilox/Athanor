@@ -528,6 +528,8 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/plugins/projet", s.garde(false, s.apiPluginsProjet))
 	mux.HandleFunc("POST /api/plugins/retirer", s.garde(false, s.apiPluginsRetirer))
 	mux.HandleFunc("POST /api/extensions/connexion", s.garde(false, s.apiExtConnexion))
+	mux.HandleFunc("GET /api/extensions/connexions", s.garde(false, s.apiExtConnexions))
+	mux.HandleFunc("POST /api/extensions/deconnexion", s.garde(false, s.apiExtDeconnexion))
 	mux.HandleFunc("POST /api/lien", s.garde(false, s.apiLien))
 	mux.HandleFunc("GET /api/plan", s.garde(false, s.apiPlanTexte))
 	mux.HandleFunc("PUT /api/plan", s.garde(false, s.apiEcrirePlan))

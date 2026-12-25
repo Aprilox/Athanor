@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 var githubRaw = "https://raw.githubusercontent.com"
@@ -1181,4 +1182,32 @@ func (s *Serveur) apiExtConnexion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.msg(w, "A window opens: sign in there once, it is valid for every project.")
+}
+
+// apiExtConnexions: GET /api/extensions/connexions, the remote servers signed in to (read on the pilot's side).
+func (s *Serveur) apiExtConnexions(w http.ResponseWriter, r *http.Request) {
+	k := s.kitCourant()
+	out, err := executerKitArgs(k, 20*time.Second, "mcp-status", k.Racine)
+	c := map[string]ConnexionMCP{}
+	if err != nil || lireJSONFinal(out, &c) != nil {
+		s.erreur(w, http.StatusBadGateway, "The MCP sign-ins could not be read.")
+		return
+	}
+	s.ecrireJSON(w, c)
+}
+
+func (s *Serveur) apiExtDeconnexion(w http.ResponseWriter, r *http.Request) {
+	var c struct {
+		ID string `json:"id"`
+	}
+	if err := lireCorps(r, &c); err != nil || !reIDExt.MatchString(c.ID) {
+		s.erreur(w, http.StatusBadRequest, "Unknown")
+		return
+	}
+	k := s.kitCourant()
+	if _, err := executerKitArgs(k, time.Minute, "mcp-logout", k.Racine, c.ID); err != nil {
+		s.erreur(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.msg(w, "Signed out. You can sign in again, with another account if you want.")
 }
