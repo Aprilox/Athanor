@@ -138,7 +138,7 @@ case "$1" in
 esac
 ETAT="$PWD/.athanor"
 n=$(cat "$ETAT/n" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$ETAT/n"
-prec=""; for a in "$@"; do [ "$prec" = "--append-system-prompt-file" ] && cp "$a" "$ETAT/consignes$n"; prec="$a"; done
+prec=""; for a in "$@"; do case "$prec" in --append-system-prompt-file) cp "$a" "$ETAT/consignes$n" ;; --append-system-prompt) printf '%s\n' "$a" > "$ETAT/consignes$n" ;; esac; prec="$a"; done
 dit() { printf '{"type":"assistant","message":{"usage":{"input_tokens":%s,"output_tokens":20},"content":[{"type":"text","text":"%s"}]}}\n' "$1" "$2"; }
 fait() { echo "$1" >> "$PWD/app.txt"; sed -i.bak "s/^- \[ \] $1 /- [x] $1 /" "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak"; git add -A && git commit -qm "$1: built"; }
 if [ $n = 1 ]; then
