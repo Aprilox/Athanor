@@ -1739,7 +1739,7 @@ function naviguer() {
   if (page === "rejoindre") { etat.npRejoindre = true; history.replaceState(null, "", "#nouveau"); page = "nouveau"; } else if (page === "nouveau" && etat.page !== "nouveau") etat.npRejoindre = false;
   // the settings open on General, or on the category a link asks for
   if (page === "reglages" && (categorie || etat.page !== "reglages")) etat.ongletReglages = categorie || "general";
-  if (page.startsWith("missions/")) { etat.missionId = decodeURIComponent(page.slice(9)); page = "mission"; } // one mission, its id in the hash
+  if (page.startsWith("missions/")) { const [id, suite] = page.slice(9).split("/"); etat.missionId = decodeURIComponent(id); page = suite === "chat" ? "chef" : "mission"; } // one mission, its id in the hash; the talk with its principal lead
   if (page.startsWith("serveur/")) { srv.id = decodeURIComponent(page.slice(8)); page = "serveur"; } // one server's sheet, its id in the hash
   const termAvant = etat.page === "terminal" ? term.id : null;
   if (page.startsWith("terminal/")) { term.id = decodeURIComponent(page.slice(9)); page = "terminal"; if (term.id !== termAvant) ia.autorisation = ""; } // a server's terminal; its mode read again (M244k2)
@@ -3311,7 +3311,7 @@ async function changerPouvoirs(change) {
 }
 // on a phone, a conversation can take the whole screen (and give it back): the home's (hc, its tiles stay under
 // it) and a project's chat (ct); [its box, its button's id]
-const PLEIN = { hc: ["#accueil-form", "hub-chat-plein"], ct: [".chat-projet", "chat-plein"] };
+const PLEIN = { hc: ["#accueil-form", "hub-chat-plein"], ct: [".chat-projet", "chat-plein"], cf: [".chat-projet", "chef-plein"] };
 const enPlein = (id) => !!(etat.plein || {})[id];
 const boutonPlein = (id) => { const oui = enPlein(id), lib = h(t(oui ? "Exit full screen" : "Full screen"));
   return `<button type="button" class="btn btn-petit tel-seul" id="${PLEIN[id][1]}" data-plein="${id}" aria-pressed="${oui}" title="${lib}" aria-label="${lib}">${ic(oui ? "croix" : "agrandir")}</button>`; };
@@ -9172,7 +9172,7 @@ const coupeOuverte = (g) => ["decoupage", "accord"].includes(g.etat); // nothing
 const actionsGroupe = (m) => { const arrete = !!m.groupe.arret;
   if (m.groupe.etat === "decoupage" && !arrete) return `<div class="ligne m0 si-missions"><button type="button" class="btn btn-petit" data-mis-act="pause" data-puis-modifier>${t("Stop the cut and edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`;
   return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : m.groupe.etat === "decoupage" ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Launch")}</button>` : boutonsGroupe(m.id, m.groupe.arret, m.statut === "arret_jalon")}
-    <button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
+    ${lienChef(m)}<button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
 function cadreGroupe(m) {
   const id = h(m.id), g = m.groupe, [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], lien = `#missions/${encodeURIComponent(m.id)}`, questions = g.messages || [];
   return `<section class="bloc mis-cadre gp-cadre" data-mission="${id}" aria-labelledby="mis-t-${id}">
@@ -9216,15 +9216,96 @@ function pageGroupe(m) {
     ${enCours ? `<section class="bloc" aria-labelledby="gp-t-projets"><div class="ligne m0"><h2 class="m0 croit" id="gp-t-projets">${t("Projects")}</h2><button type="button" class="btn btn-petit si-missions" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button></div>
       <ul class="gp-membres">${m.membres.map((b) => membreGroupe(m, b, true)).join("")}</ul>
       ${(g.delies || []).length ? `<h3>${t("Unlinked")}</h3><ul class="gp-membres">${g.delies.map((p) => `<li class="gp-membre"><div class="ligne m0"><b class="croit">${h(p.nom)}</b><span class="muet petit">${h(t("unlinked on {0}", [new Date(p.delie).toLocaleDateString(document.documentElement.lang || "en")]))}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="relier" data-gp-projet="${h(p.nom)}">${t("Link again")}</button></div></li>`).join("")}</ul>` : ""}
-      ${libres.length ? `<div class="champ si-missions mt-1"><label for="gp-lier">${t("Link one of your projects")}</label><div class="ligne m0"><select id="gp-lier" class="croit"><option value="">${t("Choose a project")}</option>${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
-        <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></div>` : ""}</section>
-    <section class="bloc si-missions"><div class="champ m0"><label for="gp-dire"><b>${t("Tell the principal lead")}</b></label><textarea id="gp-dire" rows="2" maxlength="2000" placeholder="${h(t("A change that touches several projects, a decision, a new project…"))}"></textarea>
-      <div class="ligne m0"><button type="button" class="btn" data-gp-faire="dire" data-gp-texte="gp-dire">${t("Send")}</button></div></div></section>` : ""}
+      ${libres.length ? `<details class="plus-options si-missions mt-1"><summary>${t("Link one of your projects")}</summary><div class="ligne m0"><select id="gp-lier" class="croit" aria-label="${h(t("Link one of your projects"))}"><option value="">${t("Choose a project")}</option>${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
+        <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></details>` : ""}</section>` : ""}
     ${contrat}
     ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")}</h2><ol class="gp-messages">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
     <details class="bloc plus-options"><summary>${t("Journal")}</summary><ol class="mis-journal">${histo.map((e) => `<li><time datetime="${h(e.t)}">${h(dateMission(e.t))}</time><span>${h(t(EVENEMENTS_MISSION[e.etat] || e.etat, [e.detail || ""]))}</span></li>`).join("")}</ol></details>
   </div>`;
 }
+// --- the talk with a group's principal lead (groupe_chat.go), #missions/ID/chat: its answers, and the decisions it
+// proposes as cards the owner sends
+const chef = { sig: "", messages: [], brouillons: {}, envoi: false };
+const lienChef = (m) => m.groupe.etat === "decoupage" ? "" : `<a class="btn btn-petit" href="#missions/${encodeURIComponent(m.id)}/chat">${ic("chat")} ${t("Chat with the principal lead")}</a>`;
+const EXEMPLES_CHEF = ["Where do the projects stand, and what is missing?", "What would you do next?", "I would like to change something:"];
+function carteChef(c, i, envoye) {
+  const ligne = (x, neuf) => `<details class="plus-options"${neuf ? "" : " open"}><summary><b>${h(x.projet)}</b>${neuf ? " · " + t("new project") : x.titre ? " · " + h(x.titre) : ""}</summary><div class="gp-texte petit">${mdChat(x.texte, true)}</div></details>`;
+  const quoi = c.remarque ? t("The cut to prepare again") : t("For the projects");
+  return `<div class="chat-msg chat-claude"><div class="chat-bulle chat-note"><div class="muet petit">${quoi}</div>
+    ${(c.demandes || []).map((x) => ligne(x)).join("")}${(c.nouveaux || []).map((x) => ligne(x, true)).join("")}${c.remarque ? `<div class="gp-texte petit">${mdChat(c.remarque, true)}</div>` : ""}
+    ${c.contrat ? `<details class="plus-options"><summary>${t("The common contract changes: read the new one")}</summary><div class="gp-texte petit">${mdChat(c.contrat, true)}</div></details>` : ""}
+    ${envoye ? `<div class="ligne m0 mt-1"><span class="ok petit">${ic("ok")} ${t("Sent")}</span></div>` : c.erreur ? `<div class="attention petit" role="alert">${h(t(c.erreur))}</div>`
+    : `<div class="ligne m0 mt-1 si-missions"><button type="button" class="btn btn-petit btn-primaire" data-chef-envoyer="${i}">${c.remarque ? t("Make the cut again") : t("Send to the projects")}</button></div>`}</div></div>`;
+}
+const sansDecision = (x) => String(x || "").replace(/<decision>[\s\S]*?(<\/decision>|$)/g, "").trim();
+function filChef(d) {
+  const msgs = d.messages.map((m) => ({ ...m, texte: m.role === "claude" ? sansDecision(m.texte) : m.texte })), cartes = d.cartes || {}, p = d.partiel || {}, textes = p.textes || [], outils = p.outils || [];
+  if (!msgs.length && !d.en_cours) return `<div class="chat-accueil-vide"><div class="chat-projet-icone" aria-hidden="true">${ic("chat")}</div><h2 class="m0">${t("Think it over with the principal lead")}</h2>
+    <p class="muet m0">${t("It knows the goal, the common contract and the code of every project. Ask, discuss, change your mind: when you agree on something, it writes what each project must do, and you send it with one click.")}</p>
+    <div class="ligne m0 chat-vide-actions si-missions">${EXEMPLES_CHEF.map((x) => `<button type="button" class="btn btn-petit puce-sugg" data-exemple="${h(t(x))}">${h(t(x))}</button>`).join("")}</div></div>`;
+  return msgs.map((m, i) => (m.texte || m.role !== "claude" ? messageChat(m, i, msgs) : "") + (cartes[i] ? carteChef(cartes[i], i, m.note) : "")).join("")
+    + (d.en_cours ? `<div class="chat-msg chat-claude"><div class="chat-bulle chat-attente">${textes.length ? mdChat(sansDecision(textes[textes.length - 1]), true) : ""}<div class="muet petit"><span class="chat-points"><i></i><i></i><i></i></span> ${outils.length ? h(t(outils[outils.length - 1])) : t("Claude is thinking…")}</div></div></div>` : "");
+}
+const apiChef = (quoi, corps) => api(`missions/${encodeURIComponent(etat.missionId)}/chat/${quoi}`, "POST", corps);
+let minuterieChef;
+async function majChef(force) {
+  if (etat.page !== "chef") return;
+  const id = etat.missionId, d = await api(`missions/${encodeURIComponent(id)}/chat`).catch(() => null);
+  if (!d || etat.page !== "chef" || etat.missionId !== id) return;
+  clearTimeout(minuterieChef);
+  if (d.en_cours) minuterieChef = setTimeout(() => majChef(false), 1500);
+  chef.messages = d.messages;
+  const sig = JSON.stringify([id, d.messages.length, d.en_cours, d.partiel, d.cartes, d.messages.map((m) => !!m.note)]), fil = $("#chef-fil");
+  if (!fil || !force && sig === chef.sig) return;
+  chef.sig = sig;
+  const enBas = auBas(fil);
+  garderFocus(fil, () => { fil.innerHTML = filChef(d); });
+  if (enBas || force) filAuBout(fil);
+  majBoutonBas(fil);
+  $("#chef-envoyer").hidden = !!d.en_cours; $("#chef-stop").hidden = !d.en_cours; $("#chef-nouveau").hidden = !d.messages.length;
+}
+pages.chef = async () => {
+  const [d] = await Promise.all([api(`missions/${encodeURIComponent(etat.missionId)}/chat`), lireModelesHub()]);
+  mc = hubIA; // the home assistant's choice of model: both speak for several projects
+  setTimeout(() => majChef(true), 0);
+  return `<div class="bloc chat chat-projet${enPlein("cf") ? " plein" : ""}">
+    <div class="ligne m0 chat-tete"><div class="croit chat-titre"><h2 class="m0">${h(t("The principal lead of {0}", [d.nom]))}</h2><p class="muet petit m0">${t("It reads and answers; nothing changes in the projects before you send it.")}</p></div>
+      <a class="btn btn-petit" href="#missions/${encodeURIComponent(etat.missionId)}">${ic("gauche")} ${t("Mission")}</a>
+      <button type="button" class="btn btn-petit si-missions" id="chef-nouveau" title="${h(t("New conversation"))}" aria-label="${h(t("New conversation"))}" hidden><span class="ic-tel">${ic("actualiser")}</span><span class="lib-ordi">${t("New conversation")}</span></button>
+      ${boutonPlein("cf")}</div>
+    <div class="chat-fil" id="chef-fil" role="log" aria-live="polite" aria-label="${h(t("Conversation"))}">${filChef(d)}</div>${boutonBas("chef-fil")}
+    <div class="composeur si-missions"><textarea id="chef-texte" class="composeur-champ" rows="2" maxlength="20000" aria-label="${h(t("Your question, or what you want to change…"))}" placeholder="${h(t("Your question, or what you want to change…"))}">${h(chef.brouillons[etat.missionId] || "")}</textarea>
+      <div class="composeur-barre"><button type="button" class="option-chat option-modele" id="chat-modele" aria-haspopup="listbox" aria-expanded="false" title="${h(t("Model"))}" aria-label="${h(t("Model"))}">${ic("etoile")}<span>${libelleModeleChat(hubIA.modele)}</span>${ic("bas")}</button>
+        <span class="espace"></span><button type="button" class="btn" id="chef-stop" hidden>${t("Stop")}</button><button type="button" class="btn btn-primaire" id="chef-envoyer">${t("Send")} ${ic("droite")}</button></div></div>
+  </div>`;
+};
+async function envoyerChef(corps) {
+  const z = $("#chef-texte"), message = corps ? corps.message : z.value.trim(), id = etat.missionId;
+  if (!message || chef.envoi) return false;
+  chef.envoi = true;
+  const r = await action(apiChef("envoyer", { modele: hubIA.modele, ia: hubIA.iaChoisie, ...corps, message }), "").finally(() => { chef.envoi = false; });
+  if (r && !corps) { delete chef.brouillons[id]; z.value = ""; z.style.height = ""; }
+  await majChef(true);
+  return !!r;
+}
+document.addEventListener("input", (ev) => { if (ev.target.id === "chef-texte") chef.brouillons[etat.missionId] = ev.target.value; });
+document.addEventListener("keydown", (ev) => { if (ev.target.id === "chef-texte" && !tactile()) entreeEnvoie(ev, () => envoyerChef()); });
+document.addEventListener("click", async (ev) => {
+  const b = etat.page === "chef" && ev.target.closest("#chat-modele, #chef-envoyer, #chef-stop, #chef-nouveau, [data-chef-envoyer], [data-chat-reessayer]"); if (!b) return;
+  if (b.id === "chat-modele") return $("#modele-menu") ? fermerMenuModele(true) : menuModele();
+  if (b.id === "chef-envoyer") return envoyerChef();
+  if (b.id === "chef-stop") await action(apiChef("arreter"));
+  if (b.id === "chef-nouveau") { if (!(await confirmer(t("Start a new conversation? Claude forgets this one."), { ok: t("New conversation") }))) return; await action(apiChef("effacer")); }
+  if (b.dataset.chefEnvoyer !== undefined) { b.disabled = true; await action(apiChef("appliquer", { index: Number(b.dataset.chefEnvoyer) })); }
+  if (b.dataset.chatReessayer !== undefined) { // another model for this message, or a new conversation when Claude lost this one
+    const m = chef.messages[Number(b.dataset.chatReessayer) - 1]; if (!m || m.role !== "vous") return;
+    b.disabled = true;
+    if (b.dataset.nouvelle !== undefined && !(await action(apiChef("effacer"), ""))) { b.disabled = false; return; }
+    if (!(await envoyerChef({ message: m.texte, modele: b.dataset.modele })) && !$("#chef-texte").value) $("#chef-texte").value = m.texte;
+    return;
+  }
+  return majChef(true);
+});
 const faireGroupe = (id, corps) => action(api(`missions/${encodeURIComponent(id)}/groupe`, "POST", corps));
 document.addEventListener("change", (ev) => { const i = ev.target; if (i.dataset.gp !== "github" || !i.closest("#gp-accord")) return;
   const li = i.closest("[data-gp-ligne]"), n = li.dataset.gpLigne, nom = etat.missionVue.mission.groupe.projets[n].nom, autre = [...document.querySelectorAll("#gp-accord [data-gh-proprio]")].map((s) => s.value).find(Boolean);
@@ -11741,6 +11822,7 @@ async function rafraichir(sansHub) {
         }
       }
       if (etat.page === "chat") majChat(false);
+      if (etat.page === "chef") majChef(false);
       if (etat.page === "accueil") majHubChat(false);
       // the update's progress, in place (Settings › Options)
       const blocMaj = document.getElementById("bloc-version");

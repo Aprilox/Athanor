@@ -366,8 +366,8 @@ var autorisesDistance = map[string]bool{"GET /api/hub": true, "GET /api/machine"
 	"POST /api/hub/urgence": true,                                 // the emergency stop, from the phone too
 	"GET /api/hub/chat":     true,                                 // M199: the home conversation, read only (sent, powers, folders, cards: the computer only)
 	"GET /api/serveurs":     true, "GET /api/serveurs/{id}": true, // the inventory and a server's sheet, read only
-	"GET /api/serveurs/{id}/taches": true,                                                                    // a server's tasks, read only (plans are decided by the approval card)
-	"GET /api/missions":             true, "GET /api/missions/{id}": true, "DELETE /api/missions/{id}": true, // the old missions: read, deleted as an approval is decided (an unlocked device)
+	"GET /api/serveurs/{id}/taches": true,                                                                                                         // a server's tasks, read only (plans are decided by the approval card)
+	"GET /api/missions":             true, "GET /api/missions/{id}": true, "GET /api/missions/{id}/chat": true, "DELETE /api/missions/{id}": true, // the old missions: read, deleted as an approval is decided (an unlocked device)
 	"GET /api/mentions": true} // the @ list of the home bar: names and types, never a value
 
 // refuseHubDistance: a hub route that is not in autorisesDistance (plain prefix: "/api/hubx" is refused too).

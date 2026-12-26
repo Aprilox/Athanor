@@ -406,6 +406,8 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/mentions", s.garde(false, s.apiMentions))
 	mux.HandleFunc("GET /api/missions", s.garde(false, s.apiMissions))
 	mux.HandleFunc("GET /api/missions/{id}", s.garde(false, s.apiMission))
+	mux.HandleFunc("GET /api/missions/{id}/chat", s.garde(false, s.apiChatChef)) // the talk with a group's principal lead (groupe_chat.go)
+	mux.HandleFunc("POST /api/missions/{id}/chat/{action}", s.garde(false, s.apiChatChefAgir))
 	mux.HandleFunc("DELETE /api/missions/{id}", s.garde(false, s.apiSupprimerMission))
 	mux.HandleFunc("POST /api/missions", s.garde(false, s.apiLancerMission))
 	mux.HandleFunc("POST /api/missions/importer", s.garde(false, s.apiImporterMissions))

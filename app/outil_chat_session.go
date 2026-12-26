@@ -102,6 +102,11 @@ func sessionChat(kit, projet, id, mode, modele, session string) int {
 	if claude == "" {
 		claude = "claude"
 	}
+	// Claude Code (2.1.3xx) sends a resumed conversation the instructions of its first message: Athanor's change with
+	// each one (the state of the projects, "may change the files")
+	if aide, _ := sortieDe(30*time.Second, claude, "--help"); strings.Contains(aide, "--system-prompt-snapshot") {
+		args = append(args, "--system-prompt-snapshot", "off")
+	}
 	sortie, err := os.Create(c + ".jsonl")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

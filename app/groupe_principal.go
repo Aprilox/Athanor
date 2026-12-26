@@ -98,12 +98,15 @@ func lireDecision(texte string) (DecisionPrincipal, error) {
 	if len(l) == 0 {
 		return d, errors.New("the answer holds no <decision>")
 	}
-	j := strings.TrimSpace(l[len(l)-1][1])
-	j = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(j, "```json"), "```"), "```"))
-	if err := json.Unmarshal([]byte(j), &d); err != nil {
+	if err := json.Unmarshal([]byte(jsonDecision(l[len(l)-1][1])), &d); err != nil {
 		return d, fmt.Errorf("the decision is not valid JSON: %v", err)
 	}
 	return d, nil
+}
+
+// jsonDecision: the JSON of a decision, without the code fence some answers put around it.
+func jsonDecision(x string) string {
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(x), "```json"), "```"), "```"))
 }
 
 // donnees: a text of a lead or of a file, that cannot close its own frame.
@@ -127,6 +130,23 @@ func (s *Serveur) textePrincipal(m Mission) string {
 	} else {
 		fmt.Fprintf(&b, consigneSuivi, maxProjetsGroupe)
 	}
+	s.etatPourPrincipal(&b, m)
+	if g.Etat != "decoupage" {
+		b.WriteString("\n## Waiting for you\n")
+		for _, x := range g.pourPrincipal() {
+			de := x.De
+			if de == "vous" {
+				de = "THE OWNER"
+			}
+			fmt.Fprintf(&b, "\n- id %s, from %s: %s\n", x.ID, de, s.texteAttente(g, x))
+		}
+	}
+	return b.String()
+}
+
+// etatPourPrincipal: the group as it stands now: the goal, the files, the projects and the contract.
+func (s *Serveur) etatPourPrincipal(b *strings.Builder, m Mission) {
+	g := m.Groupe
 	b.WriteString("\n## The owner's goal\n\n" + m.Phrase + "\n")
 	if g.Remarque != "" {
 		b.WriteString("\n## What the owner wants changed in your last cut\n\n" + g.Remarque + "\n")
@@ -140,7 +160,7 @@ func (s *Serveur) textePrincipal(m Mission) string {
 	}
 	b.WriteString("\n## The projects\n")
 	for _, p := range g.Projets {
-		fmt.Fprintf(&b, "\n### %s\n\n", p.Nom)
+		fmt.Fprintf(b, "\n### %s\n\n", p.Nom)
 		if g.Etat == "decoupage" && p.Voulu != "" {
 			b.WriteString("What the owner wants of it, in their own words:\n\n" + p.Voulu + "\n\n")
 		} else if p.Role != "" {
@@ -173,19 +193,8 @@ func (s *Serveur) textePrincipal(m Mission) string {
 		b.WriteString("\nThe owner listed none: you choose them.\n")
 	}
 	if g.Contrat != "" {
-		fmt.Fprintf(&b, "\n## The common contract (version %d)\n\n%s\n", g.Version, donnees(g.Contrat))
+		fmt.Fprintf(b, "\n## The common contract (version %d)\n\n%s\n", g.Version, donnees(g.Contrat))
 	}
-	if g.Etat != "decoupage" {
-		b.WriteString("\n## Waiting for you\n")
-		for _, x := range g.pourPrincipal() {
-			de := x.De
-			if de == "vous" {
-				de = "THE OWNER"
-			}
-			fmt.Fprintf(&b, "\n- id %s, from %s: %s\n", x.ID, de, s.texteAttente(g, x))
-		}
-	}
-	return b.String()
 }
 
 // depotGroupe: p's repository as OWNER/NAME, "" when it has none.
@@ -433,15 +442,7 @@ func (s *Serveur) appelerPrincipal(id string) {
 	}
 	lus := m.Groupe.pourPrincipal()
 	etat, tour := m.Groupe.Etat, m.Groupe.Tour
-	var dossiers []string
-	for _, p := range m.Groupe.Projets {
-		if pr, ok := s.projetLocalChat(p.Nom); ok {
-			dossiers = append(dossiers, pr.Dossier)
-		}
-	}
-	if len(s.fichiersCommuns(m.Groupe)) > 0 {
-		dossiers = append(dossiers, m.Groupe.Dossier)
-	}
+	dossiers := s.dossiersPrincipal(m.Groupe)
 	direct, fin := suivreDirect(id, dossiers)
 	texte, err := demanderPrincipal(s, s.textePrincipal(m), dossiers, direct)
 	fin()
@@ -495,6 +496,20 @@ func (s *Serveur) appelerPrincipal(id string) {
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: "chef principal", Vers: "missions", Mission: id, Action: "groupe: " + etat,
 		Resultat: s.masquerSecrets(couper(cmpOr(errTexte(err), d.Resume, "ok"), 300))})
+}
+
+// dossiersPrincipal: what the principal lead may read: the projects' folders, and the group's own files.
+func (s *Serveur) dossiersPrincipal(g *Groupe) []string {
+	var l []string
+	for _, p := range g.Projets {
+		if pr, ok := s.projetLocalChat(p.Nom); ok {
+			l = append(l, pr.Dossier)
+		}
+	}
+	if len(s.fichiersCommuns(g)) > 0 {
+		l = append(l, g.Dossier)
+	}
+	return l
 }
 
 func errTexte(err error) string {

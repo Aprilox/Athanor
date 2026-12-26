@@ -184,6 +184,7 @@ func (s *Serveur) supprimerMission(id, qui string, o OptionsSuppression) ([]stri
 	missionMu.Unlock()
 	if m.Groupe != nil && err == nil {
 		retirerDossierGroupe(m.Groupe.Dossier, id)
+		s.oublierChatChef(id)
 	}
 	_ = os.Remove(f + ".ancien")
 	_ = os.RemoveAll(dossierSessionMission(id))

@@ -49,6 +49,7 @@ type MessageChat struct {
 	// this turn's cost is the difference with the turn before (coutTourChat)
 	CoutSession float64 `json:"cout_session,omitempty"`
 	Note        bool    `json:"note,omitempty"`      // the note was sent to the pilot
+	Contrat     int     `json:"contrat,omitempty"`   // the version of the common contract a question to the principal lead was asked on
 	Remplacee   bool    `json:"remplacee,omitempty"` // never sent, its note taken up by a later one (<note replaces>)
 	Serveurs    bool    `json:"serveurs,omitempty"`  // its <serveurs> addition went to the plan for the servers
 	Agent       string  `json:"agent,omitempty"`     // the sub-agent it proposed, added to the team under this name
@@ -313,6 +314,7 @@ type demandeChat struct {
 	Annexe string `json:"-"`
 	// the home conversation's folders (hub_chat_dossiers.go), set by the server, never by the page
 	Dossiers []DossierChat `json:"-"`
+	Contrat  int           `json:"-"` // the principal lead's chat (groupe_chat.go): the version of the contract it reads
 }
 
 // lireDemandeChat: the message read and checked (text or files, length, model); false once the error is written.
@@ -426,7 +428,7 @@ func (s *Serveur) envoyerChat(w http.ResponseWriter, p Projet, c demandeChat, ga
 
 	texte := strings.TrimSpace(c.Message)
 	conv := lireConversation(k, p)
-	conv.Messages = append(conv.Messages, MessageChat{Role: "vous", Texte: texte, Mode: mode, Modele: c.Modele, Quand: time.Now().Format(time.RFC3339), Internet: c.Internet, Pieces: pieces, Pause: pause})
+	conv.Messages = append(conv.Messages, MessageChat{Role: "vous", Texte: texte, Mode: mode, Modele: c.Modele, Quand: time.Now().Format(time.RFC3339), Internet: c.Internet, Pieces: pieces, Pause: pause, Contrat: c.Contrat})
 	ecrireConversation(k, p, conv)
 
 	consigne := question

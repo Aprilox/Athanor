@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -524,7 +525,13 @@ func TestGroupePrincipal(t *testing.T) {
 
 	// a new project proposed on the way, then a question to the owner
 	reponse = `<decision>{"resume":"A worker is needed.","projets":[{"nom":"Worker","role":"r","demande":"d","depend":["Api"]}],"question":"Which currency?"}</decision>`
-	b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "dire", "texte": "Add the invoices"})
+	if _, err := modifierGroupe(id, func(m *Mission) error {
+		m.Groupe.noterMessage(MessageGroupe{De: "Web", A: "chef", Genre: "demande", Texte: "Add the invoices"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.s.avancerGroupe(id)
 	g := b.groupe(id)
 	if p := g.projet("Worker"); p == nil || p.Etat != "propose" {
 		t.Fatalf("proposed: %+v", g.Projets)
@@ -1147,4 +1154,105 @@ func (b *bancGroupe) poserCarte(t *testing.T, k Kit, j, appareil string) (int, s
 	conv.Messages = append(conv.Messages, MessageChat{Role: "claude", Texte: "<action>" + j + "</action>"})
 	ecrireConversation(k, projetAccueil(k), conv)
 	return b.lancer(t, len(conv.Messages)-1, appareil, nil)
+}
+
+// The owner talks with the principal lead: what it proposes is a card, applied once when they send it; one written on
+// an older contract, or before the group moved on, is refused; before the accord, it prepares the cut again.
+func TestGroupeDiscuterChef(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	k := b.s.kitCourant()
+	p := projetChef(k, id)
+	version := b.groupe(id).Version
+	dit := func(v int, reponse string) int {
+		conv := lireConversation(k, p)
+		conv.Messages = append(conv.Messages, MessageChat{Role: "vous", Texte: "?", Contrat: v}, MessageChat{Role: "claude", Texte: "Here.\n<decision>" + reponse + "</decision>"})
+		ecrireConversation(k, p, conv)
+		return len(conv.Messages) - 1
+	}
+	envoyer := func(i int) (int, string) {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(fmt.Sprintf(`{"index":%d}`, i)))
+		r.SetPathValue("id", id)
+		r.SetPathValue("action", "appliquer")
+		w := httptest.NewRecorder()
+		b.s.apiChatChefAgir(w, r)
+		return w.Code, w.Body.String()
+	}
+	i := dit(version, "```json\n"+`{"demandes":[{"projet":"Panel","titre":"Dark theme","texte":"Add a dark theme."}],"contrat":"New contract","projets":[{"nom":"Docs","role":"r","demande":"d"}]}`+"\n```")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	b.s.apiChatChef(w, r)
+	if !strings.Contains(w.Body.String(), `"titre":"Dark theme"`) || strings.Contains(w.Body.String(), `"erreur":"`) {
+		t.Fatalf("the card: %s", w.Body.String())
+	}
+	if len(b.groupe(id).Projets) != 2 && b.groupe(id).projet("Docs") != nil || b.groupe(id).Version != version {
+		t.Fatal("applied before the owner sent it")
+	}
+	if c, x := envoyer(i); c != 200 {
+		t.Fatalf("send: %d %s", c, x)
+	}
+	g := b.groupe(id)
+	if g.Contrat != "New contract" || g.Version != version+1 || g.projet("Docs") == nil || g.projet("Docs").Etat == "propose" {
+		t.Fatalf("not applied: v%d %q %+v", g.Version, g.Contrat, g.Projets)
+	}
+	recu := false
+	_ = filepath.WalkDir(b.projet("Panel").Atelier(), func(f string, d os.DirEntry, _ error) error {
+		if d != nil && !d.IsDir() {
+			x, _ := os.ReadFile(f)
+			recu = recu || strings.Contains(string(x), "Add a dark theme.")
+		}
+		return nil
+	})
+	if !recu {
+		t.Error("Panel did not get its request")
+	}
+	if c, _ := envoyer(i); c != 409 {
+		t.Errorf("sent twice: %d", c)
+	}
+	cles := []string{"Sent: each project takes its request up at its next cycle.", "The principal lead is cutting the goal into projects: talk with it once its cut is ready."}
+	for _, x := range []struct {
+		v           int
+		dit, attend string
+	}{
+		{version, `{"contrat":"Older one"}`, "The common contract changed since this proposal: ask the principal lead to write it again."},
+		{version + 1, `{"demandes":[{"projet":"Nowhere","titre":"x","texte":"y"}]}`, erreurCarteChef},
+		{version + 1, `not json`, erreurCarteChef},
+		{version + 1, `{"remarque":"One project only"}`, "The group has moved on since this proposal: ask the principal lead to write it again."},
+	} {
+		if c, r := envoyer(dit(x.v, x.dit)); c == 200 || !strings.Contains(r, x.attend) {
+			t.Errorf("%s: %d %s", x.dit, c, r)
+		}
+		cles = append(cles, x.attend)
+	}
+	if g := b.groupe(id); g.Contrat != "New contract" {
+		t.Errorf("a refused card changed the contract: %q", g.Contrat)
+	}
+	m, _ := lireMission(id)
+	if x := b.s.texteChefChat(m); !strings.Contains(x, "New contract") || !strings.Contains(x, "### Panel") || strings.Contains(x, "Waiting for you") {
+		t.Errorf("what it knows:\n%s", x)
+	}
+	// before the accord: the cut prepared again from what was settled
+	if _, err := modifierGroupe(id, func(m *Mission) error { m.Groupe.Etat = "accord"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	fond := enFondGroupe
+	enFondGroupe = func(func()) {} // the new cut is not asked here
+	c, x := envoyer(dit(version+1, `{"remarque":"Panel and Daemon together"}`))
+	enFondGroupe = fond
+	if g := b.groupe(id); c != 200 || g.Etat != "decoupage" || !strings.Contains(g.Remarque, "Panel and Daemon together") {
+		t.Fatalf("the cut again: %d %s, %s %q", c, x, g.Etat, g.Remarque)
+	}
+	for _, l := range []string{"fr", "es", "de", "it", "pt"} {
+		dico := dicoTUI(l)
+		for _, c := range cles {
+			if dico[c] == "" {
+				t.Errorf("%s: no translation of %q", l, c)
+			}
+		}
+	}
+	b.s.oublierChatChef(id)
+	if len(lireConversation(k, p).Messages) != 0 {
+		t.Error("the talk outlived its mission")
+	}
 }

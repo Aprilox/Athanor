@@ -13,7 +13,7 @@ type moduleMissions struct{}
 func (moduleMissions) ID() string  { return "missions" }
 func (moduleMissions) Nom() string { return "Missions" }
 func (moduleMissions) Pages() []PageModule {
-	return []PageModule{{Hash: "#missions", Ordre: 2, Icone: "missions", Libelle: "Missions", Fils: []string{"#mission", "#nouvelle-mission"}}}
+	return []PageModule{{Hash: "#missions", Ordre: 2, Icone: "missions", Libelle: "Missions", Fils: []string{"#mission", "#chef", "#nouvelle-mission"}}}
 }
 
 // Elements: a mission's project already shows in the hub's elements (Studio); nothing twice.

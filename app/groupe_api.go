@@ -318,18 +318,6 @@ func (s *Serveur) agirGroupe(id, faire, projet, texte, idMessage string, lignes 
 			}
 			return nil
 		})
-	case "dire":
-		if err := longueur(); err != nil {
-			return "", nil, err
-		}
-		return "Sent to the principal lead.", nil, etape("", func(g *Groupe) error {
-			if err := enAccord(g); err != nil {
-				return err
-			}
-			g.Prochain = ""
-			g.noterMessage(MessageGroupe{De: "vous", A: "chef", Genre: "demande", Texte: texte})
-			return nil
-		})
 	case "repondre":
 		if err := longueur(); err != nil {
 			return "", nil, err

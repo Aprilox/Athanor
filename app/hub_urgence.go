@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -38,8 +39,11 @@ func (s *Serveur) arretUrgence(qui string) ResultatUrgence {
 		r.Jetons = len(s.jetons.Liste())
 	}
 	s.revoquerJetons("arrêt d'urgence", func(SessionHub) bool { return true })
-	chatMu.Lock() // the home conversation's turn stops too (its cards can no longer be launched: carteActionChat)
-	if en := chatsActifs[projetAccueil(s.kitCourant()).Dossier]; en != nil {
+	chatMu.Lock() // the turns of the home conversation (its cards can no longer be launched: carteActionChat) and of the principal leads' stop too
+	for d, en := range chatsActifs {
+		if filepath.Dir(d) != dossierChat(s.kitCourant()) {
+			continue
+		}
 		en.arrete = true
 		if en.cmd != nil && en.cmd.Process != nil {
 			arreterArbre(en.cmd)
