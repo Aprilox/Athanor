@@ -35,6 +35,7 @@ type Groupe struct {
 	// the two boxes of Manage › GitHub, for the new projects that have a repository
 	SansPousse bool            `json:"sans_pousse,omitempty"`
 	Atelier    bool            `json:"atelier,omitempty"`
+	Versions   string          `json:"versions,omitempty"`
 	Projets    []ProjetGroupe  `json:"projets"`
 	Delies     []ProjetGroupe  `json:"delies,omitempty"` // unlinked, as they were: what a later link starts from
 	Messages   []MessageGroupe `json:"messages,omitempty"`
@@ -84,6 +85,7 @@ type ProjetGroupe struct {
 	Reglages   map[string]string `json:"reglages,omitempty"`
 	SansPousse bool              `json:"sans_pousse,omitempty"`
 	Atelier    bool              `json:"atelier,omitempty"`
+	Versions   string            `json:"versions,omitempty"`
 	Etat       string            `json:"etat"`              // a_creer | propose (waits for the owner) | lie
 	Erreur     string            `json:"erreur,omitempty"`  // why it could not be created or set as asked
 	Fiche      string            `json:"fiche,omitempty"`   // what it really offers now, written by its lead

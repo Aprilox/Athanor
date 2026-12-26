@@ -21,9 +21,10 @@ type ProjetCarte struct {
 	GitHub  string `json:"github,omitempty"`
 	Depot   string `json:"depot,omitempty"`
 	// M264: the two boxes of Manage › GitHub (choixGitHub): automatic push off, workshop shared
-	SansPousse   bool `json:"sans_pousse,omitempty"`
-	Atelier      bool `json:"atelier,omitempty"`
-	Proprietaire bool `json:"proprietaire,omitempty"` // the owner set them: a new card from the agent keeps them (and the modes)
+	SansPousse   bool   `json:"sans_pousse,omitempty"`
+	Atelier      bool   `json:"atelier,omitempty"`
+	Versions     string `json:"versions,omitempty"`     // its releases: "" none | ask | auto (outil_github_version.go)
+	Proprietaire bool   `json:"proprietaire,omitempty"` // the owner set them: a new card from the agent keeps them (and the modes)
 }
 
 // ModesCarte: the three independent switches of a new project, written at the launch by Projet.ecrireMode.
@@ -122,7 +123,7 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 		if res.Resultat != "lie" {
 			return errors.New(cmp.Or(res.Detail, res.Resultat))
 		}
-		return nil
+		return s.reglerVersions(p, pc.Versions)
 	}
 	if !v.ConnexionPC.AccesGarde { // no sign-in window in a launch
 		return errors.New("Creating a repository from a card needs this computer's connection to GitHub completed: Settings › Integrations › GitHub.")
@@ -131,5 +132,14 @@ var githubProjet = func(s *Serveur, p Projet, pc ProjetCarte) error {
 	if gh, _ := s.etatGitHub(p); err != nil || !gh.Lie {
 		return errors.New(firstNonEmpty(derniereLigneTexte(out), "GitHub: unreadable answer from WSL"))
 	}
-	return nil
+	return s.reglerVersions(p, pc.Versions)
+}
+
+// reglerVersions: what a project just linked does about releases ("" none, as it is linked).
+func (s *Serveur) reglerVersions(p Projet, choix string) error {
+	if choix != "ask" && choix != "auto" {
+		return nil
+	}
+	_, err := s.executerGitHub(p, 2*time.Minute, "releases", choix)
+	return err
 }

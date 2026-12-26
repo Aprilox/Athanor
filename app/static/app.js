@@ -878,7 +878,7 @@ function phraseEtatSeule(v) {
     case "connexion": return { classe: "connexion", titre: t("Connection problem"), sous: e.raison ? avecRaison(e, reprise) : t("Check the token or the API key in Settings, or go through Setup & health: a new one is used at once.") };
     case "termine": return termine;
     // delivered, its CI still running (outil_github_ci.go, ciLivreeEnCours); any other wait: as below
-    case "attente": if (e.raison) return { classe: "quota", titre: t("Waiting until {0}", [e.reprise_prevue]), sous: avecRaison(e) }; if (e.etat === "Project delivered: GitHub's CI is checking the delivered commit") return { classe: "", titre: t(e.etat), sous: t("If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.") }; // falls through
+    case "attente": if (e.raison) return { classe: "quota", titre: t("Waiting until {0}", [e.reprise_prevue]), sous: avecRaison(e) }; if (e.etat === "Project delivered: GitHub's CI is checking the delivered commit") return { classe: "", titre: t(e.etat), sous: t("If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.") }; if (e.etat === "Project delivered: its version is being published on GitHub") return { classe: "", titre: t(e.etat), sous: t("If it fails, Claude fixes it and delivers again; if it passes, the pilot stops on its own.") }; // falls through
     default: return { classe: "", titre: e.etat ? t(e.etat) : t("Pilot started"), sous: t("cycle {0}", [e.cycle || 0]) };
   }
 }
@@ -4308,12 +4308,42 @@ function choixGitHub(pre, nomPropose, v) {
     <label class="radio"><input type="radio" name="${pre}-gh" value="existant"${coche("lier")}> ${t("Use one of my repositories")}</label>
     <input type="text" class="gh-champ" id="${pre}-gh-depot" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" value="${h(mode === "lier" ? v.depot || "" : "")}" aria-label="${h(t("Use one of my repositories"))}">
     ${caseAuto(`id="${pre}-gh-auto"`, !(v && v.sans_pousse))}
+    ${caseVersions(`id="${pre}-gh-versions"`, v && v.versions)}
     ${caseAtelier(`id="${pre}-gh-atelier"`, !!(v && v.atelier))}
     ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too.", [h(loginsGH())]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(loginsGH())])}</p>`
       : pre !== "gh" && !(pre === "nm" && !mode) ? `<p class="attention petit" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}`;
 }
 // the workshop shared on GitHub: for someone who takes the project over with their Athanor (off by default)
 const caseAuto = (attribut, coche) => `<label class="interrupteur"><input type="checkbox" ${attribut} ${coche ? "checked" : ""}><span>${t("Push automatically after each milestone")}</span></label>`;
+// a project's versions on GitHub (5.1.0, outil_github_version.go): none, published by the owner, or on their own
+const caseVersions = (attribut, v) => `<div class="champ versions-choix"><label>${t("GitHub releases")} <select ${attribut} aria-label="${h(t("GitHub releases"))}">${[["", "Never"], ["ask", "Ask me before publishing"], ["auto", "Publish on its own"]].map(([x, nom]) => `<option value="${x}"${(v || "") === x ? " selected" : ""}>${h(t(nom))}</option>`).join("")}</select></label>
+    <p class="muet petit m0">${t("A version comes out when a stage ends, at each delivery and for the corrections made after one, never at each milestone. The pilot writes its number and its notes; Athanor publishes the whole repository once GitHub's checks pass. Never: the pilot makes no version at all.")}</p></div>`;
+// the version under way, or the last one: its state and, when it waits for the owner, the buttons
+function ligneVersion(v, distant) {
+  if (!v || !v.version || v.etat === "refusee" && !v.derniere) return "";
+  const lien = v.url && v.etat === "publiee" ? ` <a href="#" data-lien="${h(v.url)}">${t("See on GitHub")}</a>` : "", n = [v.version];
+  const attend = v.etat === "attente" || v.etat === "arret";
+  const texte = v.etat === "publiee" ? t("Version {0} is published.", n) : v.etat === "ci" ? t("Version {0} is prepared: GitHub's checks run on it first.", n)
+    : v.etat === "construction" ? t("Version {0} is being built by GitHub.", n) : v.etat === "echec" ? t("Version {0} was not published: Claude corrects it first, at its next cycle.", n)
+    : v.etat === "refusee" ? t("Last version published: {0}.", [v.derniere])
+    : v.raison === "acces" ? t("Version {0} is ready, but this computer cannot publish it: check its connection to GitHub (Settings › Integrations › GitHub), then publish.", n)
+    : v.raison === "credit" ? t("Version {0}: GitHub did not start its checks, most often because no Actions credit is left. You decide whether to publish it.", n)
+    : v.raison === "echecs" ? t("Version {0} failed several times in a row: Claude no longer tries on its own.", n)
+    : v.accord ? t("Version {0} is being published.", n) : t("Version {0} is ready: read it, then publish it.", n);
+  const boutons = !attend || distant || v.accord ? "" : `<div class="ligne">${v.etat === "arret" && v.raison === "echecs" ? `<button type="button" class="btn btn-petit btn-primaire" data-version="reessayer">${t("Try again")}</button>` : `<button type="button" class="btn btn-petit btn-primaire" data-version="lire">${t("Read and publish")}</button>`}<button type="button" class="btn btn-petit" data-version="refuser">${t("Not this version")}</button></div>`;
+  return `<div class="version-gh"><p class="petit m0 ${v.etat === "publiee" ? "ok" : attend || v.etat === "echec" ? "attention" : "muet"}">${v.etat === "publiee" ? ic("ok") + " " : ""}${h(texte)}${lien}</p>${boutons}</div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-version]"); if (!b) return;
+  const act = b.dataset.version, envoyer = (action, valeur = "") => api("github", "POST", { action, valeur });
+  b.disabled = true;
+  if (act === "lire") {
+    const r = await action(api("github")), v = r && r.github && r.github.version;
+    if (v) await modaleSftp(t("Version {0}", [v.version]), `<p class="muet petit m0">${t("What people will read on GitHub. Correct it if needed: once published, everyone who sees the repository sees it.")}</p><textarea id="version-notes" rows="14" maxlength="18000" aria-label="${h(t("Notes of the version"))}">${h(v.notes || "")}</textarea>`,
+      [{ id: "publier", texte: t("Publish"), primaire: true }, { id: "", texte: t("Cancel") }], { large: true, enCours: t("Publishing…"), valider: async (id, el) => !id || !!(await action(envoyer("publier_version", el.querySelector("#version-notes").value))) });
+  } else await action(envoyer(act === "refuser" ? "refuser_version" : "publier_version"));
+  await rafraichir(); rendrePage();
+});
 function caseAtelier(attribut, coche) {
   return `<label class="interrupteur"><input type="checkbox" ${attribut} ${coche ? "checked" : ""}><span>${t("Share the workshop (.athanor/) on GitHub")}</span></label>
     <p class="muet petit">${t("For a repository shared with someone who goes on with the project in their own Athanor (git pull): the plan, the requests, the log and the documents go into the commits. Never secrets.env, the raw logs nor the pilot's state. To build it with several computers at once: Overview › Other computers (it switches this on). Unticked later, the workshop leaves the next push.")} ${lienGuide("pcs")}</p>`;
@@ -4333,17 +4363,17 @@ function lireChoixGitHub(pre, nomProjet) {
   const mode = (document.querySelector(`input[name=${pre}-gh]:checked`) || {}).value || "";
   if (!mode) return null;
   const auto = !!($("#" + pre + "-gh-auto") || {}).checked;
-  const atelier = !!($("#" + pre + "-gh-atelier") || {}).checked;
+  const atelier = !!($("#" + pre + "-gh-atelier") || {}).checked, versions = ($("#" + pre + "-gh-versions") || {}).value || "";
   if (mode === "creer") {
     const tape = $("#" + pre + "-gh-nom").value.trim();
     const valeur = tape ? nomDepot(tape) : nomDepot(nomProjet);
     if (tape && valeur !== tape) $("#" + pre + "-gh-nom").value = valeur; // spaces and accents become a valid name
-    return { action: "lier", mode, valeur: joindreDepot(($("#" + pre + "-gh-proprio") || {}).value || "", valeur), auto, atelier };
+    return { action: "lier", mode, valeur: joindreDepot(($("#" + pre + "-gh-proprio") || {}).value || "", valeur), auto, atelier, versions };
   }
   // OWNER/NAME, or the repository's address as GitHub shows it
   const v = $("#" + pre + "-gh-depot").value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/^git@github\.com:/i, "").replace(/\/+$/, "").replace(/\.git$/i, "");
   if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(v)) { toast(t("Write the repository as OWNER/NAME (e.g. octocat/my-site)."), "erreur"); return false; }
-  return { action: "lier", mode, valeur: v, auto, atelier };
+  return { action: "lier", mode, valeur: v, auto, atelier, versions };
 }
 // Author of the commits (name, email proposed from the GitHub account) and Claude as co-author or not.
 function rendreAuteur(id) {
@@ -4405,6 +4435,7 @@ function rendreGitHub(r) {
       : `<p class="muet petit">${t("Nothing pushed yet.")}</p>`}
     ${ligneCIGH(g.ci)}
     ${caseAuto("data-gh-auto", g.auto)}
+    ${caseVersions("data-gh-versions", g.versions)}${ligneVersion(g.version)}
     ${caseAtelier("data-gh-atelier", g.atelier)}
     ${rendreAuteur(g.identite)}
     <label class="champ mt-2"><span>${t("GitHub branch")}</span><div class="ligne"><input type="text" id="gh-branche" value="${h(g.branche)}"><button class="btn btn-petit" data-gh="branche">${t("Change")}</button></div></label>
@@ -5723,6 +5754,7 @@ function raisonLivraison(r) {
   if (r.plan) p.push(h(r.plan === 1 ? t("1 milestone added to the plan") : t("{0} milestones added to the plan", [r.plan])));
   if (r.reponses) p.push(h(r.reponses === 1 ? t("1 answer in For you") : t("{0} answers in For you", [r.reponses])));
   if (r.ci) p.push(h(t("GitHub's CI failed on the delivered commit")));
+  if (r.version) p.push(h(t("its version on GitHub")));
   return p.join(", ");
 }
 function depuisLivraison(dp) {
@@ -5770,7 +5802,8 @@ pages.livraison = async () => {
   const d = suivreDonnees(chemin, await api(chemin));
   etat.livraisonDonnees = d;
   const l = d.livraisons || [], x = d.detail;
-  if (!x) return `<div class="bloc"><h2>${t("Delivery")}</h2><div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
+  const version = ligneVersion(((etat.vue || {}).github || {}).version, !!(etat.vue || {}).distant);
+  if (!x) return `<div class="bloc"><h2>${t("Delivery")}</h2>${version}<div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
   const s = x.sections || {}, distant = !!(etat.vue || {}).distant;
   const alertes = (x.alertes || []).filter((a) => a.niveau !== "note"), carte = carteAlertes(x.alertes);
   const avecAlerte = (texte) => String(texte || "").split("\n").some((l) => { const n = carte.get(l.trim()); return n && n !== "note"; });
@@ -5802,7 +5835,7 @@ pages.livraison = async () => {
   }).join("");
   const ciel = `<div class="bloc ciel-livraison"><div class="ligne m0"><h2 class="m0">${h(t("The code of delivery {0}", [x.n]))}</h2><span class="espace"></span><button type="button" class="btn btn-petit" data-ciel-plein>${ic("agrandir")} ${t("Full screen")}</button></div>
     <div class="ciel-place" data-ciel="${h(projet)}" data-ciel-jusqua="${x.n}"></div></div>`;
-  return `${ciel}<div class="grille grille-2 livraison-page">${gauche}<div class="bloc"><h2>${t("The deliveries of this project")}</h2><ol class="frise-livraisons">${enCours}${items}</ol></div></div>`;
+  return `${ciel}${version ? `<div class="bloc">${version}</div>` : ""}<div class="grille grille-2 livraison-page">${gauche}<div class="bloc"><h2>${t("The deliveries of this project")}</h2><ol class="frise-livraisons">${enCours}${items}</ol></div></div>`;
 };
 async function modaleLivraison(quoi) {
   const d = etat.livraisonDonnees, x = d && d.detail;
@@ -8849,10 +8882,10 @@ async function modifierMission(id) {
 // Launch, Save or Cancel; index: the home conversation's proposal it comes from
 const nm = { f: null };
 const MISSION_VIDE = () => ({ texte: "", plan: "", projet: "", dossier: "", sans_projet: false, serveurs: [], autres: [], roles: {}, apis: [], url: "", plan_deploiement: "", moment: "livraison", mode: "manuel",
-  modes: null, github: "", depot: "", sans_pousse: false, atelier: false, reglages: {}, multi: false, groupe: GROUPE_VIDE() });
+  modes: null, github: "", depot: "", sans_pousse: false, atelier: false, versions: "", reglages: {}, multi: false, groupe: GROUPE_VIDE() });
 // several linked projects (groupe_api.go): what the block Multi-project holds; onglet: whose settings are shown ("": the common ones)
-const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, sans_pousse: false, atelier: false, onglet: "" });
-const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", voulu: "", github, depot, sans_pousse: false, atelier: false, modes: null, reglages: {} });
+const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, sans_pousse: false, atelier: false, versions: "", onglet: "" });
+const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", voulu: "", github, depot, sans_pousse: false, atelier: false, versions: "", modes: null, reglages: {} });
 // the working mode the form shows: Settings' defaults under what is chosen
 const modeNm = () => ({ cadrage_global: 25, duree_max_global: 0, duree_max: -1, ...etat.modeDefaut, parallele_max: 3, ...cibleReglagesNm().modes });
 const cibleReglagesNm = () => { const f = nm.f, g = f.groupe; return !f.multi ? f : g.onglet === "" ? g : g.projets[g.onglet] || g; };
@@ -9010,13 +9043,14 @@ document.addEventListener("change", (ev) => {
     f.multi = i.id === "nm-multi"; f.sans_projet = f.multi ? f.sans_projet : i.id !== "nm-studio"; f.gestion = !f.multi && i.id === "nm-gestion";
     $("#nm-form").remove(); rendrePage();
   } else if (i.id === "nm-gp-propre") { // a project's own settings start from the common ones
-    const g = f.groupe, p = g.projets[g.onglet]; Object.assign(p, i.checked ? { modes: { ...(g.modes || {}) }, reglages: { ...g.reglages }, sans_pousse: g.sans_pousse, atelier: g.atelier } : { modes: null, reglages: {}, sans_pousse: false, atelier: false }); rendrePage();
+    const g = f.groupe, p = g.projets[g.onglet]; Object.assign(p, i.checked ? { modes: { ...(g.modes || {}) }, reglages: { ...g.reglages }, sans_pousse: g.sans_pousse, atelier: g.atelier, versions: g.versions } : { modes: null, reglages: {}, sans_pousse: false, atelier: false, versions: "" }); rendrePage();
   } else if (i.dataset.gp === "github") { const l = i.closest("[data-gp-ligne]"); l.querySelector("[data-gp-depot]")?.remove(); f.groupe.projets[l.dataset.gpLigne].depot = i.value === "creer" ? depotVoisinGroupe(f.groupe.projets) : ""; rendrePage(); }
   else if (i.id === "nm-multi" || i.dataset.gp === "nom") rendrePage();
   else if (i.id === "nm-studio" || i.id === "nm-gestion" || i.name === "nm-srv" || i.id.startsWith("nm-role-") || i.id === "nm-nom") rendrePage();
   else if (i.name === "nm-gh") { Object.assign(f, { github: i.value === "existant" ? "lier" : i.value, depot: "" }); rendrePage(); } // the connection's notice only with a repository chosen
   else if (i.id === "nm-gh-auto") cibleReglagesNm().sans_pousse = !i.checked; // the project's, or the group's
   else if (i.id === "nm-gh-atelier") cibleReglagesNm().atelier = i.checked;
+  else if (i.id === "nm-gh-versions") cibleReglagesNm().versions = i.value;
   else if (["nm-gh-nom", "nm-gh-proprio", "nm-gh-depot"].includes(i.id)) Object.assign(f, i.id === "nm-gh-depot" ? { github: "lier", depot: depotSaisi(i.value) || i.value.trim() } : { github: "creer", depot: joindreDepot($("#nm-gh-proprio").value, $("#nm-gh-nom").value) });
 });
 document.addEventListener("focusout", (ev) => { // the goal written first: the new project's name proposed from it
@@ -9090,7 +9124,7 @@ function formGroupe(g, { edition, distant, projets }) {
   if (g.onglet !== "" && !neufs.some(([, i]) => i === g.onglet)) g.onglet = "";
   const p = g.onglet === "" ? null : g.projets[g.onglet];
   const cible = p && p.modes ? p : g;
-  const reglages = `<fieldset class="m0"><legend>${t("GitHub repository")}</legend>${caseAuto('id="nm-gh-auto"', !cible.sans_pousse)}${caseAtelier('id="nm-gh-atelier"', !!cible.atelier)}</fieldset>
+  const reglages = `<fieldset class="m0"><legend>${t("GitHub repository")}</legend>${caseAuto('id="nm-gh-auto"', !cible.sans_pousse)}${caseVersions('id="nm-gh-versions"', cible.versions)}${caseAtelier('id="nm-gh-atelier"', !!cible.atelier)}</fieldset>
     <div id="nm-mode">${blocMode(modeNm())}</div><div class="nm-reglages">${cartesRp().connexions}</div>`;
   const onglet = (i, nom) => `<button type="button" class="filtre${g.onglet === i ? " actif" : ""}" data-gp-onglet="${i}" aria-pressed="${g.onglet === i}">${h(nom)}</button>`;
   return `<div class="nm-colonnes"><section class="nm-col nm-bloc" aria-labelledby="nm-t-multi"><h3 class="m0" id="nm-t-multi">${t("The group and its projects")}</h3>
@@ -9141,7 +9175,7 @@ async function lancerGroupeUI(f, err, b, garder) { // garder: written, its cut n
   if (sansNom >= 0) return dire(t("Give each project a name."), "#nm-gp-nom-" + g.projets.indexOf(projets[sansNom]));
   const { onglet, ...groupe } = g;
   b.disabled = true; err.hidden = true;
-  const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, sans_pousse: !!groupe.sans_pousse, atelier: !!groupe.atelier, arret: garder ? "pause" : "", projets: projets.map(ligneGroupe) } };
+  const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, sans_pousse: !!groupe.sans_pousse, atelier: !!groupe.atelier, versions: groupe.versions || "", arret: garder ? "pause" : "", projets: projets.map(ligneGroupe) } };
   const r = await api(f.id ? "missions/" + encodeURIComponent(f.id) : "missions", "POST", { ...corps, ...(f.index !== undefined ? { index: f.index } : {}) }).catch((e) => { const d = e.data || {}; dire(d.args ? t(d.erreur_key, d.args.map((x) => t(x))) : e.message, "#nm-lancer"); return null; });
   b.disabled = false;
   if (!r) return;
@@ -9149,7 +9183,7 @@ async function lancerGroupeUI(f, err, b, garder) { // garder: written, its cut n
   nm.f = null; location.hash = "#missions/" + encodeURIComponent(r.mission.id);
 }
 // what the owner sets of a project, as the server takes it
-const ligneGroupe = (p) => ({ nom: p.nom, voulu: p.voulu || "", dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
+const ligneGroupe = (p) => ({ nom: p.nom, voulu: p.voulu || "", dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, versions: p.versions || "", modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
 
 const STATUTS_GROUPE = { ...STATUTS_MISSION, arret_jalon: ["", "Finishes its milestones, then stops"], decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
 const STATUTS_MEMBRE = { a_creer: ["", "To create"], propose: ["attention", "Proposed by the principal lead"], en_cours: ["travaille", "In progress"], vous: ["attention", "Needs you"], attend: ["", "Waits for {0}"], attente: ["", "Its turn comes"], pause: ["", "Paused"], arretee: ["", "Pilot stopped"], terminee: ["entre_cycles", "Finished"], perdue: ["attention", "No longer in Studio"] };
@@ -11664,6 +11698,7 @@ $("#page").addEventListener("change", (ev) => {
   if (i.hasAttribute("data-gh-coauteur")) action(api("github", "POST", Object.assign({ action: "identite" }, lireAuteur()))).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.id === "gh-auteur-email") { const a = $("#gh-auteur-autre"); a.hidden = i.value !== ""; if (!a.hidden) a.focus(); }
   if (i.hasAttribute("data-gh-auto")) action(api("github", "POST", { action: "auto", auto: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
+  if (i.hasAttribute("data-gh-versions")) action(api("github", "POST", { action: "versions", versions: i.value })).then(() => majGitHub());
   if (i.hasAttribute("data-gh-atelier")) action(api("github", "POST", { action: "atelier", atelier: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.id === "md-parallele" || i.id === "md-eco" || i.id === "md-rapide") changerMode({}, i); // the switches add up
   if (i.dataset.modeleProjet) changerMode({ modeles: { [i.dataset.modeleProjet]: i.value } }, i); // "": back to Settings

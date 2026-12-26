@@ -66,6 +66,9 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 		if r := s.etatRelais(pv.Nom); r != nil && r.Etat == "echec" && e.Attente == nil {
 			e.Attente = &AttenteElement{Raison: "Deployment failed ({0}): {1}", Args: []any{r.Jalon, messageOuTexte(r.Message, r.Erreur)}, Page: "#deploiement", Cle: "relais:" + r.Commit}
 		}
+		if e.Attente == nil {
+			e.Attente = attenteVersion(pv.version)
+		}
 		out = append(out, e)
 	}
 	return append(out, s.elementsAthanorsIntegres()...)
@@ -84,6 +87,23 @@ func (s *Serveur) activiteChef(p Projet) string {
 		}
 	}
 	return activite
+}
+
+// attenteVersion: a version the owner publishes, or that could not come out (outil_github_version.go).
+func attenteVersion(v *versionGH) *AttenteElement {
+	if v == nil {
+		return nil
+	}
+	raison := ""
+	switch v.Etat {
+	case "attente":
+		raison = "Version {0} is ready: read it, then publish it"
+	case "arret":
+		raison = "Version {0} could not be published"
+	default:
+		return nil
+	}
+	return &AttenteElement{Raison: raison, Args: []any{v.Version}, Page: "#livraison", Cle: "version:" + v.Sha + v.Etat}
 }
 
 // attenteDev: what a project waits for from the owner (besoinProjet), with the bell's texts.

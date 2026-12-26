@@ -2760,7 +2760,8 @@ func lancerPilote(args []string) int {
 
 	for {
 		p.compterFileAttente()
-		if g := consigneGroupe(p.etat); g != groupe { // its group of linked projects as it is now, or left (groupe_fichiers.go)
+		// its group of linked projects as it is now, or left (groupe_fichiers.go), and what it does about versions
+		if g := consigneGroupe(p.etat) + consigneVersions(p.projet); g != groupe {
 			groupe = g
 			_ = os.WriteFile(p.consignes, []byte(cb.String()+g), 0o644)
 		}
@@ -2770,6 +2771,8 @@ func lancerPilote(args []string) int {
 		}
 		p.compterTravail()
 		p.suivreCI() // GitHub's CI on the last push: a failure is Claude's first task (never waited for here)
+		p.versionDue(false)
+		p.suivreVersion() // the version under way, never waited for here either
 		if maxH, atteinte := p.dureeMaxAtteinte(); atteinte {
 			p.arreterSurLimite("duree", &MessageMoteur{Cle: "Your limit: {0} h of work. Already worked on this project: {1} h.", Args: []any{strconv.Itoa(maxH), strconv.FormatFloat(p.travail.Hours(), 'f', 1, 64)}},
 				fmt.Sprintf("Maximum duration reached (%d h of work). The work in progress is in the project folder.", maxH))
@@ -2812,6 +2815,12 @@ func lancerPilote(args []string) int {
 				if !reprise && (codeGH == 0 || codeGH == 3) {
 					if p.attendreCI() == "echec" && fichierRegulierPilote(filepath.Join(p.etat, "CI_FAILED.md")) {
 						p.rouvrirSurCI()
+						reprise = true
+					} else if p.versionDue(true) {
+						p.rouvrirSurVersion("its version is not prepared yet")
+						reprise = true
+					} else if p.attendreVersion() == "echec" && fichierRegulierPilote(filepath.Join(p.etat, fichierVersionKO)) {
+						p.rouvrirSurVersion("its version was not published")
 						reprise = true
 					} else {
 						reprise = p.prochaineDemande() || p.rouvrirApresLivraison()
@@ -3078,6 +3087,8 @@ func lancerPilote(args []string) int {
 				!fichierRegulierPilote(filepath.Join(p.etat, "SECRETS_FOUND.md")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "SECRETS_PUBLISHED.md")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "CI_FAILED.md")) &&
+				!fichierRegulierPilote(filepath.Join(p.etat, fichierVersionKO)) &&
+				!fichierRegulierPilote(filepath.Join(p.etat, fichierVersionDu)) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "TIDY")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "FOR_YOU_ANSWERED")) &&
 				!fichierRegulierPilote(filepath.Join(p.etat, "SAVE_CHECK")) &&

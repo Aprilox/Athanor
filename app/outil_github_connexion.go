@@ -396,6 +396,7 @@ func lierCompteGH(args []string, w io.Writer) int {
 		Atelier: partage || equipe, Connexion: true}
 	if ancienLie && ancien.Depot == depot {
 		r.Equipe = ancien.Equipe
+		r.Versions = ancien.Versions
 	}
 	if ancien.Depot != depot {
 		// another repository: what the private folder fetched or pushed before means nothing for this one

@@ -142,7 +142,16 @@ func verifierCIGH(d string) (ciGH, bool) {
 		return c, ok
 	}
 	r, _ := lireReglagesGH(d)
-	jeton := jetonCIGH(r.Compte)
+	n := interrogerCIGH(c, jetonCIGH(r.Compte), "")
+	if n.Verifie != c.Verifie || n.Etat != c.Etat {
+		ecrireCIGH(d, n)
+	}
+	return n, true
+}
+
+// interrogerCIGH: GitHub asked how the runs of c's commit went (those of its tag alone when one is given); c as it was
+// when GitHub is out of reach.
+func interrogerCIGH(c ciGH, jeton, tag string) ciGH {
 	b, code := lireAPICIGH(fmt.Sprintf("/repos/%s/actions/runs?head_sha=%s&per_page=100", c.Depot, c.Sha), jeton, 4<<20)
 	var runs struct {
 		Runs []struct {
@@ -151,16 +160,26 @@ func verifierCIGH(d string) (ciGH, bool) {
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
 			URL        string `json:"html_url"`
+			Branche    string `json:"head_branch"` // the tag's name for a tag's run
 		} `json:"workflow_runs"`
 	}
 	switch {
 	case code == 0 || code >= 500 || code == 429:
-		return c, true // GitHub out of reach: asked again at the next cycle
+		return c // GitHub out of reach: asked again at the next cycle
 	case code == 401 || code == 403 || code == 404:
 		c.Etat = "acces"
 	case code != 200 || json.Unmarshal(b, &runs) != nil:
-		return c, true
+		return c
 	default:
+		if tag != "" {
+			l := runs.Runs[:0]
+			for _, r := range runs.Runs {
+				if r.Branche == tag {
+					l = append(l, r)
+				}
+			}
+			runs.Runs = l
+		}
 		c.Etat = "ok"
 		var rates []int
 		for i, r := range runs.Runs {
@@ -196,8 +215,7 @@ func verifierCIGH(d string) (ciGH, bool) {
 		}
 	}
 	c.Verifie = time.Now().Format(time.RFC3339)
-	ecrireCIGH(d, c)
-	return c, true
+	return c
 }
 
 // jobsRatesCIGH: a failed run's failed jobs, their failed steps and the end of their logs (the logs need a sign-in).

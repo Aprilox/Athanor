@@ -27,11 +27,12 @@ type ProjetVue struct {
 	Arret   string `json:"arret,omitempty"` // M315: stopped by the owner, and how (pause | arret | jalon)
 	Jalon   string `json:"jalon"`
 	// the title of the milestone in progress, when the plan has it (Jalon is what the pilot wrote)
-	JalonTitre  string   `json:"jalon_titre,omitempty"`
-	Attente     int      `json:"attente"`
-	PourVous    int      `json:"pour_vous,omitempty"`     // tasks waiting for the user (api_pourvous.go)
-	PourVousVus int      `json:"pour_vous_vus,omitempty"` // those marked as seen: they no longer ring (vus.go)
-	idsPourVous []string // the others' ids, for the bell (hub_dev.go), and their fingerprints
+	JalonTitre  string     `json:"jalon_titre,omitempty"`
+	Attente     int        `json:"attente"`
+	PourVous    int        `json:"pour_vous,omitempty"`     // tasks waiting for the user (api_pourvous.go)
+	PourVousVus int        `json:"pour_vous_vus,omitempty"` // those marked as seen: they no longer ring (vus.go)
+	version     *versionGH // the version that waits for the owner (outil_github_version.go), for the bell
+	idsPourVous []string   // the others' ids, for the bell (hub_dev.go), and their fingerprints
 	aVoir       map[string]string
 	Courant     bool    `json:"courant"`
 	Fin         *FinVue `json:"fin,omitempty"`
@@ -138,11 +139,23 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 		pv.Etape, pv.Etapes = etapesPlan(plan)
 		pv.EtapeFaits, pv.EtapeJalons = progresEtape(plan)
 		pv.Besoin = besoinProjet(pv)
+		if g := lireSuiviGH(p); g != nil {
+			pv.version = g.Version
+		}
 		s.surveillerRelance(p, pv.Actif) // "restart after the cycle" works for every project
 		s.changementsEnAttente(p, pv.Actif)
 		v = append(v, pv)
 	}
 	return v
+}
+
+// lireSuiviGH: .athanor/github.json (publierSuiviGH), nil without it.
+func lireSuiviGH(p Projet) *SuiviGitHub {
+	var g SuiviGitHub
+	if b, err := lireAtelier(p, "github.json", 64<<10); err != nil || json.Unmarshal(b, &g) != nil {
+		return nil
+	}
+	return &g
 }
 
 type EtatVue struct {
@@ -364,12 +377,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Eco = p.EcoActif()
 		vue.Rapide = p.modeActif("FAST")
 		vue.Automatisation = p.modeActif("AUTOMATION")
-		if b, err := lireAtelier(p, "github.json", 64<<10); err == nil {
-			var g SuiviGitHub
-			if json.Unmarshal(b, &g) == nil {
-				vue.GitHub = &g
-			}
-		}
+		vue.GitHub = lireSuiviGH(p)
 		b, err := os.ReadFile(p.Demande())
 		vue.DemandeVide = err != nil || demandeVide(string(b))
 		vue.Remarques = remarquesDuPlan(p.remarquesDe(string(b)), vue.Plan)

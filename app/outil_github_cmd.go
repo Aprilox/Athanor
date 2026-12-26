@@ -132,8 +132,9 @@ func lignesCleValeur(f string) [][2]string {
 type reglagesGH struct {
 	Depot, Branche, Compte, LieLe, CleID string
 	Auto                                 bool
-	Atelier                              bool // the workshop shared too (outil_atelier_partage.go)
-	Equipe                               bool // several computers on the repository (pcs.go)
+	Atelier                              bool   // the workshop shared too (outil_atelier_partage.go)
+	Equipe                               bool   // several computers on the repository (pcs.go)
+	Versions                             string // its releases (outil_github_version.go): "" none, "ask" the owner publishes, "auto"
 	// the key is on the user's own GitHub account (a collaborator of a personal repository, who cannot
 	// add a key to the repository itself): CleID is then one of the account's SSH keys
 	CleCompte bool
@@ -168,6 +169,10 @@ func lireReglagesGH(d string) (reglagesGH, bool) {
 			r.Atelier = v == "1"
 		case "equipe":
 			r.Equipe = v == "1"
+		case "versions":
+			if v == "ask" || v == "auto" {
+				r.Versions = v
+			}
 		case "cle_compte":
 			r.CleCompte = v == "1"
 		case "connexion":
@@ -212,6 +217,9 @@ func ecrireReglagesGH(d string, r reglagesGH) error {
 	}
 	if r.Equipe {
 		fmt.Fprintln(t, "equipe=1")
+	}
+	if r.Versions != "" {
+		fmt.Fprintln(t, "versions="+r.Versions)
 	}
 	if r.CleCompte {
 		fmt.Fprintln(t, "cle_compte=1")
@@ -307,12 +315,13 @@ type envoiGH struct {
 // pushes happen, read by the app wherever it runs): the link, the automatic push, the last commit GitHub
 // has and the last push tried.
 type SuiviGitHub struct {
-	Lie     bool     `json:"lie"`
-	Depot   string   `json:"depot,omitempty"`
-	Branche string   `json:"branche,omitempty"`
-	Auto    bool     `json:"auto"`
-	Equipe  bool     `json:"equipe,omitempty"` // Several computers: Start never waits for a request here
-	Envoye  *envoiGH `json:"envoye,omitempty"`
+	Lie     bool       `json:"lie"`
+	Depot   string     `json:"depot,omitempty"`
+	Branche string     `json:"branche,omitempty"`
+	Auto    bool       `json:"auto"`
+	Equipe  bool       `json:"equipe,omitempty"` // Several computers: Start never waits for a request here
+	Envoye  *envoiGH   `json:"envoye,omitempty"`
+	Version *versionGH `json:"version,omitempty"` // the version under way, or the last one (outil_github_version.go)
 	Dernier *struct {
 		Quand    string   `json:"quand"`
 		Resultat string   `json:"resultat"`
@@ -340,6 +349,10 @@ func publierSuiviGH(projet string) {
 		}
 		if b, err := os.ReadFile(d + "/dernier.json"); err == nil {
 			_ = json.Unmarshal(b, &v.Dernier)
+		}
+		if x, ok := lireVersionGH(d); ok && x.CI.Depot == r.Depot {
+			x.CI.Echecs, x.Notes = nil, "" // read with the project's GitHub state (etatGH), not in what the pages poll
+			v.Version = &x
 		}
 		if v.Envoye == nil && v.Dernier != nil && v.Dernier.Resultat == "ok" && v.Dernier.Commit != "" {
 			v.Envoye = &envoiGH{v.Dernier.Quand, v.Dernier.Commit} // pushed before this file existed
@@ -889,6 +902,13 @@ func reglageGH(cle string, args []string, w io.Writer) int {
 	switch cle {
 	case "auto":
 		r.Auto = valeur != "0"
+	case "releases":
+		if r.Versions = valeur; valeur == "never" {
+			r.Versions = ""
+		} else if valeur != "ask" && valeur != "auto" {
+			fmt.Fprintln(w, "Usage: athanor github releases PROJECT never|ask|auto")
+			return 2
+		}
 	case "share":
 		// at once in .git/info/exclude (Claude's next commit already follows it); switched off, what was
 		// shared leaves the index (the files stay in the folder; the next push removes them from GitHub)
@@ -1256,12 +1276,17 @@ func etatGH(args []string, w io.Writer) int {
 		v["auto"], v["compte"], v["lie_le"], v["dernier"] = r.Auto, r.Compte, r.LieLe, dernier
 		v["atelier"] = r.Atelier
 		v["equipe"] = r.Equipe
+		v["versions"] = r.Versions
 		v["cle_compte"] = r.CleCompte
 		if v["connexion"] = r.Connexion; r.Connexion { // the account it pushes with now
 			v["compte"] = firstNonEmpty(lireConnexionGH(r.Compte).Login, r.Compte)
 		}
 		if c, ok := lireCIGH(d); ok && c.Depot == r.Depot {
 			v["ci"] = c // GitHub's CI on the last push, as the pilot last read it (outil_github_ci.go)
+		}
+		if x, ok := lireVersionGH(d); ok && x.CI.Depot == r.Depot {
+			x.CI.Echecs = nil
+			v["version"] = x
 		}
 	} else {
 		v["lie"] = false
@@ -1306,7 +1331,7 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 	}
 	// what the Overview shows of GitHub, after what changes it (push writes it itself)
 	switch args[0] {
-	case "link", "status", "auto", "branch", "share", "unlink", "pull", "save", "pcs-enable":
+	case "link", "status", "auto", "branch", "share", "releases", "unlink", "pull", "save", "pcs-enable":
 		if len(reste) > 0 {
 			defer publierSuiviGH(reste[0])
 		}
@@ -1330,7 +1355,9 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 		return pousserGH(reste, w), true
 	case "published":
 		return publieGH(reste), true
-	case "auto", "branch", "share":
+	case "release": // PROJECT follow | publish (corrected notes on its input) | refuse
+		return versionGHCommande(reste, w), true
+	case "auto", "branch", "share", "releases":
 		code := reglageGH(args[0], reste, w)
 		if code == 0 && args[0] == "share" && argGH(reste, 1) == "1" {
 			partagerEtPousserGH(reste[0], w) // after reglageGH: it holds the lock the push takes

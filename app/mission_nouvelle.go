@@ -50,6 +50,7 @@ type MissionDemande struct {
 	Depot      string            `json:"depot,omitempty"`
 	SansPousse bool              `json:"sans_pousse,omitempty"`
 	Atelier    bool              `json:"atelier,omitempty"`
+	Versions   string            `json:"versions,omitempty"`
 	Reglages   map[string]string `json:"reglages,omitempty"`
 	Groupe     *GroupeDemande    `json:"groupe,omitempty"` // several linked projects (groupe_api.go); the fields above stay empty
 	Index      *int              `json:"index,omitempty"`  // the home conversation's message whose proposal this launches
@@ -320,7 +321,7 @@ func (s *Serveur) lancerMission(d MissionDemande, qui string) (Mission, string, 
 		evenement(&m, "lancee", "existing project: "+p.Nom)
 	} else {
 		a := ActionChat{Type: "projet", Projet: d.Projet, Dossier: d.Dossier, Texte: texteMission(d.Texte, d.Plan), Deploiement: deploiementMission(d),
-			Modes: d.Modes, GitHub: d.GitHub, Depot: d.Depot, SansPousse: d.SansPousse, Atelier: d.Atelier, Reglages: d.Reglages}
+			Modes: d.Modes, GitHub: d.GitHub, Depot: d.Depot, SansPousse: d.SansPousse, Atelier: d.Atelier, Versions: d.Versions, Reglages: d.Reglages}
 		if a.Deploiement != nil {
 			a.Permission = m.Mode
 		}

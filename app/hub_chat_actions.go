@@ -59,6 +59,7 @@ type ActionChat struct {
 	Depot      string            `json:"depot,omitempty"`
 	SansPousse bool              `json:"sans_pousse,omitempty"`
 	Atelier    bool              `json:"atelier,omitempty"`
+	Versions   string            `json:"versions,omitempty"`
 	Reglages   map[string]string `json:"reglages,omitempty"`
 	// M296, serveur: the servers and the vault's API keys of its task (by id, or by name as the assistant writes
 	// them); always the proposal's, never the request's. cle: the vault entries given; serveur_projet: the servers added
@@ -194,7 +195,7 @@ func lireActionChat(texte string) (ActionChat, bool) {
 		if json.Unmarshal(brut(m), &a) != nil {
 			return ActionChat{}, true // a card that says it cannot be read
 		}
-		a.Modes, a.GitHub, a.Depot, a.SansPousse, a.Atelier, a.Reglages = nil, "", "", false, false, nil
+		a.Modes, a.GitHub, a.Depot, a.SansPousse, a.Atelier, a.Versions, a.Reglages = nil, "", "", false, false, "", nil
 		return a, true
 	}
 	// M198: the <agent> and <mcp> cards of the project chat (api_chat.go), here added to the library and to projects
@@ -343,7 +344,7 @@ func (s *Serveur) carteActionChat(a ActionChat) CarteActionChat {
 		if p, ok := s.projetLocalChat(a.Projet); ok && a.Deploiement != nil {
 			sansTexte = true
 			a.Projet, a.Dossier, a.Titre, a.Texte, a.Permission = p.Nom, "", "", "", ""
-			a.Modes, a.GitHub, a.Depot, a.SansPousse, a.Atelier, a.Reglages = nil, "", "", false, false, nil
+			a.Modes, a.GitHub, a.Depot, a.SansPousse, a.Atelier, a.Versions, a.Reglages = nil, "", "", false, false, "", nil
 			c.Quoi, c.Sur = "Set the project's deployment", p.Nom
 			c.Acces = []string{"Writes this project's deployment only: no project is created, no request is added."}
 		} else {
@@ -668,7 +669,7 @@ func reglagesCarteErr(k Kit, a *ActionChat) error {
 		return erreurEntree("Write the repository as OWNER/NAME (e.g. octocat/my-site).")
 	}
 	if a.Depot = depot; a.GitHub == "" {
-		a.SansPousse, a.Atelier = false, false
+		a.SansPousse, a.Atelier, a.Versions = false, false, ""
 	}
 	a.Reglages = maps.Clone(a.Reglages)
 	delete(a.Reglages, "permission")
@@ -814,7 +815,7 @@ func (s *Serveur) creerProjetCarte(a ActionChat, qui string) (p Projet, cree boo
 		}
 	}
 	if err == nil && a.GitHub != "" {
-		err = githubProjet(s, p, ProjetCarte{Nom: p.Nom, GitHub: a.GitHub, Depot: a.Depot, SansPousse: a.SansPousse, Atelier: a.Atelier})
+		err = githubProjet(s, p, ProjetCarte{Nom: p.Nom, GitHub: a.GitHub, Depot: a.Depot, SansPousse: a.SansPousse, Atelier: a.Atelier, Versions: a.Versions})
 	}
 	return p, true, err
 }

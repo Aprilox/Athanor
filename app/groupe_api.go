@@ -28,8 +28,9 @@ type GroupeDemande struct {
 	Modes    *ModesCarte       `json:"modes,omitempty"`
 	Reglages map[string]string `json:"reglages,omitempty"`
 	// Manage › GitHub's two boxes, for its new projects
-	SansPousse bool `json:"sans_pousse,omitempty"`
-	Atelier    bool `json:"atelier,omitempty"`
+	SansPousse bool   `json:"sans_pousse,omitempty"`
+	Atelier    bool   `json:"atelier,omitempty"`
+	Versions   string `json:"versions,omitempty"`
 }
 
 const maxVouluProjet = 10000 // what the owner writes of one project
@@ -49,7 +50,7 @@ func (s *Serveur) lignesGroupe(g *Groupe, l []ProjetGroupe, id string) ([]Projet
 	r := []ProjetGroupe{}
 	for _, x := range l {
 		p := ProjetGroupe{Nom: strings.TrimSpace(x.Nom), Voulu: s.masquerSecrets(strings.TrimSpace(x.Voulu)), Etat: "a_creer", Dossier: strings.TrimSpace(x.Dossier),
-			GitHub: x.GitHub, Depot: x.Depot, SansPousse: x.SansPousse, Atelier: x.Atelier, Modes: x.Modes, Reglages: x.Reglages}
+			GitHub: x.GitHub, Depot: x.Depot, SansPousse: x.SansPousse, Atelier: x.Atelier, Versions: x.Versions, Modes: x.Modes, Reglages: x.Reglages}
 		if slices.ContainsFunc(r, func(y ProjetGroupe) bool { return strings.EqualFold(y.Nom, p.Nom) }) {
 			return nil, erreurEntreeArgs{"“{0}” is there twice.", []string{p.Nom}}
 		}
@@ -64,12 +65,12 @@ func (s *Serveur) lignesGroupe(g *Groupe, l []ProjetGroupe, id string) ([]Projet
 			r = append(r, ProjetGroupe{Nom: pr.Nom, Voulu: p.Voulu, Role: p.Role, Etat: "a_creer"})
 			continue
 		}
-		a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: "-", Modes: p.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Atelier: p.Atelier, Reglages: p.Reglages}
+		a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: "-", Modes: p.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Atelier: p.Atelier, Versions: p.Versions, Reglages: p.Reglages}
 		c := s.carteActionChat(a)
 		if c.Erreur != "" {
 			return nil, erreurEntreeArgs{"“{0}”: {1}", []string{p.Nom, c.Erreur}}
 		}
-		p.Depot, p.SansPousse, p.Atelier, p.Reglages = c.Depot, c.SansPousse, c.Atelier, c.Reglages
+		p.Depot, p.SansPousse, p.Atelier, p.Versions, p.Reglages = c.Depot, c.SansPousse, c.Atelier, c.Versions, c.Reglages
 		r = append(r, p)
 	}
 	return r, nil
@@ -106,7 +107,7 @@ func (s *Serveur) lancerGroupe(d MissionDemande, qui string) (Mission, string, [
 		return Mission{}, "", nil, err
 	}
 	g := &Groupe{Nom: d.Groupe.Nom, Dossier: d.Groupe.Dossier, Etat: "decoupage", Chefs: bornerChefs(d.Groupe.Chefs), Autonome: d.Groupe.Autonome, Modes: d.Groupe.Modes, Reglages: d.Groupe.Reglages,
-		SansPousse: d.Groupe.SansPousse, Atelier: d.Groupe.Atelier}
+		SansPousse: d.Groupe.SansPousse, Atelier: d.Groupe.Atelier, Versions: d.Groupe.Versions}
 	if d.Groupe.Arret != "" { // saved only: Launch starts it
 		g.Arret = "pause"
 	}
@@ -180,7 +181,7 @@ func (s *Serveur) modifierDemandeGroupe(id string, d MissionDemande, qui string)
 			g.noterMessage(MessageGroupe{De: "vous", A: "chef", Genre: "demande", Texte: "The owner changed the goal (above): send each project what it must add or change, and nothing to the others."})
 		}
 		g.Nom, g.Chefs, g.Autonome, g.Modes, g.Reglages = d.Groupe.Nom, bornerChefs(d.Groupe.Chefs), d.Groupe.Autonome, d.Groupe.Modes, d.Groupe.Reglages
-		g.SansPousse, g.Atelier = d.Groupe.SansPousse, d.Groupe.Atelier
+		g.SansPousse, g.Atelier, g.Versions = d.Groupe.SansPousse, d.Groupe.Atelier, d.Groupe.Versions
 		evenement(m, "modifiee", "group")
 		return nil
 	})
@@ -204,7 +205,7 @@ func (s *Serveur) modifierDemandeGroupe(id string, d MissionDemande, qui string)
 func (g *Groupe) regler(l []ProjetGroupe) {
 	for _, v := range l {
 		if p := g.projet(v.Nom); p != nil {
-			p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Atelier, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Atelier, v.Modes, v.Reglages
+			p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Atelier, p.Versions, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Atelier, v.Versions, v.Modes, v.Reglages
 		}
 	}
 }

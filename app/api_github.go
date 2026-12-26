@@ -37,6 +37,8 @@ type GitHubVue struct {
 	Dernier     json.RawMessage `json:"dernier,omitempty"`
 	Atelier     bool            `json:"atelier"`              // the workshop shared on GitHub
 	Equipe      bool            `json:"equipe"`               // several computers (pcs.go)
+	Versions    string          `json:"versions"`             // its releases: "" none, ask, auto
+	Version     *versionGH      `json:"version,omitempty"`    // the one under way, or the last one
 	CleCompte   bool            `json:"cle_compte,omitempty"` // the key is on the user's account (a collaborator, 2.37)
 	Connexion   bool            `json:"connexion,omitempty"`  // the project uses this computer's connection to GitHub
 	ConnexionPC ConnexionGH     `json:"connexion_pc"`         // this computer's connection, whatever the project
@@ -282,6 +284,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		Email       string `json:"email"`
 		SansCo      bool   `json:"sans_coauteur"`
 		Equipe      bool   `json:"equipe"`
+		Versions    string `json:"versions"`
 		WorkflowsOK bool   `json:"workflows_ok"` // the user said yes to a repository with GitHub Actions workflows
 	}
 	if err := lireCorps(r, &c); err != nil {
@@ -319,6 +322,9 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadGateway, raisonPoussee(out))
 				return
 			}
+			if res.Resultat == "lie" || res.Resultat == "lie-sans-equipe" {
+				_ = s.reglerVersions(p, c.Versions)
+			}
 			gh, _ := s.etatGitHub(p)
 			s.ecrireJSON(w, map[string]any{"lie_compte": res, "github": gh})
 			return
@@ -347,6 +353,7 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadGateway, firstNonEmpty(derniereLigneTexte(out), "GitHub: unreadable answer from WSL"))
 				return
 			}
+			_ = s.reglerVersions(p, c.Versions)
 			s.ecrireJSON(w, map[string]any{"cree": gh.Depot, "github": gh})
 			return
 		}
@@ -460,6 +467,26 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.msg(w, "Saved.")
+	case "versions": // its releases on GitHub (outil_github_version.go)
+		if c.Versions != "ask" && c.Versions != "auto" {
+			c.Versions = "never"
+		}
+		if _, err := s.executerGitHub(p, 2*time.Minute, "releases", c.Versions); err != nil {
+			s.erreur(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		s.msg(w, "Saved: the pilot follows it from its next cycle.")
+	case "publier_version", "refuser_version":
+		publier := c.Action == "publier_version"
+		if out, err := s.deciderVersion(p, publier, c.Valeur); err != nil {
+			s.erreur(w, http.StatusConflict, firstNonEmpty(derniereLigneTexte(out), err.Error()))
+			return
+		}
+		if publier {
+			go s.suivreVersionFond(p)
+		}
+		v, _ := s.etatGitHub(p)
+		s.ecrireJSON(w, map[string]any{"github": v})
 	case "atelier": // the workshop shared on GitHub, or not
 		a := "0"
 		if c.Atelier {

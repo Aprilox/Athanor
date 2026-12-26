@@ -1,0 +1,353 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// bancVersion: a project pushed to a fake GitHub that keeps its tags and releases; no real account, no network.
+type bancVersion struct {
+	t             *testing.T
+	projet, d     string
+	runs          string            // the workflow runs GitHub answers
+	tags          map[string]string // tag -> commit
+	releases      map[string]map[string]any
+	refus, appels int
+}
+
+func nouveauBancVersion(t *testing.T, choix string) *bancVersion {
+	t.Helper()
+	t.Setenv("ATHANOR_GITHUB_DIR", filepath.Join(t.TempDir(), "github"))
+	b := &bancVersion{t: t, projet: t.TempDir(), tags: map[string]string{}, releases: map[string]map[string]any{}, runs: `{"workflow_runs":[]}`}
+	srv := httptest.NewServer(http.HandlerFunc(b.repondre))
+	ancien := githubAPI
+	githubAPI = srv.URL
+	t.Cleanup(func() { githubAPI = ancien; srv.Close() })
+	if err := os.MkdirAll(dossierConnexionGH(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ecrireFichier(t, fichierAccesGH(), `{"jeton":"temoin_`+strings.Repeat("a", 30)+`","login":"moi","le":"x"}`, 0o600)
+	b.git("init", "-q")
+	b.git("config", "user.name", "t")
+	b.git("config", "user.email", "t@example.invalid")
+	b.git("config", "commit.gpgsign", "false")
+	if err := os.MkdirAll(filepath.Join(b.projet, ".athanor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.projet, _ = cheminProjetGH(b.projet)
+	b.d = dossierGH(b.projet)
+	if err := os.MkdirAll(b.d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ecrireReglagesGH(b.d, reglagesGH{Depot: "moi/app", Branche: "main", Auto: true, Connexion: true, Versions: choix}); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (b *bancVersion) git(args ...string) string {
+	b.t.Helper()
+	out, err := gitSortie(b.projet, args...)
+	if err != nil {
+		b.t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return strings.TrimSpace(out)
+}
+
+// pousser: a commit with these files, on the fake GitHub.
+func (b *bancVersion) pousser(etatCI string, fichiers map[string]string) string {
+	b.t.Helper()
+	b.appels++
+	ecrireFichier(b.t, filepath.Join(b.projet, "a.txt"), fmt.Sprint(b.appels), 0o644)
+	for f, c := range fichiers {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(b.projet, f)), 0o755)
+		ecrireFichier(b.t, filepath.Join(b.projet, f), c, 0o644)
+	}
+	b.git("add", "-A", "--", ":!.athanor")
+	b.git("commit", "-q", "-m", "x")
+	sha := b.git("rev-parse", "HEAD")
+	ecrireCIGH(b.d, ciGH{Sha: sha, Depot: "moi/app", Pousse: "2026-01-01T00:00:00Z", Etat: etatCI})
+	return sha
+}
+
+func (b *bancVersion) demander(version, notes string) {
+	ecrireFichier(b.t, filepath.Join(b.projet, ".athanor", fichierVersion), "version: "+version+"\n\n"+notes+"\n", 0o644)
+}
+
+func (b *bancVersion) suivre(etat string) versionGH {
+	b.t.Helper()
+	v, _ := suivreVersionGH(b.projet)
+	if v.Etat != etat {
+		b.t.Fatalf("state %q (%s), want %q: %+v", v.Etat, v.Raison, etat, v)
+	}
+	return v
+}
+
+func (b *bancVersion) a(f string) bool { return existeGH(filepath.Join(b.projet, ".athanor", f)) }
+
+func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
+	if b.refus != 0 && r.Method != "GET" {
+		w.WriteHeader(b.refus)
+		return
+	}
+	var corps map[string]any
+	c, _ := io.ReadAll(r.Body)
+	_ = json.Unmarshal(c, &corps)
+	p := strings.TrimPrefix(r.URL.Path, "/repos/moi/app")
+	switch {
+	case p == "/actions/runs":
+		fmt.Fprint(w, b.runs)
+	case strings.HasSuffix(p, "/jobs"):
+		fmt.Fprint(w, `{"jobs":[{"id":1,"name":"Build","conclusion":"failure","steps":[{"name":"Pack","conclusion":"failure"}]}]}`)
+	case p == "/git/matching-refs/tags/":
+		l := []map[string]any{}
+		for n, s := range b.tags {
+			l = append(l, map[string]any{"ref": "refs/tags/" + n, "object": map[string]string{"sha": s}})
+		}
+		_ = json.NewEncoder(w).Encode(l)
+	case p == "/git/refs" && r.Method == "POST":
+		b.tags[strings.TrimPrefix(corps["ref"].(string), "refs/tags/")] = corps["sha"].(string)
+		w.WriteHeader(201)
+	case strings.HasPrefix(p, "/git/refs/tags/") && r.Method == "DELETE":
+		delete(b.tags, strings.TrimPrefix(p, "/git/refs/tags/"))
+		w.WriteHeader(204)
+	case strings.HasPrefix(p, "/releases/tags/"):
+		if x, ok := b.releases[strings.TrimPrefix(p, "/releases/tags/")]; ok {
+			_ = json.NewEncoder(w).Encode(x)
+			return
+		}
+		http.NotFound(w, r)
+	case p == "/releases" && r.Method == "POST":
+		tag := corps["tag_name"].(string)
+		b.tags[tag] = corps["target_commitish"].(string)
+		corps["html_url"], corps["id"] = "https://github.com/moi/app/releases/tag/"+tag, 1
+		b.releases[tag] = corps
+		w.WriteHeader(201)
+		_ = json.NewEncoder(w).Encode(corps)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// TestVersionAutomatique: prepared by Claude, published once pushed and checked; the next number, never the same one.
+func TestVersionAutomatique(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	b.pousser("ok", nil)
+	b.git("commit", "-q", "--allow-empty", "-m", "not pushed yet")
+	b.demander("0.1.0", "First version.")
+	if v, _ := suivreVersionGH(b.projet); v.Etat != "" || !b.a(fichierVersion) {
+		t.Fatalf("taken before its commit is on GitHub: %+v", v)
+	}
+	sha := b.pousser("en_cours", nil)
+	b.runs = `{"workflow_runs":[{"id":7,"name":"CI","status":"in_progress"}]}`
+	b.suivre("ci")
+	if len(b.tags) != 0 || b.a(fichierVersion) {
+		t.Fatal("published before the CI, or the request left there")
+	}
+	b.runs = `{"workflow_runs":[{"id":7,"name":"CI","status":"completed","conclusion":"success"}]}`
+	v := b.suivre("publiee")
+	r := b.releases["v0.1.0"]
+	if b.tags["v0.1.0"] != sha || r["body"] != "First version." || r["prerelease"] != true || v.URL == "" || v.Derniere != "0.1.0" {
+		t.Fatalf("release: %+v, version %+v", r, v)
+	}
+	if !strings.Contains(consigneVersions(b.projet), "Last version published: 0.1.0") {
+		t.Fatal("the pilot is not told the last number")
+	}
+
+	// the same number again, then a number under it: refused, back to Claude with the reason; then the next one
+	for _, n := range []string{"0.1.0", "0.0.9"} {
+		b.pousser("aucune", nil)
+		b.demander(n, "Again.")
+		b.suivre("echec")
+		if c, _ := os.ReadFile(filepath.Join(b.projet, ".athanor", fichierVersionKO)); !strings.Contains(string(c), "already published") {
+			t.Fatalf("the reason: %s", c)
+		}
+	}
+	b.pousser("aucune", nil)
+	b.demander("1.0.0", "Delivered.")
+	if b.suivre("publiee"); b.releases["v1.0.0"]["prerelease"] != false || b.a(fichierVersionKO) {
+		t.Fatal("1.0.0 is a full release, and what failed before is closed")
+	}
+}
+
+// TestVersionDemandee: the owner publishes with the notes they corrected, or refuses; no credit, no access: they decide.
+func TestVersionDemandee(t *testing.T) {
+	b := nouveauBancVersion(t, "ask")
+	b.pousser("ok", nil)
+	b.demander("0.1.0", "Written by Claude.")
+	b.suivre("attente")
+	b.suivre("attente")
+	if len(b.releases) != 0 {
+		t.Fatal("published without the owner")
+	}
+	if a := attenteVersion(&versionGH{Version: "0.1.0", Etat: "attente"}); a == nil || a.Page != "#livraison" {
+		t.Fatal("the bell does not say it waits")
+	}
+	if err := deciderVersionGH(b.projet, true, "token = ghp_"+strings.Repeat("a1B2", 9)); err == nil {
+		t.Fatal("a secret in the notes was accepted")
+	}
+	if err := deciderVersionGH(b.projet, true, "Corrected."); err != nil {
+		t.Fatal(err)
+	}
+	if b.suivre("publiee"); b.releases["v0.1.0"]["body"] != "Corrected." {
+		t.Fatalf("notes: %v", b.releases["v0.1.0"])
+	}
+
+	b.pousser("ok", nil)
+	b.demander("0.2.0", "x")
+	b.suivre("attente")
+	if err := deciderVersionGH(b.projet, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if b.suivre("refusee"); len(b.releases) != 1 || deciderVersionGH(b.projet, true, "") == nil {
+		t.Fatal("a refused version came out")
+	}
+
+	// automatic, but GitHub started no check (no credit), then no right to write: the owner is asked
+	r, _ := lireReglagesGH(b.d)
+	r.Versions = "auto"
+	_ = ecrireReglagesGH(b.d, r)
+	b.pousser("refus", nil)
+	b.demander("0.3.0", "x")
+	if v := b.suivre("attente"); v.Raison != "credit" {
+		t.Fatalf("%+v", v)
+	}
+	_ = deciderVersionGH(b.projet, true, "")
+	b.refus = 403
+	if v := b.suivre("attente"); v.Raison != "acces" || v.Accord {
+		t.Fatalf("%+v", v)
+	}
+	b.refus = 503 // GitHub down: the owner's yes is kept, tried again
+	_ = deciderVersionGH(b.projet, true, "")
+	if v := b.suivre("attente"); !v.Accord {
+		t.Fatalf("%+v", v)
+	}
+	b.refus = 0
+	b.suivre("publiee")
+}
+
+// TestVersionConstruite: a workflow of the tag builds first; it fails: the tag goes, Claude corrects, the same number
+// again; three times in a row: the owner. A release already public is never replaced.
+func TestVersionConstruite(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	const wf = "on:\n  push:\n    tags: ['v*']\n"
+	run := func(tag, fin string) {
+		b.runs = `{"workflow_runs":[{"id":1,"name":"CI","status":"completed","conclusion":"success","head_branch":"main"},{"id":7,"name":"Release","status":"completed","conclusion":"` + fin + `","head_branch":"` + tag + `"}]}`
+	}
+	for i := 1; i <= maxEchecsVersion; i++ {
+		b.pousser("ok", map[string]string{".github/workflows/release.yml": wf})
+		b.demander("0.1.0", "x")
+		b.runs = `{"workflow_runs":[{"id":7,"name":"Release","status":"queued","head_branch":"v0.1.0"}]}`
+		if b.suivre("construction"); b.tags["v0.1.0"] == "" || len(b.releases) != 0 {
+			t.Fatal("the tag first, the release only once it is built")
+		}
+		run("v0.1.0", "failure")
+		if i < maxEchecsVersion {
+			b.suivre("echec")
+			c, _ := os.ReadFile(filepath.Join(b.projet, ".athanor", fichierVersionKO))
+			if !strings.Contains(string(c), "Failed step: Pack") {
+				t.Fatalf("Claude is not told what failed: %s", c)
+			}
+			_ = os.Remove(filepath.Join(b.projet, ".athanor", fichierVersionKO))
+		} else if v := b.suivre("arret"); v.Raison != "echecs" || b.a(fichierVersionKO) {
+			t.Fatalf("%+v", v)
+		}
+		if len(b.tags) != 0 {
+			t.Fatal("the tag of a failed build stays")
+		}
+	}
+	if err := deciderVersionGH(b.projet, true, ""); err != nil || !b.a(fichierVersionKO) {
+		t.Fatalf("Try again does not go back to Claude: %v", err)
+	}
+	b.pousser("ok", nil)
+	b.demander("0.1.0", "Built.")
+	run("v0.1.0", "success")
+	if b.suivre("publiee"); b.releases["v0.1.0"]["body"] != "Built." {
+		t.Fatal("not published after its build")
+	}
+	// its workflow published, then failed: the version stays, the next number corrects it
+	b.pousser("ok", nil)
+	b.demander("0.2.0", "x")
+	run("v0.2.0", "failure")
+	b.releases["v0.2.0"] = map[string]any{"id": 2, "html_url": "u", "body": "x"}
+	if v := b.suivre("echec"); v.Derniere != "0.2.0" || b.tags["v0.2.0"] == "" {
+		t.Fatalf("%+v %v", v, b.tags)
+	}
+}
+
+// TestConsigneVersions: what the pilot is told follows the setting at each cycle: versions, none, nothing when unlinked.
+func TestConsigneVersions(t *testing.T) {
+	b := nouveauBancVersion(t, "")
+	if c := consigneVersions(b.projet); !strings.Contains(c, "wants no versions") {
+		t.Fatalf("off: %q", c)
+	}
+	b.pousser("ok", nil)
+	b.demander("0.1.0", "Asked in a note.")
+	b.suivre("attente") // off, but asked for: the owner confirms it
+	var w strings.Builder
+	if reglageGH("releases", []string{b.projet, "auto"}, &w) != 0 || !strings.Contains(consigneVersions(b.projet), "publishes versions") {
+		t.Fatal("on: the pilot is not told")
+	}
+	if reglageGH("releases", []string{b.projet, "often"}, &w) != 2 || reglageGH("releases", []string{b.projet, "never"}, &w) != 0 {
+		t.Fatal("setting")
+	}
+	if r, _ := lireReglagesGH(b.d); r.Versions != "" {
+		t.Fatal("never")
+	}
+	_ = os.Remove(b.d + "/reglages")
+	if consigneVersions(b.projet) != "" {
+		t.Fatal("not linked")
+	}
+}
+
+// TestVersionDue: a stage or a delivery without its version is said once, never in a loop.
+func TestVersionDue(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	b.pousser("ok", nil)
+	p := &pilote{projet: b.projet, etat: filepath.Join(b.projet, ".athanor"), prive: t.TempDir()}
+	plan := func(s string) { ecrireFichier(t, filepath.Join(p.etat, "PLAN.md"), "- [x] M1: a\n"+s, 0o644) }
+	plan("- [ ] S2: Stage 2/3 — b. Goal: c\n- [ ] S3: Stage 3/3 — d. Goal: e\n")
+	if p.versionDue(false) || p.versionDue(false) {
+		t.Fatal("due in the first stage")
+	}
+	plan("- [x] S2: Stage 2/3 — b. Goal: c\n- [ ] M2: f\n- [ ] S3: Stage 3/3 — d. Goal: e\n")
+	if !p.versionDue(false) || !b.a(fichierVersionDu) || p.versionDue(false) {
+		t.Fatal("the stage that ended has no version, said once")
+	}
+	n := 0
+	for i := 0; i < 5; i++ {
+		if p.versionDue(true) {
+			n++
+		}
+		b.pousser("ok", nil)
+	}
+	if n != maxRappelsVersion {
+		t.Fatalf("a delivery reopened %d times", n)
+	}
+}
+
+func TestVersionSuperieure(t *testing.T) {
+	for _, x := range []struct {
+		a, b string
+		oui  bool
+	}{{"1.0.0", "0.9.9", true}, {"0.10.0", "0.9.0", true}, {"1.0.0", "1.0.0-rc.1", true}, {"1.0.0-rc.1", "1.0.0", false}, {"1.0.0", "1.0.0", false}} {
+		if versionSuperieure(x.a, x.b) != x.oui {
+			t.Errorf("%s > %s", x.a, x.b)
+		}
+	}
+	for _, x := range []string{"0.1.0\n", "version: 1.2\n\nx", "version: 1.2.3\n", "hello\n\nx"} {
+		if _, _, err := lireDemandeVersion(x); err == nil {
+			t.Errorf("accepted: %q", x)
+		}
+	}
+	if v, n, err := lireDemandeVersion("**Version: v1.2.3**\r\n\r\n- a\r\n- b\r\n"); err != nil || v != "1.2.3" || n != "- a\n- b" {
+		t.Errorf("%q %q %v", v, n, err)
+	}
+}

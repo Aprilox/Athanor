@@ -27,6 +27,7 @@ type Reouverture struct {
 	Plan     int      `json:"plan,omitempty"`     // unticked milestones added to the plan
 	Reponses int      `json:"reponses,omitempty"` // answered tasks of For you
 	CI       bool     `json:"ci,omitempty"`       // GitHub's CI failed on the delivered commit (3.5.2)
+	Version  bool     `json:"version,omitempty"`  // its version failed, or was not prepared (5.1.0)
 }
 
 // DepuisLivraison: what was done between the previous delivery and this one (a list, not a diff).
@@ -143,6 +144,7 @@ func noterReouverture(dossier string, r Reouverture) {
 	a.Plan += r.Plan
 	a.Reponses += r.Reponses
 	a.CI = a.CI || r.CI
+	a.Version = a.Version || r.Version
 	if os.MkdirAll(dossierLivraisons(dossier), 0o755) != nil {
 		return
 	}
