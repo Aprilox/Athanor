@@ -564,7 +564,8 @@ func noteVersions(texte string) bool {
 // suivreVersion: at a cycle's start, one step of the version under way, said in the log.
 func (p *pilote) suivreVersion() string {
 	v, change := suivreVersionGH(p.projet)
-	if change {
+	if dit := v.Sha + v.Version + v.Etat; change && dit != p.versionDite { // said once, however many times GitHub is asked
+		p.versionDite = dit
 		switch v.Etat {
 		case "ci":
 			p.log("Version " + v.Version + ": prepared, GitHub's CI checks its commit first.")

@@ -61,6 +61,7 @@ type pilote struct {
 	secondsPerMinute                                                    int
 	reouvertures                                                        int      // a delivered project reopened by this run (livraison.go)
 	versionRappels                                                      int      // deliveries reopened for a version nobody prepared (outil_github_version.go)
+	versionDite                                                         string   // the version state last said in the log
 	notesLues                                                           []string // the notes this cycle reads (remarques.go)
 	notesPlan                                                           string   // the plan before it
 	notesCadrage                                                        bool
