@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +24,9 @@ const (
 	dossierGroupe  = "group"
 	delaiCopie     = 10 * time.Minute // shortcut: a whole copy at each refresh; a mirror clone if large repositories make it slow
 	maxTexteGroupe = 24 << 10         // GROUP.md, as given to a cycle
+	communsGroupe  = dossierGroupe + "/files"
+	maxCommuns     = 60
+	octetsCommuns  = 20 << 20 // all together
 )
 
 func cheminCopie(nom string) string { return ".athanor/" + dossierGroupe + "/projects/" + nom }
@@ -36,6 +41,9 @@ func (s *Serveur) texteGroupe(m Mission, nom string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Your group: linked projects\n\nThis project is one of the linked projects of \"%s\". Each has its own repository, plan and lead; a principal lead keeps the common contract and decides. You are the lead of **%s** only.\n\n", g.Nom, moi.Nom)
 	fmt.Fprintf(&b, "- **The common contract** (version %d): `.athanor/group/CONTRACT.md`. Read it before you touch anything another project sees. It wins over your own ideas: what crosses to another project is exactly what it says, never a guess.\n", g.Version)
+	if l := s.fichiersCommuns(g); len(l) > 0 {
+		b.WriteString("- **The owner's files for the whole group** (logos, documents…): `.athanor/" + communsGroupe + "/`, which holds " + listeFichiers(l) + ". Copy the ones you need into your project: never depend on that path.\n")
+	}
 	b.WriteString("- **Build against the contract, do not wait for the others.** A part that is not there yet: a small stand-in that answers as the contract says, in your tests.\n" +
 		"- **You change this project only.** The copies below are read only and hold each project's last commit: never edit them, never make your project depend on their path, and keep your test, lint and build tools out of `.athanor` when they scan hidden folders.\n" +
 		"- **A FINISHED project is the reference:** adapt to what it really does (its sheet, its code) rather than ask it to change.\n" +
@@ -81,11 +89,90 @@ func (s *Serveur) texteGroupe(m Mission, nom string) string {
 	return b.String()
 }
 
+func listeFichiers(l []string) string {
+	return "`" + strings.ReplaceAll(strings.Join(l, "`, `"), "\n", " ") + "`"
+}
+
 func jourDe(t string) string { return t[:min(10, len(t))] }
 
 func recent(t string) bool {
 	q, err := time.Parse(time.RFC3339, t)
 	return err == nil && time.Since(q) < 3*24*time.Hour
+}
+
+// fichiersCommuns: what the owner put in the group's folder for its projects (logos, documents), by their path in it:
+// never a hidden file, a secret, a link, nor what belongs to a project.
+func (s *Serveur) fichiersCommuns(g *Groupe) []string {
+	if g.Dossier == "" || dossierInterdit(g.Dossier, s.kitCourant().Racine) != "" || existeP(filepath.Join(g.Dossier, ".git")) {
+		return nil
+	}
+	var l []string
+	var total int64
+	_ = filepath.WalkDir(g.Dossier, func(c string, e fs.DirEntry, err error) error {
+		if err != nil || c == g.Dossier {
+			return nil // a folder that cannot be read is left out
+		}
+		nom := strings.ToLower(e.Name())
+		if e.IsDir() {
+			deProjet := slices.ContainsFunc(g.Projets, func(p ProjetGroupe) bool {
+				return strings.EqualFold(cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), c)
+			})
+			if nom[0] == '.' || nom == "node_modules" || deProjet || existeP(filepath.Join(c, ".git")) || existeP(filepath.Join(c, ".athanor")) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		i, err := e.Info()
+		if err != nil || !e.Type().IsRegular() || nom[0] == '.' || nomSecret(nom) || total+i.Size() > octetsCommuns {
+			return nil
+		}
+		if len(l) == maxCommuns {
+			return fs.SkipAll
+		}
+		if rel, err := filepath.Rel(g.Dossier, c); err == nil {
+			total += i.Size()
+			l = append(l, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return l
+}
+
+// copierCommuns: those files in the workshop r, when they changed; the ones taken away go.
+func copierCommuns(r *os.Root, dossier string, l []string) error {
+	_ = fs.WalkDir(r.FS(), communsGroupe, func(c string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() && !slices.Contains(l, strings.TrimPrefix(c, communsGroupe+"/")) {
+			_ = r.Remove(c)
+		}
+		return nil
+	})
+	if len(l) == 0 {
+		return nil
+	}
+	source, err := os.OpenRoot(dossier)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	var erreurs []error
+	for _, f := range l {
+		cible := communsGroupe + "/" + f
+		i, err := source.Stat(f)
+		if err != nil {
+			continue // gone meanwhile
+		}
+		if j, err := r.Stat(cible); err == nil && j.Size() == i.Size() && !j.ModTime().Before(i.ModTime()) {
+			continue
+		}
+		b, err := source.ReadFile(f)
+		if err == nil {
+			if err = r.MkdirAll(path.Dir(cible), 0o755); err == nil {
+				err = r.WriteFile(cible, b, 0o644)
+			}
+		}
+		erreurs = append(erreurs, err)
+	}
+	return errors.Join(erreurs...)
 }
 
 // ecrireSiChange: nom in the workshop, only when its content differs.
@@ -99,6 +186,9 @@ func ecrireSiChange(r *os.Root, nom, texte string) error {
 // ecrireFichiersGroupe: every linked project's files brought up to date.
 func (s *Serveur) ecrireFichiersGroupe(m Mission) {
 	g := m.Groupe
+	if err := s.ecrireDossierGroupe(m, false); err != nil {
+		fmt.Fprintln(os.Stderr, "multi-project folder:", err)
+	}
 	for _, p := range g.Projets {
 		pr, ok := s.projetLocalChat(p.Nom)
 		if p.Etat != "lie" || !ok || !pr.Existe() {
@@ -126,6 +216,9 @@ func (s *Serveur) ecrireFichiersProjet(m Mission, pr Projet) error {
 	contrat := fmt.Sprintf("# Common contract of \"%s\" (version %d)\n\nKept by the principal lead: ask for a change with `groupe_message` (genre `demande`), never edit it here.\n\n%s\n", g.Nom, g.Version, g.Contrat)
 	if err := errors.Join(ecrireSiChange(r, dossierGroupe+"/CONTRACT.md", contrat), ecrireSiChange(r, dossierGroupe+"/GROUP.md", couper(s.texteGroupe(m, pr.Nom), maxTexteGroupe))); err != nil {
 		return err
+	}
+	if err := copierCommuns(r, g.Dossier, s.fichiersCommuns(g)); err != nil {
+		fmt.Fprintln(os.Stderr, "multi-project files:", pr.Nom+":", err)
 	}
 	attendus := map[string]bool{}
 	for _, p := range g.Projets {

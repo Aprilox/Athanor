@@ -76,6 +76,13 @@ func noterDemarrage(projet string, t time.Time) {
 
 // groupesFond (main.go).
 func (s *Serveur) groupesFond() {
+	restes, _ := filepath.Glob(filepath.Join(s.kitCourant().Journaux(), ".group-*.txt"))
+	dossiers, _ := filepath.Glob(filepath.Join(os.TempDir(), "athanor-group-*"))
+	for _, f := range append(restes, dossiers...) { // what the sessions stopped or left behind had written
+		if i, err := os.Stat(f); err == nil && time.Since(i.ModTime()) > 2*dureePrincipal {
+			_ = os.RemoveAll(f)
+		}
+	}
 	for range time.Tick(10 * time.Second) {
 		s.avancerGroupes()
 	}
@@ -162,7 +169,11 @@ func (s *Serveur) avancerGroupe(id string) {
 	if err != nil || m.Groupe == nil {
 		return
 	}
-	enVol(id+"/fichiers", func() { s.ecrireFichiersGroupe(m) })
+	enVol(id+"/fichiers", func() {
+		if x, err := lireMission(id); err == nil { // not deleted meanwhile
+			s.ecrireFichiersGroupe(x)
+		}
+	})
 	if m.Groupe.Arret != "" || s.coffre != nil && s.coffre.Urgence() != "" {
 		return
 	}
@@ -599,7 +610,7 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	if sorte == "" {
 		m, err := modifierGroupe(id, func(m *Mission) error {
 			g := m.Groupe
-			g.Arret, g.Prochain, g.Echecs = "", "", 0
+			g.Arret, g.Prochain, g.Echecs, g.Erreur = "", "", 0, ""
 			for i := range g.Projets {
 				if g.Projets[i].ParGroupe {
 					pauserProjet(g.Projets[i].Nom, false)
@@ -618,6 +629,7 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	var arreter []Projet
 	if _, err := modifierGroupe(id, func(m *Mission) error {
 		m.Groupe.Arret = sorte // first: nothing starts while the leads end
+		m.Groupe.Tour++
 		relais := lireRelais()
 		for i := range m.Groupe.Projets {
 			p := &m.Groupe.Projets[i]
@@ -630,6 +642,7 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	}); err != nil {
 		return err
 	}
+	arreterPrincipal(id)
 	erreurs := make([]error, len(arreter))
 	var attente sync.WaitGroup
 	for i, pr := range arreter {

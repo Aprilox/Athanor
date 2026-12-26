@@ -115,6 +115,8 @@ func cleQuotaProjet(cle string) (fenetre, id string, ok bool) {
 	return fenetre, id, quota && fenetresRegles[fenetre] && (!avecID || reIDConnexion.MatchString(id))
 }
 
+func estQuotaProjet(cle string) bool { _, _, ok := cleQuotaProjet(cle); return ok }
+
 // appliquerRegle: a limit given as "N:action" (or "0", no limit) put in place of the window's in r.
 func appliquerRegle(r map[string]regleSeuil, fenetre, v string) {
 	seuil, action, _ := strings.Cut(v, ":")

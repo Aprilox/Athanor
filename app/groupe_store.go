@@ -44,6 +44,7 @@ type Groupe struct {
 	Echecs   int    `json:"echecs,omitempty"`
 	Prochain string `json:"prochain,omitempty"`
 	Remarque string `json:"remarque,omitempty"` // the owner's, on a cut they want made again
+	Tour     int    `json:"tour,omitempty"`     // one more each time what is asked of the principal lead is stopped or replaced: a late answer is dropped
 	// the whole test: the project that runs it, its result ("" while it runs | ok | echec), how many failed or
 	// ended without a result in a row, and the deliveries the last good one was made on (project → fingerprint)
 	Testeur  string            `json:"testeur,omitempty"`

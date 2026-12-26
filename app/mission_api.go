@@ -113,11 +113,14 @@ func (s *Serveur) avancementVoie(v *VoieMission, p Projet, jalon string) {
 
 // apiMissions: GET /api/missions, every mission, the newest first, its project and server as they are now.
 func (s *Serveur) apiMissions(w http.ResponseWriter, _ *http.Request) {
-	l := []VueMission{}
+	l, directs := []VueMission{}, map[string]*DirectPrincipal{} // directs: apart, the page is not drawn again for them
 	for _, m := range lireMissions() {
 		l = append(l, s.vueMission(m))
+		if d := s.vueDirect(m.ID); d != nil {
+			directs[m.ID] = d
+		}
 	}
-	s.ecrireJSON(w, map[string]any{"missions": l, "reglages": vueReglagesProjet("")}) // reglages: a new project's defaults, for the form
+	s.ecrireJSON(w, map[string]any{"missions": l, "directs": directs, "reglages": vueReglagesProjet("")}) // reglages: a new project's defaults, for the form
 }
 
 // apiMission: GET /api/missions/{id}, with what its deletion can also remove; unknown, damaged or hostile id → 404.

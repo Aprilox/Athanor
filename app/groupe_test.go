@@ -40,7 +40,7 @@ func nouveauBancGroupe(t *testing.T) *bancGroupe {
 		_ = os.RemoveAll(dossierMissions())
 	})
 	enFondGroupe = func(f func()) { f() }
-	demanderPrincipal = func(_ *Serveur, texte string, _ []string) (string, error) {
+	demanderPrincipal = func(_ *Serveur, texte string, _ []string, _ *directPrincipal) (string, error) {
 		b.demandes = append(b.demandes, texte)
 		return b.chef(texte), nil
 	}
@@ -74,6 +74,8 @@ func (b *bancGroupe) appel(methode, chemin string, corps any) (int, map[string]a
 		r.SetPathValue("id", m[1])
 	}
 	switch {
+	case len(m) > 1 && m[1] == "importer":
+		b.s.apiImporterMissions(w, r)
 	case methode == "DELETE":
 		b.s.apiSupprimerMission(w, r)
 	case methode == "GET" && len(m) > 1:
@@ -598,5 +600,296 @@ func TestGroupeGitHub(t *testing.T) {
 	}
 	if g := b.groupe(id); g.Atelier || g.SansPousse {
 		t.Error("the common boxes do not follow the form")
+	}
+}
+
+// TestGroupeArretDecoupage: the cut stopped, everything changed, started again: the answer to what was asked before is
+// dropped, the new one gets the changes; once the cut is ready, a setting alone does not make it again.
+func TestGroupeArretDecoupage(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := ""
+	b.chef = func(string) string { // stopped while it works
+		id = lireMissions()[0].ID
+		if code, v := b.appel("POST", "/api/missions/"+id+"/pause", nil); code != 200 {
+			t.Errorf("stop: %d %v", code, v)
+		}
+		return decoupeEssai
+	}
+	demande := func(texte string, projets ...map[string]any) map[string]any {
+		return map[string]any{"texte": texte, "groupe": map[string]any{"nom": "Games", "dossier": filepath.Join(b.racine, "Games"), "projets": projets}}
+	}
+	if code, v := b.appel("POST", "/api/missions", demande("A panel and a daemon.", map[string]any{"nom": "Panel", "voulu": "the site"}, map[string]any{"nom": "Old", "voulu": "forgotten"})); code != 200 {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	b.s.avancerGroupe(id)
+	if g := b.groupe(id); g.Etat != "decoupage" || g.Arret != "pause" || g.Resume != "" || g.Erreur != "" || g.Echecs != 0 || len(b.demandes) != 1 {
+		t.Fatalf("stopped: %d calls, %+v", len(b.demandes), g)
+	}
+
+	b.chef = func(string) string { return decoupeEssai }
+	panel, daemon := map[string]any{"nom": "Panel", "voulu": "the site, in two languages"}, map[string]any{"nom": "Daemon"}
+	if code, v := b.appel("POST", "/api/missions/"+id, demande("A panel, a daemon and backups.", panel, daemon)); code != 200 {
+		t.Fatalf("change: %d %v", code, v)
+	}
+	g, dernier := b.groupe(id), b.demandes[len(b.demandes)-1]
+	if g.Etat != "accord" || g.Arret != "" || g.projet("Old") != nil || len(b.demandes) != 2 {
+		t.Fatalf("started again: %d calls, %+v", len(b.demandes), g)
+	}
+	if !strings.Contains(dernier, "and backups") || !strings.Contains(dernier, "in two languages") || strings.Contains(dernier, "forgotten") {
+		t.Errorf("the changes were not asked:\n%s", dernier)
+	}
+
+	panel["github"], panel["depot"] = "creer", "panel-web"
+	b.appel("POST", "/api/missions/"+id, demande("A panel, a daemon and backups.", panel, daemon))
+	if p := b.groupe(id).projet("Panel"); b.groupe(id).Etat != "accord" || len(b.demandes) != 2 || p.Depot != "panel-web" || p.Demande != "Build the panel." {
+		t.Errorf("a repository alone made the cut again (%d calls): %+v", len(b.demandes), p)
+	}
+	panel["voulu"] = "the site, in three languages"
+	b.appel("POST", "/api/missions/"+id, demande("A panel, a daemon and backups.", panel, daemon))
+	if len(b.demandes) != 3 || !strings.Contains(b.demandes[2], "in three languages") {
+		t.Errorf("a changed text did not make the cut again (%d calls)", len(b.demandes))
+	}
+	if _, la := b.s.projetLocalChat("Panel"); la {
+		t.Error("something was created before the owner accepted")
+	}
+}
+
+// TestGroupeAthanorFerme: Athanor closed in the middle of a cut: the next one opened takes it up by itself.
+func TestGroupeAthanorFerme(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.chef = func(string) string { return decoupeEssai }
+	enFondGroupe = func(func()) {} // closed before its end
+	code, v := b.appel("POST", "/api/missions", map[string]any{"texte": "A panel and a daemon.", "groupe": map[string]any{"nom": "Games", "dossier": filepath.Join(b.racine, "Games"), "projets": []any{}}})
+	if code != 200 {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	id := v["mission"].(map[string]any)["id"].(string)
+	if g := b.groupe(id); g.Etat != "decoupage" || len(b.demandes) != 0 {
+		t.Fatalf("before: %+v", g)
+	}
+	groupesVol.Lock() // another program: nothing of the memory is left
+	groupesVol.cles, groupesVol.demarres = nil, nil
+	groupesVol.Unlock()
+	enFondGroupe = func(f func()) { f() }
+	b.s.avancerGroupes()
+	if g := b.groupe(id); g.Etat != "accord" || len(b.demandes) != 1 {
+		t.Errorf("after: %d calls, %+v", len(b.demandes), g)
+	}
+}
+
+// TestDirectPrincipal: what the owner sees of a session, from its stream; one asked to stop before its program runs
+// is stopped as soon as it does; nobody reads the stream any more: the session ends.
+func TestDirectPrincipal(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	const id = "00000000000000aa"
+	if err := ecrireMission(Mission{ID: id, Phrase: "x", Etat: "lancee", Groupe: &Groupe{Nom: "Games", Etat: "decoupage"}}); err != nil {
+		t.Fatal(err)
+	}
+	d, fin := suivreDirect(id, []string{filepath.Join(b.racine, "Daemon")})
+	flux := fluxLignes{lire: func(l []byte) error { d.lire(l); return nil }}
+	delta := func(x string) string {
+		j, _ := json.Marshal(x)
+		return `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":` + string(j) + `}}}` + "\n"
+	}
+	fichier, _ := json.Marshal(filepath.Join(b.racine, "Daemon", "src", "api.go"))
+	texte := `{"type":"system"}` + "\n" + `{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"thinking"}}}` + "\n" +
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}` + "\n" + delta("I read the daemon.") +
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":` + string(fichier) + `}}]}}` + "\n" +
+		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}` + "\n" + delta("Two projects.\n<deci") + delta("sion>{\"resume\":\"x\",\"contrat\":\"c\",\"projets\":[{\"nom\":\"Panel\",\"role\":")
+	for i := 0; i < len(texte); i += 7 { // cut anywhere
+		if _, err := flux.Write([]byte(texte[i:min(i+7, len(texte))])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	veut := []LigneDirect{{Genre: "pense"}, {"dit", "I read the daemon."}, {"lit", "Daemon/src/api.go"}, {"dit", "Two projects."}, {Genre: "contrat"}, {"demande", "Panel"}}
+	if v := b.s.vueDirect(id); v == nil || !slices.Equal(v.Lignes, veut) {
+		t.Errorf("shown: %+v", v)
+	}
+	if _, v := b.appel("GET", "/api/missions", nil); v["directs"].(map[string]any)[id] == nil {
+		t.Error("not on the Missions page")
+	}
+	_, _ = flux.Write([]byte(`{"type":"result","result":"done"}` + "\n"))
+	if r, _, _ := reponseJSONClaude(flux.resultat); r != "done" {
+		t.Errorf("answer: %q", r)
+	}
+	arretee := false
+	arreterPrincipal(id)
+	if d.partir(func() { arretee = true }); !arretee {
+		t.Error("asked to stop before it ran: it goes on")
+	}
+	if fin(); b.s.vueDirect(id) != nil {
+		t.Error("ended, still shown")
+	}
+	ferme := fluxLignes{lire: func([]byte) error { return os.ErrClosed }}
+	if _, err := ferme.Write([]byte("{}\n")); err == nil {
+		t.Error("nobody reads: the session goes on")
+	}
+}
+
+// TestGroupeEnregistre: a mission saved without launching starts nothing, however long; Launch starts its cut. The
+// principal lead knows the group's folder and repositories; each project gets the owner's files, and nothing else.
+func TestGroupeEnregistre(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.chef = func(string) string { return decoupeEssai }
+	d := filepath.Join(b.racine, "Games")
+	ecrireEssai(t, filepath.Join(d, "logo.svg"), "<svg/>")
+	ecrireEssai(t, filepath.Join(d, "docs", "rules.md"), "# Rules")
+	ecrireEssai(t, filepath.Join(d, ".env"), "SECRET=1")
+	ecrireEssai(t, filepath.Join(d, "server.pem"), "x")
+	ecrireEssai(t, filepath.Join(d, "other", ".git", "HEAD"), "x")
+	ecrireEssai(t, filepath.Join(d, "other", "code.go"), "x")
+	code, v := b.appel("POST", "/api/missions", map[string]any{"texte": "A panel and a daemon.", "groupe": map[string]any{"nom": "Games", "dossier": d, "arret": "pause",
+		"projets": []map[string]any{{"nom": "Panel", "github": "creer", "depot": "octo-org/panel"}, {"nom": "Daemon"}}}})
+	if code != 200 {
+		t.Fatalf("save: %d %v", code, v)
+	}
+	id := v["mission"].(map[string]any)["id"].(string)
+	b.s.avancerGroupes()
+	if g := b.groupe(id); len(b.demandes) != 0 || g.Etat != "decoupage" || g.Arret != "pause" {
+		t.Fatalf("saved only: %d calls, %+v", len(b.demandes), g)
+	}
+	if code, v := b.appel("POST", "/api/missions/"+id+"/reprendre", nil); code != 200 || b.groupe(id).Etat != "accord" {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	for _, x := range []string{"Folder (read it when you need it): " + d + "\n", "`docs/rules.md`, `logo.svg`", "GitHub: octo-org/panel, private", "GitHub: none for now", filepath.Join(d, "Daemon")} {
+		if !strings.Contains(b.demandes[0], x) {
+			t.Errorf("the principal lead was not told %q:\n%s", x, b.demandes[0])
+		}
+	}
+	if code, v := b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "valider", "projets": b.groupe(id).Projets}); code != 200 {
+		t.Fatalf("accept: %d %v", code, v)
+	}
+	b.s.avancerGroupe(id)
+	communs := filepath.Join(b.projet("Panel").Atelier(), filepath.FromSlash(communsGroupe))
+	lire := func() (l []string) {
+		_ = filepath.Walk(communs, func(c string, i os.FileInfo, err error) error {
+			if err == nil && !i.IsDir() {
+				l = append(l, i.Name())
+			}
+			return nil
+		})
+		return l
+	}
+	if l := lire(); !slices.Equal(l, []string{"rules.md", "logo.svg"}) {
+		t.Errorf("given to the project: %v", l)
+	}
+	if b, _ := os.ReadFile(filepath.Join(b.projet("Panel").Atelier(), "group", "GROUP.md")); !strings.Contains(string(b), "`logo.svg`") {
+		t.Errorf("GROUP.md does not say so:\n%s", b)
+	}
+	_ = os.Remove(filepath.Join(d, "logo.svg"))
+	ecrireEssai(t, filepath.Join(d, "docs", "rules.md"), "# New rules")
+	b.s.avancerGroupe(id)
+	if x, _ := os.ReadFile(filepath.Join(communs, "docs", "rules.md")); string(x) != "# New rules" || len(lire()) != 1 {
+		t.Errorf("not kept up to date: %q %v", x, lire())
+	}
+}
+
+// TestGroupeReglages: the settings of the form, one connection's own limit included, are the new project's; a wrong
+// one is refused before anything is written.
+func TestGroupeReglages(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.chef = func(string) string { return decoupeEssai }
+	if err := ecrireConnexions(b.s.kitCourant().Racine, []ConnexionClaude{{ID: "s1", Nom: "One", Type: "subscription", Secret: "x", Actif: true}, {ID: "s2", Nom: "Two", Type: "subscription", Secret: "y", Actif: true}}); err != nil {
+		t.Fatal(err)
+	}
+	lancer := func(reglages map[string]string) (int, map[string]any) {
+		return b.appel("POST", "/api/missions", map[string]any{"texte": "A panel and a daemon.", "groupe": map[string]any{"nom": "Games", "dossier": filepath.Join(b.racine, "Games"),
+			"modes": map[string]any{"modeles": map[string]string{"SUBAGENT_MODEL": "sonnet", "CHEAP_MODEL": "haiku"}}, "reglages": reglages, "projets": []map[string]any{{"nom": "Panel"}, {"nom": "Daemon"}}}})
+	}
+	if code, _ := lancer(map[string]string{"quota_five_hour@../x": "80:pause"}); code != 400 {
+		t.Errorf("a wrong connection: %d", code)
+	}
+	veut := map[string]string{"connexions": "s1,s2", "quota_five_hour@s1": "80:pause", "intelligent": "1", "intelligent_cles": "s1"}
+	code, v := lancer(veut)
+	if code != 200 {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	id := v["mission"].(map[string]any)["id"].(string)
+	b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "valider", "projets": b.groupe(id).Projets})
+	b.s.avancerGroupe(id)
+	for cle, x := range veut {
+		if y := reglageProjet("Panel", cle); y != x {
+			t.Errorf("%s: %q, not %q", cle, y, x)
+		}
+	}
+}
+
+// TestGroupeImport: the group's folder copied to another computer: the mission comes back paused with its projects,
+// their plan and the contract; twice, a damaged file, a hostile one and a name already taken are refused; the mission
+// deleted, its copy goes, not the projects.
+func TestGroupeImport(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	b.livrer("Daemon")
+	b.s.avancerGroupe(id)
+	d, base := filepath.Join(b.racine, "Games"), filepath.Join("Games", ".athanor", "missions", id)
+	if x, _ := os.ReadFile(filepath.Join(b.racine, base, "MISSION.md")); !strings.Contains(string(x), "A panel and a daemon.") || !strings.Contains(string(x), "the site") {
+		t.Fatalf("MISSION.md: %s", x)
+	}
+	j, _ := os.ReadFile(filepath.Join(b.racine, base, "mission.json"))
+	if strings.Contains(string(j), filepath.Base(b.racine)) || !strings.Contains(string(j), `"dossier": "Panel"`) {
+		t.Errorf("not portable:\n%s", j)
+	}
+	if code, _ := b.appel("POST", "/api/missions/importer", map[string]any{"dossier": d}); code != 400 {
+		t.Errorf("already here: %d", code)
+	}
+
+	// the other computer: neither the mission nor the projects, the folder elsewhere
+	for _, n := range []string{"Panel", "Daemon"} {
+		_ = os.Remove(filepath.Join(b.projet(n).Atelier(), "pilot.pid"))
+	}
+	ailleurs := filepath.Join(b.racine, "Copy")
+	if err := os.Rename(d, ailleurs); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.RemoveAll(dossierMissions())
+	b.s.mu.Lock()
+	b.s.config.Projets = slices.DeleteFunc(b.s.config.Projets, func(p Projet) bool { return p.Nom == "Panel" || p.Nom == "Daemon" })
+	b.s.mu.Unlock()
+	groupesVol.Lock()
+	groupesVol.cles, groupesVol.demarres = nil, nil
+	groupesVol.Unlock()
+	b.pilotes = nil
+	f := filepath.Join(ailleurs, ".athanor", "missions", id, "mission.json")
+	for nom, x := range map[string]string{"damaged": "{", "hostile": strings.Replace(string(j), `"etat": "travail"`, `"etat": "x"`, 1), "another id": strings.Replace(string(j), id, "0000000000000000", 1)} {
+		ecrireEssai(t, f, x)
+		if code, _ := b.appel("POST", "/api/missions/importer", map[string]any{"dossier": ailleurs}); code != 400 || len(lireMissions()) != 0 {
+			t.Errorf("%s: %d", nom, code)
+		}
+	}
+	ecrireEssai(t, f, strings.Replace(string(j), `"dossier": "Panel"`, `"dossier": "../../Panel"`, 1)) // never out of the group's folder
+	if m, err := b.s.importerGroupe([]byte(strings.Replace(string(j), `"dossier": "Panel"`, `"dossier": "../site"`, 1)), id, ailleurs); err == nil && m.Groupe.projet("Panel").Dossier != "" {
+		t.Errorf("a path out of the folder was kept: %q", m.Groupe.projet("Panel").Dossier)
+	}
+	_ = os.RemoveAll(dossierMissions())
+	b.s.mu.Lock()
+	b.s.config.Projets = slices.DeleteFunc(b.s.config.Projets, func(p Projet) bool { return p.Nom == "Panel" || p.Nom == "Daemon" })
+	b.s.mu.Unlock()
+	ecrireEssai(t, f, string(j))
+	code, v := b.appel("POST", "/api/missions/importer", map[string]any{"dossier": ailleurs})
+	if code != 200 {
+		t.Fatalf("import: %d %v", code, v)
+	}
+	g := b.groupe(id)
+	if g.Arret != "pause" || g.Etat != "travail" || g.Contrat == "" || g.Dossier != ailleurs || len(b.pilotes) != 0 {
+		t.Fatalf("imported: %+v", g)
+	}
+	if p := b.projet("Daemon"); p.Dossier != filepath.Join(ailleurs, "Daemon") || len(p.LirePlan()) != 1 || !projetLivre(p) {
+		t.Errorf("the daemon's work was not taken up: %+v", p)
+	}
+	b.s.mu.Lock()
+	actif := b.s.config.ProjetActif
+	b.s.mu.Unlock()
+	if actif != "site" {
+		t.Errorf("the owner's project was changed for %s", actif)
+	}
+	if code, _ := b.appel("POST", "/api/missions/"+id+"/reprendre", nil); code != 200 || !slices.Contains(b.pilotes, "Panel") {
+		t.Errorf("started: %d %v", code, b.pilotes)
+	}
+	if code, _ := b.appel("DELETE", "/api/missions/"+id, nil); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	if existeP(f) || !existeP(filepath.Join(ailleurs, "Panel")) {
+		t.Error("deleted: its copy stays, or its projects are gone")
 	}
 }

@@ -7,7 +7,9 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +22,7 @@ type GroupeDemande struct {
 	Nom      string            `json:"nom"`
 	Dossier  string            `json:"dossier,omitempty"` // "": a folder named after the group, next to the other projects
 	Projets  []ProjetGroupe    `json:"projets"`           // may be empty: the principal lead chooses them
+	Arret    string            `json:"arret"`             // not empty: saved, its cut not started
 	Chefs    int               `json:"chefs,omitempty"`
 	Autonome bool              `json:"autonome,omitempty"`
 	Modes    *ModesCarte       `json:"modes,omitempty"`
@@ -104,6 +107,9 @@ func (s *Serveur) lancerGroupe(d MissionDemande, qui string) (Mission, string, [
 	}
 	g := &Groupe{Nom: d.Groupe.Nom, Dossier: d.Groupe.Dossier, Etat: "decoupage", Chefs: bornerChefs(d.Groupe.Chefs), Autonome: d.Groupe.Autonome, Modes: d.Groupe.Modes, Reglages: d.Groupe.Reglages,
 		SansPousse: d.Groupe.SansPousse, Atelier: d.Groupe.Atelier}
+	if d.Groupe.Arret != "" { // saved only: Launch starts it
+		g.Arret = "pause"
+	}
 	if g.Dossier == "" {
 		s.mu.Lock()
 		g.Dossier = dossierProjetNeuf(g.Nom, s.config.Projets)
@@ -124,7 +130,13 @@ func (s *Serveur) lancerGroupe(d MissionDemande, qui string) (Mission, string, [
 		return Mission{}, "", nil, err
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: qui, Vers: "missions", Mission: m.ID, Action: "mission lancée", Resultat: "multi-projet : " + g.Nom})
+	if err := s.ecrireDossierGroupe(m, true); err != nil { // the projects' creation will say so
+		fmt.Fprintln(os.Stderr, "multi-project folder:", err)
+	}
 	s.avancerGroupe(m.ID)
+	if g.Arret != "" {
+		return m, "The mission is saved: launch it when you want.", []string{}, nil
+	}
 	return m, "The principal lead reads your goal and prepares the cut: you accept it before anything is created.", []string{}, nil
 }
 
@@ -134,14 +146,38 @@ func (s *Serveur) modifierDemandeGroupe(id string, d MissionDemande, qui string)
 	if err := s.demandeGroupeErr(&d); err != nil {
 		return Mission{}, err
 	}
+	ancien := ""
 	m, err := modifierGroupe(id, func(m *Mission) error {
 		g, texte := m.Groupe, s.masquerSecrets(d.Texte)
-		if texte != m.Phrase {
-			if m.Phrase = texte; g.Etat == "decoupage" || g.Etat == "accord" {
-				g.Etat, g.Prochain = "decoupage", ""
-			} else {
-				g.noterMessage(MessageGroupe{De: "vous", A: "chef", Genre: "demande", Texte: "The owner changed the goal (above): send each project what it must add or change, and nothing to the others."})
+		ancien = g.Dossier
+		autre := texte != m.Phrase
+		m.Phrase = texte
+		if g.Etat == "decoupage" || g.Etat == "accord" { // nothing is created yet: its projects change too
+			if g.Dossier = cmpOr(d.Groupe.Dossier, g.Dossier); g.Arret != "" {
+				g.Etat = "decoupage" // saved is started again
 			}
+			if !filepath.IsAbs(g.Dossier) {
+				return erreurEntree("Give the full path of the development folder (e.g. D:\\Dev\\my-site)")
+			}
+			l, err := s.lignesGroupe(g, d.Groupe.Projets, id)
+			if err != nil {
+				return err
+			}
+			for i, x := range l { // what the last cut said of a project whose text did not change is still there to start from
+				if p := g.projet(x.Nom); p != nil && p.Voulu == x.Voulu {
+					l[i].Role, l[i].Demande, l[i].Depend = p.Role, p.Demande, p.Depend
+				}
+			}
+			if g.Etat == "decoupage" || autre || !slices.EqualFunc(l, g.Projets, func(a, b ProjetGroupe) bool { return strings.EqualFold(a.Nom, b.Nom) && a.Voulu == b.Voulu }) {
+				g.Projets, g.Etat, g.Arret, g.Prochain, g.Erreur, g.Rejet, g.Echecs = l, "decoupage", "", "", "", "", 0
+				if g.Tour++; d.Groupe.Arret != "" {
+					g.Arret = "pause"
+				}
+			} else {
+				g.regler(l)
+			}
+		} else if autre {
+			g.noterMessage(MessageGroupe{De: "vous", A: "chef", Genre: "demande", Texte: "The owner changed the goal (above): send each project what it must add or change, and nothing to the others."})
 		}
 		g.Nom, g.Chefs, g.Autonome, g.Modes, g.Reglages = d.Groupe.Nom, bornerChefs(d.Groupe.Chefs), d.Groupe.Autonome, d.Groupe.Modes, d.Groupe.Reglages
 		g.SansPousse, g.Atelier = d.Groupe.SansPousse, d.Groupe.Atelier
@@ -149,10 +185,28 @@ func (s *Serveur) modifierDemandeGroupe(id string, d MissionDemande, qui string)
 		return nil
 	})
 	if err == nil {
+		if m.Groupe.Etat == "decoupage" {
+			arreterPrincipal(id) // on what was asked before
+		}
 		s.ecrireAudit(LigneAudit{Type: "evenement", De: qui, Vers: "missions", Mission: id, Action: "mission modifiée", Resultat: "multi-projet"})
+		if !strings.EqualFold(filepath.Clean(ancien), filepath.Clean(m.Groupe.Dossier)) {
+			retirerDossierGroupe(ancien, id)
+		}
+		if err := s.ecrireDossierGroupe(m, true); err != nil {
+			fmt.Fprintln(os.Stderr, "multi-project folder:", err)
+		}
 		s.avancerGroupe(id)
 	}
 	return m, err
+}
+
+// regler: what the owner sets of each new project (folder, repository, settings), without its request.
+func (g *Groupe) regler(l []ProjetGroupe) {
+	for _, v := range l {
+		if p := g.projet(v.Nom); p != nil {
+			p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Atelier, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Atelier, v.Modes, v.Reglages
+		}
+	}
 }
 
 // apiGroupe: POST /api/missions/{id}/groupe {faire, …}: one move of the owner in a group.
@@ -220,11 +274,7 @@ func (s *Serveur) agirGroupe(id, faire, projet, texte, idMessage string, lignes 
 			return "", nil, err
 		}
 		return "The group starts: its projects are created, then their leads start.", nil, etape("accord", func(g *Groupe) error {
-			for _, v := range voulu {
-				if p := g.projet(v.Nom); p != nil {
-					p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Atelier, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Atelier, v.Modes, v.Reglages
-				}
-			}
+			g.regler(voulu)
 			g.Etat = "travail"
 			return nil
 		})

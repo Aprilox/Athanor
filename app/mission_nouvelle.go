@@ -629,6 +629,12 @@ func (s *Serveur) apiAgirMission(w http.ResponseWriter, r *http.Request) {
 		}
 		err = s.tenirGroupe(m.ID, sorte)
 		cle = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "reprendre": "The group goes on."}[action]
+		if m.Groupe.Etat == "decoupage" {
+			cle = "The cut is stopped: nothing is created."
+			if sorte == "" {
+				cle = "The principal lead prepares the cut again."
+			}
+		}
 		action = map[string]string{"pause": "pause", "arreter": "arretee", "reprendre": "reprise"}[action]
 	case m.Projet == "":
 		cle, action, err = s.agirTacheMission(&m, action)

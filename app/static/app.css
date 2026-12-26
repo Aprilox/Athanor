@@ -806,6 +806,7 @@ details[open] summary { margin-bottom: 10px; }
 .carte-limites select { max-width: 100%; min-width: 0; }
 /* the card's own width (Manage's column is narrow on a wide screen): what follows the select goes under it */
 @container (max-width: 700px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr) max-content; } .carte-limites .suite-limite { grid-column: 1 / -1; } }
+@container (max-width: 340px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 /* a card: its name and switch; what it is; its models or its quota/budget; its buttons under a line */
 .cx-ligne { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; container-type: inline-size; }
 .cx-ligne.cx-utilisee { border-color: var(--accent); }
@@ -2159,6 +2160,10 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .nm-coffre { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .nm-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .nm-col textarea { width: 100%; }
+/* the projects' settings: the whole width, their long lists side by side when there is room */
+:root:root .nm-large .bloc { border: 0; padding: 0; background: none; box-shadow: none; margin: 0; }
+.nm-large #rp-liste, .nm-large #rp-limites { columns: 2 380px; column-gap: 32px; }
+.nm-large #rp-liste > *, .nm-large #rp-limites > * { break-inside: avoid; }
 .nm-liste { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .nm-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .nm-choix > label { flex: 1 1 14em; min-width: 0; }
@@ -2233,6 +2238,8 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .gp-membre { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .gp-membre:first-child { border-top: 0; }
 #gp-accord { display: flex; flex-direction: column; gap: 14px; } #gp-accord h2 { margin: 0; }
+.gp-direct ol { list-style: none; margin: .35rem 0 0; padding: 0 0 0 .75rem; border-left: 2px solid var(--line); display: grid; gap: .25rem; font-size: 12.5px; overflow-wrap: anywhere; }
+.gp-direct li:last-child { color: var(--ink); } .gp-cadre .gp-direct li:not(:nth-last-child(-n+3)) { display: none; }
 .gp-texte { overflow-wrap: anywhere; } .gp-texte pre { overflow-x: auto; }
 .gp-reponse { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--accent); }
 .pre { white-space: pre-line; }
