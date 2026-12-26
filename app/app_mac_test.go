@@ -39,6 +39,9 @@ func TestBundleMac(t *testing.T) {
 	if bundleAthanorMac() != tr || bundleDurableMac() != "" {
 		t.Fatal("a translocated bundle has its Dock icon, but is not reopened later")
 	}
+	if !bundlePassagerMac("/Volumes/Athanor/Athanor.app") || bundlePassagerMac("/Applications/Athanor.app") {
+		t.Fatal("only the bundle of a disk image goes away with it")
+	}
 	t.Setenv("ATHANOR_APP_MAC", filepath.Join(d, "Gone.app"))
 	if bundleAthanorMac() != "" {
 		t.Fatal("a missing bundle is not one")

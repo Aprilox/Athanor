@@ -48,13 +48,18 @@ func bundleAthanorMac() string {
 
 // bundleDurableMac: the same, when it stays where it is: a downloaded Athanor.app opened where it was
 // downloaded runs from a temporary copy of macOS ("App Translocation", gone once it is quit), useless to
-// reopen it later (after an update, at login).
+// reopen it later (after an update, at login). So is one opened from a disk image, gone once it is ejected.
 func bundleDurableMac() string {
 	b := bundleAthanorMac()
-	if strings.Contains(filepath.ToSlash(b), "/AppTranslocation/") {
+	if bundlePassagerMac(filepath.ToSlash(b)) {
 		return ""
 	}
 	return b
+}
+
+// shortcut: an external disk is under /Volumes too: its Athanor.app then reopens without its Dock icon
+func bundlePassagerMac(b string) bool {
+	return strings.Contains(b, "/AppTranslocation/") || strings.HasPrefix(b, "/Volumes/")
 }
 
 // texteAppMac: the menus of Athanor.app (Dock, menu bar, the icon near the clock) and the question asked
