@@ -202,7 +202,7 @@ func TestHubChatSansServeur(t *testing.T) {
 	if !strings.Contains(s, "--disallowedTools\nBash\nNotebookEdit\nTask\n") || !strings.Contains(s, "--add-dir\n"+dossier+"\n") {
 		t.Fatalf("commands or sub-agents allowed, or the folder missing: %s", s)
 	}
-	if !strings.Contains(consigneActionsAccueil, "you never act yourself") || !strings.Contains(consigneAccueil, "you see no project, no server, no key") {
+	if !strings.Contains(consigneActionsAccueil, "you never act yourself") || !strings.Contains(consigneAccueil, "you see no file of a project, no server from the inside, and never the vault's values") {
 		t.Fatal("the home prompt lost its limits")
 	}
 }

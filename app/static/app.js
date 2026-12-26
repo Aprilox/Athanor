@@ -2314,7 +2314,7 @@ pages.chat = async () => {
   chat.ias = etat.rp ? iasDe([...connexionsDuProjetRp(), ...(etat.rp.connexions || []).filter((c) => c.actif)]) : [];
   try { chat.iaChoisie = localStorage.getItem("chatIA:" + etat.projet) || ""; } catch (e) { chat.iaChoisie = ""; }
   if (!chat.ias.includes(chat.iaChoisie)) chat.iaChoisie = "";
-  chat.ia = chat.iaChoisie || chat.ias[0] || "claude";
+  chat.ia = chat.iaChoisie || chat.ias[0] || "claude"; mc = chat;
   setTimeout(() => majChat(true), 0);
   // the chat of one project (the Studio's), as a conversation like the home one but its own: it names the project
   // and the folder Claude reads; the home's assistant, one click away, is the one for Athanor as a whole
@@ -2983,7 +2983,8 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("focusout", (ev) => { if (ev.target.id === "accueil-texte" && etat.mentionListe) fermerListeMentions(); });
 pages.accueil = async () => {
   // B4: /api/hub failing still shows the chat bar, with a readable notice above it
-  const [d, sugg] = await Promise.all([lireHub().catch((e) => ({ panne: e.message || String(e) })), api("mentions").catch(() => ({}))]), modules = d.modules || [];
+  const [d, sugg] = await Promise.all([lireHub().catch((e) => ({ panne: e.message || String(e) })), api("mentions").catch(() => ({})), lireModelesHub()]), modules = d.modules || [];
+  mc = hubIA;
   etat.hubSig = JSON.stringify([modules, d.elements || []]); if (!d.panne) rendreMenu(modules);
   etat.mentionsSugg = sugg.mentions || []; etat.mentionListe = null;
   const hc = etat.hubChat || { messages: [], pouvoirs: {} };
@@ -3061,7 +3062,7 @@ document.addEventListener("submit", (ev) => { if (ev.target.id === "accueil-form
 let minuterieHubChat;
 const sansCartes = (m) => ({ ...m, texte: (m.texte || "").replace(/<(note|agent|mcp|action)>[\s\S]*?<\/\1>/g, "") }); // cards of the project chat: not here; its own card: carteActionHub
 // an empty conversation: Athanor's mark, the question, and a few ways to start (an example fills the field, never sends)
-const EXEMPLES_HUB = ["Where do my projects stand?", "A remark for the project @"];
+const EXEMPLES_HUB = ["What is running, and what waits for me?", "How much quota is left?", "A remark for the project @"];
 function videHub() {
   return `<div class="chat-accueil-vide">
     <div class="chat-marque" aria-hidden="true"><svg class="chat-logo" viewBox="0 0 256 256"><rect class="ma-tuile" x="8" y="8" width="240" height="240" rx="56"/>
@@ -3152,23 +3153,25 @@ function carteActionHub(c, i) {
   const v = (x) => h(String(x || "")), ty = c.type;
   if (ty === "projet" || ty === "groupe" || ty === "serveur" && (c.mission || c.resultat === "Mission launched: follow it in Missions.")) return bulleMission(c, i);
   const projets = (etat.mentionsSugg || []).filter((m) => m.type === "projet" && !m.detail).map((m) => m.nom);
-  if (c.projet && !projets.includes(c.projet)) projets.unshift(c.projet);
+  if (c.projet && !ty.endsWith("_groupe") && !projets.includes(c.projet)) projets.unshift(c.projet);
   const choixProjet = `<label class="champ"><span>${t("Project")}</span><select data-cact="projet">${projets.map((n) => `<option ${n === c.projet ? "selected" : ""}>${h(n)}</option>`).join("")}</select></label>`;
   // M296: a `serveur` card changes its text and its permission mode only; its servers and keys are the proposal's
-  const champs = ty === "mission" ? "" : ty !== "serveur" ? choixProjet : `<label class="champ"><span>${t("Permissions")}</span><select data-cact="permission">${[["", t("The mode of each server (Settings › Permissions for API keys alone)")], ...AUTORISATIONS_IA()].map(([k, n]) => `<option value="${k}" ${k === (c.permission || "") ? "selected" : ""}>${h(n)}</option>`).join("")}</select></label>`;
+  const arret = !["arreter", "arreter_groupe"].includes(ty) ? "" : `<label class="champ"><span>${t("How to stop")}</span><select data-cact="arret">${Object.entries(ty === "arreter" ? LIBELLES_ARRET : LIBELLES_ARRET_GROUPE).map(([k, n]) => `<option value="${k}" ${k === c.arret ? "selected" : ""}>${t(n)}</option>`).join("")}</select></label>`;
+  const groupe = ty === "arreter_groupe" || ty === "demarrer_groupe"; // Projet is then the group's name
+  const champs = groupe ? `<input type="hidden" data-cact="projet" value="${v(c.projet)}">${arret}` : ty === "mission" ? "" : ty !== "serveur" ? choixProjet : `<label class="champ"><span>${t("Permissions")}</span><select data-cact="permission">${[["", t("The mode of each server (Settings › Permissions for API keys alone)")], ...AUTORISATIONS_IA()].map(([k, n]) => `<option value="${k}" ${k === (c.permission || "") ? "selected" : ""}>${h(n)}</option>`).join("")}</select></label>`;
   const [etatT, classeT] = ETATS_TACHE_SRV()[c.etat_tache] || [c.etat_tache, ""];
   const tache = !c.etat_tache ? "" : `<div class="petit carte-action-tache"><span class="pv-etat ${classeT}">${h(etatT)}</span>${(c.serveurs || []).length ? ` <a href="#serveur/${encodeURIComponent(c.serveurs[0])}">${t("Follow this task on the server's page")}</a>` : ""}${c.etat_tache === "attente_accord" ? ` <a href="#approbations">${t("Accept or refuse its plan on the Approvals page")}</a>` : ""}</div>${c.bilan && tacheFinie({ etat: c.etat_tache }) ? `<div class="petit">${mdChat(c.bilan)}</div>` : ""}`; // its report once it is over: a session's text before the verification is not the outcome
   const equipe = ["agent", "mcp", "attribuer"].includes(ty) ? champsEquipeHub(c, [...new Set([...(c.projets || []), ...projets.filter((n) => n && n !== c.projet)])]) : null;
   const titre = ty === "demande" ? `<label class="champ"><span>${t("Title")}</span><input type="text" data-cact="titre" value="${v(c.titre)}"></label>` : "";
   const permission = c.permission ? `<div class="petit${c.permission === "ignorer" ? " attention" : ""}">${t("{0}: {1}", [t("Permissions"), h(titrePermission(c.permission))])}</div>` : "";
-  const texte = ["pilote", "arreter", "archiver", "cle", "serveur_projet"].includes(ty) || equipe ? "" : `<label class="champ"><span>${t("Text")}</span><textarea data-cact="texte" rows="5">${v(c.texte)}</textarea></label>`;
+  const texte = ["pilote", "arreter", "arreter_groupe", "demarrer_groupe", "archiver", "cle", "serveur_projet"].includes(ty) || equipe ? "" : `<label class="champ"><span>${t("Text")}</span><textarea data-cact="texte" rows="5">${v(c.texte)}</textarea></label>`;
   // M315 (S20): a card refused with an error is to be edited first (Edit is its main button, when it has one); a decided card is folded
   const aCorriger = !!c.erreur && ty !== "attribuer" && ty !== "mission";
   const decide = c.etat ? `<div class="${c.etat === "lancee" ? "ok" : "muet"} petit" role="status">${c.etat === "lancee" ? (ic("ok") + " ") + t("Launched") : (ic("croix") + " ") + t("Refused")}${c.resultat ? " — " + h(t(c.resultat, (c.args || []).map((x) => t(x)))) : ""}${(c.args || []).includes(SANS_CLAUDE) ? ` <a href="#claude">${t("Open Settings › AI")}</a>` : ""}</div>${tache}`
     : `${c.erreur ? `<div class="attention petit" role="alert">${h(t(c.erreur))}</div>` : ""}
-      ${equipe ? equipe.vue : ""}<div class="carte-action-champs" hidden>${equipe ? equipe.champs : champs + titre + texte}</div>
+      ${equipe ? equipe.vue : ""}<div class="carte-action-champs" hidden>${equipe ? equipe.champs : champs + (ty === "arreter" ? arret : "") + titre + texte}</div>
       <div class="ligne m0 mt-1">${ty === "mission" ? "" : `<button type="button" class="btn btn-petit${aCorriger ? "" : " btn-primaire"}" data-cact-decision="lancer" data-index="${i}">${t("Launch")}</button>`}
-        ${ty === "attribuer" || ty === "mission" ? "" : `<button type="button" class="btn btn-petit${aCorriger ? " btn-primaire" : ""}" data-cact-modifier aria-expanded="false">${t("Edit")}</button>`}
+        ${ty === "attribuer" || ty === "mission" || ty === "demarrer_groupe" ? "" : `<button type="button" class="btn btn-petit${aCorriger ? " btn-primaire" : ""}" data-cact-modifier aria-expanded="false">${t("Edit")}</button>`}
         <button type="button" class="btn btn-petit" data-cact-decision="refuser" data-index="${i}">${t("Refuse")}</button></div>`;
   return `<div class="chat-msg chat-claude"><div class="chat-bulle chat-note carte-action" data-carte-action="${i}" data-type="${v(ty)}" ${ty === "attribuer" ? `data-element="${v(c.element)}" data-nom="${v(c.nom)}"` : ""}>
     ${c.etat ? `<details><summary><b>${h(t(c.quoi || "Action"))}</b></summary>` : `<div class="muet petit">${t("Action proposed: nothing runs before you launch it")}</div>
@@ -3274,12 +3277,23 @@ document.addEventListener("click", (ev) => {
   replierCapacites(id, cacher);
   try { localStorage.setItem("athanor.capacitesCachees", JSON.stringify({ ...capCachees(), [id]: cacher })); } catch (e) { /* this device only */ }
 });
+// the models and the AIs the home's assistant can answer with, read again after a minute (a key added in Settings)
+async function lireModelesHub() {
+  if (Date.now() - hubIA.lu < 60000) return;
+  const [mod, cx, m] = await Promise.all([api("modeles").catch(() => ({})), api("connexions").catch(() => ({})), api("mode").catch(() => ({}))]);
+  chat.modeles = mod.modeles || chat.modeles || []; hubIA.connexions = cx.liste || []; hubIA.dernier = (m || {}).modele_dernier || ""; hubIA.lu = Date.now();
+  hubIA.ias = iasDe(hubIA.connexions.filter((c) => c.actif));
+  try { hubIA.iaChoisie = localStorage.getItem("hubIA") || ""; } catch (e) { hubIA.iaChoisie = ""; }
+  if (!hubIA.ias.includes(hubIA.iaChoisie)) hubIA.iaChoisie = "";
+  hubIA.ia = hubIA.iaChoisie || hubIA.ias[0] || "claude";
+}
 function pouvoirsHub(pv, enCours) {
   return `<div class="hub-pouvoirs" id="hub-pouvoirs">
     <div class="composeur-barre" role="group" aria-label="${h(t("What the assistant can do"))}">
       <button type="button" class="option-chat" data-choisir-pieces="hc" title="${h(t("Images, PDF and text files, 20 MB at most each; you can also drop or paste them"))}">${ic("trombone")}<span>${t("Files")}</span></button>
       ${POUVOIRS_HUB.map(([k, n, aide, i]) => `<label class="option-chat" title="${h(t(aide))}"><input type="checkbox" data-pouvoir="${k}" ${pv[k] ? "checked" : ""}>${ic(i)}<span>${t(n)}</span></label>`).join("")}
       <button type="button" class="option-chat" id="hub-dossiers-ouvrir" aria-expanded="false" aria-controls="hub-dossiers" title="${h(t("The folders of your computer the assistant may read"))}">${ic("dossier")}<span>${t("Folders")}</span><span class="option-nb" id="hub-dossiers-nb">${(pv.dossiers || []).length}</span></button>
+      <button type="button" class="option-chat option-modele" id="chat-modele" aria-haspopup="listbox" aria-expanded="false" title="${h(t("Model"))}" aria-label="${h(t("Model"))}">${ic("etoile")}<span>${libelleModeleChat(hubIA.modele)}</span></button>
       ${boutonCapacites("hc", ((etat.hubChat || {}).messages || []).length)}
       <span class="espace"></span>
       <button type="button" class="btn" id="hub-chat-stop" ${enCours ? "" : "hidden"}>${t("Stop")}</button>
@@ -3380,6 +3394,7 @@ async function reessayerChat(b, hub) {
   b.disabled = true;
   const corps = { message: m.texte, modele: b.dataset.modele, ...(m.pieces?.length && { pieces: m.pieces }) };
   if (!hub) Object.assign(corps, { mode: m.mode === "modif" ? "modif" : "", internet: !!m.internet, ia: chat.iaChoisie });
+  else corps.ia = hubIA.iaChoisie;
   const neuve = b.dataset.nouvelle !== undefined;
   if (neuve && !(await action(api(hub ? "hub/chat/effacer" : "chat/effacer", "POST"), ""))) { b.disabled = false; return; }
   const parti = await action(api(hub ? "hub/chat" : "chat", "POST", corps));
@@ -3399,7 +3414,7 @@ async function envoyerHubChat() {
   for (const f of fichiers) {
     try { pieces.push((await envoyerPieceHub(f)).chemin); } catch (e) { toast(t("{0} could not be attached: {1}", [f.name, e.message]), "erreur"); etat.hubChatEnvoi = false; return; }
   }
-  const r = await action(api("hub/chat", "POST", { message, ...(pieces.length && { pieces }), ...(ments.length && { mentions: ments.map((m) => ({ type: m.type, ref: m.ref })) }) }), "").finally(() => { etat.hubChatEnvoi = false; });
+  const r = await action(api("hub/chat", "POST", { message, modele: hubIA.modele, ia: hubIA.iaChoisie, ...(pieces.length && { pieces }), ...(ments.length && { mentions: ments.map((m) => ({ type: m.type, ref: m.ref })) }) }), "").finally(() => { etat.hubChatEnvoi = false; });
   if (!r) return;
   etat.accueilTexte = ""; etat.accueilMentions = []; champ.value = ""; champ.style.height = ""; majMentions();
   etat.pieces.hc = []; const ul = $("#hc-liste"); if (ul) ul.innerHTML = "";
@@ -3412,8 +3427,9 @@ document.addEventListener("keydown", (ev) => {
   entreeEnvoie(ev, envoyerHubChat);
 });
 document.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("#hub-chat-aide, #hub-chat-stop, #hub-chat-nouveau, #hub-dossier-ajouter, [data-dossier-retirer], #hub-dossiers-ouvrir, [data-exemple], [data-chat-reessayer]"); if (!b) return;
+  const b = ev.target.closest("#chat-modele, #hub-chat-aide, #hub-chat-stop, #hub-chat-nouveau, #hub-dossier-ajouter, [data-dossier-retirer], #hub-dossiers-ouvrir, [data-exemple], [data-chat-reessayer]"); if (!b) return;
   if (b.dataset.chatReessayer !== undefined) return etat.page === "accueil" && reessayerChat(b, true); // a project's chat: its own handler
+  if (b.id === "chat-modele") return etat.page === "accueil" && ($("#modele-menu") ? fermerMenuModele(true) : menuModele());
   if (b.id === "hub-chat-aide") return lancerTourChat();
   if (b.id === "hub-dossiers-ouvrir") { const p = $("#hub-dossiers"); p.hidden = !p.hidden; b.setAttribute("aria-expanded", String(!p.hidden)); return; }
   if (b.dataset.exemple) { // an example fills the field (an ending @ opens the list of projects), never sends
@@ -4063,7 +4079,7 @@ const modeRp = () => etat.rp.mission ? modeNm() : etat.rp.neuf ? etat.npMode : e
 const projetRp = () => etat.rp.mission ? "+" + (nm.f.multi ? nm.f.groupe.onglet : "") + "m" : etat.rp.neuf ? "+" : etat.projet; // whose roles are being chosen (etat.rpChoix)
 const propreRp = (cle) => (etat.rp.reglages.find((r) => r.cle === cle) || {}).propre || "";
 const iaDe = (c) => c.type === "ia" ? c.service.id : "claude";
-const nomIA = (ia) => { const c = ((etat.rp || {}).connexions || []).find((x) => iaDe(x) === ia); return ia === "claude" ? "Claude" : (c && c.service.nom) || ia; };
+const nomIA = (ia, l) => { const c = (l || (etat.rp || {}).connexions || []).find((x) => iaDe(x) === ia); return ia === "claude" ? "Claude" : (c && c.service.nom) || ia; };
 const iasDe = (l) => [...new Set(l.map(iaDe))];
 // the ids of an AI's keys: the ones the project uses, else those on in Settings, else all of them
 function clesIA(ia) {
@@ -10356,22 +10372,25 @@ document.addEventListener("keydown", (ev) => {
 });
 // the chat's model: a list of the app's own, in the theme's colours (a native <select> draws its list with the
 // system's, white on white in a dark theme); the SFTP menu's look and keys
+// mc: the conversation of the page shown, a project's (chat) or the home's (hubIA, with its own list of connections)
+const hubIA = { modele: (() => { try { return localStorage.getItem("hubModele") || ""; } catch (e) { return ""; } })(), ias: [], ia: "claude", iaChoisie: "", connexions: [], dernier: "", lu: 0 };
+let mc = chat;
 // a service has no "account default": its main model
 const modeleChat = (x, ia) => x || (ia === "claude" ? "" : "sonnet");
 const nomModeleChat = (x, ia) => modeleChat(x, ia) ? nomNiveauModele(modeleChat(x, ia), ia) : t("account default");
-const reelModeleChat = (x, ia) => htmlModeleReel(modeleReelDe({ modeles_proposes: chat.modeles, modele_dernier: ((etat.rp || {}).mode || {}).modele_dernier }, modeleChat(x, ia), ia, etat.rp ? cxDeIA(ia) : undefined));
-const libelleModeleChat = (x) => h((chat.ias || []).length > 1 ? nomIA(chat.ia) + " · " + nomModeleChat(x, chat.ia) : nomModeleChat(x, chat.ia)) + reelModeleChat(x, chat.ia);
+const reelModeleChat = (x, ia) => htmlModeleReel(modeleReelDe({ modeles_proposes: chat.modeles, modele_dernier: mc.connexions ? mc.dernier : ((etat.rp || {}).mode || {}).modele_dernier }, modeleChat(x, ia), ia, mc.connexions ? mc.connexions.find((c) => c.actif && iaDe(c) === ia) : etat.rp ? cxDeIA(ia) : undefined));
+const libelleModeleChat = (x) => h((mc.ias || []).length > 1 ? nomIA(mc.ia, mc.connexions) + " · " + nomModeleChat(x, mc.ia) : nomModeleChat(x, mc.ia)) + reelModeleChat(x, mc.ia);
 // one AI's models in the menu, under its name when there are several AIs: one click chooses both
 function groupeModelesChat(ia) {
-  const l = [...(ia === "claude" ? [""] : []), ...valeursModele({ modeles_proposes: chat.modeles }, ia === "claude" || niveauDe(chat.modele) ? chat.modele : "", ia)];
-  const items = l.map((x) => `<button type="button" role="option" tabindex="-1" class="sftp-menu-item" data-modele="${h(x)}" data-ia="${h(ia)}" aria-selected="${ia === chat.ia && modeleChat(chat.modele, ia) === x}"><span>${h(nomModeleChat(x, ia))}${reelModeleChat(x, ia)}</span></button>`).join("");
-  return chat.ias.length > 1 ? `<div role="group" aria-label="${h(nomIA(ia))}"><div class="modele-menu-ia" aria-hidden="true">${h(nomIA(ia))}</div>${items}</div>` : items;
+  const l = [...(ia === "claude" ? [""] : []), ...valeursModele({ modeles_proposes: chat.modeles }, ia === "claude" || niveauDe(mc.modele) ? mc.modele : "", ia)];
+  const items = l.map((x) => `<button type="button" role="option" tabindex="-1" class="sftp-menu-item" data-modele="${h(x)}" data-ia="${h(ia)}" aria-selected="${ia === mc.ia && modeleChat(mc.modele, ia) === x}"><span>${h(nomModeleChat(x, ia))}${reelModeleChat(x, ia)}</span></button>`).join("");
+  return mc.ias.length > 1 ? `<div role="group" aria-label="${h(nomIA(ia, mc.connexions))}"><div class="modele-menu-ia" aria-hidden="true">${h(nomIA(ia, mc.connexions))}</div>${items}</div>` : items;
 }
 function menuModele() {
   const b = $("#chat-modele"); if (!b) return;
   const m = document.createElement("div");
   m.className = "sftp-menu"; m.id = "modele-menu"; m.setAttribute("role", "listbox"); m.setAttribute("aria-label", t("Model"));
-  m.innerHTML = (chat.ias.length ? chat.ias : ["claude"]).map(groupeModelesChat).join("");
+  m.innerHTML = (mc.ias.length ? mc.ias : ["claude"]).map(groupeModelesChat).join("");
   document.body.append(m); b.setAttribute("aria-expanded", "true");
   const r = b.getBoundingClientRect(), l = m.offsetWidth, hm = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - l - 8, r.left)) + "px";
@@ -10387,10 +10406,10 @@ document.addEventListener("click", (ev) => {
   if (!$("#modele-menu")) return;
   const it = ev.target.closest("#modele-menu [data-modele]");
   if (it) {
-    chat.modele = it.dataset.modele;
-    if (chat.ias.length > 1) chat.ia = chat.iaChoisie = it.dataset.ia;
-    try { localStorage.setItem("chatModele", chat.modele); localStorage.setItem("chatIA:" + etat.projet, chat.iaChoisie); } catch (e) { /* this device only */ }
-    const s = $("#chat-modele span"); if (s) s.innerHTML = libelleModeleChat(chat.modele);
+    mc.modele = it.dataset.modele;
+    if (mc.ias.length > 1) mc.ia = mc.iaChoisie = it.dataset.ia;
+    try { localStorage.setItem(mc === hubIA ? "hubModele" : "chatModele", mc.modele); localStorage.setItem(mc === hubIA ? "hubIA" : "chatIA:" + etat.projet, mc.iaChoisie); } catch (e) { /* this device only */ }
+    const s = $("#chat-modele span"); if (s) s.innerHTML = libelleModeleChat(mc.modele);
     return fermerMenuModele(true);
   }
   if (!ev.target.closest("#chat-modele")) fermerMenuModele();

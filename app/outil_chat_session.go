@@ -63,7 +63,15 @@ func sessionChat(kit, projet, id, mode, modele, session string) int {
 		consigne = append(consigne, []byte(consigneInternetChat)...)
 	}
 	args := []string{"-p", string(msg), "--output-format", "stream-json", "--verbose", "--max-turns", "40", "--strict-mcp-config",
-		"--settings", c + ".settings.json", "--append-system-prompt", string(consigne)}
+		"--settings", c + ".settings.json"}
+	if len(consigne) < 8000 {
+		args = append(args, "--append-system-prompt", string(consigne))
+	} else if err := os.WriteFile(c+".prompt", consigne, 0o600); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	} else { // long: by its file, a command line holds 32,767 characters on Windows with the message
+		args = append(args, "--append-system-prompt-file", c+".prompt")
+	}
 	// the tools: reading (and the web when switched on), editing in modif mode; never commands nor sub-agents
 	web, sansWeb := []string{}, []string{"WebFetch", "WebSearch"}
 	if internet {

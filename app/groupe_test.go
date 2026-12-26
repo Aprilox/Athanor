@@ -1076,3 +1076,75 @@ func TestGroupeFinirJalon(t *testing.T) {
 		t.Error("not started again:", b.pilotes)
 	}
 }
+
+// The home's assistant knows what runs, the groups and what is asked of the owner, and its cards stop and start a
+// whole group; a device needs the missions' permission.
+func TestHubChatGroupe(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	b.s.arretTest = func(p Projet) (string, error) { return "", nil }
+	nom := b.groupe(id).Nom
+	if _, err := modifierGroupe(id, func(m *Mission) error {
+		m.Groupe.Messages = append(m.Groupe.Messages, MessageGroupe{ID: "q1", De: "chef", A: "vous", Genre: "question", Texte: "Which currency?"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ecrireEssai(t, filepath.Join(b.projet("Panel").Atelier(), "pilot.pid"), strconv.Itoa(os.Getpid()))
+	etat := b.s.texteEtatHub()
+	for _, x := range []string{"Projects running now: ", "- [dev] Panel: running", "in the group “" + nom + "”", "- [group] " + nom + ": ", "NEEDS THE OWNER, question: Which currency?"} {
+		if !strings.Contains(etat, x) {
+			t.Fatalf("%q missing from the state:\n%s", x, etat)
+		}
+	}
+
+	k := b.s.kitCourant()
+	carte := func(j string) (int, string) { return b.poserCarte(t, k, j, "") }
+	if c := b.s.carteActionChat(ActionChat{Type: "demarrer_groupe", Projet: nom}); c.Erreur != "This group is not stopped." {
+		t.Fatalf("start of a group at work: %q", c.Erreur)
+	}
+	if c := b.s.carteActionChat(ActionChat{Type: "arreter_groupe", Projet: "nowhere"}); !strings.HasPrefix(c.Erreur, "Unknown group") {
+		t.Fatalf("unknown group: %q", c.Erreur)
+	}
+	stop := `{"type":"arreter_groupe","projet":"` + strings.ToUpper(nom) + `","arret":"pause"}`
+	if c, r := b.poserCarte(t, k, stop, "telephone"); c != 403 || b.groupe(id).Arret != "" {
+		t.Fatalf("from a device without the permission: %d %s", c, r)
+	}
+	if c, r := carte(stop); c != 200 || b.groupe(id).Arret != "pause" {
+		t.Fatalf("stop the group: %d %s, %q", c, r, b.groupe(id).Arret)
+	}
+	if etat = b.s.texteEtatHub(); !strings.Contains(etat, "- [group] "+nom+": paused by the owner") {
+		t.Fatalf("the state does not say the pause:\n%s", etat)
+	}
+	if c, r := carte(`{"type":"demarrer_groupe","projet":"` + nom + `"}`); c != 200 || b.groupe(id).Arret != "" {
+		t.Fatalf("start the group: %d %s", c, r)
+	}
+	cles := []string{"“{0}” finishes its milestone, then stops: nothing is lost.", "Unknown group: choose one of Missions.", "This group is not stopped.", "This group is already stopped.",
+		"The projects of this group are not created yet: open its mission.", "A group is stopped or started from a device once Remote › Permissions allows missions."}
+	for _, a := range []ActionChat{{Type: "arreter_groupe"}, {Type: "demarrer_groupe"}} {
+		c := b.s.carteActionChat(a)
+		cles = append(append(cles, c.Quoi), c.Acces...)
+	}
+	for _, m := range accesArretChat {
+		for _, x := range m {
+			cles = append(cles, x)
+		}
+	}
+	for _, l := range []string{"fr", "es", "de", "it", "pt"} {
+		dico := dicoTUI(l)
+		for _, c := range cles {
+			if dico[c] == "" {
+				t.Errorf("%s: no translation of %q", l, c)
+			}
+		}
+	}
+}
+
+// poserCarte: j proposed as the home's last message, then launched (from a device when named).
+func (b *bancGroupe) poserCarte(t *testing.T, k Kit, j, appareil string) (int, string) {
+	t.Helper()
+	conv := lireConversation(k, projetAccueil(k))
+	conv.Messages = append(conv.Messages, MessageChat{Role: "claude", Texte: "<action>" + j + "</action>"})
+	ecrireConversation(k, projetAccueil(k), conv)
+	return b.lancer(t, len(conv.Messages)-1, appareil, nil)
+}

@@ -23,7 +23,7 @@ func TestHubChatCartesProjet(t *testing.T) {
 	s := b.s
 	var arrets []string
 	ancien := arreterProjetChat
-	arreterProjetChat = func(_ *Serveur, p Projet) error {
+	arreterProjetChat = func(_ *Serveur, p Projet, _ string) error {
 		arrets = append(arrets, p.Nom)
 		return os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
 	}

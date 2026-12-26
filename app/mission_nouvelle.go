@@ -610,6 +610,12 @@ func (s *Serveur) agirTacheMission(m *Mission, action string) (string, string, e
 	return "", "", erreurMission{http.StatusNotFound, "Unknown action"}
 }
 
+// what tenirGroupe did, by its sorte: said to the owner, and written in the mission's history
+var (
+	messagesGroupe   = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "jalon": "Each project finishes its milestone, then stops: nothing is lost.", "": "The group goes on."}
+	evenementsGroupe = map[string]string{"pause": "pause", "arreter": "arretee", "jalon": "arret_jalon", "": "reprise"}
+)
+
 // apiAgirMission: POST /api/missions/{id}/{action}: pause, arreter, reprendre (its project's pilot, in any
 // state), serveur-arreter (its Servers tasks cancelled), serveur-relancer (relancerServeurMission); a servers
 // mission: its task stopped or launched again.
@@ -628,14 +634,14 @@ func (s *Serveur) apiAgirMission(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.tenirGroupe(m.ID, sorte)
-		cle = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "jalon": "Each project finishes its milestone, then stops: nothing is lost.", "reprendre": "The group goes on."}[action]
+		cle = messagesGroupe[sorte]
 		if m.Groupe.Etat == "decoupage" {
 			cle = "The cut is stopped: nothing is created."
 			if sorte == "" {
 				cle = "The principal lead prepares the cut again."
 			}
 		}
-		action = map[string]string{"pause": "pause", "arreter": "arretee", "jalon": "arret_jalon", "reprendre": "reprise"}[action]
+		action = evenementsGroupe[sorte]
 	case m.Projet == "":
 		cle, action, err = s.agirTacheMission(&m, action)
 	case action == "pause" || action == "arreter":
