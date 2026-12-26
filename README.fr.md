@@ -43,13 +43,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hub.png" alt="La page d'accueil d'Athanor Hub : à gauche, le menu en groupes (Travail, Construire, Réseau) avec Chercher… et Ctrl K en haut et Arrêt d'urgence en bas ; au milieu, l'assistant, encore vide, avec la marque d'Athanor, trois façons de commencer et ses options sous le champ ; à droite, les projets qui attendent votre réponse et ceux qui sont en cours, chacun avec ses jalons faits" width="100%">
+  <img src="docs/images/hub.png" alt="La page d'accueil d'Athanor Hub : à gauche, le menu en groupes (Travail, Construire, Réseau) avec Chercher… et Ctrl K en haut et Arrêt d'urgence en bas ; au milieu, l'assistant, qui dit où en est chaque projet et ce qui vous attend, puis propose d'arrêter tout le groupe sur une carte avec Lancer, Modifier et Refuser, avec ses options et son modèle sous le champ ; à droite, la mission qui attend votre réponse et les projets en cours, chacun avec ses jalons faits" width="100%">
 </p>
 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="Le Suivi d'un projet en cours de travail : Le code à côté de l'Avancement, en direct : le point du chef sur un fichier de src avec un sous-agent critic relié à lui par un pointillé, le travailleur parallèle M7 sur ses propres fichiers, des étoiles pointillées pour les fichiers écrits mais pas encore commités, le dernier commit sous le ciel avec Rejouer et le son coupé ; l'Avancement avec sa projection et ses attentes du quota ; la Consommation en dessous" width="100%"><br><sub><b>Le code</b>, à côté de l'Avancement : le projet rejoué depuis son premier commit, et son final une fois livré.</sub></td>
     <td width="50%" valign="top"><img src="docs/images/milestones.png" alt="La fenêtre Jalons et preuves : cinq jalons faits avec le nombre d'images de chacun ; M3 ouvert avec ses fichiers, ses tests, son temps de travail et sa part du quota de la semaine, ce qui a changé en trois lignes, puis l'écran d'accueil avant et après, sur l'ordinateur ou le téléphone" width="100%"><br><sub><b>Jalons et preuves</b> : chaque jalon fait avec ses chiffres et ses écrans avant et après.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/mission-group.png" alt="La page d'une mission multi-projet, sur son onglet Suivi : le nom Neighbourhood library, marqué Bêta et En cours, avec Arrêter le groupe, Modifier, Les essayer ensemble et Supprimer en dessous ; le but, replié ; une question du chef principal avec son champ de réponse ; les trois projets avec leur avancement, ce dont chacun a besoin, Arrêter et Délier ; le contrat commun, version 2, replié ; et ce que les chefs s'écrivent" width="100%"><br><sub><b>Plusieurs projets, une mission</b> (bêta) : chacun avec son dépôt et son pilote, sous un chef principal.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/mission-chat.png" alt="L'onglet Discuter avec le chef principal : une question sur les projets, la réponse avec deux propositions, puis une carte avec une demande pour chaque projet et le changement du contrat commun, et Envoyer aux projets ; le modèle se choisit sous le champ" width="100%"><br><sub><b>Discuter avec le chef principal</b> : réfléchir à un changement, puis l'envoyer aux projets en un clic.</sub></td>
   </tr>
 </table>
 

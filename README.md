@@ -43,13 +43,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hub.png" alt="Athanor Hub's home page: on the left, the menu in groups (Work, Build, Network) with Search… and Ctrl K at its top and Emergency stop at its foot; in the middle, the assistant, still empty, with Athanor's mark, three ways to start and its options under the field; on the right, the projects waiting for your answer and those in progress, each with its milestones done" width="100%">
+  <img src="docs/images/hub.png" alt="Athanor Hub's home page: on the left, the menu in groups (Work, Build, Network) with Search… and Ctrl K at its top and Emergency stop at its foot; in the middle, the assistant, which says where each project stands and what waits for you, then proposes to stop the whole group on a card with Launch, Edit and Refuse, with its options and its model under the field; on the right, the mission waiting for your answer and the projects in progress, each with its milestones done" width="100%">
 </p>
 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/code-sky.png" alt="A project being worked on, its Overview: The code beside Progress, live: the lead's point on a file of src with a critic sub-agent tied to it by a dotted line, the parallel worker M7 on its own files, dashed stars for files written but not committed yet, the last commit under the sky with Replay and the sound off; Progress with its projection and quota waits; Usage below" width="100%"><br><sub><b>The code</b>, beside Progress: the project replayed from its first commit, and its finale once delivered.</sub></td>
     <td width="50%" valign="top"><img src="docs/images/milestones.png" alt="The Milestones and proofs window: five milestones done with how many images each has; M3 open with its files, tests, work time and share of the week's quota, what changed in three lines, then the home screen before and after, on the computer or the phone" width="100%"><br><sub><b>Milestones and proofs</b>: each milestone done with its figures and its screens before and after.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/mission-group.png" alt="A multi-project mission's page, on its Overview tab: the name Neighbourhood library, marked Beta and In progress, with Stop the group, Edit, Try them together and Delete under it; the goal, folded; a question of the principal lead with its answer field; the three projects with their progress, what each one needs, Stop and Unlink; the common contract, version 2, folded; and what the leads write to each other" width="100%"><br><sub><b>Several projects, one mission</b> (beta): each with its own repository and its own pilot, under a principal lead.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/mission-chat.png" alt="The Chat with the principal lead tab: a question about the projects, the answer with two suggestions, then a card with one request for each project and the change of the common contract, and Send to the projects; the model is chosen under the field" width="100%"><br><sub><b>Chat with the principal lead</b>: think a change over, then send it to the projects with one click.</sub></td>
   </tr>
 </table>
 

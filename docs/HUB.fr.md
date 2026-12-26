@@ -81,7 +81,7 @@ La page d'accueil est une conversation avec un assistant qui connaît Athanor : 
 
 ## Clients MCP
 
-<img src="images/integrations.png" alt="Réglages › Intégrations : GitHub connecté en tant que garden-dev, avec Se reconnecter, Se déconnecter et l'interrupteur Le jalon dans les messages de commit, désactivé ; Clients MCP avec Brancher un client, Claude Code et Claude Desktop appairés, chacun avec ses projets, ses outils, sa dernière utilisation et Révoquer, et la Configuration prête à copier repliée">
+<img src="images/integrations.png" alt="Réglages › Intégrations : GitHub avec deux comptes, garden-dev (utilisé par défaut) et library-dev, chacun avec les comptes et les organisations où il crée des dépôts, Signer les commits, Se reconnecter et Se déconnecter, puis Ajouter un compte, Ouvrir une organisation à Athanor et l'interrupteur Le jalon dans les messages de commit, désactivé ; Clients MCP avec Brancher un client, Claude Code et Claude Desktop appairés, chacun avec ses projets, ses outils, sa dernière utilisation et Révoquer, et la Configuration prête à copier repliée">
 
 Le MCP d'Athanor s'ouvre à Claude Desktop et Claude Code sur ce PC, dans *Réglages › Intégrations › Clients MCP*, toujours par un code à 6 chiffres **et** votre oui à l'écran, jamais par une adresse ouverte sur votre réseau ou sur Internet (rien n'écoute hors de 127.0.0.1, et le tunnel de l'accès à distance n'atteint jamais le MCP).
 

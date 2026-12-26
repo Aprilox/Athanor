@@ -81,7 +81,7 @@ The home page is a conversation with an assistant that knows Athanor: ask a ques
 
 ## MCP clients
 
-<img src="images/integrations.png" alt="Settings › Integrations: GitHub connected as garden-dev, with Connect again, Disconnect and the switch The milestone in commit messages, off; MCP clients with Connect a client, Claude Code and Claude Desktop paired, each with its projects, its tools, when it was last used and Revoke, and the folded Ready-to-copy configuration">
+<img src="images/integrations.png" alt="Settings › Integrations: GitHub with two accounts, garden-dev (used by default) and library-dev, each with the accounts and organisations where it creates repositories, Sign the commits, Connect again and Disconnect, then Add an account, Open an organisation to Athanor and the switch The milestone in commit messages, off; MCP clients with Connect a client, Claude Code and Claude Desktop paired, each with its projects, its tools, when it was last used and Revoke, and the folded Ready-to-copy configuration">
 
 Athanor's MCP opens to Claude Desktop and Claude Code on this PC, in *Settings › Integrations › MCP clients*, always by a 6-digit code **and** your yes on screen, never by an address open on your network or the Internet (nothing listens outside 127.0.0.1, and the remote access tunnel never reaches the MCP).
 
