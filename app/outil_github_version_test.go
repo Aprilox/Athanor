@@ -129,6 +129,17 @@ func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+	case strings.HasPrefix(p, "/releases/") && r.Method == "PATCH":
+		for _, x := range b.releases {
+			if fmt.Sprint(x["id"]) == strings.TrimPrefix(p, "/releases/") {
+				for k, v := range corps {
+					x[k] = v
+				}
+				_ = json.NewEncoder(w).Encode(x)
+				return
+			}
+		}
+		http.NotFound(w, r)
 	case p == "/releases" && r.Method == "POST":
 		tag := corps["tag_name"].(string)
 		b.tags[tag] = corps["target_commitish"].(string)
@@ -276,6 +287,14 @@ func TestVersionConstruite(t *testing.T) {
 	run("v0.1.0", "success")
 	if b.suivre("publiee"); b.releases["v0.1.0"]["body"] != "Built." {
 		t.Fatal("not published after its build")
+	}
+	// its workflow made the release, with notes of GitHub's own: the project's take their place
+	b.pousser("ok", nil)
+	b.demander("0.1.1", "Corrected.")
+	run("v0.1.1", "success")
+	b.releases["v0.1.1"] = map[string]any{"id": 5, "html_url": "u", "body": "Full Changelog: ...", "prerelease": false}
+	if b.suivre("publiee"); b.releases["v0.1.1"]["body"] != "Corrected." || b.releases["v0.1.1"]["prerelease"] != true {
+		t.Fatalf("%+v", b.releases["v0.1.1"])
 	}
 	// its workflow published, then failed: the version stays, the next number corrects it
 	b.pousser("ok", nil)

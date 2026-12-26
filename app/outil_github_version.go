@@ -194,35 +194,36 @@ func tagsGH(depot, jeton string) (tags map[string]string, prefixe string, code i
 }
 
 // releaseGH: the release of a tag, already there (a workflow of the project made it).
-func releaseGH(depot, tag, jeton string) (url string, id int64, corps string, code int) {
+func releaseGH(depot, tag, jeton string) (url string, id int64, code int) {
 	b, code := lireAPICIGH("/repos/"+depot+"/releases/tags/"+tag, jeton, 1<<20)
 	var r struct {
-		ID   int64  `json:"id"`
-		URL  string `json:"html_url"`
-		Body string `json:"body"`
+		ID  int64  `json:"id"`
+		URL string `json:"html_url"`
 	}
 	if code != 200 || json.Unmarshal(b, &r) != nil {
-		return "", 0, "", code
+		return "", 0, code
 	}
-	return r.URL, r.ID, r.Body, code
+	return r.URL, r.ID, code
 }
 
 // creerReleaseGH: the release itself (GitHub adds the whole code as an archive, and the tag when it is not there yet);
-// the one a workflow made is kept, with the notes when it has none.
+// the one a workflow made is kept with its files, under the project's notes.
 func creerReleaseGH(projet string, v *versionGH, jeton string) {
 	depot := v.CI.Depot
-	url, id, corps, code := releaseGH(depot, v.Tag, jeton)
+	url, id, code := releaseGH(depot, v.Tag, jeton)
+	pre := strings.HasPrefix(v.Version, "0.") || strings.Contains(v.Version, "-")
 	switch {
-	case code == 200:
-		if strings.TrimSpace(corps) == "" {
-			appelerAPIGH("PATCH", "/repos/"+depot+"/releases/"+strconv.FormatInt(id, 10), jeton, map[string]any{"body": v.Notes})
+	case code == 200: // its notes are the project's, as the owner read them, never those GitHub generates
+		if b, code := appelerAPIGH("PATCH", "/repos/"+depot+"/releases/"+strconv.FormatInt(id, 10), jeton, map[string]any{"name": v.Version, "body": v.Notes, "draft": false, "prerelease": pre}); code != 200 {
+			refusVersionGH(projet, v, code, b)
+			return
 		}
 	case code != 404:
 		refusVersionGH(projet, v, code, nil)
 		return
 	default:
 		b, code := appelerAPIGH("POST", "/repos/"+depot+"/releases", jeton, map[string]any{"tag_name": v.Tag, "target_commitish": v.Sha,
-			"name": v.Version, "body": v.Notes, "prerelease": strings.HasPrefix(v.Version, "0.") || strings.Contains(v.Version, "-")})
+			"name": v.Version, "body": v.Notes, "prerelease": pre})
 		var r struct {
 			URL string `json:"html_url"`
 		}
@@ -392,7 +393,7 @@ func suivreVersionGH(projet string) (versionGH, bool) {
 		} else if v.CI.Etat == "acces" { // the owner's: its tag stays, publishing again goes on from there
 			v.Etat, v.Raison, v.Accord = "attente", "acces", false
 		} else if v.CI.Etat == "echec" || v.CI.Etat == "refus" {
-			if _, _, _, code := releaseGH(v.CI.Depot, v.Tag, jeton); code == 200 {
+			if _, _, code := releaseGH(v.CI.Depot, v.Tag, jeton); code == 200 {
 				v.Derniere = v.Version // people may have it already: the next one corrects it
 				echouerVersion(projet, &v, "Its release is public, but a workflow of its tag failed: it is never replaced. Correct it and prepare the next number.")
 			} else if code == 404 {
@@ -516,7 +517,7 @@ func consigneVersions(projet string) string {
 	v, _ := lireVersionGH(d)
 	s := "\n## Versions\n\nThis project publishes versions on GitHub: one when a stage ends (in the commit that closes it), one at each delivery, one when a note of the user asks for it, and one for the corrections made after a version. Never one per milestone. For each: raise the number in the project's own files (package.json, pyproject.toml, Cargo.toml… and its changelog when it has one), commit, then " + comment +
 		"The plan says when: end the line of the milestone after which a version comes out with `Release: X.Y.Z` (after its acceptance, nothing behind it): the last milestone of the stage under way, the last one of the plan, and, in a plan without stages, wherever something useful is finished and works, about every 5 to 10 milestones. Never on the line of a later stage: its version is marked when that stage is planned. Mark them when you write or adapt the plan, without changing the order nor the content of the milestones; a plan that has none gets them at once, and when a good part of the project already works and was never published, prepare its first version right away. Once a marked milestone is committed, prepare its version. " +
-		"Numbers: 0.Y.0 for each stage before the first delivery, 1.0.0 for the first delivery, then a new minor for new features, a new patch for corrections only. When people need built files (an installer, an executable, a package), the project's own workflow builds them on `push: tags:` and attaches them with `gh release create` or `gh release upload`; the code itself is always attached by GitHub.\n"
+		"Numbers: 0.Y.0 for each stage before the first delivery, 1.0.0 for the first delivery, then a new minor for new features, a new patch for corrections only. When people need built files (an installer, an executable, a package), the project's own workflow builds them on `push: tags:` and creates the release itself with them (`gh release create TAG FILES`: Athanor places the tag, waits for that workflow, then writes your notes on its release, so it never waits for one); the code itself is always attached by GitHub.\n"
 	if v.Derniere != "" {
 		s += "Last version published: " + v.Derniere + ".\n"
 	}
