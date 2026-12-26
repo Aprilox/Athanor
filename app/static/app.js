@@ -2130,7 +2130,7 @@ function messageChat(m, i, msgs) {
   const pieces = (m.pieces || []).length ? `<div class="petit muet">${m.pieces.map((x) => h(x.split("/").pop())).join("<br>")}</div>` : "";
   if (m.role === "vous") return `<div class="chat-msg chat-vous"><div class="chat-bulle">${mdChat(m.texte)}${pieces}</div><div class="chat-meta">${h(quand)}${m.mode === "modif" ? " · " + (m.pause ? t("changes the files after the pilot's cycle") : t("may change the files")) : ""}${m.internet ? " · " + t("Internet") : ""}</div></div>`;
   const relance = m.pilote ? `<div class="chat-meta">${m.pilote === "relance" ? `<span class="ok">${ic("lecture")} ${t("The pilot started again.")}</span>` : `<span class="attention">${t("The pilot did not start again: {0}", [h(t(m.pilote))])}</span>`}</div>` : "";
-  const reessai = m.reessayer && msgs && i === msgs.length - 1 && (msgs[i - 1] || {}).role === "vous" ? `<div class="ligne m0 mt-1"><button type="button" class="btn btn-petit" data-chat-reessayer="${i}" data-modele="${h(m.reessayer)}">${t("Try again with {0}", [m.reessayer === "opus" ? "Opus" : "Sonnet"])}</button></div>` : "";
+  const reessai = m.reessayer && msgs && i === msgs.length - 1 && (msgs[i - 1] || {}).role === "vous" ? `<div class="ligne m0 mt-1"><button type="button" class="btn btn-petit" data-chat-reessayer="${i}" data-modele="${h(m.reessayer === "nouvelle" ? m.modele || "" : m.reessayer)}"${m.reessayer === "nouvelle" ? " data-nouvelle" : ""}>${m.reessayer === "nouvelle" ? t("New conversation") : t("Try again with {0}", [m.reessayer === "opus" ? "Opus" : "Sonnet"])}</button></div>` : "";
   if (m.role === "erreur") return `<div class="chat-msg chat-claude"><div class="chat-bulle chat-erreur">${h(t(m.texte))}${reessai}</div>${relance}</div>`;
   const note = (m.texte.match(/<note(?:\s[^>]*)?>([\s\S]*?)<\/note>/) || [])[1];
   const agent = (m.texte.match(/<agent>([\s\S]*?)<\/agent>/) || [])[1];
@@ -3372,14 +3372,21 @@ async function envoyerPieceHub(f) {
   if (!r.ok) throw new Error(d.erreur_key ? t(d.erreur_key, d.args || []) : t("Error {0}", [r.status]));
   return d;
 }
-// Claude's safeguards stopped the last answer: the user's message sent again on the other model, for this message only
+// Claude's safeguards stopped the last answer: the user's message sent again on the other model, for this message only;
+// or Claude has lost the conversation (data-nouvelle): the same message, in a new one
 async function reessayerChat(b, hub) {
   const m = ((hub ? etat.hubChat : chat) || {}).messages?.[Number(b.dataset.chatReessayer) - 1];
   if (!m || m.role !== "vous") return;
   b.disabled = true;
   const corps = { message: m.texte, modele: b.dataset.modele, ...(m.pieces?.length && { pieces: m.pieces }) };
   if (!hub) Object.assign(corps, { mode: m.mode === "modif" ? "modif" : "", internet: !!m.internet, ia: chat.iaChoisie });
-  await action(api(hub ? "hub/chat" : "chat", "POST", corps));
+  const neuve = b.dataset.nouvelle !== undefined;
+  if (neuve && !(await action(api(hub ? "hub/chat/effacer" : "chat/effacer", "POST"), ""))) { b.disabled = false; return; }
+  const parti = await action(api(hub ? "hub/chat" : "chat", "POST", corps));
+  if (neuve) {
+    delete cap.repli[hub ? "hc" : "ct"];
+    const champ = $(hub ? "#accueil-texte" : "#chat-texte"); if (!parti && champ && !champ.value) champ.value = m.texte; // refused: never lost
+  }
   return hub ? majHubChat(true) : majChat(true);
 }
 async function envoyerHubChat() {

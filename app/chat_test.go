@@ -168,6 +168,7 @@ func TestChatGardeFous(t *testing.T) {
 		{"sonnet", "API Error: Sonnet 5.5's safeguards flagged this session (https://www.anthropic.com/legal/aup).", "opus"},
 		{"", "API Error: Sonnet 5.5's safeguards flagged this session.", "opus"},
 		{"opus", "API Error: Opus 5.5's safeguards flagged this session.", "sonnet"},
+		{"sonnet", "No conversation found with session ID: 0a1b2c3d", "nouvelle"},
 		{"sonnet", "API Error: Overloaded", ""},
 	} {
 		j := filepath.Join(d, "tour.jsonl")
@@ -176,7 +177,8 @@ func TestChatGardeFous(t *testing.T) {
 		s.finChat(k, p, &chatEnCours{journal: j, mode: "question", modele: c.modele}, "", "")
 		ms := lireConversation(k, p).Messages
 		m := ms[len(ms)-1]
-		if m.Role != "erreur" || m.Reessayer != c.autre || (c.autre != "") != strings.HasPrefix(m.Texte, "Claude's safeguards stopped this answer.") {
+		if m.Role != "erreur" || m.Reessayer != c.autre || (c.autre == "opus" || c.autre == "sonnet") != strings.HasPrefix(m.Texte, "Claude's safeguards stopped this answer.") ||
+			(c.autre == "nouvelle") != strings.HasPrefix(m.Texte, "Claude no longer has this conversation") {
 			t.Fatalf("%s: %+v", c.erreur, m)
 		}
 	}

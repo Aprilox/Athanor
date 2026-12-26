@@ -60,7 +60,8 @@ type MessageChat struct {
 	// "relance" when it started again after it, else why not
 	Pause  bool   `json:"pause,omitempty"`
 	Pilote string `json:"pilote,omitempty"`
-	// Reessayer: Claude's safeguards stopped this answer; the model the page offers to send the same message again with
+	// Reessayer: Claude's safeguards stopped this answer; the model the page offers to send the same message again with;
+	// "nouvelle": Claude has lost the conversation, the page offers a new one
 	Reessayer string `json:"reessayer,omitempty"`
 	// Action: the home conversation's card (hub_chat_actions.go) once the user launched or refused it
 	Action *CarteActionChat `json:"action,omitempty"`
@@ -765,6 +766,10 @@ func (s *Serveur) finChat(k Kit, p Projet, en *chatEnCours, commit, detail strin
 	case erreur != "" || (texte == "" && detail != ""):
 		m.Role = "erreur"
 		m.Texte = court(firstNonEmpty(erreur, firstNonEmpty(detail, "No answer.")), 300)
+		if strings.Contains(m.Texte, "No conversation found with session ID") { // Claude Code removes its old sessions, and files them by folder
+			m.Reessayer = "nouvelle"
+			m.Texte = "Claude no longer has this conversation on this computer: it was too old, or the project's folder was moved. Start a new one: your last message is sent again in it."
+		}
 		if strings.Contains(m.Texte, "safeguards flagged") { // seen on ordinary work (a test sub-agent); the other model answered
 			m.Reessayer = "opus"
 			if strings.Contains(m.Texte, "Opus") || strings.Contains(strings.ToLower(en.modele), "opus") {
