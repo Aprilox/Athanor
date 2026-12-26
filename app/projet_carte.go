@@ -140,6 +140,18 @@ func (s *Serveur) reglerVersions(p Projet, choix string) error {
 	if choix != "ask" && choix != "auto" {
 		return nil
 	}
-	_, err := s.executerGitHub(p, 2*time.Minute, "releases", choix)
+	_, err := s.changerVersions(p, choix)
 	return err
+}
+
+// changerVersions: the setting changed, and the plan with it (noterVersions): true when a note was added.
+func (s *Serveur) changerVersions(p Projet, choix string) (bool, error) {
+	avant, _ := s.etatGitHub(p)
+	if _, err := s.executerGitHub(p, 2*time.Minute, "releases", choix); err != nil {
+		return false, err
+	}
+	if (avant.Versions != "") == (choix != "never") {
+		return false, nil
+	}
+	return s.noterVersions(p, choix != "never"), nil
 }

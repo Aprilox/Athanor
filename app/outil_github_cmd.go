@@ -905,6 +905,7 @@ func reglageGH(cle string, args []string, w io.Writer) int {
 	case "releases":
 		if r.Versions = valeur; valeur == "never" {
 			r.Versions = ""
+			_ = fichierAtelier(projet, fichierVersionDu, true, nil) // nothing owed any more
 		} else if valeur != "ask" && valeur != "auto" {
 			fmt.Fprintln(w, "Usage: athanor github releases PROJECT never|ask|auto")
 			return 2

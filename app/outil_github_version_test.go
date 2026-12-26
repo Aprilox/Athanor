@@ -360,6 +360,83 @@ func TestVersionDue(t *testing.T) {
 	}
 }
 
+// TestVersionPrevue: "Release: X.Y.Z" at the end of a milestone's line is its planned version; once done, it is due.
+func TestVersionPrevue(t *testing.T) {
+	const m = "- [x] M4: Accounts — Files: a.js. Depends on: M1. Acceptance: signing in works. Release: 0.2.0"
+	j := analyserPlan(m + ".\n- [ ] S3: Stage 3/3 — d. Goal: e. Release: 0.3.0\n- [ ] M5: Release: 1.0.0 is written somewhere here\n")
+	if j[0].Version != "0.2.0" || j[0].Acceptation != "signing in works." || j[0].Complet != m[6:]+"." || j[1].Version != "" || j[2].Version != "" {
+		t.Fatalf("%+v", j)
+	}
+	b := nouveauBancVersion(t, "auto")
+	b.pousser("ok", nil)
+	p := &pilote{projet: b.projet, etat: filepath.Join(b.projet, ".athanor"), prive: t.TempDir()}
+	f := filepath.Join(p.etat, "PLAN.md")
+	ecrireFichier(t, f, strings.Replace(m, "[x]", "[ ]", 1)+"\n", 0o644)
+	if p.versionDue(false) {
+		t.Fatal("due before its milestone is done")
+	}
+	ecrireFichier(t, f, m+"\n", 0o644)
+	if !p.versionDue(false) || p.versionDue(false) {
+		t.Fatal("a marked milestone is done: said once")
+	}
+	if c, _ := os.ReadFile(filepath.Join(p.etat, fichierVersionDu)); !strings.Contains(string(c), "Release: 0.2.0") {
+		t.Fatalf("%s", c)
+	}
+	var w strings.Builder
+	if reglageGH("releases", []string{b.projet, "never"}, &w) != 0 || b.a(fichierVersionDu) {
+		t.Fatal("switched off, a version is still owed")
+	}
+	// its version is out, and its milestone left the plan (archived): nothing is due
+	_ = reglageGH("releases", []string{b.projet, "auto"}, &w)
+	b.demander("0.2.0", "x")
+	b.suivre("publiee")
+	b.pousser("ok", nil)
+	ecrireFichier(t, f, "- [x] S2: Stage 2/3 — b. Goal: c\n- [ ] M6: f\n- [ ] S3: Stage 3/3 — d. Goal: e\n", 0o644)
+	if p.versionDue(false) {
+		t.Fatal("due again")
+	}
+}
+
+// TestNoteVersions: switching the releases on or off leaves a note when there is a plan; one not read yet is taken back.
+func TestNoteVersions(t *testing.T) {
+	s := &Serveur{}
+	s.config.Langue = "fr"
+	p := Projet{Nom: "x", Dossier: t.TempDir()}
+	if err := os.MkdirAll(p.Atelier(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const demande = "# x\n\nUn site.\n"
+	ecrireFichier(t, p.Demande(), demande, 0o644)
+	notes := func() []Remarque { b, _ := os.ReadFile(p.Demande()); return p.remarquesDe(string(b)) }
+	if s.noterVersions(p, true) || len(notes()) != 0 {
+		t.Fatal("no plan yet: it is written with them")
+	}
+	ecrireFichier(t, p.Plan(), "- [ ] M1: a\n", 0o644)
+	if !s.noterVersions(p, true) || len(notes()) != 1 || !notes()[0].Auto || notes()[0].Etat != "attente" {
+		t.Fatalf("%+v", notes())
+	}
+	if s.noterVersions(p, false) || len(notes()) != 0 {
+		t.Fatal("not read yet: taken back, no second note")
+	}
+	if b, _ := os.ReadFile(p.Demande()); string(b) != demande {
+		t.Fatalf("the request changed: %q", b)
+	}
+	// read by a cycle: switched off, a new note says so; switched on again before it is read, that one is taken back
+	s.noterVersions(p, true)
+	if err := avecNotes(p, func(d string, l []noteDemande, reg *registreNotes) (string, error) {
+		reg.Notes[l[0].id] = noteSuivie{Etat: "lue", Vue: true}
+		return d, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.noterVersions(p, false) || len(notes()) != 2 || notes()[0].Texte != libelle("fr", "releases_non") {
+		t.Fatalf("%+v", notes())
+	}
+	if s.noterVersions(p, true) || len(notes()) != 1 || notes()[0].Etat != "lue" {
+		t.Fatalf("%+v", notes())
+	}
+}
+
 func TestVersionSuperieure(t *testing.T) {
 	for _, x := range []struct {
 		a, b string

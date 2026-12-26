@@ -471,8 +471,13 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		if c.Versions != "ask" && c.Versions != "auto" {
 			c.Versions = "never"
 		}
-		if _, err := s.executerGitHub(p, 2*time.Minute, "releases", c.Versions); err != nil {
+		note, err := s.changerVersions(p, c.Versions)
+		if err != nil {
 			s.erreur(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if note {
+			s.msg(w, "Saved. Athanor left a note in this project's requests: Claude adapts the plan when it reads it.")
 			return
 		}
 		s.msg(w, "Saved: the pilot follows it from its next cycle.")

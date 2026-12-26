@@ -561,6 +561,7 @@ type Jalon struct {
 	Complet     string   `json:"complet"`
 	Vague       string   `json:"vague,omitempty"`   // parallel mode: title of the wave ("Wave 2") that starts at this milestone
 	Archive     bool     `json:"archive,omitempty"` // done long ago: moved by the pilot to archives/PLAN_TERMINE.md
+	Version     string   `json:"version,omitempty"` // "Release: 0.2.0": the version that comes out once it is done (outil_github_version.go)
 	Etape       bool     `json:"etape,omitempty"`   // a stage line ("S2: Stage 2/5 — …"): planned in detail when it comes up
 	Reprise     string   `json:"-"`                 // several computers: none could run its program (pcs_relais.go), what Claude is told
 	Suite       string   `json:"-"`                 // several computers: another computer's unfinished work on it (pcs_encours.go)
@@ -581,8 +582,15 @@ func identJalon(ligne string) string {
 	return id
 }
 
+// reVersionJalon: the version planned after a milestone, at the end of its line.
+var reVersionJalon = regexp.MustCompile(`\s*\bRelease: v?(\d+\.\d+\.\d+)\.?\s*$`)
+
 func decouperJalon(ligne string) Jalon {
-	j := Jalon{Complet: ligne, Titre: ligne}
+	j := Jalon{Complet: ligne}
+	if m := reVersionJalon.FindStringSubmatch(ligne); m != nil && !reEtapePlan.MatchString(ligne) {
+		j.Version, ligne = m[1], strings.TrimSuffix(ligne, m[0])
+	}
+	j.Titre = ligne
 	for _, sep := range []string{" — ", " – ", " : ", ": "} {
 		if i := strings.Index(ligne, sep); i > 0 && i < 80 {
 			// "M1 : Title — detail": the first cut after the number, not the one of the number itself

@@ -511,15 +511,53 @@ func consigneVersions(projet string) string {
 	}
 	const comment = "write `.athanor/RELEASE.md` once its commit is made: first line `version: X.Y.Z`, then its notes for the people who use the project (what is new, what is fixed, what they must do), in the language of the project's `README`, no secret, nothing about `.athanor/` or the milestones. If `.athanor/RELEASE_FAILED.md` or `.athanor/RELEASE_DUE.md` exists, do what it says before any new work. Athanor checks it, places the tag and publishes the whole repository on GitHub: never create a tag nor a release yourself, never replace a published version. "
 	if r.Versions == "" {
-		return "\n## Versions\n\nThe user wants no versions for this project: no version number to raise, no tag, no release, no release workflow, unless the request asks for it. If a note asks for a release, " + comment + "The user then confirms it.\n"
+		return "\n## Versions\n\nThe user wants no versions for this project: no version number to raise, no tag, no release, no release workflow, unless the request asks for it. A `Release: X.Y.Z` left at the end of a milestone's line in `.athanor/PLAN.md` is taken away. If a note asks for a release, " + comment + "The user then confirms it.\n"
 	}
 	v, _ := lireVersionGH(d)
 	s := "\n## Versions\n\nThis project publishes versions on GitHub: one when a stage ends (in the commit that closes it), one at each delivery, one when a note of the user asks for it, and one for the corrections made after a version. Never one per milestone. For each: raise the number in the project's own files (package.json, pyproject.toml, Cargo.toml… and its changelog when it has one), commit, then " + comment +
+		"The plan says when: end the line of the milestone after which a version comes out with `Release: X.Y.Z` (after its acceptance, nothing behind it): the last milestone of the stage under way, the last one of the plan, and, in a plan without stages, wherever something useful is finished and works, about every 5 to 10 milestones. Never on the line of a later stage: its version is marked when that stage is planned. Mark them when you write or adapt the plan, without changing the order nor the content of the milestones; a plan that has none gets them at once, and when a good part of the project already works and was never published, prepare its first version right away. Once a marked milestone is committed, prepare its version. " +
 		"Numbers: 0.Y.0 for each stage before the first delivery, 1.0.0 for the first delivery, then a new minor for new features, a new patch for corrections only. When people need built files (an installer, an executable, a package), the project's own workflow builds them on `push: tags:` and attaches them with `gh release create` or `gh release upload`; the code itself is always attached by GitHub.\n"
 	if v.Derniere != "" {
 		s += "Last version published: " + v.Derniere + ".\n"
 	}
 	return s
+}
+
+// noterVersions: the releases switched on or off for a project that has its plan: a note says so, followed like the
+// owner's (remarques.go), so that they see who changes the plan. The opposite one, not read yet, is taken back
+// instead. True when a note was added.
+func (s *Serveur) noterVersions(p Projet, oui bool) bool {
+	if !existe(p.Plan()) { // the plan is written with them
+		return false
+	}
+	b, _ := os.ReadFile(p.Demande())
+	for _, r := range p.remarquesDe(string(b)) {
+		if r.Etat != "attente" || !noteVersions(r.Texte) {
+			continue
+		}
+		if _, err := p.changerRemarque(r.ID, "", false); err == nil {
+			return false
+		}
+	}
+	if !oui && projetLivre(p) { // nothing left in its plan to change: not reopened for that
+		return false
+	}
+	cle := "releases_non"
+	if oui {
+		cle = "releases_oui"
+	}
+	l := s.langue()
+	return p.AjouterRemarque(libelle(l, cle), libelle(l, "remarques"), libelle(l, "remarques_aide")) == nil
+}
+
+// noteVersions: a note of noterVersions, in any language.
+func noteVersions(texte string) bool {
+	for _, m := range texteFichiers {
+		if texte == m["releases_oui"] || texte == m["releases_non"] {
+			return true
+		}
+	}
+	return false
 }
 
 // suivreVersion: at a cycle's start, one step of the version under way, said in the log.
@@ -553,8 +591,17 @@ func (p *pilote) versionDue(livre bool) bool {
 		return false
 	}
 	plan, _ := os.ReadFile(filepath.Join(p.etat, "PLAN.md"))
-	etape, _ := etapesPlan(analyserPlan(string(plan)))
-	cle := "stage " + strconv.Itoa(etape)
+	jalons := analyserPlan(string(plan))
+	etape, _ := etapesPlan(jalons)
+	cle, marque := "stage "+strconv.Itoa(etape), ""
+	for _, j := range jalons { // the last version the plan has reached
+		if j.Fait && j.Version != "" && versionSuperieure(j.Version, marque) {
+			marque = j.Version
+		}
+	}
+	if marque != "" {
+		cle = "release " + marque
+	}
 	if livre {
 		cle = "delivery " + p.gitHead(p.projet)
 	}
@@ -566,8 +613,14 @@ func (p *pilote) versionDue(livre bool) bool {
 	_ = os.WriteFile(f, []byte(cle+"\n"), 0o644)
 	v, _ := lireVersionGH(d)
 	switch {
-	case !livre && (vu == "" || etape < 2): // the first look at this plan, or its first stage
+	case !livre && marque != "":
+		if !versionSuperieure(marque, v.Version) {
+			return false
+		}
+	case !livre && (!strings.HasPrefix(vu, "stage ") || etape < 2): // the first look at this plan, or its first stage
 		return false
+	}
+	switch {
 	case fichierRegulierPilote(filepath.Join(p.etat, fichierVersion)), fichierRegulierPilote(filepath.Join(p.etat, fichierVersionKO)):
 		return false
 	case v.Sha != "" && v.Sha == p.gitHead(p.projet):
@@ -576,6 +629,9 @@ func (p *pilote) versionDue(livre bool) bool {
 		return false
 	}
 	quoi := "The stage that just ended"
+	if marque != "" {
+		quoi = "The milestone marked `Release: " + marque + "` in the plan is done: it"
+	}
 	if livre {
 		quoi = "This delivery"
 		p.versionRappels++

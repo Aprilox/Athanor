@@ -63,7 +63,8 @@ function rendreJalon(j, etatJalon, compact) {
   const suite = j.etape && etatJalon === "a-faire" && (!compact || ouvert) ? `<div class="muet petit">${t("Next stage: planned in detail when the previous one is done.")}</div>` : "";
   const note = !j.fait && !compact && j.id && ((etat.vue || {}).remarques || []).find((r) => (r.jalons || []).includes(j.id));
   const deNote = note ? `<div class="rq-badge petit" title="${h(note.texte)}">${ic("crayon")} ${note.avec ? t("added by your notes") : t("added by your note")}</div>` : "";
-  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${deNote}${suite}${details}</div></li>`;
+  const sort = j.version ? `<div class="rq-badge petit">${ic("losange")} ${t("Version {0}", [h(j.version)])}</div>` : "";
+  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${sort}${deNote}${suite}${details}</div></li>`;
 }
 
 // A plan in stages (a large request): "Stage 2/5 · " before its progress, from the project's view.
@@ -99,7 +100,7 @@ const outilsRemarque = (r) => `<div class="rq-outils">${r.etat === "attente" ? `
 const corpsRemarque = (r, v) => etat.rqModif && etat.rqModif.id === r.id && r.etat === "attente"
   ? `<textarea id="rq-texte" rows="3" aria-label="${h(t("Change the note"))}">${h(etat.rqModif.texte)}</textarea><div class="ligne m0 mt-1"><button type="button" class="btn btn-petit btn-primaire" data-rq="enregistrer" data-rq-id="${h(r.id)}">${t("Save")}</button><button type="button" class="btn btn-petit" data-rq="annuler">${t("Cancel")}</button></div>`
   : `<div class="rq-texte">${md(r.texte.replaceAll("`.athanor/attachments/request/", "`"))}</div><div class="muet petit">${etatRemarque(r, v)}</div>`;
-const ligneRemarque = (r, v) => `<li class="remarque"><span class="jalon-ico">${ic(r.etat === "lecture" ? "lecture" : "crayon")}</span><div class="jalon-corps"><div class="muet petit">${t("Your note")}</div>${corpsRemarque(r, v)}</div>${etat.rqModif && etat.rqModif.id === r.id ? "" : outilsRemarque(r)}</li>`;
+const ligneRemarque = (r, v) => `<li class="remarque"><span class="jalon-ico">${ic(r.etat === "lecture" ? "lecture" : "crayon")}</span><div class="jalon-corps"><div class="muet petit">${r.auto ? t("Note from Athanor") : t("Your note")}</div>${corpsRemarque(r, v)}</div>${etat.rqModif && etat.rqModif.id === r.id ? "" : outilsRemarque(r)}</li>`;
 function blocRemarques(l, v) {
   if (!l.length) return "";
   const carte = (r) => `<div class="carte-demande rq-carte rq-${r.etat}"><div class="num">${ic(r.etat === "lue" ? "ok" : r.etat === "lecture" ? "lecture" : "attente")}</div><div class="corps">${corpsRemarque(r, v)}</div>${etat.rqModif && etat.rqModif.id === r.id ? "" : outilsRemarque(r)}</div>`;
@@ -11698,7 +11699,7 @@ $("#page").addEventListener("change", (ev) => {
   if (i.hasAttribute("data-gh-coauteur")) action(api("github", "POST", Object.assign({ action: "identite" }, lireAuteur()))).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.id === "gh-auteur-email") { const a = $("#gh-auteur-autre"); a.hidden = i.value !== ""; if (!a.hidden) a.focus(); }
   if (i.hasAttribute("data-gh-auto")) action(api("github", "POST", { action: "auto", auto: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
-  if (i.hasAttribute("data-gh-versions")) action(api("github", "POST", { action: "versions", versions: i.value })).then(() => majGitHub());
+  if (i.hasAttribute("data-gh-versions")) action(api("github", "POST", { action: "versions", versions: i.value })).then(() => { majGitHub(); rafraichir(); });
   if (i.hasAttribute("data-gh-atelier")) action(api("github", "POST", { action: "atelier", atelier: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.id === "md-parallele" || i.id === "md-eco" || i.id === "md-rapide") changerMode({}, i); // the switches add up
   if (i.dataset.modeleProjet) changerMode({ modeles: { [i.dataset.modeleProjet]: i.value } }, i); // "": back to Settings

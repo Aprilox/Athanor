@@ -25,7 +25,8 @@ type Remarque struct {
 	ID    string `json:"id"`
 	Date  string `json:"date,omitempty"`
 	Texte string `json:"texte"`
-	Etat  string `json:"etat"` // "attente", "lecture", "lue"
+	Etat  string `json:"etat"`           // "attente", "lecture", "lue"
+	Auto  bool   `json:"auto,omitempty"` // written by Athanor (noterVersions)
 	noteLue
 }
 
@@ -337,7 +338,7 @@ func (p Projet) remarquesDe(demande string) []Remarque {
 	reg := lireRegistreNotes(p, notes)
 	for _, n := range notes {
 		s := reg.Notes[n.id]
-		r := Remarque{ID: n.id, Date: n.date, Texte: n.texte, Etat: "attente"}
+		r := Remarque{ID: n.id, Date: n.date, Texte: n.texte, Etat: "attente", Auto: noteVersions(n.texte)}
 		if s.Etat == "lue" || noteEnLecture(p, s) {
 			r.Etat, r.noteLue = s.Etat, s.noteLue
 		}
