@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1254,5 +1255,31 @@ func TestGroupeDiscuterChef(t *testing.T) {
 	b.s.oublierChatChef(id)
 	if len(lireConversation(k, p).Messages) != 0 {
 		t.Error("the talk outlived its mission")
+	}
+}
+
+// Every text of the mission page's i, its tabs and its goal exists in the five other languages (shown through a
+// variable: the scan of t("…") does not see them).
+func TestGroupeAidesTraduites(t *testing.T) {
+	js, err := os.ReadFile(filepath.Join("static", "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, bloc, _ := strings.Cut(string(js), "const AIDES_GROUPE = {")
+	bloc, _, _ = strings.Cut(bloc, "\n};")
+	textes := []string{"The goal", "What is this?", "Overview", "Chat with the principal lead"}
+	for _, m := range regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(bloc, -1) {
+		textes = append(textes, m[1])
+	}
+	if len(textes) < 20 {
+		t.Fatalf("only %d texts found", len(textes))
+	}
+	for _, l := range []string{"fr", "es", "de", "it", "pt"} {
+		dico := dicoTUI(l)
+		for _, x := range textes {
+			if dico[x] == "" || strings.Count(dico[x], "**") != strings.Count(x, "**") {
+				t.Errorf("%s: %q is not translated", l, x)
+			}
+		}
 	}
 }

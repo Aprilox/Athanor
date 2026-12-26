@@ -1638,6 +1638,13 @@ if (window.ResizeObserver) { const o = new ResizeObserver(poserGouttes); for (co
 // one line of tabs at the top of the module's area (Dev: with its project selector); none for one page.
 // 3.4.0: never on two lines: the pages placed "plus" are in a More menu (named after the one shown), the
 // "droite" one (Manage) alone at the right with its icon
+// a group's mission has its own tabs, once its page knows it is one with projects to talk about
+function ongletsGroupe(m) {
+  etat.missionGroupe = m.groupe.etat === "decoupage" ? "" : m.id;
+  marquerMenu();
+}
+const lienGroupe = (suite, lib) => { const hash = "#missions/" + encodeURIComponent(etat.missionId) + suite, actif = (etat.page === "chef") === !!suite;
+  return `<a data-href="${h(hash)}" tabindex="0"${actif ? ' class="actif" aria-current="page"' : ""}>${h(t(lib))}</a>`; };
 function rendreOnglets(m) {
   const dev = avecProjet(m), pages = m && m.id !== "hub" ? m.pages : [];
   const lien = (p, cls = "", ico = "") => {
@@ -1650,7 +1657,8 @@ function rendreOnglets(m) {
   const html = pages.length > 1 || dev ? visibles.map((p, i) => lien(p, "", plus.length && i < 3 ? `<span class="ico ico-${h(p.icone)} onglet-ico" aria-hidden="true"></span>` : "")).join("")
     + (plus.length ? `<div class="onglet-plus"><button type="button" class="onglet-plus-bouton${ici ? " actif" : ""}${iciTel ? " actif-tel" : ""}" aria-haspopup="true" aria-expanded="false"><span class="ico ico-plus-tel onglet-ico" aria-hidden="true"></span><span class="lib-pc">${h(t(ici ? ici.libelle : "More"))}</span><span class="lib-tel">${h(t(iciTel ? iciTel.libelle : "More"))}</span><span class="nb"></span>${ic("bas")}</button>
       <div class="onglet-plus-menu" hidden>${visibles.slice(3).map((p) => lien(p, "seul-tel")).join("")}${plus.map((p) => lien(p)).join("")}${droite.map((p) => lien(p, "seul-tel")).join("")}</div></div>` : "")
-    + droite.map((p) => lien(p, "onglet-droite", `<span class="ico ico-reglages" aria-hidden="true"></span>`)).join("") : "";
+    + droite.map((p) => lien(p, "onglet-droite", `<span class="ico ico-reglages" aria-hidden="true"></span>`)).join("")
+    : ["mission", "chef"].includes(etat.page) && etat.missionGroupe === etat.missionId ? lienGroupe("", "Overview") + lienGroupe("/chat", "Chat with the principal lead") : "";
   $("#selecteur").hidden = !dev;
   $("#barre-onglets").hidden = !html;
   const nav = $("#onglets-module");
@@ -8636,7 +8644,7 @@ const phraseMission = (s) => { const noms = projetsVisibles(etat.vue || {}).map(
 pages.mission = async () => {
   const cheminMission = "missions/" + encodeURIComponent(etat.missionId || ""), d = suivreDonnees(cheminMission, await api(cheminMission));
   etat.missionVue = d;
-  if (d.mission.groupe) return pageGroupe(d.mission);
+  if (d.mission.groupe) { ongletsGroupe(d.mission); return pageGroupe(d.mission); }
   if (d.mission.suivie) return `<div class="missions mis-detail"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>${cadreMission(d.mission)}</div>`; // a mission of 3.1: its frame
   const m = d.mission, titre = (m.carte || {}).titre, fin = m.etat === "echec" ? raisonEchec(m) : {};
   if (etat.missionJournalDe !== m.id) { etat.missionJournalDe = m.id; etat.missionJournalN = 50; }
@@ -9168,11 +9176,28 @@ function chefGroupe(m) {
 // what it reads, says and writes at this moment (groupe_direct.go)
 const GENRES_DIRECT = { pense: "Thinks", lit: "Reads {0}", cherche: "Searches: {0}", contrat: "Writes the common contract", demande: "Writes the request of {0}" };
 const directGroupe = (d) => !d ? "" : `<p class="muet petit m0">${h(t("Started {0} ago", [dureeCourte((Date.now() - Date.parse(d.depuis)) / 1000)]))}</p>${d.lignes.length ? `<ol>${d.lignes.map((l) => `<li${l.genre === "dit" ? "" : ' class="muet"'}>${h(l.genre === "dit" ? l.texte : t(GENRES_DIRECT[l.genre], [l.texte || ""]))}</li>`).join("")}</ol>` : ""}`;
+// the i of the mission's page: what each part is for, in plain words
+const AIDES_GROUPE = {
+  mission: ["A multi-project mission", ["Each project has its own folder, its own pilot and its own plan. The principal lead makes them work together: it cuts the goal, writes the common contract and settles what the projects ask.",
+    "**Stop the group**: at the end of the milestones under way, on pause, or at once. You choose after the click, and Start picks everything up again.", "**Edit**: change the goal, the settings and the projects.",
+    "**Try them together**: once every project is delivered, one of them runs them all and checks that they work together. What fails goes back to the project at fault.", "**Delete**: the mission only. The projects, their folders and their repositories stay."]],
+  projets: ["The projects of the group", ["Click a project's name to open its own page: its plan, its log, its settings.", "**Stop** or **Start** acts on that project only.",
+    "**Unlink**: the project keeps everything and goes on alone. You can link it again later.", "**What it offers now**: what the project tells the others they can use.", "**Link one of your projects**: adds a project you already have. The principal lead reads its code first."]],
+  contrat: ["The common contract", ["It says exactly how the projects talk to each other: who calls whom, with which data. Every lead follows it.", "Only the principal lead changes it. To change something, chat with it."]],
+  messages: ["Between the leads", ["What the projects' leads and the principal lead write to each other: questions, requests, decisions. The newest is at the top.", "You have nothing to do here. What needs you shows at the top of the page and in the bell."]],
+  chat: ["Chat with the principal lead", ["Ask it anything about the projects, or think a change over with it. It reads their code, and changes nothing by itself.", "When you agree, it writes a card with what each project must do. **Send to the projects** sends it, and each project takes its request up at its next cycle.",
+    "The star chooses its model. **New conversation** starts again from nothing."]],
+};
+const iGroupe = (cle) => `<button type="button" class="chat-info" data-aide-groupe="${cle}" title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t(AIDES_GROUPE[cle][0]))}">i</button>`;
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-aide-groupe]"); if (!b) return;
+  ev.preventDefault(); // inside a fold's title: the fold stays as it is
+  const [titre, l] = AIDES_GROUPE[b.dataset.aideGroupe];
+  choisir(l.map((x) => mdChat(t(x))).join("<br><br>"), [{ id: "ok", texte: t("OK"), primaire: true }], { titre: t(titre), html: true }); });
 const coupeOuverte = (g) => ["decoupage", "accord"].includes(g.etat); // nothing is created yet: everything can still change
-const actionsGroupe = (m) => { const arrete = !!m.groupe.arret;
+const actionsGroupe = (m, page) => { const arrete = !!m.groupe.arret;
   if (m.groupe.etat === "decoupage" && !arrete) return `<div class="ligne m0 si-missions"><button type="button" class="btn btn-petit" data-mis-act="pause" data-puis-modifier>${t("Stop the cut and edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`;
   return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : m.groupe.etat === "decoupage" ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Launch")}</button>` : boutonsGroupe(m.id, m.groupe.arret, m.statut === "arret_jalon")}
-    ${lienChef(m)}<button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
+    ${page ? "" : lienChef(m)}<button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button>${page && !coupeOuverte(m.groupe) ? `<button type="button" class="btn btn-petit" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button>` : ""}<span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
 function cadreGroupe(m) {
   const id = h(m.id), g = m.groupe, [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], lien = `#missions/${encodeURIComponent(m.id)}`, questions = g.messages || [];
   return `<section class="bloc mis-cadre gp-cadre" data-mission="${id}" aria-labelledby="mis-t-${id}">
@@ -9192,7 +9217,7 @@ const longGroupe = (x) => { const s = String(x || ""), coupe = s.length > 420 ? 
 function pageGroupe(m) {
   const g = m.groupe, id = h(m.id), [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], messages = [...(g.messages || [])].reverse(), questions = messages.filter((x) => x.a === "vous" && !x.reponse);
   const libres = projetsVisibles(etat.vue || {}).filter((p) => !p.groupe && !(g.delies || []).some((d) => d.nom === p.nom)).map((p) => p.nom), histo = [...(m.historique || [])].reverse().slice(0, 30);
-  const contrat = g.contrat ? `<details class="bloc plus-options"${g.etat === "accord" ? " open" : ""}><summary>${t("Common contract: how the projects talk to each other")}${g.version > 1 ? ` <span class="muet">· ${h(t("version {0}", [g.version]))}</span>` : ""}</summary><div class="gp-texte">${mdChat(g.contrat, true)}</div></details>` : "";
+  const contrat = g.contrat ? `<details class="bloc plus-options"${g.etat === "accord" ? " open" : ""}><summary>${t("Common contract: how the projects talk to each other")}${g.version > 1 ? ` <span class="muet">· ${h(t("version {0}", [g.version]))}</span>` : ""} ${iGroupe("contrat")}</summary><div class="gp-texte">${mdChat(g.contrat, true)}</div></details>` : "";
   if (g.etat === "accord") connexionConnueGH(); // where a repository can be created
   const accord = g.etat !== "accord" ? "" : `<form class="bloc" id="gp-accord"><h2>${t("The cut to accept")}</h2><div class="gp-texte">${mdChat(g.resume || "", true)}</div>
       <ol class="nm-gps">${g.projets.map((p, i) => { const deja = projetsVisibles(etat.vue || {}).some((x) => x.nom === p.nom);
@@ -9208,18 +9233,19 @@ function pageGroupe(m) {
     const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.texte;
     return `<li><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><b>${h(quiGroupe(x.de) + a)}</b>${longGroupe(texte)}${x.reponse && x.reponse !== "—" ? `<div class="gp-reponse"><b class="petit">${t("The answer")}</b>${longGroupe(x.reponse)}</div>` : x.a !== "tous" && !x.reponse ? `<span class="muet petit">${t("waits for an answer")}</span>` : ""}</li>`; };
   return `<div class="missions mis-detail" data-mission="${id}"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>
-    <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)}</h2><span class="badge ${cl}">${t(lib)}</span></div>
-      <details class="plus-options"><summary>${h(m.phrase.split("\n")[0].slice(0, 200))}</summary><p class="petit m0 pre">${h(m.phrase)}</p></details>${chefGroupe(m)}${actionsGroupe(m)}</section>
+    <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)} ${iGroupe("mission")}</h2><span class="badge ${cl}">${t(lib)}</span></div>
+      ${actionsGroupe(m, true)}${chefGroupe(m)}
+      <details class="plus-options gp-but"><summary>${t("{0}: {1}", [`<b>${t("The goal")}</b>`, `<span class="muet">${h(m.phrase.split("\n")[0].slice(0, 200))}</span>`])}</summary><p class="petit m0 pre">${h(m.phrase)}</p></details></section>
     ${questions.map((x) => `<section class="bloc mis-question"><p class="m0 pre"><b>${t(x.genre === "essai" ? "The projects still fail together after several tries:" : "The principal lead asks you:")}</b> ${h(x.texte)}</p>
       <textarea id="gp-rep-${h(x.id)}" rows="2" maxlength="2000" aria-label="${h(t("Your answer"))}"></textarea><div class="ligne m0 si-missions"><button type="button" class="btn btn-primaire" data-gp-faire="repondre" data-gp-id="${h(x.id)}" data-gp-texte="gp-rep-${h(x.id)}">${t("Send")}</button></div></section>`).join("")}
     ${accord}
-    ${enCours ? `<section class="bloc" aria-labelledby="gp-t-projets"><div class="ligne m0"><h2 class="m0 croit" id="gp-t-projets">${t("Projects")}</h2><button type="button" class="btn btn-petit si-missions" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button></div>
+    ${enCours ? `<section class="bloc" aria-labelledby="gp-t-projets"><div class="ligne m0"><h2 class="m0 croit" id="gp-t-projets">${t("Projects")} ${iGroupe("projets")}</h2></div>
       <ul class="gp-membres">${m.membres.map((b) => membreGroupe(m, b, true)).join("")}</ul>
       ${(g.delies || []).length ? `<h3>${t("Unlinked")}</h3><ul class="gp-membres">${g.delies.map((p) => `<li class="gp-membre"><div class="ligne m0"><b class="croit">${h(p.nom)}</b><span class="muet petit">${h(t("unlinked on {0}", [new Date(p.delie).toLocaleDateString(document.documentElement.lang || "en")]))}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="relier" data-gp-projet="${h(p.nom)}">${t("Link again")}</button></div></li>`).join("")}</ul>` : ""}
       ${libres.length ? `<details class="plus-options si-missions mt-1"><summary>${t("Link one of your projects")}</summary><div class="ligne m0"><select id="gp-lier" class="croit" aria-label="${h(t("Link one of your projects"))}"><option value="">${t("Choose a project")}</option>${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
         <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></details>` : ""}</section>` : ""}
     ${contrat}
-    ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")}</h2><ol class="gp-messages">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
+    ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")} ${iGroupe("messages")}</h2><ol class="gp-messages" tabindex="0" aria-labelledby="gp-t-msg">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
     <details class="bloc plus-options"><summary>${t("Journal")}</summary><ol class="mis-journal">${histo.map((e) => `<li><time datetime="${h(e.t)}">${h(dateMission(e.t))}</time><span>${h(t(EVENEMENTS_MISSION[e.etat] || e.etat, [e.detail || ""]))}</span></li>`).join("")}</ol></details>
   </div>`;
 }
@@ -9266,11 +9292,11 @@ async function majChef(force) {
 }
 pages.chef = async () => {
   const [d] = await Promise.all([api(`missions/${encodeURIComponent(etat.missionId)}/chat`), lireModelesHub()]);
+  ongletsGroupe({ id: etat.missionId, groupe: d });
   mc = hubIA; // the home assistant's choice of model: both speak for several projects
   setTimeout(() => majChef(true), 0);
   return `<div class="bloc chat chat-projet${enPlein("cf") ? " plein" : ""}">
-    <div class="ligne m0 chat-tete"><div class="croit chat-titre"><h2 class="m0">${h(t("The principal lead of {0}", [d.nom]))}</h2><p class="muet petit m0">${t("It reads and answers; nothing changes in the projects before you send it.")}</p></div>
-      <a class="btn btn-petit" href="#missions/${encodeURIComponent(etat.missionId)}">${ic("gauche")} ${t("Mission")}</a>
+    <div class="ligne m0 chat-tete"><div class="croit chat-titre"><h2 class="m0">${h(t("The principal lead of {0}", [d.nom]))} ${iGroupe("chat")}</h2><p class="muet petit m0">${t("It reads and answers; nothing changes in the projects before you send it.")}</p></div>
       <button type="button" class="btn btn-petit si-missions" id="chef-nouveau" title="${h(t("New conversation"))}" aria-label="${h(t("New conversation"))}" hidden><span class="ic-tel">${ic("actualiser")}</span><span class="lib-ordi">${t("New conversation")}</span></button>
       ${boutonPlein("cf")}</div>
     <div class="chat-fil" id="chef-fil" role="log" aria-live="polite" aria-label="${h(t("Conversation"))}">${filChef(d)}</div>${boutonBas("chef-fil")}

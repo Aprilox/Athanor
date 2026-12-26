@@ -2244,7 +2244,7 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .gp-direct ol { list-style: none; margin: .35rem 0 0; padding: 0 0 0 .75rem; border-left: 2px solid var(--line); display: grid; gap: .25rem; font-size: 12.5px; overflow-wrap: anywhere; }
 .gp-direct li:last-child { color: var(--ink); } .gp-cadre .gp-direct li:not(:nth-last-child(-n+3)) { display: none; }
 .gp-texte { overflow-wrap: anywhere; } .gp-texte pre { overflow-x: auto; }
-.gp-messages { list-style: none; margin: 0; padding: 0; }
+.gp-messages { list-style: none; margin: 0; padding: 0 10px 0 0; max-height: min(60vh, 520px); overflow-y: auto; }
 .gp-messages li { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; line-height: 1.5; }
 .gp-messages li:first-child { border-top: 0; padding-top: 4px; }
 .gp-messages time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
