@@ -9231,7 +9231,7 @@ function pageGroupe(m) {
   const enCours = !["decoupage", "accord"].includes(g.etat);
   const ligneMsg = (x) => { const a = x.a === "tous" ? "" : " → " + quiGroupe(x.a);
     const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.texte;
-    return `<li><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><b>${h(quiGroupe(x.de) + a)}</b>${longGroupe(texte)}${x.reponse && x.reponse !== "—" ? `<div class="gp-reponse"><b class="petit">${t("The answer")}</b>${longGroupe(x.reponse)}</div>` : x.a !== "tous" && !x.reponse ? `<span class="muet petit">${t("waits for an answer")}</span>` : ""}</li>`; };
+    return `<li data-msg="${h(x.id)}"><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><b>${h(quiGroupe(x.de) + a)}</b>${longGroupe(texte)}${x.reponse && x.reponse !== "—" ? `<div class="gp-reponse"><b class="petit">${t("The answer")}</b>${longGroupe(x.reponse)}</div>` : x.a !== "tous" && !x.reponse ? `<span class="muet petit">${t("waits for an answer")}</span>` : ""}</li>`; };
   return `<div class="missions mis-detail" data-mission="${id}"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>
     <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)} ${iGroupe("mission")}</h2><span class="badge ${cl}">${t(lib)}</span></div>
       ${actionsGroupe(m, true)}${chefGroupe(m)}
@@ -11325,6 +11325,8 @@ async function rendrePage() {
   const vueRepli = etat.page + "/" + (etat.page === "reglages" ? etat.ongletReglages : ""); // two tabs of one page: two sets of folds
   const replis = etat.repliRendu === vueRepli ? [...$("#page").querySelectorAll("details.plus-options")].map((x) => x.open) : []; // opened by hand: kept open across a refresh
   const lus = new Set([...$("#page").querySelectorAll("details.gp-long[open]")].map((x) => x.textContent)); // a lead's message being read: by its text, new ones come above
+  // the leads' messages scrolled down: the one being read stays in place when new ones come above it
+  const gm = $("#page .gp-messages"), lu = gm && gm.scrollTop > 0 && [...gm.children].find((x) => x.offsetTop + x.offsetHeight > gm.offsetTop + gm.scrollTop), ecart = lu ? lu.getBoundingClientRect().top - gm.getBoundingClientRect().top : 0;
   garderFocus($("#page"), () => { $("#page").innerHTML = html; }, etat.hashRendu === location.hash); // by rank only when the same view is refreshed
   etat.hashRendu = location.hash;
   placerCiel();
@@ -11341,6 +11343,8 @@ async function rendrePage() {
     if (z) { etat.preRempli = null; z.value = pre.texte; z.focus(); if (z === ct) chat.brouillons[etat.projet] = pre.texte; }
   } else if (pre && etat.page !== "accueil") etat.preRempli = null; // went elsewhere: the text is not carried to a later visit
   remettreDefil(defils);
+  const ici = lu && $("#page").querySelector(`.gp-messages [data-msg="${CSS.escape(lu.dataset.msg)}"]`);
+  if (ici) { const z = ici.parentElement; z.scrollTop += ici.getBoundingClientRect().top - z.getBoundingClientRect().top - ecart; }
   // an approval opened from the bell: its card in view, its first field focused
   const appr = etat.apprCible && (etat.page === "pourvous" || etat.page === "approbations") && document.getElementById("appr-" + etat.apprCible);
   if (appr) { etat.apprCible = null; appr.scrollIntoView({ block: "center" }); appr.querySelector("select, input, button")?.focus({ preventScroll: true }); }
