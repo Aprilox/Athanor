@@ -23,7 +23,7 @@ func gitHubEssai(t *testing.T) (appels *[]string) {
 	appelerGH = func(env []string, args ...string) ([]byte, string, error) {
 		qui := ""
 		for _, e := range env {
-			if v, ok := strings.CutPrefix(e, "GH_TOKEN=jeton_de_test_0123456789_"); ok {
+			if v, ok := strings.CutPrefix(e, "GH_TOKEN=temoin_de_test_0123456789_"); ok {
 				qui = v
 			}
 		}
@@ -64,12 +64,12 @@ func gitHubEssai(t *testing.T) (appels *[]string) {
 // connecterEssai: login signed in, as the window does it.
 func connecterEssai(t *testing.T, login string) {
 	t.Helper()
-	ses := &sessionGH{gh: ghLier{[]string{"GH_TOKEN=jeton_de_test_0123456789_" + login}}, login: login, fiche: "login=" + login + "\n"}
+	ses := &sessionGH{gh: ghLier{[]string{"GH_TOKEN=temoin_de_test_0123456789_" + login}}, login: login, fiche: "login=" + login + "\n"}
 	var b bytes.Buffer
 	if err := installerConnexionGH(ses, &b); err != nil {
 		t.Fatalf("%s: %v %s", login, err, b.String())
 	}
-	j, _ := json.Marshal(accesGardeGH{Jeton: "jeton_de_test_0123456789_" + login, Login: login})
+	j, _ := json.Marshal(accesGardeGH{Jeton: "temoin_de_test_0123456789_" + login, Login: login})
 	if err := os.WriteFile(fichierAccesGH(login), j, 0o600); err != nil {
 		t.Fatal(err)
 	}

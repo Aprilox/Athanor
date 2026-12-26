@@ -410,9 +410,10 @@ func TestInvariantI8(t *testing.T) {
 			sansCommit = append(sansCommit, l)
 		}
 	}
-	// the 5 already on main, the 2 of commit d91e71c (M54) and the vendored xterm.js (M231a), never rewritten
-	if n != 8 {
-		t.Fatalf(".gitleaksignore: %d fingerprints, want the 8 of older commits (a new fake value starts with \"temoin\")", n)
+	// the 5 already on main, the 2 of commit d91e71c (M54) and the vendored xterm.js (M231a), never rewritten,
+	// and the 2 made-up tokens of commit 17c1ec1 (5.0.0)
+	if n != 10 {
+		t.Fatalf(".gitleaksignore: %d fingerprints, want the 10 of older commits (a new fake value starts with \"temoin\")", n)
 	}
 	for _, l := range sansCommit { // fingerprints of "gitleaks dir": only the same lines as above
 		if !avecCommit[l] {
