@@ -11198,10 +11198,12 @@ async function rendrePage() {
   const a = document.activeElement, saisie = a && a.id && $("#page").contains(a) && a.matches("input[type=text], textarea") ? [a.id, a.selectionStart, a.selectionEnd] : null;
   const vueRepli = etat.page + "/" + (etat.page === "reglages" ? etat.ongletReglages : ""); // two tabs of one page: two sets of folds
   const replis = etat.repliRendu === vueRepli ? [...$("#page").querySelectorAll("details.plus-options")].map((x) => x.open) : []; // opened by hand: kept open across a refresh
+  const lus = new Set([...$("#page").querySelectorAll("details.gp-long[open]")].map((x) => x.textContent)); // a lead's message being read: by its text, new ones come above
   garderFocus($("#page"), () => { $("#page").innerHTML = html; }, etat.hashRendu === location.hash); // by rank only when the same view is refreshed
   etat.hashRendu = location.hash;
   placerCiel();
   $("#page").querySelectorAll("details.plus-options").forEach((x, i) => { if (replis[i]) x.open = true; });
+  $("#page").querySelectorAll("details.gp-long").forEach((x) => { if (lus.has(x.textContent)) x.open = true; });
   etat.pageRendue = etat.page; etat.repliRendu = vueRepli;
   if (etat.visite >= 0 && !$("#visite").hidden) { etat.visiteCible = null; placerVoile(); placerBulle(); } // the page rebuilt: the target found again, or the bubble aside
   // text of the Home bar: kept across a live refresh, then handed to the chat or the new project's request
