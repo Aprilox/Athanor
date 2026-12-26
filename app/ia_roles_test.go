@@ -251,6 +251,13 @@ import (
 
 func main() {
 	reprise, msg, ou, cle := "-", "", "claude", os.Getenv("CLAUDE_CODE_OAUTH_TOKEN")
+	if len(os.Args) == 2 && os.Args[1] == "--help" {
+		fmt.Println("  --system-prompt-snapshot <on|off>")
+		return
+	}
+	if !strings.Contains(strings.Join(os.Args, " "), "--system-prompt-snapshot off") { // else a resumed conversation keeps old instructions
+		ou = "stale"
+	}
 	for i, a := range os.Args[1:] {
 		if a == "--resume" {
 			reprise = os.Args[i+2]
