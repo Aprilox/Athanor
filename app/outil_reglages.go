@@ -300,7 +300,7 @@ func construireReglages(kitArg, sortie string) error {
 	}
 	r.mettre("enableAllProjectMcpServers", unreal)
 	r.mettre("enabledPlugins", pluginsUtilisateur(config))
-	r.mettre("hooks", map[string]any{"PreToolUse": crochets})
+	r.mettre("hooks", map[string]any{"PreToolUse": crochets, "Stop": []objetJSON{crochet("", ligneShell(exe, "hook", "stop"))}})
 	if os.Getenv("ATHANOR_SANS_COAUTEUR") == "1" {
 		r.mettre("attribution", map[string]string{"commit": "", "pr": ""})
 		r.mettre("includeCoAuthoredBy", false)

@@ -1227,6 +1227,7 @@ func attenteQuotaCalcul(texte string, maintenant time.Time, quotaWaitMin int) in
 }
 
 func (p *pilote) nettoyerWorktrees() {
+	p.garderAvances() // avance.go: a copy still there holds work nobody has kept yet
 	ws, _ := filepath.Glob(filepath.Join(p.etat, "work", "*"))
 	for _, w := range ws {
 		if st, err := os.Stat(w); err == nil && st.IsDir() {

@@ -67,7 +67,7 @@ func consigneFond(lentes, outils []commandeLente) string {
 		b.WriteString(" Known here: " + strings.Join(connues, ", ") + ".")
 	}
 	b.WriteString("\n- **While it runs, do the next useful thing for the project**, in this order: the parts of this milestone the test does not cover; its tests still to write, its documents, its log entry; a careful reread of your own changes (a mistake found now saves a whole run)")
-	b.WriteString("; an open line of `.athanor/BUGS.md`. Never the next milestone: what you read for it fills the context this one needs.\n")
+	b.WriteString("; an open line of `.athanor/BUGS.md`. Never build the next milestone yourself: what you read for it fills the context this one needs (a sub-agent has its own: **Never wait with nothing to do**, when your instructions hold it).\n")
 	b.WriteString("- **Never change what the running test still reads:** its result would mean nothing. A build reads the sources at its start: once its output says that it is over, they are free again; a script, a page or a module loaded along the way is not. In doubt, write the new version under `.athanor/next/` and put it in place once the test has ended.\n")
 	b.WriteString("- **What is committed is what was checked:** stage the milestone (`git add`) before the check that closes it; once its `CHECK: PASSED` is there, commit what is staged and nothing you wrote meanwhile. After a failure, stage the fix and run again what failed.\n")
 	b.WriteString("- **One heavy run at a time:** two of them fight over the processor, a port, the screen or the game, and fail for no reason. Light ones that share nothing run together.\n")

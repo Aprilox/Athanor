@@ -486,8 +486,8 @@ func gardeBash(entree []byte) string {
 }
 
 func lancerHook(args []string) int {
-	if len(args) == 0 || (args[0] != "files" && args[0] != "bash") {
-		fmt.Fprintln(os.Stderr, "usage: athanor hook files ALLOWED... [--read=DIR...] [--no-secrets] | hook bash  (PreToolUse input on stdin)")
+	if len(args) == 0 || (args[0] != "files" && args[0] != "bash" && args[0] != "stop") {
+		fmt.Fprintln(os.Stderr, "usage: athanor hook files ALLOWED... [--read=DIR...] [--no-secrets] | hook bash | hook stop  (the hook's input on stdin)")
 		return 2
 	}
 	entree, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<20))
@@ -495,9 +495,15 @@ func lancerHook(args []string) int {
 		return 0
 	}
 	var raison string
-	if args[0] == "files" {
+	switch args[0] {
+	case "files":
 		raison = gardeFichiers(args[1:], entree)
-	} else {
+	case "stop": // avance.go
+		var e map[string]any
+		if json.Unmarshal(entree, &e) == nil {
+			raison = gardeFinTour(e)
+		}
+	default:
 		raison = gardeBash(entree)
 	}
 	if raison != "" {

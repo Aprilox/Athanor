@@ -1819,6 +1819,9 @@ func (p *pilote) branchesPartielles() []string {
 			break
 		}
 		id := strings.TrimPrefix(br, "auto/")
+		if baseAvance(p.projet, id) != "" {
+			continue // begun ahead (avance.go): taken another way
+		}
 		switch etatJalon[id] {
 		case "1":
 			if gitP(p.projet, nil, "branch", "-D", br).Run() == nil {
@@ -3227,6 +3230,9 @@ func lancerPilote(args []string) int {
 			}
 			if decision == "" {
 				point += consigneLecture(p.relayContextK)
+				if !p.automatisation && p.jalonPC == nil && p.equipePC == nil {
+					point += p.avanceDuCycle(p.agentsParJSON && !p.eco && !p.parallel && p.chaine == nil)
+				}
 			}
 			if p.chaine != nil {
 				point += consigneChaine(p.chaine.ids, p.rapide, p.agentsParJSON)
@@ -3298,6 +3304,7 @@ func lancerPilote(args []string) int {
 			cArgs = argsIA(cx, cArgs, filepath.Join(p.prive, "mcp.json"))
 			p.commencerNotes(cadrage)
 			code = p.lancerClaudeSurveille(p.fichierLog, cArgs, cadrage, limiteCycleMin, true)
+			p.garderAvances()
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
 			p.outilsDernierCycle = outilsLents(p.fichierLog)
