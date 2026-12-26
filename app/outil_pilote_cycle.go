@@ -916,9 +916,18 @@ func (p *pilote) blenderDepuisMCP() {
 	}
 }
 
+// fichierEveil: this pilot's own: with one name for all, the keep-awake program of a pilot started again at once took
+// the new one's file for its own and stayed beside it.
+func (p *pilote) fichierEveil() string {
+	return filepath.Join(p.prive, "eveil-"+strconv.Itoa(os.Getpid()))
+}
+
 func (p *pilote) demarrerEveil() {
-	eveil := filepath.Join(p.prive, "eveil")
-	_ = os.Remove(eveil)
+	eveil := p.fichierEveil()
+	anciens, _ := filepath.Glob(filepath.Join(p.prive, "eveil*")) // an earlier pilot's: its program ends within 20 s
+	for _, f := range anciens {
+		_ = os.Remove(f)
+	}
 	exeAthanor := filepath.Join(p.kit, "Athanor.exe")
 	windows := fichierRegulierPilote(exeAthanor) && (p.natif || interopWindows())
 	if p.keepAwake == "0" && !windows {
@@ -976,7 +985,7 @@ func (p *pilote) demarrerEveil() {
 }
 
 func (p *pilote) modeEveil() {
-	eveil := filepath.Join(p.prive, "eveil")
+	eveil := p.fichierEveil()
 	if !fichierRegulierPilote(eveil) {
 		return
 	}
@@ -2391,7 +2400,7 @@ func lancerPilote(args []string) int {
 		tArret := time.NewTicker(200 * time.Millisecond)
 		defer tBattement.Stop()
 		defer tArret.Stop()
-		eveil := filepath.Join(p.prive, "eveil")
+		eveil := p.fichierEveil()
 		fArret := filepath.Join(p.prive, "arreter")
 		for {
 			select {

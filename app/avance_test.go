@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -161,5 +162,17 @@ func TestJalonAAvancer(t *testing.T) {
 		if s := jalonAAvancer([]byte(plan)); s != veut {
 			t.Errorf("%q: %q", plan, s)
 		}
+	}
+}
+
+// TestEveilPropre: a pilot started again at once does not keep the program of the one before alive.
+func TestEveilPropre(t *testing.T) {
+	p := &pilote{prive: t.TempDir(), kit: t.TempDir(), natif: true, keepAwake: "0"}
+	for _, n := range []string{"eveil", "eveil-1"} {
+		ecrireFichier(t, filepath.Join(p.prive, n), "system\n", 0o644)
+	}
+	p.demarrerEveil()
+	if l, _ := filepath.Glob(filepath.Join(p.prive, "eveil*")); len(l) != 0 || !strings.HasSuffix(p.fichierEveil(), strconv.Itoa(os.Getpid())) {
+		t.Fatal(l, p.fichierEveil())
 	}
 }

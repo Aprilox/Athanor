@@ -51,7 +51,7 @@ func GarderEveille(args []string) int {
 	}
 	runtime.LockOSThread() // the request belongs to the thread that makes it
 	// the mouse guard and Claude's quiet desktop run alongside, as long as the pilot
-	// (garde_souris_windows.go, bureau_calme_windows.go); the kit is above FILE (KIT/logs/pilotes/ID/eveil)
+	// (garde_souris_windows.go, bureau_calme_windows.go); the kit is above FILE (KIT/logs/pilotes/ID/eveil-PID)
 	kit := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(args[0]))))
 	fin := make(chan struct{})
 	var wg sync.WaitGroup
