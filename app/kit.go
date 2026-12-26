@@ -197,6 +197,8 @@ type Etat struct {
 	// why it waits (3.3.4, pourquoi_pilote.go) and the troubles it goes on despite; absent before 3.3.4
 	Raison *MessageMoteur   `json:"raison,omitempty"`
 	Soucis []*MessageMoteur `json:"soucis,omitempty"`
+	// the owner's limit that stopped it: quota, duree or depense (arreterSurLimite), Raison its figures
+	Limite string `json:"limite,omitempty"`
 }
 
 func (p Projet) LireEtat() (Etat, bool) {
@@ -470,12 +472,8 @@ func (p Projet) LireFileAttente() []DemandeAttente {
 	return v
 }
 
-var reSlug = regexp.MustCompile(`[^a-z0-9àâçéèêëîïôûùüÿñæœ]+`)
-
-func (p Projet) AjouterDemande(titre, texte string) (string, error) {
-	if err := os.MkdirAll(p.FileAttente(), 0o755); err != nil {
-		return "", err
-	}
+// slugTitre: a request's title as a part of its file's name.
+func slugTitre(titre string) string {
 	slug := strings.Trim(reSlug.ReplaceAllString(strings.ToLower(strings.TrimSpace(titre)), "-"), "-")
 	if slug == "" {
 		slug = "demande"
@@ -483,6 +481,16 @@ func (p Projet) AjouterDemande(titre, texte string) (string, error) {
 	if len([]rune(slug)) > 40 {
 		slug = string([]rune(slug)[:40])
 	}
+	return slug
+}
+
+var reSlug = regexp.MustCompile(`[^a-z0-9àâçéèêëîïôûùüÿñæœ]+`)
+
+func (p Projet) AjouterDemande(titre, texte string) (string, error) {
+	if err := os.MkdirAll(p.FileAttente(), 0o755); err != nil {
+		return "", err
+	}
+	slug := slugTitre(titre)
 	// number following the largest existing one: a new request always goes to the end of the queue
 	n := 1
 	for _, d := range p.LireFileAttente() {

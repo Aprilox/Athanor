@@ -40,6 +40,39 @@ type passageCheck struct {
 	// (check_cadence.go)
 	Fini  int64 `json:"fini,omitempty"`
 	Duree int64 `json:"duree,omitempty"`
+	// its output file was then written by another command (figerCheck): what it had said, Journal emptied
+	Passe bool `json:"passe,omitempty"`
+}
+
+// reEcritDans: the files a command writes to (> file, >> file, | tee file).
+var reEcritDans = regexp.MustCompile(`(?:>{1,2}|\btee(?:\s+-a)?)\s*["']?([^\s"';&|()<>]+)`)
+
+// figerCheck: a command about to write in the noted full check's output file (a quick check sent to the same one):
+// what the full check said and how long it took are kept now, its file no longer read. It did not end: it is forgotten.
+func figerCheck(commande, projet, f string) {
+	var p passageCheck
+	if b, err := lireBorne(f, 64<<10); err != nil || json.Unmarshal(b, &p) != nil || p.Journal == "" {
+		return
+	}
+	for _, m := range reEcritDans.FindAllStringSubmatch(commande, -1) {
+		if cheminSortie(m[1], projet) != filepath.Clean(p.Journal) {
+			continue
+		}
+		fini, duree := p.dernierFini()
+		b, _ := json.Marshal(passageCheck{Empreinte: p.Empreinte, Debut: p.Debut, Fini: fini, Duree: duree, Passe: checkPasse(p)})
+		if !estLien(filepath.Dir(filepath.Dir(f))) && !estLien(filepath.Dir(f)) {
+			_ = publierFichier(f, b)
+		}
+		return
+	}
+}
+
+// cheminSortie: an output file as a command names it, from the project's folder.
+func cheminSortie(f, projet string) string {
+	if f = os.ExpandEnv(f); !filepath.IsAbs(f) {
+		f = filepath.Join(projet, f)
+	}
+	return filepath.Clean(f)
 }
 
 // dernierFini: the end and the length (seconds) of the last full check that ran to its end: this one when it
@@ -70,24 +103,25 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 	for _, m := range reCheckComplet.FindAllStringSubmatch(commande, -1) {
 		complet = complet || m[1] == ""
 	}
-	if !complet {
-		return ""
-	}
 	projet := os.Getenv("PROJECT")
 	if projet == "" {
 		projet, _ = e["cwd"].(string)
+	}
+	f := filepath.Join(projet, ".athanor", ".verif", "athanor-full-check.json")
+	if !complet {
+		figerCheck(commande, projet, f)
+		return ""
 	}
 	empreinte := empreinteProjet(projet)
 	if empreinte == "" {
 		return ""
 	}
-	f := filepath.Join(projet, ".athanor", ".verif", "athanor-full-check.json")
 	var avant passageCheck
 	if b, err := lireBorne(f, 64<<10); err == nil && json.Unmarshal(b, &avant) == nil && avant.Empreinte == empreinte && checkPasse(avant) {
 		return fmt.Sprintf("Refused by the pilot: the full check already passed on this exact state of the project "+
 			"(%s, started at %s) and nothing changed since: running it again would give the same result. Go on "+
 			"(tick, log, commit). After any change of the project or of check.sh, run it again.",
-			avant.Journal, time.Unix(avant.Debut, 0).Format("15:04"))
+			cmpOr(avant.Journal, "its output file was used again since"), time.Unix(avant.Debut, 0).Format("15:04"))
 	}
 	fond, _ := dict(e["tool_input"])["run_in_background"].(bool)
 	if _, duree := avant.dernierFini(); !fond && e["agent_id"] == nil && fondOuvert() && duree >= int64(longueCommande/time.Second) {
@@ -102,9 +136,7 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 		m = reSortieGroupe.FindStringSubmatch(commande)
 	}
 	if m != nil {
-		if journal = os.ExpandEnv(m[1]); !filepath.IsAbs(journal) {
-			journal = filepath.Join(projet, journal)
-		}
+		journal = cheminSortie(m[1], projet)
 	}
 	if estLien(filepath.Join(projet, ".athanor")) || estLien(filepath.Dir(f)) {
 		return "" // never written through a link placed there
@@ -119,7 +151,7 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 // checkPasse: the noted run wrote its CHECK: PASSED (and no CHECK: FAILED) into its output file, after it started.
 func checkPasse(p passageCheck) bool {
 	if p.Journal == "" {
-		return false
+		return p.Passe
 	}
 	st, err := os.Lstat(p.Journal)
 	if err != nil || !st.Mode().IsRegular() || st.ModTime().Unix() < p.Debut {

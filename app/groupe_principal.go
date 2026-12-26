@@ -80,7 +80,7 @@ YOUR TASK NOW: cut the owner's goal into projects.
 
 const consigneSuivi = `
 YOUR TASK NOW: settle what is waiting for you below. Every field may be left out when it has nothing to say.
-{"resume": "one or two plain sentences for the owner: what you decided and why", "contrat": "the WHOLE new contract, only if it changes", "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request, added to its queue"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "question": "one question to the owner, only for a choice that is truly theirs"}
+{"resume": "one or two plain sentences for the owner: what you decided and why", "contrat": "the WHOLE new contract, only if it changes", "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request: its lead takes it up at its next cycle, before its next milestone"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "question": "one question to the owner, only for a choice that is truly theirs"}
 - Answer every item by its id. Two leads disagree: decide, simplest first, and say why.
 - A contract that changes: send a request to each project the change touches, and only to them.
 - "projets" adds a NEW project to the group (%d at most in all): only when the work really needs one.
@@ -608,7 +608,7 @@ func (s *Serveur) appliquerSuivi(m *Mission, d DecisionPrincipal, lus []MessageG
 			continue
 		}
 		if pr, ok := s.projetLocalChat(p.Nom); ok {
-			suite = append(suite, func() error { _, _, err := s.ajouterDemande(pr, titre, texte); return err })
+			suite = append(suite, func() error { return s.confierDemande(pr, titre, texte) })
 		}
 	}
 	if len(d.Demandes) > 0 && g.Etat != "travail" {

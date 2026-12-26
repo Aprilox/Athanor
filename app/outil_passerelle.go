@@ -301,6 +301,10 @@ func (p *passerelle) pcExec(args []string) int {
 	if len(args) > 0 {
 		args = args[1:]
 	}
+	// the one program outside the allowed folders: Docker Desktop, shared by every project (gardeServicePC)
+	if garder && prog == "docker" && len(args) == 2 && args[0] == "desktop" && (args[1] == "start" || args[1] == "restart") {
+		return p.lancerWindows(true, "docker.exe", args...)
+	}
 	if prog == "" || !fichierP(prog) {
 		p.refus(2, "Usage: pc-exec [--admin | --keep] PATH/program.exe [arguments...]")
 	}

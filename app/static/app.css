@@ -2241,7 +2241,14 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .gp-direct ol { list-style: none; margin: .35rem 0 0; padding: 0 0 0 .75rem; border-left: 2px solid var(--line); display: grid; gap: .25rem; font-size: 12.5px; overflow-wrap: anywhere; }
 .gp-direct li:last-child { color: var(--ink); } .gp-cadre .gp-direct li:not(:nth-last-child(-n+3)) { display: none; }
 .gp-texte { overflow-wrap: anywhere; } .gp-texte pre { overflow-x: auto; }
-.gp-reponse { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--accent); }
+.gp-messages { list-style: none; margin: 0; padding: 0; }
+.gp-messages li { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; line-height: 1.5; }
+.gp-messages li:first-child { border-top: 0; padding-top: 4px; }
+.gp-messages time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.gp-reponse { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--accent); min-width: 0; }
+.gp-long summary { cursor: pointer; list-style: none; color: inherit; font-weight: inherit; } .gp-long summary::-webkit-details-marker { display: none; }
+.gp-long[open] > summary .gp-texte { display: none; } .gp-long[open] > summary .lien-suite { display: none; }
+.lien-suite { color: var(--accent); white-space: nowrap; }
 .pre { white-space: pre-line; }
 .groupe-projets { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 16px; display: flex; flex-direction: column; gap: 10px; }
 .tuile-machine #machine-corps { display: grid; gap: 8px; margin-top: 12px; }

@@ -27,6 +27,32 @@ func TestRaisonDeLaPhase(t *testing.T) {
 	}
 }
 
+// TestRaisonArretSeuil: a pilot stopped by its quota limit says the limit, what is used, and when it starts again.
+func TestRaisonArretSeuil(t *testing.T) {
+	d := &depassementQuota{nom: "five_hour", pct: 80, seuil: 70, reinit: time.Now().Add(time.Hour).Unix()}
+	if m := raisonArretSeuil(d, connexionClaude{Nom: "Pro"}); m.Args[0] != "70" || m.Args[1] != "80" || m.Args[4] != time.Unix(d.reinit, 0).Format("2006-01-02 15:04") {
+		t.Fatalf("%+v", m)
+	}
+	if d.reinit = 0; strings.Contains(raisonArretSeuil(d, connexionClaude{}).Cle, "starts again") {
+		t.Fatal("a reset time nobody gave")
+	}
+	// STATE.json says which limit, so that the page leads to it, and forgets it once the pilot works again
+	projet := Projet{Nom: "demo", Dossier: t.TempDir()}
+	p := &pilote{projet: projet.Dossier, etat: projet.Atelier(), prive: t.TempDir()}
+	_ = os.MkdirAll(p.etat, 0o755)
+	p.attendre("arrete", &MessageMoteur{Cle: "x"})
+	p.etatLimite = "duree"
+	p.statut("stopped")
+	if e, _ := projet.LireEtat(); e.Limite != "duree" || e.Raison == nil {
+		t.Fatalf("stopped: %+v", e)
+	}
+	p.etatPhase = "travail"
+	p.statut("works")
+	if e, _ := projet.LireEtat(); e.Limite != "" {
+		t.Fatalf("working: %+v", e)
+	}
+}
+
 // TestEtatDitPourquoi: STATE.json says the phase's reason and the troubles the pilot goes on despite, and phases.tsv
 // gets one line per change (not one per statut), with the time and its offset.
 func TestEtatDitPourquoi(t *testing.T) {

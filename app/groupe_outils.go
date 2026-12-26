@@ -17,12 +17,15 @@ var outilsGroupe = []string{"groupe", "groupe_message", "groupe_essai"}
 // maxOuverts: the questions and requests of one project waiting for an answer at the same time.
 const maxOuverts = 6
 
+// dureeReserve: how long a project keeps the computer at most (reserve).
+const dureeReserve = time.Hour
+
 func init() {
 	outilsHub["groupe"] = OutilHub{Description: "Your group of linked projects now: each project's role, state and sheet, the contract's version, the questions waiting for you, the answers you got.",
 		Schema: schemaObjet(map[string]any{}), Faire: outilGroupe}
-	outilsHub["groupe_message"] = OutilHub{Description: "Write to your group. genre: question (to another project's lead or to chef, the principal lead), demande (a change of the contract or of another project, decided by the principal lead), reponse (to a question, with its id), fiche (what your project really offers now and how to start it), attente (you can do nothing without the project named in a: you are started again when it is ready).",
+	outilsHub["groupe_message"] = OutilHub{Description: "Write to your group. genre: question (to another project's lead or to chef, the principal lead), demande (a change of the contract or of another project, decided by the principal lead), reponse (to a question, with its id), fiche (what your project really offers now and how to start it), attente (you can do nothing without the project named in a: you are started again when it is ready), reserve (you need the computer for you alone, 60 minutes at most: a measure that needs it quiet, a shared service such as Docker to restart), libre (you no longer do).",
 		Schema: schemaObjet(map[string]any{
-			"genre": map[string]any{"type": "string", "enum": []string{"question", "demande", "reponse", "fiche", "attente"}, "description": "What it is"},
+			"genre": map[string]any{"type": "string", "enum": []string{"question", "demande", "reponse", "fiche", "attente", "reserve", "libre"}, "description": "What it is"},
 			"a":     schemaTexte("question: a project's exact name, or chef. attente: the project you wait for. Else leave it empty"),
 			"id":    schemaTexte("reponse: the question's id"),
 			"texte": schemaTexte("The message, short, precise and complete on its own; never a password, a key or a token")}, "genre", "texte"), Faire: outilGroupeMessage}
@@ -159,8 +162,20 @@ func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string,
 			}
 			moi.Attend, moi.AttendT, moi.Raison = p.Nom, maintenant, couper(texte, 300)
 			dit = "noted: commit your work and end this cycle now; you are started again when " + p.Nom + " is ready"
+		case "reserve":
+			if r := g.reservePar(); r != nil && r.Projet != moi.Nom {
+				return fmt.Errorf("%s keeps the computer until %s UTC (%s): do light work meanwhile, then ask again", r.Projet, r.Fin.UTC().Format("15:04"), r.Pour)
+			}
+			g.Reserve = &ReserveGroupe{Projet: moi.Nom, Pour: couper(texte, 300), Fin: time.Now().Add(dureeReserve).UTC().Truncate(time.Second)}
+			dit = "the computer is yours until " + g.Reserve.Fin.Format("15:04") + " UTC: the others start nothing heavy, what they had started goes to its end. Say libre as soon as you are done"
+		case "libre":
+			if r := g.reservePar(); r == nil || r.Projet != moi.Nom {
+				return errors.New("you do not keep the computer")
+			}
+			g.Reserve = nil
+			dit = "noted: the others go on"
 		default:
-			return errors.New("genre is question, demande, reponse, fiche or attente")
+			return errors.New("genre is question, demande, reponse, fiche, attente, reserve or libre")
 		}
 		return nil
 	})

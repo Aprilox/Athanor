@@ -702,6 +702,14 @@ async function annoncerFins(v) {
   const p = (v.projets || []).find((x) => x.fin && !finsAnnoncees.has(x.nom + "|" + x.fin.cle));
   if (!p) return;
   finsAnnoncees.add(p.nom + "|" + p.fin.cle);
+  if (p.limite) { // just started: said with the way to the limit; later, a notice (the header keeps its button)
+    const texte = titreLimite(p.limite) + ". " + texteMessage(p.raison), lance = (etat.demarrage[p.nom] || 0) - 25000;
+    api("fin-vue?p=" + encodeURIComponent(p.nom), "POST", { cle: p.fin.cle }).catch(() => {});
+    if (etat.projet !== p.nom || Date.now() - lance > 90000) return toast(`“${p.nom}” · ${texte}`, "", 15000);
+    delete etat.demarrage[p.nom];
+    if (await choisir(texte, [{ id: "", texte: t("Close") }, { id: "limite", texte: t("Change the limit"), primaire: true }]) === "limite") location.hash = (LIMITES_ARRET[p.limite] || LIMITES_ARRET.quota)[1];
+    return;
+  }
   const livre = p.fin.livre || /^DONE/.test(p.fin.message || "");
   const texte = livre ? t("The project is ready in its folder, with its final report.")
     : /^Maximum duration reached/.test(p.fin.message || "") ? t("It reached its work time limit (in Settings, or in Manage › Working mode for this project). The work in progress is in the project folder: raise the limit or choose Unlimited, then start it again.")
@@ -822,6 +830,15 @@ const TITRES_ARRET = { pause: "Paused", arret: "Project stopped", jalon: "Stoppe
 const avecRaison = (e, ...suite) => [e.raison ? texteMessage(e.raison) : "", ...suite].filter(Boolean).join(" · ");
 // 3.4.0: the header's line also says the key in use and how far the plan is
 const cleEnService = (v) => ((v.quotas_connexions || []).find((c) => c.utilisee) || {}).nom || "";
+// a limit of the owner's that stopped the pilot (arreterSurLimite, pourquoi_pilote.go): its name, and where it is changed
+const LIMITES_ARRET = { quota: ["Stopped: your quota limit is reached", "#projet@gerer-limites"], duree: ["Stopped: your work time limit is reached", "#projet@md-duree-max"],
+  depense: ["Stopped: your spending limit is reached", "#suivi@depense-arret"] };
+const titreLimite = (l) => t((LIMITES_ARRET[l] || LIMITES_ARRET.quota)[0]);
+// said at once after Start, never the stop before it
+function arreteParLimite(v) {
+  const e = v.etat || {}, p = v.projet || {}, lance = etat.demarrage[p.nom] || 0;
+  return !v.actif && e.phase === "arrete" && !!e.limite && !p.arret && !(lance > Date.now() && new Date(e.maj).getTime() < lance - 26000);
+}
 function phraseEtatSeule(v) {
   const e = v.etat || {};
   const reprise = e.reprise_prevue ? t("Resumes {0}", [e.reprise_prevue]) : "";
@@ -831,10 +848,12 @@ function phraseEtatSeule(v) {
   // M315: which stop it was (the owner's choice, api_projets.go), a finished project never "stopped", and a click on Start shows at once
   const arrete = () => {
     const a = (v.projet || {}).arret;
-    if ((etat.demarrage[(v.projet || {}).nom] || 0) > Date.now()) return { classe: "", titre: t("Starting…"), sous: t("Claude takes a few seconds to show up.") };
+    const limite = arreteParLimite(v), lance = etat.demarrage[(v.projet || {}).nom] || 0;
+    if (!limite && lance > Date.now()) return { classe: "", titre: t("Starting…"), sous: t("Claude takes a few seconds to show up.") };
     // gone without a stop (the PC off, a crash): what it said last, and that Start goes on
     if ((v.projet || {}).imprevu) return { classe: "erreur", titre: t("The pilot stopped unexpectedly"), sous: [v.projet.derniere_ligne && lignePilote(v.projet.derniere_ligne), t("Start picks it up where it stopped.")].filter(Boolean).join(" · ") };
     if (e.phase === "termine") return termine;
+    if (limite) return { classe: "quota", titre: titreLimite(e.limite), sous: [texteMessage(e.raison), t("To go on now: change this limit, then Start.")].join(" ") };
     if (!e.dernier_commit) return { classe: "", titre: t("Ready to start"), sous: t("Click Start: Claude begins with your request.") };
     return { classe: "", titre: t(TITRES_ARRET[a] || "Pilot stopped"), sous: [t("Last saved work: {0}", [e.dernier_commit]), a === "pause" && t("Start picks it up where it stopped."), v.relais && v.relais.pause && t("Its deployment waits for Start.")].filter(Boolean).join(" · ") };
   };
@@ -1067,7 +1086,7 @@ function besoinProjet(x) {
 }
 function phraseProjet(x) {
   if (x.imprevu) return t("The pilot stopped unexpectedly");
-  if (!x.actif) return x.phase === "termine" ? t("Project finished") : t(TITRES_ARRET[x.arret] || "Pilot stopped");
+  if (!x.actif) return x.phase === "termine" ? t("Project finished") : x.limite ? titreLimite(x.limite) : t(TITRES_ARRET[x.arret] || "Pilot stopped");
   const base = { demarrage: t("Starting"), travail: t("Claude is working"), quota: t("Usage limit reached, Claude is waiting"), budget: t("API budget or credit used up, Claude is waiting"), attente_vous: t("Claude is waiting for you"), entre_cycles: t("Between two cycles"), attente: x.raison ? t("Waiting") : "", erreur: t("Error, retry scheduled"), connexion: t("Connection problem") }[x.phase] || t("Pilot started");
   return [base, x.raison ? texteMessage(x.raison) : "", x.reprise ? t("Resumes {0}", [x.reprise]) : ""].filter(Boolean).join(" · ");
 }
@@ -1276,6 +1295,7 @@ function blocAccesDemarrer(ac) {
 // the button that unblocks what the pilot waits for (3.3.4): the page where it is done
 function boutonDeblocage(v) {
   const e = v.etat || {}, lien = (href, lib, cl = "") => `<a class="btn${cl}" href="${href}">${t(lib)}</a>`;
+  if (arreteParLimite(v)) return lien((LIMITES_ARRET[e.limite] || LIMITES_ARRET.quota)[1], "Change the limit");
   if (!v.actif) return (v.projet || {}).imprevu ? lien("#journal", "View the log") : "";
   switch (e.phase) {
     case "attente_vous": return lien("#pourvous", "Answer", " btn-primaire");
@@ -2431,7 +2451,9 @@ function rendreAvancement(stats, plan, faits, actif, attentes, boutons = "") {
   const etapes = plan.filter((j) => j.etape), aPlanifier = etapes.filter((j) => !j.fait).length;
   const total = plan.length - aPlanifier;
   const lignes = stats.map((s) => ({ ...s, fin: new Date(s.horodatage).getTime() })).filter((s) => !isNaN(s.fin)).sort((a, b) => a.fin - b.fin);
-  if (lignes.length < 2 || !total) return "";
+  if (lignes.length < 2 || !total) return `<div class="bloc"><div class="ligne m0 duo-tete"><h2 class="m0">${t("Progress")}</h2><span class="espace"></span>${boutons}</div>
+    ${total ? `<p class="av-resume">${h(t("{0} / {1} milestones done", [faits, total]))}</p><div class="barre"><i style="width:${Math.round(100 * faits / total)}%"></i></div>` : `<p class="av-resume">${t("Claude writes the plan first: its milestones appear here.")}</p>`}
+    <p class="muet petit">${t("The chart comes after two cycles.")}</p></div>`;
   let precedent = "";
   lignes.forEach((s) => { const lot = Number((/\bchain:(\d+)/.exec(s.options) || [])[1]) || 0; s.jalon = (s.etat === "ok" || lot > 0) && s.commit && s.commit !== precedent; s.nb = lot || 1; if (s.commit) precedent = s.commit; });
   let n = faits;
@@ -2605,7 +2627,7 @@ function ligneElement(e, modules) {
     const ou = t("A project of {0}: it opens there, through My Athanors.", [e.nom_athanor || ""]);
     return `<div class="bloc carte-projet ligne-element element-distant${e.attente ? " besoin" : ""}${e.hors_ligne ? " hors-ligne" : ""}" data-distant-id="${h(e.distant)}" data-distant-projet="${h(e.nom_distant)}" data-distant-athanor="${h(e.nom_athanor || "")}">
     <a class="cp-tete" href="${h(e.lien)}" title="${h(ou)}"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom">${h(e.titre)}</b><span class="pastille-module pastille-athanor"><span class="ico ico-athanors" aria-hidden="true"></span>${h(e.nom_athanor || "")}</span></a>
-    <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, e.attente.args || []))}">${h(t(e.attente.raison, e.attente.args || []))}</span>` : `<span class="muet">${t(libelle)}</span>`}</div>
+    <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, e.attente.args || []))}">${h(t(e.attente.raison, e.attente.args || []))}</span>` : `<span class="muet">${e.limite ? titreLimite(e.limite) : t(libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${a.total ? texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan }) : ""}${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
     ${boutonsDistant(e)}
@@ -4263,8 +4285,10 @@ function ligneCIGH(c) {
   if (c.etat === "ok") return `<p class="petit ok gh-ci">${ic("ok")} ${h(t("GitHub's CI passed on {0}.", [court]))}</p>`;
   if (c.etat === "en_cours") return `<p class="petit muet gh-ci">${ic("cercle")} ${h(t("GitHub's CI is running on {0}: the pilot reads its result at its next cycle, without waiting for it.", [court]))}</p>`;
   if (c.etat === "acces") return `<p class="petit attention gh-ci">${h(t("GitHub's CI cannot be read from here: complete this computer's connection to GitHub (Settings › Integrations › GitHub)."))}</p>`;
+  const lien = c.url ? ` <a href="${h(c.url)}" target="_blank" rel="noopener">${t("See on GitHub")}</a>` : "";
+  if (c.etat === "refus") return `<p class="petit attention gh-ci">${h(t("GitHub did not start its CI on {0}: most often, no Actions credit is left on the account. Nothing to fix in the project, Claude goes on.", [court]))}${lien}</p>`;
   const jobs = (c.echecs || []).map((e) => e.job || e.workflow).filter(Boolean).join(", ");
-  return `<p class="petit bloque gh-ci">${ic("croix")} ${h(t("GitHub's CI failed on {0}: {1}. Claude fixes it first, at its next cycle.", [court, jobs]))}${c.url ? ` <a href="${h(c.url)}" target="_blank" rel="noopener">${t("See on GitHub")}</a>` : ""}</p>`;
+  return `<p class="petit bloque gh-ci">${ic("croix")} ${h(t("GitHub's CI failed on {0}: {1}. Claude fixes it first, at its next cycle.", [court, jobs]))}${lien}</p>`;
 }
 const LIBELLES_GH = { ok: "Last push", bloque: "Push blocked", rejete: "Push refused", erreur: "Push failed", attente: "Waiting for a first commit" };
 function rendreGitHub(r) {
@@ -9050,9 +9074,11 @@ const quiGroupe = (x) => ({ chef: t("the principal lead"), vous: t("you"), tous:
 function membreGroupe(m, b, entier) {
   const [cl, lib] = STATUTS_MEMBRE[b.statut] || ["", b.statut], a = { fait: 0, ...b.avance }, ouvre = b.etat === "lie" && b.statut !== "perdue";
   const faire = (quoi, texte, plus = "") => `<button type="button" class="btn btn-petit${plus}" data-gp-faire="${quoi}" data-gp-projet="${h(b.nom)}">${t(texte)}</button>`;
-  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${entier && b.etat === "lie" ? `<span class="si-missions">${faire("delier", "Unlink")}</span>` : ""}</div>
+  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${b.etat === "lie" ? `<span class="si-missions">${faire("delier", "Unlink")}</span>` : ""}</div>
     ${a.total ? `<div class="mis-progres" role="progressbar" aria-label="${h(b.nom)}" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round(100 * a.fait / a.total)}%"></span></div>` : ""}
     ${b.statut === "attend" && b.raison ? `<p class="petit m0">${h(b.raison)}</p>` : a.titre || a.activite ? `<p class="muet petit m0">${h([a.titre, a.activite].filter(Boolean).join(" · "))}</p>` : ""}
+    ${b.limite ? `<p class="attention petit m0">${h(titreLimite(b.limite) + ". " + texteMessage(b.pourquoi))} <a href="${LIMITES_ARRET[b.limite][1]}" data-projet="${h(b.nom)}" data-cible="${LIMITES_ARRET[b.limite][1].slice(1)}">${t("Change the limit")}</a></p>` : ""}
+    ${b.a_prendre ? `<p class="muet petit m0">${tn(b.a_prendre, "1 request of the principal lead, taken up at the next cycle", "{0} requests of the principal lead, taken up at the next cycle", [b.a_prendre])}</p>` : ""}
     ${b.erreur ? `<div class="ligne m0 mis-avert"><span class="petit croit">${h(t(b.erreur))}</span><span class="si-missions">${faire("reessayer", "Try again")}</span></div>` : ""}
     ${entier || b.etat === "propose" ? `<p class="petit m0">${h(b.role)}</p>` : ""}
     ${entier && b.depend.length ? `<p class="muet petit m0">${h(t("Needs: {0}", [b.depend.join(", ")]))}</p>` : ""}
@@ -9086,6 +9112,9 @@ function cadreGroupe(m) {
     ${actionsGroupe(m)}
   </section>`;
 }
+// a lead's message: put in shape, a long one folded after its first lines
+const longGroupe = (x) => { const s = String(x || ""), coupe = s.length > 420 ? Math.max(s.lastIndexOf(" ", 280), s.lastIndexOf("\n", 280), 1) : 0;
+  return coupe ? `<details class="gp-long"><summary><span class="gp-texte">${mdChat(s.slice(0, coupe).replace(/```/g, ""), true)}…</span> <span class="lien-suite">${t("Read more")}</span></summary><div class="gp-texte">${mdChat(s, true)}</div></details>` : `<div class="gp-texte">${mdChat(s, true)}</div>`; };
 // the group's own page: the cut to accept, or the projects, what the owner is asked, the contract and the messages
 function pageGroupe(m) {
   const g = m.groupe, id = h(m.id), [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], messages = [...(g.messages || [])].reverse(), questions = messages.filter((x) => x.a === "vous" && !x.reponse);
@@ -9104,7 +9133,7 @@ function pageGroupe(m) {
   const enCours = !["decoupage", "accord"].includes(g.etat);
   const ligneMsg = (x) => { const a = x.a === "tous" ? "" : " → " + quiGroupe(x.a);
     const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.texte;
-    return `<li><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><span class="croit"><b>${h(quiGroupe(x.de) + a)}</b><br><span class="pre">${h(texte)}</span>${x.reponse && x.reponse !== "—" ? `<span class="gp-reponse pre">${h(x.reponse)}</span>` : x.a !== "tous" && !x.reponse ? ` <span class="muet petit">${t("waits for an answer")}</span>` : ""}</span></li>`; };
+    return `<li><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><b>${h(quiGroupe(x.de) + a)}</b>${longGroupe(texte)}${x.reponse && x.reponse !== "—" ? `<div class="gp-reponse"><b class="petit">${t("The answer")}</b>${longGroupe(x.reponse)}</div>` : x.a !== "tous" && !x.reponse ? `<span class="muet petit">${t("waits for an answer")}</span>` : ""}</li>`; };
   return `<div class="missions mis-detail" data-mission="${id}"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>
     <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)}</h2><span class="badge ${cl}">${t(lib)}</span></div>
       <details class="plus-options"><summary>${h(m.phrase.split("\n")[0].slice(0, 200))}</summary><p class="petit m0 pre">${h(m.phrase)}</p></details>${chefGroupe(m)}${actionsGroupe(m)}</section>
@@ -9114,12 +9143,12 @@ function pageGroupe(m) {
     ${enCours ? `<section class="bloc" aria-labelledby="gp-t-projets"><div class="ligne m0"><h2 class="m0 croit" id="gp-t-projets">${t("Projects")}</h2><button type="button" class="btn btn-petit si-missions" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button></div>
       <ul class="gp-membres">${m.membres.map((b) => membreGroupe(m, b, true)).join("")}</ul>
       ${(g.delies || []).length ? `<h3>${t("Unlinked")}</h3><ul class="gp-membres">${g.delies.map((p) => `<li class="gp-membre"><div class="ligne m0"><b class="croit">${h(p.nom)}</b><span class="muet petit">${h(t("unlinked on {0}", [new Date(p.delie).toLocaleDateString(document.documentElement.lang || "en")]))}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="relier" data-gp-projet="${h(p.nom)}">${t("Link again")}</button></div></li>`).join("")}</ul>` : ""}
-      ${libres.length ? `<div class="champ si-missions mt-1"><label for="gp-lier">${t("Link one of your projects")}</label><div class="ligne m0"><select id="gp-lier" class="croit">${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
+      ${libres.length ? `<div class="champ si-missions mt-1"><label for="gp-lier">${t("Link one of your projects")}</label><div class="ligne m0"><select id="gp-lier" class="croit"><option value="">${t("Choose a project")}</option>${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
         <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></div>` : ""}</section>
     <section class="bloc si-missions"><div class="champ m0"><label for="gp-dire"><b>${t("Tell the principal lead")}</b></label><textarea id="gp-dire" rows="2" maxlength="2000" placeholder="${h(t("A change that touches several projects, a decision, a new project…"))}"></textarea>
       <div class="ligne m0"><button type="button" class="btn" data-gp-faire="dire" data-gp-texte="gp-dire">${t("Send")}</button></div></div></section>` : ""}
     ${contrat}
-    ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")}</h2><ol class="mis-journal">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
+    ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")}</h2><ol class="gp-messages">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
     <details class="bloc plus-options"><summary>${t("Journal")}</summary><ol class="mis-journal">${histo.map((e) => `<li><time datetime="${h(e.t)}">${h(dateMission(e.t))}</time><span>${h(t(EVENEMENTS_MISSION[e.etat] || e.etat, [e.detail || ""]))}</span></li>`).join("")}</ol></details>
   </div>`;
 }
@@ -9142,6 +9171,10 @@ document.addEventListener("click", async (ev) => {
   const d = b.dataset, id = b.closest("[data-mission]").dataset.mission, champ = d.gpTexte ? $("#" + d.gpTexte) : null, projet = d.gpChoix ? $("#" + d.gpChoix).value : d.gpProjet || "";
   if (champ && !champ.value.trim()) return champ.focus();
   if (d.gpFaire === "delier" && !(await confirmer(t("Unlink “{0}”? It keeps its folder, its repository, its plan and a copy of the common contract, and goes on alone. The other projects are told. You can link it again later.", [projet]), { ok: t("Unlink") }))) return;
+  if (d.gpFaire === "relier") {
+    if (!projet) return $("#" + d.gpChoix).focus();
+    if (!(await confirmer(t("Link “{0}” to this group? The principal lead reads its code, can send it requests, and its pilot starts by itself when it has work. You can unlink it at any time.", [projet]), { ok: t("Link") }))) return;
+  }
   b.disabled = true;
   const r = await faireGroupe(id, { faire: d.gpFaire, projet, texte: champ ? champ.value : "", id: d.gpId || "" });
   b.disabled = false;

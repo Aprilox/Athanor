@@ -231,6 +231,15 @@ func TestJSONMasqueValide(t *testing.T) {
 		}
 	}
 	// the same pattern in plain text (the audit log) still masks the whole value
+	// an example of where a token goes stays readable; anything else is hidden, the code quote after it kept
+	for x, veut := range map[string]string{
+		"`/ws?token=<jeton>` then": "`/ws?token=<jeton>` then", "JOIN_TOKEN=$JOIN_TOKEN": "JOIN_TOKEN=$JOIN_TOKEN", "token: {token}.": "token: {token}.",
+		"`token=abc123` and": "`token=***` and", "password=$ecret9": "password=***", "token=<abc123>": "token=***", "secret=a`b": "secret=***", "token=<jeton>x9": "token=***",
+	} {
+		if m := masquerTexte(x, nil); m != veut {
+			t.Errorf("%q: %q, want %q", x, m, veut)
+		}
+	}
 	if m := masquerTexte(`password=a\b token: x\"y`, nil); m != `password=*** token: ***\"y` {
 		t.Errorf("plain text: %q", m)
 	}

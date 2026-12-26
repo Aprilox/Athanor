@@ -2771,7 +2771,8 @@ func lancerPilote(args []string) int {
 		p.compterTravail()
 		p.suivreCI() // GitHub's CI on the last push: a failure is Claude's first task (never waited for here)
 		if maxH, atteinte := p.dureeMaxAtteinte(); atteinte {
-			p.terminer(fmt.Sprintf("Maximum duration reached (%d h of work). The work in progress is in the project folder.", maxH))
+			p.arreterSurLimite("duree", &MessageMoteur{Cle: "Your limit: {0} h of work. Already worked on this project: {1} h.", Args: []any{strconv.Itoa(maxH), strconv.FormatFloat(p.travail.Hours(), 'f', 1, 64)}},
+				fmt.Sprintf("Maximum duration reached (%d h of work). The work in progress is in the project folder.", maxH))
 		}
 		// a delivery made while the fast mode's whole verification is owed: reopened, the next cycle pays it
 		if p.estTermine() && fichierRegulierPilote(filepath.Join(p.etat, detteRapide)) {
@@ -3551,8 +3552,7 @@ func lancerPilote(args []string) int {
 			// at once when there are several, else the wait for the reset
 			a := p.actionQuotaPlein(typeLimite)
 			if a == "apres" || a == "maintenant" {
-				p.etatPhase = "arrete"
-				p.terminer(fmt.Sprintf("Quota full (%s): the pilot stopped, as its limit says (Start to resume).", typeLimite))
+				p.arreterSurLimite("quota", raisonQuotaPlein(typeLimite, p.connexionActuelle()), fmt.Sprintf("Quota full (%s): the pilot stopped, as its limit says (Start to resume).", typeLimite))
 			}
 			if a != "pause" && p.basculeActive() {
 				jusqua := time.Now().Unix() + int64(attente)

@@ -108,3 +108,47 @@ func TestGardeCheckComplet(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckMemeSortie: a quick check that writes in the full one's output file changes neither its result nor its length.
+func TestCheckMemeSortie(t *testing.T) {
+	projet := t.TempDir()
+	verif := filepath.Join(projet, ".athanor", ".verif")
+	_ = os.MkdirAll(verif, 0o755)
+	journal, note := filepath.Join(verif, "output.log"), filepath.Join(verif, "athanor-full-check.json")
+	t.Setenv("PROJECT", projet)
+	debut := time.Now().Add(-time.Hour)
+	lire := func() (p passageCheck) {
+		b, _ := os.ReadFile(note)
+		_ = json.Unmarshal(b, &p)
+		return p
+	}
+	essai := func(sortie, commande string) passageCheck {
+		t.Helper()
+		_ = os.WriteFile(journal, []byte(sortie), 0o644)
+		_ = os.Chtimes(journal, debut.Add(5*time.Minute), debut.Add(5*time.Minute))
+		b, _ := json.Marshal(passageCheck{Empreinte: "e", Journal: journal, Debut: debut.Unix(), Fini: 7, Duree: 100})
+		_ = os.WriteFile(note, b, 0o644)
+		e, _ := json.Marshal(map[string]any{"tool_input": map[string]any{"command": commande}})
+		if r := gardeBash(e); r != "" {
+			t.Fatalf("refused: %s", r)
+		}
+		_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644) // the quick check's own, now
+		return lire()
+	}
+	rapide := "cd \"$PROJECT\"; bash .athanor/check.sh quick m2 > .athanor/.verif/output.log 2>&1"
+	p := essai("CHECK: PASSED\n", rapide)
+	if fini, duree := p.dernierFini(); !checkPasse(p) || duree != 300 || fini != debut.Add(5*time.Minute).Unix() {
+		t.Errorf("passed: %+v", p)
+	}
+	if p = essai("CHECK: FAILED\n", rapide); checkPasse(p) {
+		t.Errorf("a failed full check passes thanks to the quick one: %+v", p)
+	}
+	if p = essai("e2e-1\n", rapide); checkPasse(p) || p.Duree != 100 || p.Fini != 7 {
+		t.Errorf("not over: %+v", p)
+	}
+	for _, c := range []string{"tail -5 .athanor/.verif/output.log 2>&1", "bash .athanor/check.sh quick > .athanor/.verif/quick.log 2>&1"} {
+		if p = essai("CHECK: PASSED\n", c); p.Journal != journal {
+			t.Errorf("%q: the full check's file forgotten", c)
+		}
+	}
+}

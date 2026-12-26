@@ -133,6 +133,7 @@ func (b *bancGroupe) livrer(nom string) {
 		_ = os.WriteFile(p.Demande(), append(r, b...), 0o644)
 		_ = os.Remove(filepath.Join(p.FileAttente(), f.Fichier))
 	}
+	_ = os.RemoveAll(filepath.Join(p.Atelier(), "group", "requests")) // taken up
 	ecrireEssai(b.t, p.Plan(), "# Plan\n\n- [x] M1 : Core\n")
 	ecrireEssai(b.t, filepath.Join(p.Atelier(), "FINAL_REPORT.md"), "# Final Report\nSTATUS: DONE\n"+aleatoire(6)+"\n")
 	noterLivraison(p.Dossier)
@@ -239,8 +240,21 @@ func TestGroupeVie(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.s.avancerGroupe(id)
-	if g := b.groupe(id); g.Version != 2 || len(g.pourPrincipal()) != 0 || len(b.projet("Daemon").LireFileAttente()) != 1 {
+	if g := b.groupe(id); g.Version != 2 || len(g.pourPrincipal()) != 0 || len(demandesConfiees(b.projet("Daemon"))) != 1 || len(b.projet("Daemon").LireFileAttente()) != 0 {
 		t.Fatalf("after the decision: %+v", g)
+	}
+	// its lead reads it at its next cycle, once: it deletes the file it took up
+	confiee := demandesConfiees(b.projet("Daemon"))[0]
+	b.s.avancerGroupe(id)
+	if f := consigneGroupe(b.projet("Daemon").Atelier()); !strings.Contains(f, "requests/"+confiee) {
+		t.Errorf("the request is not given to its lead's next cycle:\n%s", f)
+	}
+	if err := os.Remove(filepath.Join(b.projet("Daemon").Atelier(), "group", "requests", confiee)); err != nil {
+		t.Fatal(err)
+	}
+	b.s.avancerGroupe(id)
+	if f := consigneGroupe(b.projet("Daemon").Atelier()); f == "" || strings.Contains(f, "Requests of the principal lead") {
+		t.Errorf("a request taken up is asked again:\n%s", f)
 	}
 	appels := len(b.demandes)
 	b.s.avancerGroupe(id)
@@ -414,7 +428,7 @@ func TestGroupeArretDelierRelier(t *testing.T) {
 	if p := g.projet("Daemon"); p == nil || p.Fiche != "Backups at /backups." || len(g.Delies) != 0 || g.Etat != "travail" {
 		t.Errorf("linked again: %+v", g)
 	}
-	if len(b.projet("Panel").LireFileAttente()) != 1 || len(b.projet("Daemon").LireFileAttente()) != 0 || slices.Contains(b.pilotes, "Daemon") {
+	if len(demandesConfiees(b.projet("Panel"))) != 1 || len(demandesConfiees(b.projet("Daemon")))+len(b.projet("Daemon").LireFileAttente()) != 0 || slices.Contains(b.pilotes, "Daemon") {
 		t.Error("the finished project must be the reference: only Panel has something to do")
 	}
 	// a project is in one group at a time
@@ -441,6 +455,9 @@ func TestGroupeArretDelierRelier(t *testing.T) {
 	}
 	if _, la := groupeDe("Panel"); la || consigneGroupe(b.projet("Panel").Atelier()) != "" {
 		t.Error("Panel is still linked")
+	}
+	if len(demandesConfiees(b.projet("Panel"))) != 0 || len(b.projet("Panel").LireFileAttente()) != 1 {
+		t.Error("the request Panel had not taken up is lost")
 	}
 }
 
@@ -891,5 +908,95 @@ func TestGroupeImport(t *testing.T) {
 	}
 	if existeP(f) || !existeP(filepath.Join(ailleurs, "Panel")) {
 		t.Error("deleted: its copy stays, or its projects are gone")
+	}
+}
+
+// TestGroupeDemandeConfiee: a request that comes while its project delivers is never lost: it reopens the project.
+func TestGroupeDemandeConfiee(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	if err := b.s.confierDemande(b.projet("Panel"), "Too late", "Add a page."); err != nil {
+		t.Fatal(err)
+	}
+	reste := filepath.Join(b.projet("Panel").Atelier(), "group", "requests")
+	garde, _ := os.ReadFile(filepath.Join(reste, demandesConfiees(b.projet("Panel"))[0]))
+	b.livrer("Panel")
+	ecrireEssai(t, filepath.Join(reste, "20260101-000000.000-too-late.md"), string(garde))
+	b.pilotes = nil
+	b.s.avancerGroupe(id)
+	f := b.projet("Panel").LireFileAttente()
+	if len(f) != 1 || len(demandesConfiees(b.projet("Panel"))) != 0 || !slices.Contains(b.pilotes, "Panel") {
+		t.Fatalf("queue %+v, pilots %v", f, b.pilotes)
+	}
+	if x, _ := os.ReadFile(filepath.Join(b.projet("Panel").FileAttente(), f[0].Fichier)); !strings.HasPrefix(string(x), "# Too late\n") || !strings.Contains(string(x), "Add a page.") {
+		t.Errorf("the request put back:\n%s", x)
+	}
+}
+
+// TestGroupeReserve: one project at a time keeps the computer, the others are told, and it ends by itself.
+func TestGroupeReserve(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	if _, err := b.outil("Panel", "groupe_message", `{"genre":"reserve","texte":"a measure"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.outil("Daemon", "groupe_message", `{"genre":"reserve","texte":"restart Docker"}`); err == nil || !strings.Contains(err.Error(), "a measure") {
+		t.Errorf("two projects keep the computer: %v", err)
+	}
+	if _, err := b.outil("Daemon", "groupe_message", `{"genre":"libre","texte":"x"}`); err == nil {
+		t.Error("the daemon freed what the panel keeps")
+	}
+	if s, _ := b.outil("Daemon", "groupe", `{}`); !strings.Contains(s, "**Panel keeps the computer") {
+		t.Errorf("the daemon's lead is not told:\n%s", s)
+	}
+	if _, err := modifierGroupe(id, func(m *Mission) error { m.Groupe.Reserve.Fin = time.Now().Add(-time.Second); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := b.outil("Daemon", "groupe", `{}`); strings.Contains(s, "keeps the computer until") {
+		t.Error("over, and still told")
+	}
+	if _, err := b.outil("Daemon", "groupe_message", `{"genre":"reserve","texte":"restart Docker"}`); err != nil {
+		t.Error("free again, refused:", err)
+	}
+}
+
+// TestGroupeArretLimite: a project a limit of the owner's stopped is not started again and again: it waits for the owner.
+func TestGroupeArretLimite(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	p := b.projet("Panel")
+	q := &pilote{projet: p.Dossier, etat: p.Atelier(), prive: t.TempDir()}
+	arrete := func() { // its pilot ended a while ago
+		_ = os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
+		groupesVol.Lock()
+		groupesVol.demarres = nil
+		groupesVol.Unlock()
+		b.pilotes = nil
+	}
+	arrete()
+	b.s.avancerGroupe(id)
+	if !slices.Contains(b.pilotes, "Panel") {
+		t.Fatalf("control: Panel is started when nothing holds it: %v", b.pilotes)
+	}
+	q.attendre("arrete", raisonArretSeuil(&depassementQuota{nom: "five_hour", pct: 80, seuil: 70, reinit: 1}, connexionClaude{}))
+	q.etatLimite = "quota"
+	q.statut("stopped")
+	arrete()
+	b.s.avancerGroupe(id)
+	if slices.Contains(b.pilotes, "Panel") {
+		t.Error("started again at its limit")
+	}
+	for _, pv := range b.s.vuesProjets("") { // told once, like an end
+		if pv.Nom == "Panel" && (pv.Limite != "quota" || pv.Raison == nil || pv.Fin == nil || pv.Imprevu) {
+			t.Errorf("the projects do not say why: %+v", pv)
+		}
+	}
+	m, _ := lireMission(id)
+	var v VueMission
+	b.s.vueGroupe(m, &v, true)
+	for _, x := range v.Membres {
+		if x.Nom == "Panel" && (x.Statut != "arretee" || x.Limite != "quota" || x.Pourquoi == nil) {
+			t.Errorf("the page does not say why: %+v", x)
+		}
 	}
 }

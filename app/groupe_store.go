@@ -52,6 +52,23 @@ type Groupe struct {
 	Rates    int               `json:"rates,omitempty"`
 	Muets    int               `json:"muets,omitempty"`
 	Essaye   map[string]string `json:"essaye,omitempty"`
+	Reserve  *ReserveGroupe    `json:"reserve,omitempty"`
+}
+
+// ReserveGroupe: the computer kept by one project for a while (a measure that needs it quiet, a shared service it
+// restarts); it ends by itself.
+type ReserveGroupe struct {
+	Projet string    `json:"projet"`
+	Pour   string    `json:"pour"`
+	Fin    time.Time `json:"fin"`
+}
+
+// reservePar: who keeps the computer now, nil when nobody does.
+func (g *Groupe) reservePar() *ReserveGroupe {
+	if g.Reserve == nil || time.Now().After(g.Reserve.Fin) {
+		return nil
+	}
+	return g.Reserve
 }
 
 type ProjetGroupe struct {

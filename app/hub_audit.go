@@ -83,6 +83,9 @@ var motifsCles = []*regexp.Regexp{
 // leaves its escapes whole (`JWT_SECRET=x\"` once cut to `***"` and the page's journal no longer parsed)
 var reAffectationSecrete = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)(?:[^\s,;"'\\]|\\[^\s"])+`)
 
+// reExempleSecret: a value that only shows where a secret goes (<token>, {token}, $TOKEN, ${TOKEN}), never one itself.
+var reExempleSecret = regexp.MustCompile(`^(?:<[\pL_-]{1,40}>|\{\{?[\pL_]{1,40}\}?\}|\$[A-Z_]{2,40}|\$\{[A-Z_]{2,40}\})[^\pL\pN]*$`)
+
 const masqueAudit = "***"
 
 func dossierJournalAudit() string { return filepath.Join(dossierAthanor(), "hub", "journal") }
@@ -103,7 +106,18 @@ func masquerTexte(s string, secrets []string) string {
 	for _, re := range motifsCles {
 		s = re.ReplaceAllString(s, masqueAudit)
 	}
-	return reAffectationSecrete.ReplaceAllString(s, "${1}"+masqueAudit)
+	return reAffectationSecrete.ReplaceAllStringFunc(s, func(x string) string {
+		m := reAffectationSecrete.FindStringSubmatch(x)
+		v := x[len(m[1]):]
+		if reExempleSecret.MatchString(v) {
+			return x
+		}
+		fin := "" // the code quote that closes `token=x` is not part of the value
+		if i := strings.LastIndexByte(v, '`'); i > 0 && strings.Trim(v[i:], "`).:*|]") == "" {
+			fin = v[i:]
+		}
+		return m[1] + masqueAudit + fin
+	})
 }
 
 // mois: the month files, oldest first.

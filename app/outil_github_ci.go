@@ -30,10 +30,12 @@ type echecCIGH struct {
 
 // ciGH: the CI of the last commit pushed (ci.json, next to dernier.json).
 type ciGH struct {
-	Sha     string      `json:"sha"`
-	Depot   string      `json:"depot"`
-	Pousse  string      `json:"pousse"`            // when it was pushed (RFC 3339)
-	Etat    string      `json:"etat"`              // en_cours, ok, echec, aucune (no workflow ran on it), acces (cannot be read)
+	Sha    string `json:"sha"`
+	Depot  string `json:"depot"`
+	Pousse string `json:"pousse"` // when it was pushed (RFC 3339)
+	// en_cours, ok, echec, aucune (no workflow ran on it), acces (cannot be read), refus (GitHub started none of the
+	// jobs that failed: no Actions credit left, most often)
+	Etat    string      `json:"etat"`
 	Verifie string      `json:"verifie,omitempty"` // the last time GitHub was asked
 	URL     string      `json:"url,omitempty"`     // the failed run
 	Echecs  []echecCIGH `json:"echecs,omitempty"`
@@ -178,10 +180,17 @@ func verifierCIGH(d string) (ciGH, bool) {
 		}
 		if c.Etat == "ok" && len(rates) > 0 { // every run over, one at least failed
 			c.Etat, c.URL, c.Echecs = "echec", runs.Runs[rates[0]].URL, nil
+			refuses := 0
 			for _, i := range rates {
-				c.Echecs = append(c.Echecs, jobsRatesCIGH(c.Depot, runs.Runs[i].ID, runs.Runs[i].Name, runs.Runs[i].URL, jeton, maxJobsCI-len(c.Echecs))...)
+				l, refus := jobsRatesCIGH(c.Depot, runs.Runs[i].ID, runs.Runs[i].Name, runs.Runs[i].URL, jeton, maxJobsCI-len(c.Echecs))
+				c.Echecs = append(c.Echecs, l...)
+				if refus {
+					refuses++
+				}
 			}
-			if len(c.Echecs) == 0 { // the jobs could not be read: the run itself
+			if refuses == len(rates) { // nothing of the project ran: nothing in it to fix
+				c.Etat = "refus"
+			} else if len(c.Echecs) == 0 { // the jobs could not be read: the run itself
 				c.Echecs = []echecCIGH{{Workflow: runs.Runs[rates[0]].Name, URL: c.URL}}
 			}
 		}
@@ -192,9 +201,10 @@ func verifierCIGH(d string) (ciGH, bool) {
 }
 
 // jobsRatesCIGH: a failed run's failed jobs, their failed steps and the end of their logs (the logs need a sign-in).
-func jobsRatesCIGH(depot string, run int64, workflow, url, jeton string, max int) []echecCIGH {
+// refus: every one of them failed without a single step: GitHub never started them.
+func jobsRatesCIGH(depot string, run int64, workflow, url, jeton string, max int) (out []echecCIGH, refus bool) {
 	if max <= 0 {
-		return nil
+		return nil, false
 	}
 	b, code := lireAPICIGH(fmt.Sprintf("/repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100", depot, run), jeton, 4<<20)
 	var jobs struct {
@@ -210,11 +220,14 @@ func jobsRatesCIGH(depot string, run int64, workflow, url, jeton string, max int
 		} `json:"jobs"`
 	}
 	if code != 200 || json.Unmarshal(b, &jobs) != nil {
-		return nil
+		return nil, false
 	}
-	var out []echecCIGH
 	for _, j := range jobs.Jobs {
 		if j.Conclusion != "failure" && j.Conclusion != "timed_out" || len(out) >= max {
+			continue
+		}
+		if len(j.Steps) == 0 && j.Conclusion == "failure" {
+			refus = true
 			continue
 		}
 		e := echecCIGH{Workflow: workflow, Job: j.Name, URL: firstNonEmpty(j.URL, url)}
@@ -230,7 +243,7 @@ func jobsRatesCIGH(depot string, run int64, workflow, url, jeton string, max int
 		}
 		out = append(out, e)
 	}
-	return out
+	return out, refus && len(out) == 0
 }
 
 // extraitLogCIGH: what tells why a job failed: the lines before its first error mark (a test runner's report comes
@@ -314,6 +327,12 @@ func (p *pilote) suivreCI() string {
 				jobs = append(jobs, firstNonEmpty(e.Job, e.Workflow))
 			}
 			p.log(fmt.Sprintf("GitHub's CI failed on %s (%s): Claude fixes it first (.athanor/CI_FAILED.md).", c.Sha[:7], strings.Join(jobs, ", ")))
+		}
+	case "refus":
+		if !c.Signale {
+			c.Signale = true
+			ecrireCIGH(d, c)
+			p.log(fmt.Sprintf("GitHub did not start its CI on %s (no Actions credit left, most often): nothing to fix in the project, the work goes on. See the repository's Actions page, and Billing on GitHub.", c.Sha[:7]))
 		}
 	case "ok":
 		if fichierRegulierPilote(filepath.Join(p.etat, "CI_FAILED.md")) {

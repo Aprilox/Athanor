@@ -59,6 +59,7 @@ type ProjetVue struct {
 	Raison        *MessageMoteur `json:"raison,omitempty"`
 	Reprise       string         `json:"reprise,omitempty"`
 	Imprevu       bool           `json:"imprevu,omitempty"`
+	Limite        string         `json:"limite,omitempty"` // stopped at a limit of the owner's (arreterSurLimite)
 	DerniereLigne string         `json:"derniere_ligne,omitempty"`
 }
 
@@ -96,11 +97,17 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 		if lu {
 			pv.Phase, pv.Jalon = e.Phase, e.JalonEnCours
 			// "termine": the pilot ended on its own (a stop asked by the user is "arrete")
-			if e.Phase == "termine" && e.Maj != "" && vues[p.Dossier] != e.Maj {
+			limite := ""
+			if e.Phase == "arrete" && relais[p.Nom].Arret == "" {
+				limite = e.Limite
+			}
+			if (e.Phase == "termine" || limite != "") && e.Maj != "" && vues[p.Dossier] != e.Maj {
 				pv.Fin = &FinVue{Cle: e.Maj, Livre: projetLivre(p), Message: e.Etat}
 			}
 			if pv.Actif {
 				pv.Raison, pv.Reprise = e.Raison, e.ReprisePrevue
+			} else if limite != "" {
+				pv.Raison, pv.Limite = e.Raison, limite
 			}
 		}
 		if !pv.Actif && pv.Phase != "termine" { // a project that ended on its own since is finished, not stopped

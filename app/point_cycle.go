@@ -190,12 +190,16 @@ func pointDeDepart(projet, etat string, lentes []commandeLente, cadence cadenceC
 		}
 	}
 	var r passageCheck
-	if j, err := lireBorne(filepath.Join(etat, ".verif", "athanor-full-check.json"), 64<<10); err == nil && json.Unmarshal(j, &r) == nil && r.Journal != "" {
+	if j, err := lireBorne(filepath.Join(etat, ".verif", "athanor-full-check.json"), 64<<10); err == nil && json.Unmarshal(j, &r) == nil && (r.Journal != "" || r.Passe) {
 		heure := time.Unix(r.Debut, 0).Format("15:04")
 		passe := checkPasse(r)
 		switch {
 		case passe && r.Empreinte == empreinteProjet(projet):
-			fmt.Fprintf(&b, "- **Full check:** it passed on exactly this state of the project (started at %s, output in `%s`). Its result still holds: do not run it again before you change something.\n", heure, cheminRelatif(projet, r.Journal))
+			sortie := ""
+			if r.Journal != "" {
+				sortie = ", output in `" + cheminRelatif(projet, r.Journal) + "`"
+			}
+			fmt.Fprintf(&b, "- **Full check:** it passed on exactly this state of the project (started at %s%s). Its result still holds: do not run it again before you change something.\n", heure, sortie)
 		case passe:
 			fmt.Fprintf(&b, "- **Last full check:** passed (started at %s); the project changed since.\n", heure)
 		default:

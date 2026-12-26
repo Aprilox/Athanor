@@ -104,6 +104,16 @@ func TestVerifierCIGH(t *testing.T) {
 		t.Fatalf("its log lines:\n%s", e.Lignes)
 	}
 
+	// no Actions credit left: GitHub starts no job, nothing in the project is to fix; one job that ran and failed is
+	const credit = `{"id":51,"name":"Lint","conclusion":"failure","steps":[]}`
+	for i, x := range []struct{ jobs, etat string }{{credit, "refus"}, {credit + `,{"id":42,"name":"E2E","conclusion":"failure","steps":[{"name":"Run","conclusion":"failure"}]}`, "echec"}} {
+		noterPousseCIGH(d, "moi/app", strings.Repeat([]string{"a1", "b2"}[i], 20), true)
+		rep["/repos/moi/app/actions/runs/7/jobs"] = `{"jobs":[` + x.jobs + `]}`
+		if c, _ := verifierCIGH(d); c.Etat != x.etat || x.etat == "refus" && len(c.Echecs) != 0 || x.etat == "echec" && len(c.Echecs) != 1 {
+			t.Fatalf("job never started: %+v, want %s", c, x.etat)
+		}
+	}
+
 	// no access to the repository, then no workflow running on the commit
 	sha3 := strings.Repeat("ef", 20)
 	noterPousseCIGH(d, "moi/app", sha3, true)

@@ -81,6 +81,7 @@ type pilote struct {
 	// the work time limit (MAX_HOURS): the time the pilot worked, kept in prive/travail; its waits (dormir)
 	// and the time it is stopped never count
 	travail        time.Duration
+	etatLimite     string // the limit it stops at (arreterSurLimite)
 	ticTravail     time.Time
 	sommeil        time.Duration
 	etatPhase      string
@@ -409,6 +410,9 @@ func (p *pilote) statut(etat string) {
 	o.mettre("modes", p.modesLus)
 	raison := p.raisonEcrite(phase)
 	o.mettre("raison", raison)
+	if phase == "arrete" && raison != nil {
+		o.mettre("limite", p.etatLimite)
+	}
 	o.mettre("soucis", p.soucisEcrits())
 	p.noterPhase(phase, raison, now)
 	var b bytes.Buffer
@@ -838,8 +842,8 @@ func (p *pilote) attendreConnexionLibre() bool {
 func (p *pilote) arreterSurDepense() {
 	c := p.connexionActuelle()
 	if atteint, depense := arretDepenseAtteint(p.kit, c); atteint {
-		p.etatPhase = "arrete"
-		p.terminer(fmt.Sprintf("API spend at %.2f $, past the automatic stop at %.2f $: the pilot stops after this cycle (Overview › API spend: raise or switch off the stop, then Start).", depense, c.Arret))
+		p.arreterSurLimite("depense", &MessageMoteur{Cle: "Your limit: {0} $. Spent on this API key: {1} $.", Args: []any{fmt.Sprintf("%.2f", c.Arret), fmt.Sprintf("%.2f", depense)}},
+			fmt.Sprintf("API spend at %.2f $, past the automatic stop at %.2f $: the pilot stops after this cycle (Overview › API spend: raise or switch off the stop, then Start).", depense, c.Arret))
 	}
 }
 
@@ -1151,8 +1155,7 @@ func (p *pilote) appliquerSeuilQuota() {
 		}
 		return
 	}
-	p.etatPhase = "arrete"
-	p.terminer(fmt.Sprintf("Quota threshold reached: %s. The pilot stopped (Start to resume).", message))
+	p.arreterSurLimite("quota", raisonArretSeuil(d, p.connexionActuelle()), fmt.Sprintf("Quota threshold reached: %s. The pilot stopped (Start to resume).", message))
 }
 
 var joursSemaineQuota = map[string]time.Weekday{

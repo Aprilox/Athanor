@@ -90,6 +90,7 @@ type ElementHub struct {
 	Activite   string          `json:"activite,omitempty"` // what it is on (a milestone's title)
 	Action     string          `json:"action,omitempty"`   // what its worker does now (i18n key or text)
 	Attente    *AttenteElement `json:"attente,omitempty"`  // nil: nothing waits for the owner
+	Limite     string          `json:"limite,omitempty"`   // stopped at a limit of the owner's: quota, duree, depense
 	Raison     *MessageMoteur  `json:"raison,omitempty"`   // why it waits on its own (a full quota…), and until when
 	Reprise    string          `json:"reprise,omitempty"`
 	Lien       string          `json:"lien"`             // the page that opens it

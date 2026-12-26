@@ -441,6 +441,20 @@ func secondesAttente(commande string) float64 {
 	return plus
 }
 
+// reServicePC: a command that starts a service every project of the PC shares.
+var reServicePC = regexp.MustCompile(`(?im)(?:^|[;&|(]|\bcommand|\btimeout\s+\S+)\s*["']?(?:docker(?:\.exe)?["']?\s+desktop\s+(?:re)?start\b|(?:start\s+(?:""\s+)?|(?:&\s*)?)["']?[^\n"';|&]*\bDocker Desktop\.exe)`)
+
+// gardeServicePC: native Windows, Docker Desktop started inside a cycle: it would close with it (isolate --stop-all),
+// and every project's containers with it. The pilot starts it, out of the cycle.
+func gardeServicePC(commande string) string {
+	if os.Getenv("JOURNAL_ARRET") == "" || strings.Contains(commande, "pc-exec --keep") || !reServicePC.MatchString(commande) {
+		return ""
+	}
+	return "Refused by the pilot: Docker Desktop started from here would close at the end of this cycle, with the containers of every project of this PC. " +
+		"First make sure that it is really stopped (docker version), and that no other project is restarting it. Then: " +
+		"pc-exec --keep docker desktop start (or restart), and wait for it: timeout 120 bash -c 'until docker version >/dev/null 2>&1; do sleep 3; done'."
+}
+
 func gardeBash(entree []byte) string {
 	var e map[string]any
 	if json.Unmarshal(entree, &e) != nil || e == nil {
@@ -461,6 +475,9 @@ func gardeBash(entree []byte) string {
 		return "Refused by the pilot: closing Roblox Studio or Unreal by program name would also close the user's " +
 			"own windows. Roblox: roblox-studio --rebuild closes and reopens only this project's Studio; " +
 			"roblox-studio --screen says whether Studio can draw right now."
+	}
+	if r := gardeServicePC(commande); estWindows && r != "" {
+		return r
 	}
 	if r := gardeFond(commande, e); r != "" { // travail_fond.go
 		return r

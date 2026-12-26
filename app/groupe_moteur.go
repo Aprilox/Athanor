@@ -104,7 +104,7 @@ type suiviProjet struct {
 	occupe bool   // and takes one of the group's places: not while it only waits for the owner
 	reste  bool   // it has work left
 	livre  bool   // delivered
-	tenu   string // why its lead is not started: arret (stopped by the owner) | fini (it ended by itself, undelivered)
+	tenu   string // why its lead is not started: arret (stopped by the owner) | limite (by a limit of theirs) | fini (it ended by itself, undelivered)
 }
 
 func (s *Serveur) suivreGroupe(g *Groupe) []suiviProjet {
@@ -119,11 +119,13 @@ func (s *Serveur) suivreGroupe(g *Groupe) []suiviProjet {
 		x := suiviProjet{ProjetGroupe: p, pr: pr, livre: projetLivre(pr)}
 		x.actif = pr.PiloteActif() || time.Since(dernierDemarrage(p.Nom)) < graceDemarre
 		x.occupe = x.actif && !(pr.PiloteActif() && e.Phase == "attente_vous")
-		x.reste = !x.livre || len(pr.LireFileAttente()) > 0 || !nouveauDepuisLivraison(pr.Dossier).Vide()
+		x.reste = !x.livre || len(pr.LireFileAttente()) > 0 || len(demandesConfiees(pr)) > 0 || !nouveauDepuisLivraison(pr.Dossier).Vide()
 		switch {
 		case x.actif:
 		case relais[p.Nom].Arret != "":
 			x.tenu = "arret"
+		case e.Phase == "arrete" && e.Limite != "": // started again, it would stop at once, again and again
+			x.tenu = "limite"
 		case !x.livre && e.Phase == "termine":
 			x.tenu = "fini" // its work time limit, for instance: Start goes on
 		}
@@ -204,6 +206,11 @@ func (s *Serveur) aiguillerGroupe(id string) (Mission, error) {
 	g := m.Groupe
 	l := map[string]suiviProjet{}
 	for _, x := range s.suivreGroupe(g) {
+		if x.livre && len(demandesConfiees(x.pr)) > 0 { // delivered without them: they reopen it
+			if err := s.remettreDemandes(x.pr); err != nil {
+				fmt.Fprintln(os.Stderr, "multi-project request:", err)
+			}
+		}
 		l[strings.ToLower(x.Nom)] = x
 	}
 	finiAttente := func(p ProjetGroupe) bool {

@@ -120,6 +120,24 @@ func raisonSeuil(d *depassementQuota) *MessageMoteur {
 	return &MessageMoteur{Cle: "Quota limit reached: {0} at {1} % (limit set: {2} %).", Args: []any{fenetreMessage(d.nom), strconv.Itoa(d.pct), strconv.Itoa(d.seuil)}}
 }
 
+// raisonArretSeuil: the pilot stops at that limit (its action says so): the same, on which connection, and when the
+// window starts again.
+func raisonArretSeuil(d *depassementQuota, c connexionClaude) *MessageMoteur {
+	if d.reinit == 0 {
+		return raisonSeuil(d)
+	}
+	return &MessageMoteur{Cle: "Your limit: {0} %. Quota used now: {1} % ({2}, {3}). It starts again on {4}.", Args: []any{strconv.Itoa(d.seuil), strconv.Itoa(d.pct),
+		fenetreMessage(d.nom), &MessageMoteur{Cle: cmpOr(c.Nom, "Your connection to Claude")}, time.Unix(d.reinit, 0).Format("2006-01-02 15:04")}}
+}
+
+// arreterSurLimite: the pilot stops at a limit of the owner's (genre: quota, duree, depense): the page says which one
+// and leads to it (LIMITES_ARRET, app.js).
+func (p *pilote) arreterSurLimite(genre string, raison *MessageMoteur, msg string) {
+	p.attendre("arrete", raison)
+	p.etatLimite = genre
+	p.terminer(msg)
+}
+
 // raisonConnexion: Claude did not accept the connection c (its name when it has one).
 func raisonConnexion(c connexionClaude) *MessageMoteur {
 	if c.Nom != "" {

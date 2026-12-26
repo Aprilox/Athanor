@@ -372,6 +372,11 @@ type MembreGroupeVue struct {
 	Besoin []string    `json:"besoin"` // the projects that need it
 	Fiche  string      `json:"fiche,omitempty"`
 	Avance VoieMission `json:"avance"`
+	// the principal lead's requests its lead has not taken up yet
+	APrendre int `json:"a_prendre,omitempty"`
+	// stopped at a limit of the owner's (arreterSurLimite), its figures
+	Limite   string         `json:"limite,omitempty"`
+	Pourquoi *MessageMoteur `json:"pourquoi,omitempty"`
 }
 
 // vueGroupe: v completed with the group's state and its projects read now. The whole texts stay out of the list the
@@ -388,7 +393,7 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 		b := MembreGroupeVue{Nom: p.Nom, Role: p.Role, Etat: p.Etat, Statut: p.Etat, Attend: p.Attend, Raison: p.Raison, Erreur: p.Erreur, Fiche: p.Fiche, Depend: append([]string{}, p.Depend...), Besoin: g.dependants(p.Nom)}
 		if x, ok := suivis[p.Nom]; ok {
 			e, _ := x.pr.LireEtat()
-			b.Avance = VoieMission{Module: "dev", Ref: p.Nom}
+			b.Avance, b.APrendre = VoieMission{Module: "dev", Ref: p.Nom}, len(demandesConfiees(x.pr))
 			switch {
 			case x.pr.PiloteActif() && e.Phase == "attente_vous":
 				b.Statut = "vous"
@@ -401,6 +406,9 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 				b.Statut = "pause"
 			case x.tenu != "":
 				b.Statut = "arretee"
+				if x.tenu == "limite" {
+					b.Limite, b.Pourquoi = e.Limite, e.Raison
+				}
 			case p.Attend != "":
 				b.Statut = "attend"
 			default:
