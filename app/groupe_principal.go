@@ -69,6 +69,7 @@ const consigneDecoupage = `
 YOUR TASK NOW: cut the owner's goal into projects.
 {"resume": "in a few plain sentences for the owner: who does what, what starts first and why", "contrat": "the common contract, complete, in Markdown", "projets": [{"nom": "the project's name", "role": "what it holds, in one or two sentences", "demande": "its complete request, in Markdown: goal, features, constraints, what done means, what it takes from the contract", "depend": ["the names of the projects of this group it needs to work"]}]}
 - Keep every project the owner listed, under exactly the same name. Add one only when the goal cannot be reached without it, %d projects at most in all.
+- What the owner wrote of a project is an order, like the goal: its request holds all of it, every detail, never summed up. Where it contradicts the goal or another project, follow the most precise text and say so in "resume".
 - Names: letters, digits, spaces, dashes, 60 characters at most.
 - A project marked "existing" is already built: read its code first; the contract starts from what it really does, and its request only says what must be added or adapted.
 - A project whose repository already exists but was not read here: its request starts by reading that repository, and by sending you what the contract must change.
@@ -133,7 +134,9 @@ func (s *Serveur) textePrincipal(m Mission) string {
 	b.WriteString("\n## The projects\n")
 	for _, p := range g.Projets {
 		fmt.Fprintf(&b, "\n### %s\n\n", p.Nom)
-		if p.Role != "" {
+		if g.Etat == "decoupage" && p.Voulu != "" {
+			b.WriteString("What the owner wants of it, in their own words:\n\n" + p.Voulu + "\n\n")
+		} else if p.Role != "" {
 			b.WriteString("Role: " + p.Role + "\n")
 		}
 		if len(p.Depend) > 0 {

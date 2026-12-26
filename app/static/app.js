@@ -3052,7 +3052,7 @@ function resumeMission(c) {
   const role = (id, l) => (m.roles || {})[id] ? ` <span class="muet">${h(m.roles[id])}</span>` : m.sans_projet ? "" : ` <span class="muet">${t(l)}</span>`;
   const serveurs = [...(m.serveurs || []).map((id) => nom(id) + role(id, "receives the project")), ...(m.autres || []).map((id) => nom(id) + role(id, "another role"))];
   const ligne = (lib, val) => val ? `<div><dt>${t(lib)}</dt><dd>${val}</dd></div>` : "";
-  if (m.groupe) return `<dl class="mis-liens petit mis-resume">${ligne("Group", h(m.groupe.nom))}${ligne("Projects", m.groupe.projets.map((p) => `<b>${h(p.nom)}</b>${p.role ? " : " + h(court(p.role, 160)) : ""}`).join("<br>") || `<span class="muet">${t("The principal lead proposes them")}</span>`)}</dl>`;
+  if (m.groupe) return `<dl class="mis-liens petit mis-resume">${ligne("Group", h(m.groupe.nom))}${ligne("Projects", m.groupe.projets.map((p) => `<b>${h(p.nom)}</b>${p.voulu ? " : " + h(court(p.voulu, 160)) : ""}`).join("<br>") || `<span class="muet">${t("The principal lead proposes them")}</span>`)}</dl>`;
   return `<dl class="mis-liens petit mis-resume">
       ${ligne("Project", m.sans_projet ? `<span class="muet">${t("None: servers only")}</span>` : h(m.projet || "") + (existant ? ` <span class="muet">${t("(one of your projects: the mission becomes its next request)")}</span>` : ` <span class="muet">${t("(new)")}</span>`))}
       ${ligne("Servers", serveurs.join(", "))}
@@ -8728,7 +8728,7 @@ const MISSION_VIDE = () => ({ texte: "", plan: "", projet: "", dossier: "", sans
   modes: null, github: "", depot: "", sans_pousse: false, atelier: false, reglages: {}, multi: false, groupe: GROUPE_VIDE() });
 // several linked projects (groupe_api.go): what the block Multi-project holds; onglet: whose settings are shown ("": the common ones)
 const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, sans_pousse: false, atelier: false, onglet: "" });
-const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", role: "", github, depot, sans_pousse: false, atelier: false, modes: null, reglages: {} });
+const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", voulu: "", github, depot, sans_pousse: false, atelier: false, modes: null, reglages: {} });
 const cibleReglagesNm = () => { const f = nm.f, g = f.groupe; return !f.multi ? f : g.onglet === "" ? g : g.projets[g.onglet] || g; };
 function nouvelleMission(pre) {
   nm.f = { ...MISSION_VIDE(), ...(pre || {}) };
@@ -8959,7 +8959,7 @@ function formGroupe(g, { edition, distant, projets, mdv }) {
       ${deja ? "" : `<div class="nm-gp-tete"><select id="nm-gp-gh-${i}" class="croit" data-gp="github" aria-label="${h(t("GitHub repository of {0}", [nomDe(p, i)]))}">${choixDepotGroupe(p.github)}</select>
         <button type="button" class="btn btn-petit" data-gp-reglages="${i}">${t("Settings")}</button></div>`}
       ${deja ? "" : champsDepotGroupe(`nm-gp-depot-${i}`, p, nomDe(p, i))}
-      <textarea id="nm-gp-role-${i}" data-gp="role" rows="2" maxlength="500" placeholder="${h(t("What this project holds, in one or two sentences"))}" aria-label="${h(t("What {0} holds", [nomDe(p, i)]))}">${h(p.role)}</textarea>
+      <textarea id="nm-gp-voulu-${i}" data-gp="voulu" rows="3" placeholder="${h(t("What you want for this project: one sentence, or every detail"))}" aria-label="${h(t("What you want for {0}", [nomDe(p, i)]))}">${h(p.voulu)}</textarea>
       ${deja ? `<p class="muet petit m0">${t("One of your projects: Claude reads its code first, and adapts the others to what it really does.")}</p>` : ""}</li>`; };
   const neufs = g.projets.map((p, i) => [p, i]).filter(([p]) => !existant(p.nom));
   if (g.onglet !== "" && !neufs.some(([, i]) => i === g.onglet)) g.onglet = "";
@@ -9011,7 +9011,7 @@ async function lancerGroupeUI(f, err, b) {
   const g = f.groupe, dire = (m, id) => { err.textContent = m; err.hidden = false; $(id)?.focus(); };
   if (!g.nom.trim()) { g.nom = nomMissionPropose(f.texte); const c = $("#nm-gp-groupe"); if (c) c.value = g.nom; }
   if (!f.texte.trim()) return dire(t("Write what it must do."), "#nm-texte");
-  const projets = f.id ? [] : g.projets.filter((p) => p.nom.trim() || p.role.trim()), sansNom = projets.findIndex((p) => !p.nom.trim());
+  const projets = f.id ? [] : g.projets.filter((p) => p.nom.trim() || p.voulu.trim()), sansNom = projets.findIndex((p) => !p.nom.trim());
   if (sansNom >= 0) return dire(t("Give each project a name."), "#nm-gp-nom-" + g.projets.indexOf(projets[sansNom]));
   const { onglet, ...groupe } = g;
   b.disabled = true; err.hidden = true;
@@ -9023,7 +9023,7 @@ async function lancerGroupeUI(f, err, b) {
   nm.f = null; location.hash = "#missions/" + encodeURIComponent(r.mission.id);
 }
 // what the owner sets of a project, as the server takes it
-const ligneGroupe = (p) => ({ nom: p.nom, role: p.role, dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
+const ligneGroupe = (p) => ({ nom: p.nom, voulu: p.voulu || "", dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
 
 const STATUTS_GROUPE = { ...STATUTS_MISSION, decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
 const STATUTS_MEMBRE = { a_creer: ["", "To create"], propose: ["attention", "Proposed by the principal lead"], en_cours: ["travaille", "In progress"], vous: ["attention", "Needs you"], attend: ["", "Waits for {0}"], attente: ["", "Its turn comes"], pause: ["", "Paused"], arretee: ["", "Pilot stopped"], terminee: ["entre_cycles", "Finished"], perdue: ["attention", "No longer in Studio"] };

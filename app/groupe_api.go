@@ -29,6 +29,8 @@ type GroupeDemande struct {
 	Atelier    bool `json:"atelier,omitempty"`
 }
 
+const maxVouluProjet = 10000 // what the owner writes of one project
+
 func bornerChefs(n int) int {
 	if n == 0 {
 		return chefsGroupeDefaut
@@ -43,16 +45,20 @@ func (s *Serveur) lignesGroupe(g *Groupe, l []ProjetGroupe, id string) ([]Projet
 	}
 	r := []ProjetGroupe{}
 	for _, x := range l {
-		p := ProjetGroupe{Nom: strings.TrimSpace(x.Nom), Role: s.masquerSecrets(couper(strings.TrimSpace(x.Role), 500)), Etat: "a_creer", Dossier: strings.TrimSpace(x.Dossier),
+		p := ProjetGroupe{Nom: strings.TrimSpace(x.Nom), Voulu: s.masquerSecrets(strings.TrimSpace(x.Voulu)), Etat: "a_creer", Dossier: strings.TrimSpace(x.Dossier),
 			GitHub: x.GitHub, Depot: x.Depot, SansPousse: x.SansPousse, Atelier: x.Atelier, Modes: x.Modes, Reglages: x.Reglages}
 		if slices.ContainsFunc(r, func(y ProjetGroupe) bool { return strings.EqualFold(y.Nom, p.Nom) }) {
 			return nil, erreurEntreeArgs{"“{0}” is there twice.", []string{p.Nom}}
 		}
+		if utf8.RuneCountInString(p.Voulu) > maxVouluProjet {
+			return nil, erreurEntreeArgs{"“{0}”: {1}", []string{p.Nom, "This text is too long (10,000 characters at most)."}}
+		}
+		p.Role = couper(p.Voulu, 500)               // shown until the principal lead writes its own
 		if pr, ok := s.projetLocalChat(p.Nom); ok { // one of the owner's: it keeps its folder, repository and settings
 			if ailleurs(pr.Nom, id) {
 				return nil, erreurEntreeArgs{"“{0}” is already in a group: unlink it there first.", []string{pr.Nom}}
 			}
-			r = append(r, ProjetGroupe{Nom: pr.Nom, Role: p.Role, Etat: "a_creer"})
+			r = append(r, ProjetGroupe{Nom: pr.Nom, Voulu: p.Voulu, Role: p.Role, Etat: "a_creer"})
 			continue
 		}
 		a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: "-", Modes: p.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Atelier: p.Atelier, Reglages: p.Reglages}
@@ -375,7 +381,7 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 	g.Projets, g.Delies = slices.Clone(g.Projets), slices.Clone(g.Delies)
 	for _, l := range [][]ProjetGroupe{g.Projets, g.Delies} {
 		for i := range l {
-			l[i].Demande, l[i].Contrat = "", ""
+			l[i].Voulu, l[i].Demande, l[i].Contrat = "", "", ""
 		}
 	}
 	v.Phrase = couper(v.Phrase, 400)

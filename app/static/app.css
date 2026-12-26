@@ -2224,6 +2224,7 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 /* multi-project (5.0.0): the form's lines, a group's frame and page, its projects side by side on All projects */
 .nm-gps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .nm-gp { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.nm-gp textarea { min-height: calc(3lh + 22px); max-height: 50vh; field-sizing: content; }
 .nm-gp-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .nm-gp-tete > input[type=text] { flex: 1 1 10em; min-width: 0; }
 .nm-gp-tete > select { min-width: 0; max-width: 100%; }

@@ -55,7 +55,8 @@ type Groupe struct {
 
 type ProjetGroupe struct {
 	Nom        string            `json:"nom"`
-	Role       string            `json:"role"`              // what it holds, in a sentence or two
+	Voulu      string            `json:"voulu,omitempty"`   // what the owner wants of it, in their words: for the principal lead, kept when the cut is made again
+	Role       string            `json:"role"`              // what it holds, in a sentence or two: the principal lead's, said to the other leads
 	Demande    string            `json:"demande,omitempty"` // its whole request, written by the principal lead
 	Depend     []string          `json:"depend,omitempty"`  // the projects of the group it needs
 	Dossier    string            `json:"dossier,omitempty"`

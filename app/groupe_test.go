@@ -171,7 +171,7 @@ func (b *bancGroupe) lancerEssai() string {
 	b.t.Helper()
 	b.chef = func(string) string { return decoupeEssai }
 	code, v := b.appel("POST", "/api/missions", map[string]any{"texte": "A panel and a daemon.", "groupe": map[string]any{"nom": "Games", "dossier": filepath.Join(b.racine, "Games"),
-		"projets": []map[string]any{{"nom": "Panel", "role": "the site", "github": "creer"}, {"nom": "Daemon", "github": "lier", "depot": "octocat/daemon"}}}})
+		"projets": []map[string]any{{"nom": "Panel", "voulu": "the site", "github": "creer"}, {"nom": "Daemon", "github": "lier", "depot": "octocat/daemon"}}}})
 	if code != 200 {
 		b.t.Fatalf("launch: %d %v", code, v)
 	}
@@ -442,6 +442,33 @@ func TestGroupeArretDelierRelier(t *testing.T) {
 	}
 }
 
+// TestGroupeVoulu: what the owner writes of a project reaches the principal lead whole, also when the cut is made
+// again; the other leads get its short sentence; a text too long is refused, never cut in silence.
+func TestGroupeVoulu(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.chef = func(string) string { return decoupeEssai }
+	lancer := func(voulu string) (int, map[string]any) {
+		return b.appel("POST", "/api/missions", map[string]any{"texte": "A panel and a daemon.", "groupe": map[string]any{"nom": "Games", "dossier": filepath.Join(b.racine, "Games"),
+			"projets": []map[string]any{{"nom": "Panel", "voulu": voulu}, {"nom": "Daemon"}}}})
+	}
+	if code, v := lancer(strings.Repeat("é", maxVouluProjet+1)); code != 400 {
+		t.Fatalf("a text too long: %d %v", code, v)
+	}
+	voulu := strings.Repeat("é", maxVouluProjet-17) + " The last detail."
+	code, v := lancer(voulu)
+	if code != 200 {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	id := v["mission"].(map[string]any)["id"].(string)
+	b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "refaire", "texte": "Simpler"})
+	if len(b.demandes) != 2 || !strings.Contains(b.demandes[0], voulu) || !strings.Contains(b.demandes[1], voulu) {
+		t.Errorf("the principal lead did not get the whole text each time (%d calls)", len(b.demandes))
+	}
+	if p := b.groupe(id).projet("Panel"); p.Voulu != voulu || p.Role != "The web panel" {
+		t.Errorf("after the cut: role %q", p.Role)
+	}
+}
+
 // TestGroupePrincipal: a wrong answer changes nothing, is given back to the principal lead and tried again later;
 // a comment of the owner makes the cut again; a new project waits for the owner unless the group is autonomous.
 func TestGroupePrincipal(t *testing.T) {
@@ -522,14 +549,14 @@ func TestGroupeAssistant(t *testing.T) {
 	k := b.s.kitCourant()
 	conv := lireConversation(k, projetAccueil(k))
 	conv.Messages = append(conv.Messages, MessageChat{Role: "claude", Texte: `Here it is.
-<action>{"type":"groupe","texte":"A panel and a daemon.","groupe":{"nom":"Games","chefs":8,"dossier":"C:/x","projets":[{"nom":"Panel","role":"the site","github":"creer","etat":"lie"},{"nom":"Daemon"}]}}</action>`})
+<action>{"type":"groupe","texte":"A panel and a daemon.","groupe":{"nom":"Games","chefs":8,"dossier":"C:/x","projets":[{"nom":"Panel","voulu":"the site","github":"creer","etat":"lie"},{"nom":"Daemon"}]}}</action>`})
 	ecrireConversation(k, projetAccueil(k), conv)
 	i := len(conv.Messages) - 1
 	c := b.s.cartesConversation(conv)[strconv.Itoa(i)]
 	if c.Mission == nil || c.Mission.Groupe == nil || c.Erreur == "" {
 		t.Fatalf("card: %+v", c)
 	}
-	if g := c.Mission.Groupe; g.Nom != "Games" || g.Chefs != 0 || g.Dossier != "" || len(g.Projets) != 2 || g.Projets[0].Role != "the site" || g.Projets[0].GitHub != "creer" || g.Projets[0].Etat != "" {
+	if g := c.Mission.Groupe; g.Nom != "Games" || g.Chefs != 0 || g.Dossier != "" || len(g.Projets) != 2 || g.Projets[0].Voulu != "the site" || g.Projets[0].GitHub != "creer" || g.Projets[0].Etat != "" {
 		t.Errorf("proposal: %+v", g)
 	}
 	code, v := b.appel("POST", "/api/missions", map[string]any{"texte": c.Mission.Texte, "groupe": c.Mission.Groupe, "index": i})
