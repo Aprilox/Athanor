@@ -8892,7 +8892,7 @@ pages["nouvelle-mission"] = async () => {
       ${coche && (!studio || autre) ? `<input type="text" class="nm-fait" id="nm-fait-${h(x.id)}" data-srv="${h(x.id)}" maxlength="200" value="${v((f.roles || {})[x.id])}" autocomplete="off" placeholder="${h(t(studio ? "What it does: PostgreSQL database, worker…" : "Its role (optional): web server, database…"))}" aria-label="${h(t("What {0} does", [x.nom]))}"${studio ? ' aria-required="true"' : ""}>` : ""}</div>`; };
   nm.nomsCles = Object.fromEntries(apis.map((e) => [e.id, e.nom])); // the chips' names, drawn again in place
   const projetNeuf = studio && !edition && !existant;
-  const bloc = (id, coche, titre, aide, desactive) => `<label class="nm-bloc-choix${coche ? " actif" : ""}"><input type="checkbox" id="${id}"${coche ? " checked" : ""}${desactive ? " disabled" : ""}> <span><b>${t(titre)}</b><br><span class="muet petit">${t(aide)}</span></span></label>`;
+  const bloc = (id, coche, titre, aide, desactive) => `<label class="nm-bloc-choix${coche ? " actif" : ""}"><input type="checkbox" id="${id}"${coche ? " checked" : ""}${desactive ? " disabled" : ""}> <span><b>${t(titre)}</b>${id === "nm-multi" ? " " + badgeBeta() : ""}<br><span class="muet petit">${t(aide)}</span></span></label>`;
   return `<div class="missions nm">
     <div class="ligne m0"><a class="btn btn-petit" href="#missions" data-nm-annuler>${ic("gauche")} ${t("Missions")}</a></div>
     <form class="bloc" id="nm-form" novalidate>
@@ -9178,7 +9178,7 @@ const GENRES_DIRECT = { pense: "Thinks", lit: "Reads {0}", cherche: "Searches: {
 const directGroupe = (d) => !d ? "" : `<p class="muet petit m0">${h(t("Started {0} ago", [dureeCourte((Date.now() - Date.parse(d.depuis)) / 1000)]))}</p>${d.lignes.length ? `<ol>${d.lignes.map((l) => `<li${l.genre === "dit" ? "" : ' class="muet"'}>${h(l.genre === "dit" ? l.texte : t(GENRES_DIRECT[l.genre], [l.texte || ""]))}</li>`).join("")}</ol>` : ""}`;
 // the i of the mission's page: what each part is for, in plain words
 const AIDES_GROUPE = {
-  mission: ["A multi-project mission", ["Each project has its own folder, its own pilot and its own plan. The principal lead makes them work together: it cuts the goal, writes the common contract and settles what the projects ask.",
+  mission: ["A multi-project mission", ["In beta: it works, and it is still being tested. The next versions refine it.", "Each project has its own folder, its own pilot and its own plan. The principal lead makes them work together: it cuts the goal, writes the common contract and settles what the projects ask.",
     "**Stop the group**: at the end of the milestones under way, on pause, or at once. You choose after the click, and Start picks everything up again.", "**Edit**: change the goal, the settings and the projects.",
     "**Try them together**: once every project is delivered, one of them runs them all and checks that they work together. What fails goes back to the project at fault.", "**Delete**: the mission only. The projects, their folders and their repositories stay."]],
   projets: ["The projects of the group", ["Click a project's name to open its own page: its plan, its log, its settings.", "**Stop** or **Start** acts on that project only.",
@@ -9188,6 +9188,7 @@ const AIDES_GROUPE = {
   chat: ["Chat with the principal lead", ["Ask it anything about the projects, or think a change over with it. It reads their code, and changes nothing by itself.", "When you agree, it writes a card with what each project must do. **Send to the projects** sends it, and each project takes its request up at its next cycle.",
     "The star chooses its model. **New conversation** starts again from nothing."]],
 };
+const badgeBeta = () => `<span class="badge badge-integre" title="${h(t(AIDES_GROUPE.mission[1][0]))}">${t("Beta")}</span>`;
 const iGroupe = (cle) => `<button type="button" class="chat-info" data-aide-groupe="${cle}" title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t(AIDES_GROUPE[cle][0]))}">i</button>`;
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-aide-groupe]"); if (!b) return;
   ev.preventDefault(); // inside a fold's title: the fold stays as it is
@@ -9230,10 +9231,10 @@ function pageGroupe(m) {
         <div class="ligne m0"><button type="button" class="btn" data-gp-faire="refaire" data-gp-texte="gp-remarque">${t("Make the cut again")}</button></div></div></form>`;
   const enCours = !["decoupage", "accord"].includes(g.etat);
   const ligneMsg = (x) => { const a = x.a === "tous" ? "" : " → " + quiGroupe(x.a);
-    const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.texte;
+    const texte = x.genre === "lien" ? t("{0} is linked: read its code and make them fit together.", [x.texte]) : x.genre === "delie" ? t("{0} left the group.", [x.texte]) : x.genre === "blocage" ? t("Every project waits for another one.") : x.genre === "envoi" ? t("Sent from your chat: {0}", [x.texte]) : x.texte;
     return `<li data-msg="${h(x.id)}"><time datetime="${h(x.t)}">${h(dateMission(x.t))}</time><b>${h(quiGroupe(x.de) + a)}</b>${longGroupe(texte)}${x.reponse && x.reponse !== "—" ? `<div class="gp-reponse"><b class="petit">${t("The answer")}</b>${longGroupe(x.reponse)}</div>` : x.a !== "tous" && !x.reponse ? `<span class="muet petit">${t("waits for an answer")}</span>` : ""}</li>`; };
   return `<div class="missions mis-detail" data-mission="${id}"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>
-    <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)} ${iGroupe("mission")}</h2><span class="badge ${cl}">${t(lib)}</span></div>
+    <section class="bloc mis-cadre"><div class="ligne m0 tuile-tete"><h2 class="m0 croit">${h(g.nom)} ${iGroupe("mission")}</h2>${badgeBeta()}<span class="badge ${cl}">${t(lib)}</span></div>
       ${actionsGroupe(m, true)}${chefGroupe(m)}
       <details class="plus-options gp-but"><summary>${t("{0}: {1}", [`<b>${t("The goal")}</b>`, `<span class="muet">${h(m.phrase.split("\n")[0].slice(0, 200))}</span>`])}</summary><p class="petit m0 pre">${h(m.phrase)}</p></details></section>
     ${questions.map((x) => `<section class="bloc mis-question"><p class="m0 pre"><b>${t(x.genre === "essai" ? "The projects still fail together after several tries:" : "The principal lead asks you:")}</b> ${h(x.texte)}</p>

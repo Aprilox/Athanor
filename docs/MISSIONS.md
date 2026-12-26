@@ -18,6 +18,8 @@ A mission links what Athanor manages: a **Studio project**, its **servers** and 
 
 ## Several linked projects (multi-project)
 
+**In beta since 5.0.0.** It works, and it is still being tested: [what is still being tested](releases/5.0.0.md#in-beta). Your ordinary projects and missions are not concerned.
+
 For something made of several programs, each with its own repository: a site and its API, a panel and the program it drives, a library and the apps that use it. Any kind of project.
 
 - **The form.** Tick **Multi-project**: one goal for the whole, the group's name, then one line per project: its name, its GitHub repository (create a private one, and you choose where, your account or one of your organisations, and its name; use one of yours; or none for now) and what you want of it: one sentence, or every detail (10,000 characters). The principal lead gets it whole and puts all of it in that project's request. The name of one of your projects links that project, finished or not. Leave the list empty and the principal lead proposes it. What you put in the group's folder (logos, documents) is given to every project. *Settings of the projects*, below, are what every new project starts with; a project can have its own. They are the same as for any project: the push after each milestone, the workshop (`.athanor/`) shared on GitHub, the working mode, the model of each role, the connections, the smart quota and the limits of each key. *Project leads at work at the same time* (2 by default) is not one per project: every project always has its own lead, this is how many work at the same moment, the others wait for their turn. More finish sooner and use your quota up faster.
