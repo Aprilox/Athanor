@@ -274,7 +274,7 @@ func poserVersionGH(projet string, v *versionGH, jeton string) {
 			return
 		}
 	}
-	if !workflowSurTag(projet, v.Sha) {
+	if v.Raison == "credit" || !workflowSurTag(projet, v.Sha) { // no credit: the owner publishes without its built files
 		creerReleaseGH(projet, v, jeton)
 		return
 	}
@@ -389,6 +389,8 @@ func suivreVersionGH(projet string) (versionGH, bool) {
 	if v.Etat == "construction" {
 		if v.CI = interrogerCIGH(v.CI, jeton, v.Tag); v.CI.Etat == "ok" || v.CI.Etat == "aucune" {
 			creerReleaseGH(projet, &v, jeton)
+		} else if v.CI.Etat == "acces" { // the owner's: its tag stays, publishing again goes on from there
+			v.Etat, v.Raison, v.Accord = "attente", "acces", false
 		} else if v.CI.Etat == "echec" || v.CI.Etat == "refus" {
 			if _, _, _, code := releaseGH(v.CI.Depot, v.Tag, jeton); code == 200 {
 				v.Derniere = v.Version // people may have it already: the next one corrects it

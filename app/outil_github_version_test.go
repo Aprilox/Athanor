@@ -20,6 +20,7 @@ type bancVersion struct {
 	tags          map[string]string // tag -> commit
 	releases      map[string]map[string]any
 	refus, appels int
+	refusLire     bool // the runs cannot be read
 }
 
 func nouveauBancVersion(t *testing.T, choix string) *bancVersion {
@@ -102,8 +103,12 @@ func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(c, &corps)
 	p := strings.TrimPrefix(r.URL.Path, "/repos/moi/app")
 	switch {
+	case p == "/actions/runs" && b.refusLire:
+		w.WriteHeader(403)
 	case p == "/actions/runs":
 		fmt.Fprint(w, b.runs)
+	case strings.HasSuffix(p, "/runs/9/jobs"): // no credit: no step ran
+		fmt.Fprint(w, `{"jobs":[{"id":2,"name":"Build","conclusion":"failure","steps":[]}]}`)
 	case strings.HasSuffix(p, "/jobs"):
 		fmt.Fprint(w, `{"jobs":[{"id":1,"name":"Build","conclusion":"failure","steps":[{"name":"Pack","conclusion":"failure"}]}]}`)
 	case p == "/git/matching-refs/tags/":
@@ -279,6 +284,28 @@ func TestVersionConstruite(t *testing.T) {
 	b.releases["v0.2.0"] = map[string]any{"id": 2, "html_url": "u", "body": "x"}
 	if v := b.suivre("echec"); v.Derniere != "0.2.0" || b.tags["v0.2.0"] == "" {
 		t.Fatalf("%+v %v", v, b.tags)
+	}
+}
+
+// TestVersionConstruiteSansAcces: the build cannot be read, then GitHub has no credit to run it: the owner's yes always
+// leads somewhere.
+func TestVersionConstruiteSansAcces(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	b.pousser("ok", map[string]string{".github/workflows/release.yml": "on:\n  push:\n    tags: ['v*']\n"})
+	b.demander("0.1.0", "x")
+	b.refusLire = true
+	if v := b.suivre("attente"); v.Raison != "acces" || b.tags["v0.1.0"] == "" {
+		t.Fatalf("%+v %v", v, b.tags)
+	}
+	b.refusLire = false
+	b.runs = `{"workflow_runs":[{"id":9,"name":"Release","status":"completed","conclusion":"failure","head_branch":"v0.1.0"}]}`
+	_ = deciderVersionGH(b.projet, true, "")
+	if v := b.suivre("arret"); v.Raison != "credit" || len(b.tags) != 0 {
+		t.Fatalf("%+v %v", v, b.tags)
+	}
+	_ = deciderVersionGH(b.projet, true, "")
+	if b.suivre("publiee"); b.releases["v0.1.0"] == nil {
+		t.Fatal("not published")
 	}
 }
 
