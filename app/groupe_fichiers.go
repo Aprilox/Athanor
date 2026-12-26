@@ -146,7 +146,7 @@ func (s *Serveur) texteGroupe(m Mission, nom string) string {
 			ouvertes = append(ouvertes, fmt.Sprintf("- id `%s`, from %s:\n%s", x.ID, x.De, donnees(x.Texte)))
 		case strings.EqualFold(x.De, moi.Nom) && x.Reponse != "" && x.Reponse != "—" && len(recues) < 6 && recent(x.Repondu):
 			recues = append(recues, fmt.Sprintf("- You asked %s: %s\n  The answer:\n%s", x.A, couper(x.Texte, 300), donnees(x.Reponse)))
-		case x.A == "tous" && x.Genre == "info" && len(recues) < 6 && recent(x.T):
+		case x.A == "tous" && (x.Genre == "info" || x.Genre == "envoi") && len(recues) < 6 && recent(x.T):
 			recues = append(recues, "- The principal lead decided:\n"+donnees(x.Texte))
 		}
 	}

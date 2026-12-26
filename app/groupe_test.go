@@ -1197,6 +1197,9 @@ func TestGroupeDiscuterChef(t *testing.T) {
 	if g.Contrat != "New contract" || g.Version != version+1 || g.projet("Docs") == nil || g.projet("Docs").Etat == "propose" {
 		t.Fatalf("not applied: v%d %q %+v", g.Version, g.Contrat, g.Projets)
 	}
+	if x := g.Messages[len(g.Messages)-1]; x.Genre != "envoi" || !strings.Contains(x.Texte, "Dark theme") {
+		t.Errorf("Between the leads does not say it was sent from the talk: %+v", x)
+	}
 	recu := false
 	_ = filepath.WalkDir(b.projet("Panel").Atelier(), func(f string, d os.DirEntry, _ error) error {
 		if d != nil && !d.IsDir() {
@@ -1267,7 +1270,7 @@ func TestGroupeAidesTraduites(t *testing.T) {
 	}
 	_, bloc, _ := strings.Cut(string(js), "const AIDES_GROUPE = {")
 	bloc, _, _ = strings.Cut(bloc, "\n};")
-	textes := []string{"The goal", "What is this?", "Overview", "Chat with the principal lead"}
+	textes := []string{"The goal", "Beta", "Sent from your chat: {0}", "What is this?", "Overview", "Chat with the principal lead"}
 	for _, m := range regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(bloc, -1) {
 		textes = append(textes, m[1])
 	}

@@ -256,6 +256,9 @@ func (s *Serveur) appliquerChatChef(w http.ResponseWriter, r *http.Request, id s
 			d.Resume = couper(strings.TrimSpace(reDecision.ReplaceAllString(conv.Messages[c.Index].Texte, "")), 300)
 		}
 		suite = s.appliquerSuivi(m, d.DecisionPrincipal, nil)
+		if strings.TrimSpace(d.Resume) != "" { // the message it just wrote: sent by the owner, from the talk
+			g.Messages[len(g.Messages)-1].Genre = "envoi"
+		}
 		for _, x := range carte.Nouveaux { // the owner sends it: a project it adds needs no second accord
 			g.projet(x.Projet).Etat = "a_creer"
 		}
