@@ -26,7 +26,7 @@ func optionsSuresGit(dossier string, env []string) []string {
 		"-c", "core.editor=true", "-c", "sequence.editor=true", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "core.sshCommand=false",
 		"-c", "protocol.allow=never", "-c", "credential.helper=", "-c", "merge.verifySignatures=false", "-c", "gpg.program=false",
 		"-c", "gpg.ssh.program=false", "-c", "gpg.x509.program=false", "-c", "submodule.recurse=false"}
-	c := commande("git", "-C", dossier, "config", "--name-only", "--get-regexp", `^(filter|merge)\.|^athanor\.signature$`)
+	c := commande("git", "-C", dossier, "config", "-z", "--get-regexp", `^(filter|merge)\.|^athanor\.signature$`)
 	c.Env = env
 	out, err := c.Output()
 	if err != nil {
@@ -34,11 +34,11 @@ func optionsSuresGit(dossier string, env []string) []string {
 	}
 	var filtres, drivers []string
 	vus := map[string]bool{}
-	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		l = strings.TrimSpace(l)
+	for _, l := range strings.Split(string(out), "\x00") { // -z: "name\nvalue" (the name alone when it has none)
+		l, valeur, _ := strings.Cut(l, "\n")
 		if l == "athanor.signature" && !vus["s"] { // a project that signs (3.5.9): Athanor's own commits too, with its key (outil_github_signature.go)
 			vus["s"] = true
-			a = append(a, optionsSignatureGH()...)
+			a = append(a, optionsSignatureGH(valeur)...)
 		} else if m := reFiltreGit.FindStringSubmatch(l); m != nil && !vus["f"+m[1]] {
 			vus["f"+m[1]] = true
 			filtres = append(filtres, m[1])

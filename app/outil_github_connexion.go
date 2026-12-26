@@ -8,9 +8,13 @@ package main
 // The sign-in is kept too (3.5.2, outil_github_acces.go): GitHub's API, out of the key's reach, then creates
 // repositories and reads their checks without a window.
 //
+// Several accounts (5.0.0): signing in with another one adds it. The first stays the one used when nothing else is
+// said; a project keeps the account it was linked with (its settings' compte).
+//
 //   athanor github connect            the sign-in window: the key on the account, the sign-in kept
-//   athanor github connection            {connecte, login, nom, lie_le} (JSON)
-//   athanor github disconnect          the key and the sign-in out of this computer (the key off the account too)
+//   athanor github connection            {connecte, login, nom, lie_le, comptes} (JSON)
+//   athanor github accounts            each account and the organisations it opens (JSON, asked to GitHub)
+//   athanor github disconnect [LOGIN]          the key and the sign-in out of this computer (the key off the account too)
 //   athanor github link-account PROJECT OWNER/REPO [AUTO] [BRANCH] [SHARED] [TEAM] [WORKFLOWS-OK]
 //   athanor github keep-access / forget-access   the connection completed (made before 3.5.2), or its sign-in forgotten (outil_github_acces.go)
 
@@ -21,16 +25,54 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
-func dossierConnexionGH() string { return donneesGitHub() + "/connexion" }
+// dossierConnexionGH: where a connected account is kept: the first one's, or another one's by its login. Without a
+// login, or with one that is not connected here any more: the first one's.
+func dossierConnexionGH(compte ...string) string {
+	if len(compte) > 0 && reCompteGH.MatchString(compte[0]) {
+		if d := dossierAutreCompteGH(compte[0]); existeGH(d + "/cle") {
+			return d
+		}
+	}
+	return donneesGitHub() + "/connexion"
+}
+
+func dossierAutreCompteGH(login string) string {
+	return donneesGitHub() + "/comptes/" + strings.ToLower(login)
+}
+
+// comptesGH: the accounts connected here, the first one first.
+func comptesGH() []ConnexionGH {
+	l := []ConnexionGH{}
+	if c := lireConnexionGH(); c.Connecte {
+		l = append(l, c)
+	}
+	es, _ := os.ReadDir(donneesGitHub() + "/comptes")
+	for _, e := range es {
+		if c := lireConnexionGH(e.Name()); c.Connecte && strings.EqualFold(c.Login, e.Name()) {
+			l = append(l, c)
+		}
+	}
+	return l
+}
+
+// comptesPourGH: the same, the owner's own account first (what is proprio's is likelier reached with it).
+func comptesPourGH(proprio string) []ConnexionGH {
+	l := comptesGH()
+	if i := slices.IndexFunc(l, func(c ConnexionGH) bool { return strings.EqualFold(c.Login, proprio) }); i > 0 {
+		l[0], l[i] = l[i], l[0]
+	}
+	return l
+}
 
 // fichiersCleGH: the key and GitHub's SSH identity the project pushes with.
 func fichiersCleGH(d string, r reglagesGH) (cle, knownHosts string) {
 	if r.Connexion {
-		c := dossierConnexionGH()
+		c := dossierConnexionGH(r.Compte)
 		return c + "/cle", c + "/known_hosts"
 	}
 	return d + "/cle", d + "/known_hosts"
@@ -47,11 +89,20 @@ type ConnexionGH struct {
 	AccesGarde bool `json:"acces_garde,omitempty"`
 	// the projects' commits signed (outil_github_signature.go)
 	Signe bool `json:"signe,omitempty"`
+	// every account connected here, this one included (etatConnexionGH)
+	Comptes []ConnexionGH `json:"comptes,omitempty"`
 }
 
-func lireConnexionGH() ConnexionGH {
+// etatConnexionGH: the first account, and them all: what the app shows.
+func etatConnexionGH() ConnexionGH {
+	c := lireConnexionGH()
+	c.Comptes = comptesGH()
+	return c
+}
+
+func lireConnexionGH(compte ...string) ConnexionGH {
 	var c ConnexionGH
-	d := dossierConnexionGH()
+	d := dossierConnexionGH(compte...)
 	for _, kv := range lignesCleValeur(d + "/info") {
 		switch kv[0] {
 		case "login":
@@ -75,24 +126,30 @@ func lireConnexionGH() ConnexionGH {
 	cle, err1 := os.Stat(d + "/cle")
 	kh, err2 := os.Stat(d + "/known_hosts")
 	c.Connecte = c.Login != "" && err1 == nil && cle.Mode().IsRegular() && err2 == nil && kh.Size() > 0
-	if a, ok := lireAccesGH(); ok && c.Connecte && strings.EqualFold(a.Login, c.Login) {
+	if a, ok := lireAccesGH(compte...); ok && c.Connecte && strings.EqualFold(a.Login, c.Login) {
 		c.AccesGarde = true
 	}
-	c.Signe = c.Connecte && signatureActiveGH()
+	c.Signe = c.Connecte && signatureActiveGH(compte...)
 	return c
 }
 
 func connexionPresenteGH() bool { return lireConnexionGH().Connecte }
 
 // installerConnexionGH: a new key on the signed-in account (the session needs admin:public_key), kept as
-// this computer's connection; the previous one, if any, removed from the account.
+// this computer's connection; the previous one, if any, removed from the account. Another account than the first one
+// gets a place of its own, beside it.
 func installerConnexionGH(ses *sessionGH, w io.Writer) error {
-	d := dossierConnexionGH()
+	d, ancien := dossierConnexionGH(ses.login), lireConnexionGH(ses.login)
+	if !strings.EqualFold(ancien.Login, ses.login) {
+		if ancien.Connecte {
+			d = dossierAutreCompteGH(ses.login)
+		}
+		ancien = ConnexionGH{}
+	}
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		return err
 	}
 	_ = os.Chmod(d, 0o700)
-	ancien := lireConnexionGH()
 	os.Remove(d + "/cle.neuve")
 	os.Remove(d + "/cle.neuve.pub")
 	pc := coupeValide(firstNonEmpty(lireMachinePC().Nom, "PC"), 50)
@@ -166,7 +223,8 @@ func connecterGH(args []string, w io.Writer) int {
 	defer verrou.Close()
 	ses, code := ouvrirSessionGH(w, errw, scopesConnexionGH(), "=== Connect this computer to GitHub ===\n\n"+
 		"1. Below, GitHub shows a one-time code. Press Enter: your browser opens on GitHub.\n"+
-		"2. Paste the code there and authorize.\n\n"+
+		"2. Paste the code there. For a repository in an organisation, press Grant next to it, then authorize.\n"+
+		"To add another account, choose it on GitHub's page: the ones already connected stay.\n\n"+
 		"Athanor puts a key \"Athanor (this computer)\" on your GitHub account and keeps it with this sign-in,\n"+
 		"out of Claude's reach: the projects of this computer then push to your repositories (or one you are a\n"+
 		"collaborator of), create new ones and read their checks (GitHub Actions) without signing in again.\n"+
@@ -179,7 +237,7 @@ func connecterGH(args []string, w io.Writer) int {
 		fmt.Fprintf(w, "\nNot connected: %v\n", err)
 		return 1
 	}
-	reprendreProjetsGH(w)
+	reprendreProjetsGH(w, ses.login)
 	// 3.5.2: one connection for everything, its sign-in kept too (outil_github_acces.go)
 	if err := garderJetonSessionGH(ses); err != nil {
 		fmt.Fprintf(w, "\nConnected as %s. The projects of this computer push without signing in, but its sign-in could not be kept (%v): Settings > Integrations > GitHub > Complete the connection. You can close this window.\n", ses.login, err)
@@ -189,16 +247,16 @@ func connecterGH(args []string, w io.Writer) int {
 	return 0
 }
 
-// reprendreProjetsGH: after connecting again, the projects linked with the connection whose last push was
+// reprendreProjetsGH: after connecting login again, the projects linked with it whose last push was
 // refused for want of it (disconnected, or the key no longer accepted) say they push again: their next
 // milestone does (Push now at once). Nothing to link again.
-func reprendreProjetsGH(w io.Writer) {
+func reprendreProjetsGH(w io.Writer, login string) {
 	es, _ := os.ReadDir(donneesGitHub())
 	var repris []string
 	for _, e := range es {
 		d := filepath.Join(donneesGitHub(), e.Name())
 		r, lie := lireReglagesGH(d)
-		if !e.IsDir() || !lie || !r.Connexion {
+		if !e.IsDir() || !lie || !r.Connexion || !strings.EqualFold(lireConnexionGH(r.Compte).Login, login) {
 			continue
 		}
 		var n struct {
@@ -223,25 +281,33 @@ func reprendreProjetsGH(w io.Writer) {
 	}
 }
 
-// deconnecterGH: athanor github disconnect: the key leaves this computer (the projects that used it are
-// no longer linked); GitHub keeps an entry that opens nothing any more, removable from its settings.
+// deconnecterGH: athanor github disconnect [LOGIN]: the key leaves this computer (the projects that used it stay
+// linked and say why they no longer push); GitHub keeps an entry that opens nothing any more, removable from its settings.
 func deconnecterGH(args []string, w io.Writer) int {
-	c := lireConnexionGH()
+	compte := argGH(args, 0)
+	c := lireConnexionGH(compte)
+	if compte != "" && !strings.EqualFold(c.Login, compte) {
+		fmt.Fprintf(w, "%s is not connected here.\n", compte)
+		return 1
+	}
 	// the sign-in kept: the keys go off the account too (a sign-in kept before 3.5.2 may not be allowed to)
-	if ses := sessionGardeeGH(); ses != nil {
+	if ses := sessionGardeeGH(compte); ses != nil {
 		if c.CleID != "" {
 			if _, _, err := ses.gh.api("-X", "DELETE", "user/keys/"+c.CleID); err == nil {
 				fmt.Fprintln(w, "This computer's key was removed from your GitHub account.")
 			}
 		}
-		if id := idSignatureGH(); id != "" {
+		if id := idSignatureGH(compte); id != "" {
 			if _, _, err := ses.gh.api("-X", "DELETE", "user/ssh_signing_keys/"+id); err == nil {
 				fmt.Fprintln(w, "This computer's signing key was removed from your GitHub account.")
 			}
 		}
 		ses.fermer()
 	}
-	_ = os.RemoveAll(dossierConnexionGH())
+	_ = os.RemoveAll(dossierConnexionGH(compte))
+	if l := comptesGH(); len(l) > 0 && !existeGH(dossierConnexionGH()) { // the first one gone: the next takes its place
+		_ = os.Rename(dossierAutreCompteGH(l[0].Login), dossierConnexionGH())
+	}
 	appliquerSignatureProjetsGH() // the projects stop signing with a key gone
 	if c.Login != "" {
 		fmt.Fprintf(w, "Disconnected from %s.\n", c.Login)
@@ -251,7 +317,7 @@ func deconnecterGH(args []string, w io.Writer) int {
 
 // connexionGHCommande: athanor github connection: the state, for the app.
 func connexionGHCommande(args []string, w io.Writer) int {
-	b, _ := json.Marshal(lireConnexionGH())
+	b, _ := json.Marshal(etatConnexionGH())
 	fmt.Fprintln(w, string(b))
 	return 0
 }
@@ -268,6 +334,26 @@ type ResultatLierCompte struct {
 
 var reWorkflowGH = regexp.MustCompile(`\.ya?ml$`)
 
+// accesDepotGH: whether the account the project's settings name reaches its repository (read), and may push to it
+// (GitHub checks it before any change): resultat "" when it does, and what GitHub answered.
+func accesDepotGH(d, miroir string, r reglagesGH) (sortie, resultat, detail string) {
+	out, err := gitDistantGH(d, miroir, r, "ls-remote", "--symref", "{url}", "HEAD")
+	switch {
+	case err == nil:
+	case reReseauGH.MatchString(out):
+		return out, "reseau", ""
+	case contientGH(out, `not found|does not exist|permission denied|denied|access rights`):
+		return out, "introuvable", ""
+	default:
+		return out, "erreur", coupeOctets(derniereLigneSortie(out), 300)
+	}
+	if p, err := gitDistantGH(d, miroir, r, "push", "--dry-run", "--porcelain", "--no-verify", "{url}", ":refs/heads/athanor-verification-acces"); err != nil &&
+		contientGH(p, `permission to .* denied|denied to|read only|not authorized|write access`) {
+		return out, "refuse", ""
+	}
+	return out, "", ""
+}
+
 // lierCompteGH: the project linked to OWNER/REPO with this computer's connection, no window.
 func lierCompteGH(args []string, w io.Writer) int {
 	fin := func(r ResultatLierCompte, code int) int {
@@ -280,11 +366,12 @@ func lierCompteGH(args []string, w io.Writer) int {
 	if !ok || !depotValideGH(depot) || (branche != "" && !brancheValideGH(branche)) {
 		return fin(ResultatLierCompte{Resultat: "erreur", Detail: "invalid request"}, 2)
 	}
-	c := lireConnexionGH()
-	if !c.Connecte {
+	proprio, _, _ := strings.Cut(depot, "/")
+	comptes := comptesPourGH(proprio)
+	if len(comptes) == 0 {
 		return fin(ResultatLierCompte{Resultat: "deconnecte"}, 1)
 	}
-	res := ResultatLierCompte{Depot: depot, Login: c.Login}
+	res := ResultatLierCompte{Depot: depot}
 	d := dossierGH(projet)
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		return fin(ResultatLierCompte{Resultat: "erreur", Detail: err.Error()}, 1)
@@ -305,7 +392,7 @@ func lierCompteGH(args []string, w io.Writer) int {
 			os.Remove(d + "/reglages")
 		}
 	}
-	r := reglagesGH{Depot: depot, Branche: branche, Auto: auto, Compte: c.Login, LieLe: time.Now().Format("2006-01-02T15:04:05"),
+	r := reglagesGH{Depot: depot, Branche: branche, Auto: auto, Compte: comptes[0].Login, LieLe: time.Now().Format("2006-01-02T15:04:05"),
 		Atelier: partage || equipe, Connexion: true}
 	if ancienLie && ancien.Depot == depot {
 		r.Equipe = ancien.Equipe
@@ -323,24 +410,26 @@ func lierCompteGH(args []string, w io.Writer) int {
 		remettre()
 		return fin(ResultatLierCompte{Resultat: "erreur", Detail: err.Error()}, 1)
 	}
-	// the account reaches the repository (read), and may push to it (GitHub checks it before any change)
-	out, err := gitDistantGH(d, miroir, r, "ls-remote", "--symref", "{url}", "HEAD")
-	if err != nil {
-		remettre()
-		switch {
-		case reReseauGH.MatchString(out):
-			res.Resultat = "reseau"
-		case contientGH(out, `not found|does not exist|permission denied|denied|access rights`):
-			res.Resultat = "introuvable"
-		default:
-			res.Resultat, res.Detail = "erreur", coupeOctets(derniereLigneSortie(out), 300)
+	// the first account that may push to it; none: the best answer (one that reads it says more than one that sees nothing)
+	out, vus := "", []string{}
+	for _, c := range comptes {
+		r.Compte = c.Login
+		if err := ecrireReglagesGH(d, r); err != nil {
+			remettre()
+			return fin(ResultatLierCompte{Resultat: "erreur", Detail: err.Error()}, 1)
 		}
-		return fin(res, 1)
+		sortie, resultat, detail := accesDepotGH(d, miroir, r)
+		if vus = append(vus, c.Login); len(vus) == 1 || resultat == "" || resultat == "refuse" {
+			out, res.Login, res.Resultat, res.Detail = sortie, c.Login, resultat, detail
+		}
+		if resultat == "" || resultat == "reseau" {
+			break
+		}
 	}
-	if out, err := gitDistantGH(d, miroir, r, "push", "--dry-run", "--porcelain", "--no-verify", "{url}", ":refs/heads/athanor-verification-acces"); err != nil &&
-		contientGH(out, `permission to .* denied|denied to|read only|not authorized|write access`) {
-		remettre()
-		res.Resultat = "refuse"
+	if res.Resultat != "" {
+		if remettre(); res.Resultat == "introuvable" {
+			res.Login = strings.Join(vus, ", ")
+		}
 		return fin(res, 1)
 	}
 	if branche == "" {
@@ -377,7 +466,7 @@ func lierCompteGH(args []string, w io.Writer) int {
 	}
 	var sortie strings.Builder
 	res.Resultat = "lie"
-	if lierAvecConnexionFinGH(projet, d, depot, branche, auto, r.Atelier, equipe, "", "", false, ghLier{}, &sortie) != 0 {
+	if lierAvecConnexionFinGH(projet, d, res.Login, depot, branche, auto, r.Atelier, equipe, "", "", false, ghLier{}, &sortie) != 0 {
 		res.Resultat, res.Detail = "lie-sans-equipe", coupeOctets(derniereLigneSortie(strings.TrimSpace(sortie.String())), 300)
 		return fin(res, 0)
 	}
@@ -387,11 +476,11 @@ func lierCompteGH(args []string, w io.Writer) int {
 	return fin(res, 0)
 }
 
-// lierAvecConnexionFinGH: the project's settings with the connection, then what follows a link (the
+// lierAvecConnexionFinGH: the project's settings with the account compte, then what follows a link (the
 // first push, or joining the other computers). gh: a session to remove the previous key with (lierGH),
 // none from lier-compte.
-func lierAvecConnexionFinGH(projet, d, depot, branche string, auto, partage, equipe bool, ancienDepot, ancienID string, ancienCompte bool, gh ghLier, w io.Writer) int {
-	c := lireConnexionGH()
+func lierAvecConnexionFinGH(projet, d, compte, depot, branche string, auto, partage, equipe bool, ancienDepot, ancienID string, ancienCompte bool, gh ghLier, w io.Writer) int {
+	c := lireConnexionGH(compte)
 	if gh.env != nil {
 		retirerAncienneCleGH(gh, ancienDepot, ancienID, ancienCompte, w)
 	}
@@ -410,8 +499,10 @@ func lierAvecConnexionFinGH(projet, d, depot, branche string, auto, partage, equ
 	for _, f := range []string{"cle", "cle.pub", "known_hosts"} {
 		os.Remove(d + "/" + f)
 	}
-	if b, err := os.ReadFile(dossierConnexionGH() + "/compte"); err == nil && !existeGH(d+"/compte") {
-		_ = os.WriteFile(d+"/compte", b, 0o644)
+	if b, err := os.ReadFile(dossierConnexionGH(compte) + "/compte"); err == nil {
+		if avant, _ := os.ReadFile(d + "/compte"); !strings.HasPrefix(string(avant), "login="+c.Login+"\n") { // none, or another account's
+			_ = os.WriteFile(d+"/compte", b, 0o644)
+		}
 	}
 	_ = os.WriteFile(d+"/projet", []byte(cleProjetGH(projet)+"\n"), 0o644)
 	_ = ecrireExclusionAtelier(projet, partage || equipe)

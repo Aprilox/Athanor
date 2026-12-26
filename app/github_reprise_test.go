@@ -68,7 +68,13 @@ func TestReprendreProjetsGH(t *testing.T) {
 	_ = ecrireReglagesGH(da, reglagesGH{Depot: "moi/autre", Connexion: true})
 	noterGH(da, "rejete", "A file is larger than GitHub's limit (100 MB): keep it out of git (.gitignore) or use Git LFS.", "", noteGitHub{})
 	b.Reset()
-	reprendreProjetsGH(&b)
+	_ = os.MkdirAll(dossierConnexionGH(), 0o700)
+	_ = os.WriteFile(dossierConnexionGH()+"/info", []byte("login=moi\n"), 0o600)
+	reprendreProjetsGH(&b, "quelquun") // another account connected: nothing of this project changes
+	if strings.Contains(b.String(), "moi/jeu") {
+		t.Fatal("a project of another account said to push again")
+	}
+	reprendreProjetsGH(&b, "moi")
 	lire := func(d string) (n struct{ Resultat, Modele string }) {
 		x, _ := os.ReadFile(d + "/dernier.json")
 		_ = json.Unmarshal(x, &n)

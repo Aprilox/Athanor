@@ -1,9 +1,10 @@
 package main
 
-// athanor github link PROJECT create NAME [AUTO] [BRANCH] | existing OWNER/REPO [AUTO] [BRANCH]: linking a
+// athanor github link PROJECT create [OWNER/]NAME [AUTO] [BRANCH] | existing OWNER/REPO [AUTO] [BRANCH]: linking a
 // project to ONE GitHub repository, with this computer's connection to GitHub (outil_github_connexion.go:
 // one sign-in, kept; required first). An existing repository needs no sign-in (link-account); creating one
-// signs in once for GitHub's API, in a temporary folder deleted right after (nothing of it is kept). The
+// uses the sign-in the connection keeps, for the account or an organisation it opens (outil_github_comptes.go); without
+// one, it signs in once, in a temporary folder deleted right after (nothing of it is kept). The
 // projects linked by older versions with a key of their own (a deploy key) still push with it.
 
 import (
@@ -40,9 +41,12 @@ type ghLier struct {
 	env []string
 }
 
-func (g ghLier) api(args ...string) ([]byte, string, error) {
+func (g ghLier) api(args ...string) ([]byte, string, error) { return appelerGH(g.env, args...) }
+
+// appelerGH: gh api (a variable: the tests answer in GitHub's place).
+var appelerGH = func(env []string, args ...string) ([]byte, string, error) {
 	c := commande("gh", append([]string{"api"}, args...)...)
-	c.Env = g.env
+	c.Env = env
 	var e strings.Builder
 	c.Stderr = &e
 	out, err := c.Output()
@@ -69,7 +73,7 @@ func lierGH(args []string, w io.Writer) int {
 	if w == os.Stdout {
 		errw = os.Stderr
 	}
-	usage := "Usage: athanor github link PROJECT create NAME | existing OWNER/REPO [AUTO 0|1] [BRANCH] [SHARED WORKSHOP 0|1] [TEAM 0|1]"
+	usage := "Usage: athanor github link PROJECT create [OWNER/]NAME | existing OWNER/REPO [AUTO 0|1] [BRANCH] [SHARED WORKSHOP 0|1] [TEAM 0|1]"
 	projet, ok := cheminProjetGH(argGH(args, 0))
 	if !ok {
 		fmt.Fprintln(w, usage)
@@ -77,8 +81,12 @@ func lierGH(args []string, w io.Writer) int {
 	}
 	mode, cible, auto, branche, partage := argGH(args, 1), argGH(args, 2), argGH(args, 3), argGH(args, 4), argGH(args, 5)
 	equipe := argGH(args, 6) == "1" && mode == "existing" // joining a team: its work comes in, nothing is pushed first
+	proprio := ""                                         // of the repository to create: an account connected here or an organisation; "": the first account
 	switch mode {
 	case "create":
+		if p, n, ok := strings.Cut(cible, "/"); ok && reCompteGH.MatchString(p) {
+			proprio, cible = p, n
+		}
 		if !nomDepotValideGH(cible) {
 			fmt.Fprintf(w, "Invalid repository name (letters, digits, . - _): %s\n", cible)
 			return 2
@@ -162,9 +170,12 @@ func lierGH(args []string, w io.Writer) int {
 	}
 	defer liaison.Close()
 	// the sign-in this computer's connection keeps: no window; otherwise (connected before 3.5.2) one sign-in, never kept
-	ses := sessionGardeeGH()
+	ses, chemin := sessionCreationGH(proprio)
 	if ses != nil {
 		fmt.Fprintln(w, "Creating the repository with the sign-in kept by this computer's connection to GitHub.")
+	} else if proprio != "" && !strings.EqualFold(proprio, lireConnexionGH().Login) {
+		fmt.Fprintln(w, "Athanor may not create a repository there: open the organisation to it, or add an account that belongs to it (Settings › Integrations › GitHub).")
+		return 1
 	} else {
 		var code int
 		ses, code = ouvrirSessionGH(w, errw, "user:email", "=== Create a GitHub repository for this project ===\n\n"+
@@ -180,7 +191,8 @@ func lierGH(args []string, w io.Writer) int {
 	defer ses.fermer()
 	gh := ses.gh
 	fmt.Fprintf(w, "\nSigned in as %s.\n", ses.login)
-	out, erreur, _ := gh.api("-X", "POST", "user/repos", "-f", "name="+cible, "-F", "private=true", "-F", "auto_init=false", "-f", "description=Made with Athanor")
+	proprio = firstNonEmpty(proprio, ses.login)
+	out, erreur, _ := gh.api("-X", "POST", chemin, "-f", "name="+cible, "-F", "private=true", "-F", "auto_init=false", "-f", "description=Made with Athanor")
 	var rp struct {
 		FullName string `json:"full_name"`
 	}
@@ -202,11 +214,11 @@ func lierGH(args []string, w io.Writer) int {
 		if strings.Contains(strings.ToLower(erreur+" "+pourquoi), "already exists") {
 			// the same name tried again (an earlier try created it, then stopped): an empty repository of the
 			// account is that one, linked; one with commits is never taken without being chosen
-			if vide, ok := depotVideGH(gh, ses.login+"/"+cible); ok && vide {
-				depot = ses.login + "/" + cible
+			if vide, ok := depotVideGH(gh, proprio+"/"+cible); ok && vide {
+				depot = proprio + "/" + cible
 				fmt.Fprintf(w, "The repository %s exists already and is empty (an earlier try created it): linked to it.\n", depot)
 			} else {
-				fmt.Fprintf(w, "You already have a repository named %s: choose \"Use one of my repositories\" (%s/%s), or another name.\n", cible, ses.login, cible)
+				fmt.Fprintf(w, "You already have a repository named %s: choose \"Use one of my repositories\" (%s/%s), or another name.\n", cible, proprio, cible)
 				return 1
 			}
 		} else {
@@ -223,7 +235,7 @@ func lierGH(args []string, w io.Writer) int {
 	if r, lie := lireReglagesGH(d); lie && !r.Connexion {
 		ancienDepot, ancienID, ancienCompte = r.Depot, r.CleID, r.CleCompte
 	}
-	return lierAvecConnexionFinGH(projet, d, depot, branche, autoOn, partage == "1", false, ancienDepot, ancienID, ancienCompte, gh, w)
+	return lierAvecConnexionFinGH(projet, d, ses.login, depot, branche, autoOn, partage == "1", false, ancienDepot, ancienID, ancienCompte, gh, w)
 }
 
 // depotVideGH: the account's repository has no commit yet (GitHub's size is 0 and it has no branch).

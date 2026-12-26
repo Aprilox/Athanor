@@ -41,8 +41,27 @@ type ModesCarte struct {
 	Modeles map[string]string `json:"modeles,omitempty"`
 }
 
-// depotProjet: the card's repository for github ("" none, lier OWNER/NAME or its address, creer a name, the
-// project's by default).
+// depotACreer: a repository to create as NAME (the first account connected here) or OWNER/NAME (another account or an
+// organisation), checked; without a name (OWNER/ or nothing), nom's.
+func depotACreer(depot, nom string) (string, error) {
+	proprio, n, avec := strings.Cut(strings.TrimSpace(depot), "/")
+	if !avec {
+		proprio, n = "", proprio
+	}
+	n = cmp.Or(n, nomDepotPropose(nom))
+	if !reNomGitHub.MatchString(n) || n == "." || n == ".." {
+		return "", erreurEntree("Invalid repository name: letters, digits, dots, dashes and underscores only.")
+	}
+	if !avec {
+		return n, nil
+	}
+	if n = proprio + "/" + n; !reDepotGitHub.MatchString(n) {
+		return "", erreurEntree("Invalid repository: write it as OWNER/NAME (e.g. octocat/my-site).")
+	}
+	return n, nil
+}
+
+// depotProjet: the card's repository for github ("" none, lier OWNER/NAME or its address, creer as depotACreer).
 func depotProjet(mode, depot, nom string) (string, error) {
 	depot = strings.TrimSpace(depot)
 	switch mode {
@@ -57,10 +76,7 @@ func depotProjet(mode, depot, nom string) (string, error) {
 			return "", erreurEntree("Invalid repository: write it as OWNER/NAME (e.g. octocat/my-site).")
 		}
 	case "creer":
-		depot = cmp.Or(depot, nomDepotPropose(nom))
-		if !reNomGitHub.MatchString(depot) || depot == "." || depot == ".." {
-			return "", erreurEntree("Invalid repository name: letters, digits, dots, dashes and underscores only.")
-		}
+		return depotACreer(depot, nom)
 	default:
 		return "", erreurEntree("GitHub: choose none, link or create")
 	}

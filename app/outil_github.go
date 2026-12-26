@@ -253,7 +253,7 @@ func crochetAthanor(actuel []byte) bool { return bytes.Contains(actuel, []byte(m
 func lancerGitHub(args []string) int {
 	args = cheminsOutil(args)
 	usage := func() int {
-		fmt.Fprintln(os.Stderr, "Usage: athanor github status|push|published|test|save|auto|branch|share|unlink|move|identity|set-identity|pilot-identity|pull|link PROJECT … | connect|disconnect|keep-access|forget-access|sign|stop-signing|connection | scan messages|diff | workshop PROJECT NAME write|erase | hook PROJECT 0|1")
+		fmt.Fprintln(os.Stderr, "Usage: athanor github status|push|published|test|save|auto|branch|share|unlink|move|identity|set-identity|pilot-identity|pull|link PROJECT … | connect|disconnect|keep-access|forget-access|sign|stop-signing|connection|accounts | scan messages|diff | workshop PROJECT NAME write|erase | hook PROJECT 0|1")
 		return 2
 	}
 	if len(args) < 1 {

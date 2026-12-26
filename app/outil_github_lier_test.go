@@ -218,15 +218,3 @@ func TestConnecterGitHub(t *testing.T) {
 		t.Fatalf("state: %s", b.String())
 	}
 }
-
-// sshKeygenUtilisable: skips when ssh-keygen is missing or cannot make a key here (a container user
-// without a passwd entry, for one).
-func sshKeygenUtilisable(t *testing.T) {
-	t.Helper()
-	if _, err := exec.LookPath(programmeGH("ssh-keygen")); err != nil {
-		t.Skip("no ssh-keygen")
-	}
-	if out, err := exec.Command(programmeGH("ssh-keygen"), "-q", "-t", "ed25519", "-N", "", "-f", filepath.ToSlash(filepath.Join(t.TempDir(), "k"))).CombinedOutput(); err != nil {
-		t.Skipf("ssh-keygen cannot make a key here: %v %s", err, out)
-	}
-}

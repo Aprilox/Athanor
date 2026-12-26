@@ -453,17 +453,21 @@ func errTexte(err error) string {
 }
 
 // ajouterProjets: the decision's projects not in the group yet, in state etat; a new one gets a private repository
-// when the group works with GitHub.
+// when the group works with GitHub, where the owner has the group's others created.
 func (s *Serveur) ajouterProjets(g *Groupe, d DecisionPrincipal, etat string) {
-	github := ""
+	github, proprio := "", ""
 	if slices.ContainsFunc(g.Projets, func(p ProjetGroupe) bool { return p.GitHub != "" }) {
 		github = "creer"
+	}
+	if i := slices.IndexFunc(g.Projets, func(p ProjetGroupe) bool { return p.GitHub == "creer" && strings.Contains(p.Depot, "/") }); i >= 0 {
+		proprio, _, _ = strings.Cut(g.Projets[i].Depot, "/")
+		proprio += "/" // without a name: the project's (depotACreer)
 	}
 	for _, x := range d.Projets {
 		nom := strings.TrimSpace(x.Nom)
 		p := g.projet(nom)
 		if p == nil {
-			g.Projets = append(g.Projets, ProjetGroupe{Nom: nom, GitHub: github, Etat: etat})
+			g.Projets = append(g.Projets, ProjetGroupe{Nom: nom, GitHub: github, Depot: proprio, Etat: etat})
 			p = &g.Projets[len(g.Projets)-1]
 		}
 		p.Role, p.Demande = s.masquerSecrets(couper(strings.TrimSpace(x.Role), 500)), s.masquerSecrets(strings.TrimSpace(x.Demande))

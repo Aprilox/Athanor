@@ -437,9 +437,9 @@ func (s *Serveur) creerProjetGroupe(m Mission, p ProjetGroupe) (erreur string, c
 		return errTexte(err), err == nil
 	}
 	a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: p.Demande,
-		Modes: g.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Reglages: g.Reglages}
+		Modes: g.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: g.SansPousse, Atelier: g.Atelier, Reglages: g.Reglages}
 	if p.Modes != nil { // its own settings, instead of the group's
-		a.Modes, a.Reglages = p.Modes, p.Reglages
+		a.Modes, a.Reglages, a.SansPousse, a.Atelier = p.Modes, p.Reglages, p.SansPousse, p.Atelier
 	}
 	c := s.carteActionChat(a)
 	if c.Erreur != "" {

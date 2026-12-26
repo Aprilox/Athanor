@@ -101,15 +101,28 @@ func (s *Serveur) etatGitHub(p Projet) (GitHubVue, error) {
 	return v, nil
 }
 
+// apiGitHubComptes: GET /api/github/comptes: the accounts connected here and the organisations each one opens, asked to
+// GitHub each time (the page keeps them).
+func (s *Serveur) apiGitHubComptes(w http.ResponseWriter, r *http.Request) {
+	out, err := executerKitArgs(s.kitCourant(), time.Minute, "github", "accounts")
+	var l ComptesGH
+	if err != nil || lireJSONFinal(out, &l) != nil {
+		s.erreur(w, http.StatusBadGateway, "GitHub: unreadable answer from WSL")
+		return
+	}
+	s.ecrireJSON(w, l)
+}
+
 // apiGitHubConnexion: this computer's connection to GitHub (GET: its state; POST connecter: the sign-in
-// window; POST deconnecter).
+// window; POST deconnecter). compte: which account, the first one by default.
 func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 	k := s.kitCourant()
 	if r.Method == http.MethodPost {
 		var c struct {
 			Action string `json:"action"`
+			Compte string `json:"compte"`
 		}
-		if err := lireCorps(r, &c); err != nil {
+		if err := lireCorps(r, &c); err != nil || c.Compte != "" && !reCompteGH.MatchString(c.Compte) {
 			s.erreur(w, http.StatusBadRequest, "Invalid request")
 			return
 		}
@@ -125,7 +138,7 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 			s.msg(w, "A window opens: sign in to GitHub there, once. This computer then pushes, creates your repositories and reads their checks without signing in.")
 			return
 		case "deconnecter":
-			if _, err := executerKitArgs(k, 2*time.Minute, "github", "disconnect"); err != nil {
+			if _, err := executerKitArgs(k, 2*time.Minute, "github", "disconnect", c.Compte); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
@@ -145,7 +158,7 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case "signer": // the commits signed (3.5.9): with the kept sign-in when it may, else a window asks GitHub for that right
-			out, err := executerKitArgs(k, 2*time.Minute, "github", "sign", "--try")
+			out, err := executerKitArgs(k, 2*time.Minute, "github", "sign", "--try", c.Compte)
 			if err == nil {
 				s.msg(w, "The commits of the projects linked with this connection are now signed: GitHub marks them Verified.")
 				return
@@ -154,17 +167,21 @@ func (s *Serveur) apiGitHubConnexion(w http.ResponseWriter, r *http.Request) {
 				s.erreur(w, http.StatusBadGateway, derniereLigneSortie(out))
 				return
 			}
-			if s.fenetreAilleurs(w, r, false, "github", "sign") {
+			signer := []string{"github", "sign"}
+			if c.Compte != "" {
+				signer = append(signer, c.Compte)
+			}
+			if s.fenetreAilleurs(w, r, false, signer...) {
 				return
 			}
-			if err := fenetreKit(k, "GitHub", "github", "sign"); err != nil {
+			if err := fenetreKit(k, "GitHub", signer...); err != nil {
 				s.erreur(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 			s.msg(w, "A window opens: sign in to GitHub there, once, to put the signing key on your account.")
 			return
 		case "ne-plus-signer":
-			out, err := executerKitArgs(k, time.Minute, "github", "stop-signing")
+			out, err := executerKitArgs(k, time.Minute, "github", "stop-signing", c.Compte)
 			switch {
 			case err != nil:
 				s.erreur(w, http.StatusInternalServerError, err.Error())
@@ -211,8 +228,9 @@ func (s *Serveur) apiGitHubVoir(w http.ResponseWriter, r *http.Request) {
 func argsLierGitHub(p Projet, mode, cible string, auto bool, branche string, atelier, equipe bool) ([]string, error) {
 	switch mode {
 	case "creer":
-		if !reNomGitHub.MatchString(cible) || cible == "." || cible == ".." {
-			return nil, errors.New("Invalid repository name: letters, digits, dots, dashes and underscores only.")
+		var err error
+		if cible, err = depotACreer(cible, p.Nom); err != nil {
+			return nil, err
 		}
 	case "existant":
 		cible = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(cible), "https://github.com/"), ".git")
@@ -312,9 +330,9 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 		}
 		if c.Mode == "creer" && v.ConnexionPC.AccesGarde {
 			// the access kept on this computer: the repository is created here, no window
-			nom := strings.TrimSpace(c.Valeur)
-			if !reNomGitHub.MatchString(nom) || nom == "." || nom == ".." {
-				s.erreur(w, http.StatusBadRequest, "Invalid repository name: letters, digits, dots, dashes and underscores only.")
+			nom, err := depotACreer(c.Valeur, p.Nom)
+			if err != nil {
+				s.erreur(w, http.StatusBadRequest, err.Error())
 				return
 			}
 			b := strings.TrimSpace(c.Branche)

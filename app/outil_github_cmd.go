@@ -1257,14 +1257,16 @@ func etatGH(args []string, w io.Writer) int {
 		v["atelier"] = r.Atelier
 		v["equipe"] = r.Equipe
 		v["cle_compte"] = r.CleCompte
-		v["connexion"] = r.Connexion
+		if v["connexion"] = r.Connexion; r.Connexion { // the account it pushes with now
+			v["compte"] = firstNonEmpty(lireConnexionGH(r.Compte).Login, r.Compte)
+		}
 		if c, ok := lireCIGH(d); ok && c.Depot == r.Depot {
 			v["ci"] = c // GitHub's CI on the last push, as the pilot last read it (outil_github_ci.go)
 		}
 	} else {
 		v["lie"] = false
 	}
-	v["connexion_pc"] = lireConnexionGH() // this computer's connection to GitHub (outil_github_connexion.go)
+	v["connexion_pc"] = etatConnexionGH() // this computer's connection to GitHub (outil_github_connexion.go)
 	v["identite"] = identiteJSONGH(projet)
 	e := json.NewEncoder(w)
 	e.SetEscapeHTML(false)
@@ -1362,6 +1364,8 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 		return nePlusSignerGH(args[1:], w), true
 	case "connection":
 		return connexionGHCommande(args[1:], w), true
+	case "accounts":
+		return comptesGHCommande(args[1:], w), true
 	case "link-account":
 		return lierCompteGH(reste, w), true
 	case "test":
@@ -1607,7 +1611,7 @@ func refusCleGH(r reglagesGH, sortie string) (string, []string) {
 	case r.Connexion && contientGH(sortie, `publickey`):
 		return "GitHub does not accept this computer's key: Settings › Integrations › GitHub › Connect again (a new key goes on your account). The project stays linked to {0}.", []string{r.Depot}
 	case r.Connexion:
-		return "Your GitHub account ({1}) cannot push to {0}: the repository was deleted or renamed, or the account lost its access. Check it on GitHub, or link the project again.", []string{r.Depot, firstNonEmpty(lireConnexionGH().Login, r.Compte)}
+		return "Your GitHub account ({1}) cannot push to {0}: the repository was deleted or renamed, or the account lost its access. Check it on GitHub, or link the project again.", []string{r.Depot, firstNonEmpty(lireConnexionGH(r.Compte).Login, r.Compte)}
 	}
 	return "GitHub refused Athanor's key for {0}: the key was removed from the repository, or the repository was deleted or renamed. Link the project again.", []string{r.Depot}
 }

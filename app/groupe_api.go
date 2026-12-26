@@ -24,6 +24,9 @@ type GroupeDemande struct {
 	Autonome bool              `json:"autonome,omitempty"`
 	Modes    *ModesCarte       `json:"modes,omitempty"`
 	Reglages map[string]string `json:"reglages,omitempty"`
+	// Manage › GitHub's two boxes, for its new projects
+	SansPousse bool `json:"sans_pousse,omitempty"`
+	Atelier    bool `json:"atelier,omitempty"`
 }
 
 func bornerChefs(n int) int {
@@ -41,7 +44,7 @@ func (s *Serveur) lignesGroupe(g *Groupe, l []ProjetGroupe, id string) ([]Projet
 	r := []ProjetGroupe{}
 	for _, x := range l {
 		p := ProjetGroupe{Nom: strings.TrimSpace(x.Nom), Role: s.masquerSecrets(couper(strings.TrimSpace(x.Role), 500)), Etat: "a_creer", Dossier: strings.TrimSpace(x.Dossier),
-			GitHub: x.GitHub, Depot: x.Depot, SansPousse: x.SansPousse, Modes: x.Modes, Reglages: x.Reglages}
+			GitHub: x.GitHub, Depot: x.Depot, SansPousse: x.SansPousse, Atelier: x.Atelier, Modes: x.Modes, Reglages: x.Reglages}
 		if slices.ContainsFunc(r, func(y ProjetGroupe) bool { return strings.EqualFold(y.Nom, p.Nom) }) {
 			return nil, erreurEntreeArgs{"“{0}” is there twice.", []string{p.Nom}}
 		}
@@ -52,12 +55,12 @@ func (s *Serveur) lignesGroupe(g *Groupe, l []ProjetGroupe, id string) ([]Projet
 			r = append(r, ProjetGroupe{Nom: pr.Nom, Role: p.Role, Etat: "a_creer"})
 			continue
 		}
-		a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: "-", Modes: p.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Reglages: p.Reglages}
+		a := ActionChat{Type: "projet", Projet: p.Nom, Dossier: cmpOr(p.Dossier, filepath.Join(g.Dossier, p.Nom)), Texte: "-", Modes: p.Modes, GitHub: p.GitHub, Depot: p.Depot, SansPousse: p.SansPousse, Atelier: p.Atelier, Reglages: p.Reglages}
 		c := s.carteActionChat(a)
 		if c.Erreur != "" {
 			return nil, erreurEntreeArgs{"“{0}”: {1}", []string{p.Nom, c.Erreur}}
 		}
-		p.Depot, p.SansPousse, p.Reglages = c.Depot, c.SansPousse, c.Reglages
+		p.Depot, p.SansPousse, p.Atelier, p.Reglages = c.Depot, c.SansPousse, c.Atelier, c.Reglages
 		r = append(r, p)
 	}
 	return r, nil
@@ -93,7 +96,8 @@ func (s *Serveur) lancerGroupe(d MissionDemande, qui string) (Mission, string, [
 	if err := s.demandeGroupeErr(&d); err != nil {
 		return Mission{}, "", nil, err
 	}
-	g := &Groupe{Nom: d.Groupe.Nom, Dossier: d.Groupe.Dossier, Etat: "decoupage", Chefs: bornerChefs(d.Groupe.Chefs), Autonome: d.Groupe.Autonome, Modes: d.Groupe.Modes, Reglages: d.Groupe.Reglages}
+	g := &Groupe{Nom: d.Groupe.Nom, Dossier: d.Groupe.Dossier, Etat: "decoupage", Chefs: bornerChefs(d.Groupe.Chefs), Autonome: d.Groupe.Autonome, Modes: d.Groupe.Modes, Reglages: d.Groupe.Reglages,
+		SansPousse: d.Groupe.SansPousse, Atelier: d.Groupe.Atelier}
 	if g.Dossier == "" {
 		s.mu.Lock()
 		g.Dossier = dossierProjetNeuf(g.Nom, s.config.Projets)
@@ -134,6 +138,7 @@ func (s *Serveur) modifierDemandeGroupe(id string, d MissionDemande, qui string)
 			}
 		}
 		g.Nom, g.Chefs, g.Autonome, g.Modes, g.Reglages = d.Groupe.Nom, bornerChefs(d.Groupe.Chefs), d.Groupe.Autonome, d.Groupe.Modes, d.Groupe.Reglages
+		g.SansPousse, g.Atelier = d.Groupe.SansPousse, d.Groupe.Atelier
 		evenement(m, "modifiee", "group")
 		return nil
 	})
@@ -211,7 +216,7 @@ func (s *Serveur) agirGroupe(id, faire, projet, texte, idMessage string, lignes 
 		return "The group starts: its projects are created, then their leads start.", nil, etape("accord", func(g *Groupe) error {
 			for _, v := range voulu {
 				if p := g.projet(v.Nom); p != nil {
-					p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Modes, v.Reglages
+					p.Dossier, p.GitHub, p.Depot, p.SansPousse, p.Atelier, p.Modes, p.Reglages = v.Dossier, v.GitHub, v.Depot, v.SansPousse, v.Atelier, v.Modes, v.Reglages
 				}
 			}
 			g.Etat = "travail"

@@ -32,9 +32,12 @@ type Groupe struct {
 	Autonome bool              `json:"autonome,omitempty"` // a new project is created without asking the owner
 	Modes    *ModesCarte       `json:"modes,omitempty"`    // what a new project starts with, its own afterwards
 	Reglages map[string]string `json:"reglages,omitempty"`
-	Projets  []ProjetGroupe    `json:"projets"`
-	Delies   []ProjetGroupe    `json:"delies,omitempty"` // unlinked, as they were: what a later link starts from
-	Messages []MessageGroupe   `json:"messages,omitempty"`
+	// the two boxes of Manage › GitHub, for the new projects that have a repository
+	SansPousse bool            `json:"sans_pousse,omitempty"`
+	Atelier    bool            `json:"atelier,omitempty"`
+	Projets    []ProjetGroupe  `json:"projets"`
+	Delies     []ProjetGroupe  `json:"delies,omitempty"` // unlinked, as they were: what a later link starts from
+	Messages   []MessageGroupe `json:"messages,omitempty"`
 	// the principal lead's last call that failed: why, how many times in a row, when the next one is due
 	Erreur   string `json:"erreur,omitempty"`
 	Rejet    string `json:"rejet,omitempty"` // told to it only: what was wrong in its last answer
@@ -57,10 +60,11 @@ type ProjetGroupe struct {
 	Depend     []string          `json:"depend,omitempty"`  // the projects of the group it needs
 	Dossier    string            `json:"dossier,omitempty"`
 	GitHub     string            `json:"github,omitempty"` // "" | lier | creer
-	Depot      string            `json:"depot,omitempty"`
-	SansPousse bool              `json:"sans_pousse,omitempty"`
-	Modes      *ModesCarte       `json:"modes,omitempty"` // its own instead of the group's
+	Depot      string            `json:"depot,omitempty"`  // creer: NAME, or OWNER/NAME for another account or an organisation
+	Modes      *ModesCarte       `json:"modes,omitempty"`  // its own instead of the group's, with the three below
 	Reglages   map[string]string `json:"reglages,omitempty"`
+	SansPousse bool              `json:"sans_pousse,omitempty"`
+	Atelier    bool              `json:"atelier,omitempty"`
 	Etat       string            `json:"etat"`              // a_creer | propose (waits for the owner) | lie
 	Erreur     string            `json:"erreur,omitempty"`  // why it could not be created or set as asked
 	Fiche      string            `json:"fiche,omitempty"`   // what it really offers now, written by its lead

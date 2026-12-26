@@ -48,7 +48,7 @@ func cleDeploiementGH(args []string, w io.Writer) int {
 		fmt.Fprintln(w, "Not linked to GitHub.")
 		return 1
 	}
-	gh, fermer := ghCleDeploiement()
+	gh, fermer := ghCleDeploiement(r.Compte)
 	defer fermer()
 	out, erreur, _ := gh.api("-X", "POST", "repos/"+r.Depot+"/keys", "-f", "title="+titreCleDeploiementGH,
 		"-f", "key="+champs[0]+" "+champs[1], "-F", "read_only=true")
@@ -68,9 +68,9 @@ func cleDeploiementGH(args []string, w io.Writer) int {
 	return 0
 }
 
-// ghCleDeploiement: gh with the access kept on this computer when there is one, else gh's own sign-in.
-func ghCleDeploiement() (ghLier, func()) {
-	if ses := sessionGardeeGH(); ses != nil {
+// ghCleDeploiement: gh with the access kept on this computer for the project's account when there is one, else gh's own sign-in.
+func ghCleDeploiement(compte string) (ghLier, func()) {
+	if ses := sessionGardeeGH(compte); ses != nil {
 		return ses.gh, ses.fermer
 	}
 	return ghLier{}, func() {}
@@ -100,7 +100,8 @@ func retirerCleDeploiementGH(d, depot string, w io.Writer) {
 	if id == "" || !depotValideGH(depot) {
 		return
 	}
-	gh, fermer := ghCleDeploiement()
+	r, _ := lireReglagesGH(d)
+	gh, fermer := ghCleDeploiement(r.Compte)
 	defer fermer()
 	if _, _, err := gh.api("-X", "DELETE", "repos/"+depot+"/keys/"+id); err == nil {
 		fmt.Fprintf(w, "Deployment key removed from %s.\n", depot)

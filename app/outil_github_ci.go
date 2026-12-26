@@ -91,10 +91,10 @@ func noterPousseCIGH(d, depot, sha string, workflows bool) {
 	ecrireCIGH(d, ciGH{Sha: sha, Depot: depot, Pousse: time.Now().Format(time.RFC3339), Etat: etat})
 }
 
-// jetonCIGH: what reads the Actions of a private repository: the access kept on this computer, else the GitHub
+// jetonCIGH: what reads the Actions of a private repository: the access kept here for the project's account, else the GitHub
 // CLI's sign-in; "" reads anonymously.
-func jetonCIGH() string {
-	if a, ok := lireAccesGH(); ok {
+func jetonCIGH(compte string) string {
+	if a, ok := lireAccesGH(compte); ok {
 		return a.Jeton
 	}
 	ctx, fin := context.WithTimeout(context.Background(), 10*time.Second)
@@ -139,7 +139,8 @@ func verifierCIGH(d string) (ciGH, bool) {
 	if !ok || c.Etat != "en_cours" && c.Etat != "acces" {
 		return c, ok
 	}
-	jeton := jetonCIGH()
+	r, _ := lireReglagesGH(d)
+	jeton := jetonCIGH(r.Compte)
 	b, code := lireAPICIGH(fmt.Sprintf("/repos/%s/actions/runs?head_sha=%s&per_page=100", c.Depot, c.Sha), jeton, 4<<20)
 	var runs struct {
 		Runs []struct {

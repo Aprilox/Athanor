@@ -22,6 +22,7 @@ type bancGroupe struct {
 	demandes []string // the prompts the principal lead got
 	arrets   []string
 	depots   []string
+	liens    []ProjetCarte // what githubProjet was asked, in the same order
 }
 
 func nouveauBancGroupe(t *testing.T) *bancGroupe {
@@ -48,7 +49,7 @@ func nouveauBancGroupe(t *testing.T) *bancGroupe {
 		return os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
 	}
 	githubProjet = func(_ *Serveur, p Projet, c ProjetCarte) error {
-		b.depots = append(b.depots, p.Nom+" "+c.GitHub+" "+c.Depot)
+		b.depots, b.liens = append(b.depots, p.Nom+" "+c.GitHub+" "+c.Depot), append(b.liens, c)
 		return nil
 	}
 	demarrerPiloteProjet = func(s *Serveur, p Projet) (string, error) {
@@ -537,5 +538,38 @@ func TestGroupeAssistant(t *testing.T) {
 	}
 	if a := lireConversation(k, projetAccueil(k)).Messages[i].Action; a == nil || a.Etat != "lancee" || a.Projet != "Games" {
 		t.Errorf("the card is not marked: %+v", a)
+	}
+}
+
+// TestGroupeGitHub: the group's GitHub settings: each repository created where the owner says (an organisation, its name
+// or the project's), a project the principal lead adds going with the others; the two boxes common to all, or a project's own.
+func TestGroupeGitHub(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.chef = func(string) string {
+		return `<decision>{"resume":"Three.","contrat":"JSON","projets":[{"nom":"Web","role":"r","demande":"d"},{"nom":"API","role":"r","demande":"d"},{"nom":"Docs","role":"r","demande":"d"}]}</decision>`
+	}
+	code, v := b.appel("POST", "/api/missions", map[string]any{"texte": "A shop.", "groupe": map[string]any{"nom": "Shop", "dossier": filepath.Join(b.racine, "Shop"), "chefs": 1, "atelier": true, "sans_pousse": true,
+		"projets": []map[string]any{{"nom": "Web", "github": "creer", "depot": "octo-org/shop-web"}, {"nom": "API", "github": "creer", "modes": map[string]any{}, "atelier": false, "sans_pousse": false}}}})
+	if code != 200 {
+		t.Fatalf("launch: %d %v", code, v)
+	}
+	id := v["mission"].(map[string]any)["id"].(string)
+	if code, v := b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "valider", "projets": b.groupe(id).Projets}); code != 200 {
+		t.Fatalf("accept: %d %v", code, v)
+	}
+	b.s.avancerGroupe(id)
+	if !slices.Equal(b.depots, []string{"Web creer octo-org/shop-web", "API creer API", "Docs creer octo-org/Docs"}) {
+		t.Errorf("repositories: %v", b.depots)
+	}
+	for i, propre := range []bool{false, true, false} { // the second one has its own settings
+		if l := b.liens[i]; l.Atelier == propre || l.SansPousse == propre {
+			t.Errorf("%s: %+v", l.Nom, l)
+		}
+	}
+	if code, v := b.appel("POST", "/api/missions/"+id, map[string]any{"texte": "A shop.", "groupe": map[string]any{"nom": "Shop", "chefs": 1}}); code != 200 {
+		t.Fatalf("change: %d %v", code, v)
+	}
+	if g := b.groupe(id); g.Atelier || g.SansPousse {
+		t.Error("the common boxes do not follow the form")
 	}
 }

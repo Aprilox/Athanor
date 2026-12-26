@@ -31,19 +31,16 @@ type accesGardeGH struct {
 
 var reJetonGH = regexp.MustCompile(`^[A-Za-z0-9_]{20,255}$`)
 
-func fichierAccesGH() string { return dossierConnexionGH() + "/acces.json" }
+func fichierAccesGH(compte ...string) string { return dossierConnexionGH(compte...) + "/acces.json" }
 
-func lireAccesGH() (accesGardeGH, bool) {
+func lireAccesGH(compte ...string) (accesGardeGH, bool) {
 	var a accesGardeGH
-	b, err := os.ReadFile(fichierAccesGH())
+	b, err := os.ReadFile(fichierAccesGH(compte...))
 	if err != nil || json.Unmarshal(b, &a) != nil || !reJetonGH.MatchString(a.Jeton) || !reCompteGH.MatchString(a.Login) {
 		return a, false
 	}
 	return a, true
 }
-
-// accesGardePresentGH: this computer's connection keeps its sign-in (repositories created, checks read).
-func accesGardePresentGH() bool { return lireConnexionGH().AccesGarde }
 
 // garderAccesGH: athanor github keep-access: the connection completed, one sign-in kept (its account only).
 func garderAccesGH(args []string, w io.Writer) int {
@@ -96,7 +93,7 @@ func garderJetonSessionGH(ses *sessionGH) error {
 		return errors.New("GitHub gave no token")
 	}
 	b, _ := json.Marshal(accesGardeGH{Jeton: jeton, Login: ses.login, Le: time.Now().Format("2006-01-02T15:04:05")})
-	return ecrireAtomique(fichierAccesGH(), b, 0o600)
+	return ecrireAtomique(fichierAccesGH(ses.login), b, 0o600)
 }
 
 // oublierAccesGH: athanor github forget-access.
@@ -111,9 +108,9 @@ func oublierAccesGH(args []string, w io.Writer) int {
 
 // sessionGardeeGH: a session from the kept access (nothing to sign in); nil when there is none, or when
 // GitHub no longer accepts it (revoked: forgotten here too).
-func sessionGardeeGH() *sessionGH {
-	a, ok := lireAccesGH()
-	if !ok || !accesGardePresentGH() {
+func sessionGardeeGH(compte ...string) *sessionGH {
+	a, ok := lireAccesGH(compte...)
+	if !ok || !lireConnexionGH(compte...).AccesGarde {
 		return nil
 	}
 	_ = os.MkdirAll(donneesGitHub(), 0o700)
@@ -142,7 +139,7 @@ func sessionGardeeGH() *sessionGH {
 	if err != nil || !strings.EqualFold(u.Login, a.Login) {
 		ses.fermer()
 		if strings.Contains(erreur, "401") || strings.Contains(strings.ToLower(erreur), "bad credentials") {
-			_ = os.Remove(fichierAccesGH()) // revoked on GitHub: the next creation signs in
+			_ = os.Remove(fichierAccesGH(compte...)) // revoked on GitHub: the next creation signs in
 		}
 		return nil
 	}

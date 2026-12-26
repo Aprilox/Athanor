@@ -21,31 +21,34 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 )
 
-func fichierSignatureGH() string { return dossierConnexionGH() + "/signature" }
+func fichierSignatureGH(compte ...string) string {
+	return dossierConnexionGH(compte...) + "/signature"
+}
 
-// signatureActiveGH: this computer signs its projects' commits.
-func signatureActiveGH() bool {
-	st, err := os.Stat(fichierSignatureGH())
+// signatureActiveGH: this computer signs the commits of the projects linked with that account.
+func signatureActiveGH(compte ...string) bool {
+	st, err := os.Stat(fichierSignatureGH(compte...))
 	return err == nil && st.Mode().IsRegular()
 }
 
-func idSignatureGH() string {
-	b, _ := os.ReadFile(fichierSignatureGH() + ".id")
+func idSignatureGH(compte ...string) string {
+	b, _ := os.ReadFile(fichierSignatureGH(compte...) + ".id")
 	if id := strings.TrimSpace(string(b)); reCleIDGH.MatchString(id) {
 		return id
 	}
 	return ""
 }
 
-// scopesConnexionGH: what a sign-in of the connection asks; with the signing on, the right to take its key off
+// scopesConnexionGH: what a sign-in of the connection asks; with the signing on for an account, the right to take its key off
 // too (Connect again and Complete the connection replace the kept sign-in).
 func scopesConnexionGH() string {
-	if signatureActiveGH() {
+	if signatureActiveGH() || slices.ContainsFunc(comptesGH(), func(c ConnexionGH) bool { return c.Signe }) {
 		return "user:email,admin:public_key,admin:ssh_signing_key"
 	}
 	return "user:email,admin:public_key"
@@ -74,7 +77,7 @@ func installerSignatureGH(ses *sessionGH) error {
 	if !gitSigneSSH() {
 		return errors.New("git 2.34 or newer is needed to sign with an SSH key: update git")
 	}
-	d := dossierConnexionGH()
+	d, signature := dossierConnexionGH(ses.login), fichierSignatureGH(ses.login)
 	neuve := d + "/signature.neuve"
 	os.Remove(neuve)
 	os.Remove(neuve + ".pub")
@@ -102,26 +105,31 @@ func installerSignatureGH(ses *sessionGH) error {
 	if err != nil || !reCleIDGH.MatchString(k.ID.String()) {
 		return errSignatureRefuseeGH
 	}
-	ancien := idSignatureGH()
-	if os.Rename(neuve, fichierSignatureGH()) != nil || os.Rename(neuve+".pub", fichierSignatureGH()+".pub") != nil {
+	ancien := idSignatureGH(ses.login)
+	if os.Rename(neuve, signature) != nil || os.Rename(neuve+".pub", signature+".pub") != nil {
 		_, _, _ = ses.gh.api("-X", "DELETE", "user/ssh_signing_keys/"+k.ID.String())
 		return errors.New("cannot save the key")
 	}
-	_ = os.Chmod(fichierSignatureGH(), 0o600)
+	_ = os.Chmod(signature, 0o600)
 	if ancien != "" && ancien != k.ID.String() {
 		_, _, _ = ses.gh.api("-X", "DELETE", "user/ssh_signing_keys/"+ancien)
 	}
-	return ecrireFichierPrive(fichierSignatureGH()+".id", k.ID.String()+"\n")
+	return ecrireFichierPrive(signature+".id", k.ID.String()+"\n")
 }
 
-// signerGH: athanor github sign [--try].
+// signerGH: athanor github sign [--try] [LOGIN].
 func signerGH(args []string, w io.Writer) int {
 	errw := w
 	if w == os.Stdout {
 		errw = os.Stderr
 	}
-	c := lireConnexionGH()
-	if !c.Connecte {
+	essai := argGH(args, 0) == "--try"
+	if essai {
+		args = args[1:]
+	}
+	compte := argGH(args, 0)
+	c := lireConnexionGH(compte)
+	if !c.Connecte || compte != "" && !strings.EqualFold(c.Login, compte) {
 		fmt.Fprintln(w, "This computer is not connected to GitHub: connect it first (Settings > Integrations > GitHub).")
 		return 1
 	}
@@ -131,8 +139,8 @@ func signerGH(args []string, w io.Writer) int {
 		return 1
 	}
 	defer verrou.Close()
-	if len(args) > 0 && args[0] == "--try" {
-		ses := sessionGardeeGH()
+	if essai {
+		ses := sessionGardeeGH(compte)
 		if ses == nil {
 			fmt.Fprintln(w, besoinFenetreSignatureGH)
 			return 3
@@ -174,17 +182,22 @@ func signerGH(args []string, w io.Writer) int {
 	return 0
 }
 
-// nePlusSignerGH: athanor github stop-signing.
+// nePlusSignerGH: athanor github stop-signing [LOGIN].
 func nePlusSignerGH(args []string, w io.Writer) int {
-	id := idSignatureGH()
+	compte := argGH(args, 0)
+	if compte != "" && !strings.EqualFold(lireConnexionGH(compte).Login, compte) {
+		fmt.Fprintf(w, "%s is not connected here.\n", compte)
+		return 1
+	}
+	id, signature := idSignatureGH(compte), fichierSignatureGH(compte)
 	retiree := false
-	if ses := sessionGardeeGH(); ses != nil && id != "" {
+	if ses := sessionGardeeGH(compte); ses != nil && id != "" {
 		_, _, err := ses.gh.api("-X", "DELETE", "user/ssh_signing_keys/"+id)
 		retiree = err == nil
 		ses.fermer()
 	}
 	for _, f := range []string{"", ".pub", ".id"} {
-		if err := os.Remove(fichierSignatureGH() + f); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(signature + f); err != nil && !os.IsNotExist(err) {
 			fmt.Fprintln(w, "Cannot remove it: "+err.Error())
 			return 1
 		}
@@ -200,9 +213,11 @@ func nePlusSignerGH(args []string, w io.Writer) int {
 
 // reglagesSignatureGH: what the project's git is told to sign Claude's commits with (ssh-keygen named: in native
 // Windows, a git started outside Git Bash would not find Git's own).
-func reglagesSignatureGH(copie string) [][2]string {
+//
+// athanor.signature names the account whose key signs: Claude can write it, and it only chooses among the keys kept here.
+func reglagesSignatureGH(copie, compte string) [][2]string {
 	return [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", copie}, {"gpg.ssh.program", filepath.ToSlash(programmeGH("ssh-keygen"))},
-		{"commit.gpgsign", "true"}, {"athanor.signature", "true"}}
+		{"commit.gpgsign", "true"}, {"athanor.signature", firstNonEmpty(compte, "true")}}
 }
 
 // appliquerSignatureProjetsGH: every project linked on this computer follows the setting at once (a running
@@ -227,11 +242,11 @@ func appliquerSignatureGH(projet string) {
 	}
 	copie := commun + "/athanor-signature"
 	r, lie := lireReglagesGH(dossierGH(projet))
-	if cle, err := os.ReadFile(fichierSignatureGH()); err == nil && lie && r.Connexion && gitSigneSSH() {
+	if cle, err := os.ReadFile(fichierSignatureGH(r.Compte)); err == nil && lie && r.Connexion && gitSigneSSH() {
 		if b, _ := os.ReadFile(copie); !bytes.Equal(b, cle) && ecrireAtomique(copie, cle, 0o600) != nil {
 			return
 		}
-		for _, kv := range reglagesSignatureGH(copie) {
+		for _, kv := range reglagesSignatureGH(copie, r.Compte) {
 			_ = gitP(projet, nil, "config", kv[0], kv[1]).Run()
 		}
 		return
@@ -240,8 +255,8 @@ func appliquerSignatureGH(projet string) {
 	if gitP(projet, nil, "config", "--local", "--get", "athanor.signature").Run() != nil {
 		return
 	}
-	for _, kv := range reglagesSignatureGH(copie) {
-		if v, _ := gitSortie(projet, "config", "--local", "--get", kv[0]); v == kv[1] {
+	for _, kv := range reglagesSignatureGH(copie, "") {
+		if v, _ := gitSortie(projet, "config", "--local", "--get", kv[0]); v == kv[1] || kv[0] == "athanor.signature" {
 			_ = gitP(projet, nil, "config", "--local", "--unset", kv[0]).Run()
 		}
 	}
@@ -249,10 +264,10 @@ func appliquerSignatureGH(projet string) {
 }
 
 // optionsSignatureGH: git signing a commit Athanor makes itself in a project that signs (athanor.signature),
-// with the key in Athanor's data and the system's ssh-keygen; nothing when this computer does not sign.
-func optionsSignatureGH() []string {
-	if !signatureActiveGH() || !gitSigneSSH() {
+// with the key in Athanor's data and the system's ssh-keygen; nothing when this computer does not sign for that account.
+func optionsSignatureGH(compte string) []string {
+	if !signatureActiveGH(compte) || !gitSigneSSH() {
 		return nil
 	}
-	return []string{"-c", "gpg.format=ssh", "-c", "user.signingkey=" + fichierSignatureGH(), "-c", "gpg.ssh.program=" + programmeGH("ssh-keygen"), "-c", "commit.gpgsign=true"}
+	return []string{"-c", "gpg.format=ssh", "-c", "user.signingkey=" + fichierSignatureGH(compte), "-c", "gpg.ssh.program=" + programmeGH("ssh-keygen"), "-c", "commit.gpgsign=true"}
 }

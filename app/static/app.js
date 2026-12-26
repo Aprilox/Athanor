@@ -295,26 +295,72 @@ document.addEventListener("change", async (ev) => {
 });
 // the projects' commits signed (3.5.9, outil_github_signature.go): checked, a key of this computer's own goes on
 // the account as a signing key (a window when the kept sign-in may not); unchecked, it goes off
-const optionSignatureGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-signer" ${c.signe ? "checked" : ""}> <span>${t("Sign the commits (Verified on GitHub)")}</span></label>
-    <p class="muet petit m0">${t("On: the commits of the projects linked with this connection are signed with a key of this computer's own, put on your GitHub account as a signing key only (it opens no repository). GitHub marks them Verified, and a branch that requires signed commits accepts them. Claude reads that key to sign its own commits: unchecking takes it off your account and out of the projects.")}</p>`;
+const optionSignatureGH = (c) => `<label class="interrupteur m0"><input type="checkbox" data-gh-signer="${h(c.login)}" ${c.signe ? "checked" : ""}> <span>${t("Sign the commits (Verified on GitHub)")}</span></label>`;
+const aideSignatureGH = () => `<p class="muet petit m0"><b>${t("Sign the commits (Verified on GitHub)")}</b> — ${t("On: the commits of the projects linked with this connection are signed with a key of this computer's own, put on your GitHub account as a signing key only (it opens no repository). GitHub marks them Verified, and a branch that requires signed commits accepts them. Claude reads that key to sign its own commits: unchecking takes it off your account and out of the projects.")}</p>`;
 document.addEventListener("change", async (ev) => {
-  const i = ev.target; if (i.id !== "gh-signer") return;
+  const i = ev.target; if (i.dataset.ghSigner === undefined) return;
   i.disabled = true;
-  const r = await action(api("github/connexion", "POST", { action: i.checked ? "signer" : "ne-plus-signer" }));
+  const r = await action(api("github/connexion", "POST", { action: i.checked ? "signer" : "ne-plus-signer", compte: i.dataset.ghSigner }));
   i.disabled = false;
   if (!r) { i.checked = !i.checked; return; }
-  if (i.checked && String(r.message_key || "").startsWith("A window opens")) etat.ghSignatureSuivi = Date.now() + 5 * 60000; // followed until the key is on the account
+  if (i.checked && String(r.message_key || "").startsWith("A window opens")) { etat.ghSignatureSuivi = Date.now() + 5 * 60000; etat.ghSignatureCompte = i.dataset.ghSigner; } // followed until the key is on the account
   majConnexionGH();
+});
+// --- the accounts connected here and the organisations each one opens (5.0.0, outil_github_comptes.go): GitHub is asked
+// once, then on Refresh or when something changed; the lists and the owners' choices already drawn follow
+const comptesGH = () => (etat.ghConnexion || {}).comptes || ((etat.ghConnexion || {}).connecte ? [etat.ghConnexion] : []);
+const loginsGH = () => comptesGH().map((c) => c.login).join(", ");
+// GitHub's page of its command-line app, which Athanor signs in with: where the owner opens an organisation to it
+const PAGE_ACCES_GH = "https://github.com/settings/connections/applications/178c6fc778ccc68e1d6a";
+async function majOrganisationsGH() {
+  etat.ghOrgaLu = true;
+  const r = await api("github/comptes").catch(() => null);
+  etat.ghOrga = r ? r.comptes : etat.ghOrga || [];
+  document.querySelectorAll("[data-gh-proprio]").forEach((s) => { s.innerHTML = optionsProprioGH(s.value); });
+  const b = $("#gh-comptes"); if (b) b.innerHTML = listeComptesGH();
+}
+function organisationsGH(login) {
+  if (!etat.ghOrgaLu && comptesGH().length) majOrganisationsGH();
+  return (etat.ghOrga || []).find((c) => c.login === login);
+}
+function listeComptesGH() {
+  const l = comptesGH();
+  return l.map((c, i) => { const o = organisationsGH(c.login), orgas = (o || {}).organisations || [], faire = (act, texte, cl = "") => `<button class="btn btn-petit${cl}" data-connexion-gh="${act}" data-compte="${h(c.login)}">${t(texte)}</button>`;
+    const ligne = (acces, texte, cl) => { const n = orgas.filter((x) => x.acces === acces).map((x) => `<span class="puce-mention puce-figee">${h(x.login)}</span>`); return n.length ? `<p class="petit m0 ${cl} mis-res-puces">${t(texte)} ${n.join(" ")}</p>` : ""; };
+    return `<li class="gh-compte"><div class="ligne m0"><span class="ok">${ic("ok")}</span><b>${h(c.login)}</b>${c.lie_le ? `<span class="muet petit">${h(t("since {0}", [dateLisible(c.lie_le)]))}</span>` : ""}${l.length > 1 && !i ? `<span class="badge">${t("used by default")}</span>` : ""}</div>
+      ${c.acces_garde ? "" : `<p class="attention petit m0">${t("It pushes, but it can neither create a repository nor read the checks (GitHub Actions): one sign-in completes it.")}</p>`}
+      ${!o ? `<p class="muet petit m0">${t(etat.ghOrga ? "Its organisations could not be read." : "Reading its organisations on GitHub…")}</p>` : !o.lu ? `<p class="muet petit m0">${t("Its organisations could not be read.")}</p>`
+        : `<p class="petit m0 mis-res-puces">${t("Creates repositories in:")} ${[c.login, ...orgas.filter((x) => x.acces === "creer").map((x) => x.login)].map((x) => `<span class="puce-mention puce-figee">${h(x)}</span>`).join(" ")}</p>
+        ${ligne("membre", "Existing repositories only (you may not create one there):", "muet")}${ligne("refuse", "Closed to Athanor, to be opened on GitHub:", "attention")}`}
+      ${optionSignatureGH(c)}
+      <div class="ligne m0">${c.acces_garde || i ? "" : faire("garder-acces", "Complete the connection", " btn-primaire")}${faire("connecter", "Connect again")}${faire("deconnecter", "Disconnect", " btn-danger")}</div></li>`; }).join("");
+}
+// where a repository is created: "" = the first account, else another account or an organisation that lets Athanor in
+function optionsProprioGH(choisi) {
+  const [un, ...autres] = comptesGH().map((c) => c.login), orgas = comptesGH().flatMap((c) => ((organisationsGH(c.login) || {}).organisations || []).filter((o) => o.acces === "creer").map((o) => o.login));
+  const l = [["", un || t("My GitHub account")], ...[...new Set([...autres, ...orgas, ...(choisi ? [choisi] : [])])].map((x) => [x, x])];
+  return l.map(([v, nom]) => `<option value="${h(v)}"${v === (choisi || "") ? " selected" : ""}>${h(nom)}</option>`).join("");
+}
+// a repository to create, OWNER/NAME or NAME: its two fields, and what they say (an empty name: the project's)
+const proprioDepot = (d) => String(d || "").includes("/") ? d.split("/")[0] : "", nomDuDepot = (d) => String(d || "").split("/").pop();
+const joindreDepot = (proprio, nom) => (proprio ? proprio + "/" : "") + (nom.trim() ? nomDepot(nom) : "");
+const champsDepotGH = (id, depot, nomPropose, attr = "") => `<div class="gh-ou"><select id="${id}-proprio" data-gh-proprio ${attr} aria-label="${h(t("Where the repository is created"))}">${optionsProprioGH(proprioDepot(depot))}</select><span aria-hidden="true">/</span>
+  <input type="text" id="${id}-nom" ${attr} placeholder="${h(nomPropose)}" value="${h(nomDuDepot(depot) !== nomPropose ? nomDuDepot(depot) : "")}" maxlength="100" autocomplete="off" spellcheck="false" aria-label="${h(t("Name of the repository"))}"></div>`;
+const aideProprioGH = () => comptesGH().length ? `<p class="muet petit m0">${t("An organisation or an account is missing? Add it in")} <a href="#options@bloc-connexion-gh">${t("Settings › Integrations › GitHub")}</a>.</p>` : "";
+document.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-gh-organisation]")) addEventListener("focus", majOrganisationsGH, { once: true }); // back from GitHub's page
+  const b = ev.target.closest("[data-gh-relire]"); if (b) { b.disabled = true; majOrganisationsGH().finally(() => { b.disabled = false; }); }
 });
 function rendreConnexionGH(c) {
   if (!c) return `<p class="muet petit">${t("Updating…")}</p>`;
-  if (c.connecte) return `<p class="ok m0">${ic("ok")} ${t("Connected as {0}", [h(c.login)])}${c.lie_le ? ` <span class="muet petit">· ${h(t("since {0}", [dateLisible(c.lie_le)]))}</span>` : ""}</p>
-    <p class="muet petit">${t("One connection for everything: the projects of this computer push to your repositories (yours, or one you are a collaborator of), create new ones and read their checks (GitHub Actions) without signing in again: Manage › GitHub.")}</p>
+  if (c.connecte) return `<p class="muet petit m0">${t("One connection for everything: the projects of this computer push to your repositories (yours, or one you are a collaborator of), create new ones and read their checks (GitHub Actions) without signing in again: Manage › GitHub.")}</p>
     <p class="muet petit">${t("Athanor keeps a key “Athanor (this computer)” on your GitHub account and the sign-in, out of Claude's reach. Both open your account's repositories: Disconnect removes them from this computer and the key from your account; the sign-in can also be revoked on GitHub (Settings › Applications).")}</p>
-    ${c.acces_garde ? "" : `<p class="attention petit">${t("This connection was made before Athanor 3.5.2: it pushes, but creating a repository opens a window and the checks (GitHub Actions) cannot be read. Complete it once, with one sign-in.")}</p>`}
-    <div class="ligne">${c.acces_garde ? "" : `<button class="btn btn-petit btn-primaire" data-connexion-gh="garder-acces">${t("Complete the connection")}</button>`}<button class="btn btn-petit" data-connexion-gh="connecter">${t("Connect again")}</button><button class="btn btn-petit btn-danger" data-connexion-gh="deconnecter">${t("Disconnect")}</button></div>
+    <h3>${t("Accounts and organisations Athanor can use")}</h3>
+    <ul class="gh-comptes" id="gh-comptes">${listeComptesGH()}</ul>
+    <div class="ligne"><button class="btn btn-petit" data-connexion-gh="connecter">+ ${t("Add an account")}</button><a class="btn btn-petit" href="${PAGE_ACCES_GH}" target="_blank" rel="noopener" data-gh-organisation>+ ${t("Open an organisation to Athanor")}</a><button class="btn btn-petit" data-gh-relire>${t("Refresh")}</button></div>
+    <p class="muet petit m0">${t("An organisation: GitHub's page opens on “GitHub CLI”, the sign-in Athanor uses. Under the organisations' access, choose Grant next to yours (Request when someone else owns it), then come back here. Another account: choose it on GitHub's page when the window asks for it; the ones already connected stay.")}</p>
     ${optionJalonsGH(c)}
-    ${optionSignatureGH(c)}`;
+    ${aideSignatureGH()}`;
   return `<p class="muet petit m0">${t("Connect this computer to your GitHub account once: its projects then push to your repositories (or one you are a collaborator of), create new ones and read their checks without signing in again.")}</p>
     <div class="ligne mt-1"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>
     ${optionJalonsGH(c)}`;
@@ -326,18 +372,22 @@ function connexionConnueGH() {
   majConnexionGH().then((c) => { if (c && ["nouveau", "projet", "suivi", "nouvelle-mission"].includes(etat.page)) rendrePage(); });
   return null;
 }
+const marqueCompteGH = (c) => c.login + " " + (c.lie_le || "");
 async function majConnexionGH() {
-  const c = await api("github/connexion").catch(() => null);
+  const avant = comptesGH().map(marqueCompteGH).join(), c = await api("github/connexion").catch(() => null);
   if (c) etat.ghConnexion = c;
+  if (!etat.ghOrgaLu && comptesGH().length && $("[data-gh-proprio]")) majOrganisationsGH(); // a form drawn before the connection was known
+  else if (etat.ghOrgaLu && comptesGH().map(marqueCompteGH).join() !== avant) setTimeout(majOrganisationsGH, 3000); // its sign-in is kept a moment after its key
   const b = document.getElementById("bloc-connexion-gh"); if (b) b.innerHTML = "<h2>GitHub</h2>" + rendreConnexionGH(etat.ghConnexion || { connecte: false });
   return c;
 }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-connexion-gh]"); if (!b) return;
-  const act = b.dataset.connexionGh;
-  if (act === "deconnecter" && !(await confirmer(t("Disconnect this computer from GitHub? Its key and its sign-in are removed from this computer, and the key from your GitHub account when the sign-in allows it (otherwise in GitHub's Settings › SSH and GPG keys). The projects that use this connection stay linked: they push again as soon as this computer is connected again."), { ok: t("Disconnect"), danger: true }))) return;
+  const act = b.dataset.connexionGh, compte = b.dataset.compte || "";
+  if (act === "deconnecter" && !(await confirmer(t("Disconnect {0} from this computer? Its key and its sign-in are removed from this computer, and the key from your GitHub account when the sign-in allows it (otherwise in GitHub's Settings › SSH and GPG keys). The projects that use this connection stay linked: they push again as soon as this account is connected again.", [compte]), { ok: t("Disconnect"), danger: true }))) return;
   b.disabled = true;
-  await action(api("github/connexion", "POST", { action: act }));
+  etat.ghAvant = comptesGH().map(marqueCompteGH);
+  await action(api("github/connexion", "POST", act === "deconnecter" ? { action: act, compte } : { action: act }));
   b.disabled = false;
   etat.ghTest = null; // a former test said what the connection was then
   if (act === "connecter") etat.ghConnexionSuivi = Date.now() + 5 * 60000;
@@ -3738,7 +3788,8 @@ const GUIDE = [
   { id: "github", titre: "GitHub", intro: "Link a project to a GitHub repository: its commits go there after each milestone. Each computer connects to GitHub once, in the settings.",
     etapes: [
       ["Connect this computer to GitHub", "Once per computer: *Settings › Integrations › GitHub › Connect to GitHub*. A window opens: sign in to GitHub and authorize. Athanor puts a key “Athanor (this computer)” on your GitHub account and keeps it, out of Claude's reach; it then links any repository your account can push to, yours or one you are a collaborator of.", "#options@bloc-connexion-gh", "Connect to GitHub"],
-      ["Link the project", "*Manage › GitHub*: *Use one of my repositories* (OWNER/NAME) links at once, with no window; *Create a private repository* opens one sign-in, only to create it. Athanor checks right away that your account can push there, and says why when it cannot (not found, read only, network).", "#projet@gh-bloc", "Manage › GitHub"],
+      ["Several accounts, your organisations", "*Settings › Integrations › GitHub* lists every account connected and, for each one, the organisations where Athanor may create repositories. A closed organisation: *Open an organisation to Athanor*, then *Grant* next to it on GitHub's page. Another account: *Add an account*; the first one stays.", "#options@bloc-connexion-gh", "Settings › Integrations › GitHub"],
+      ["Link the project", "*Manage › GitHub*: *Use one of my repositories* (OWNER/NAME) links at once, with no window; *Create a private repository* asks where (your account or one of your organisations) and its name, then creates it at once. Athanor checks right away that your account can push there, and says why when it cannot (not found, read only, network).", "#projet@gh-bloc", "Manage › GitHub"],
       ["Share the workshop", "Tick *Share the workshop (.athanor/) on GitHub* when someone else goes on with the project in their own Athanor: the request, the plan, the log and the documents go into the commits (never secrets.env, the raw logs nor the pilot's state). Working with other computers switches it on."],
       ["The pushes", "After each milestone and at the delivery, or with *Push now*. Never forced: if GitHub has commits the project does not, Athanor stops and says so. Each push is checked for secrets first (keys, tokens, .env files)."],
       ["The author of the commits", "Your name and your GitHub address (the private *noreply* one is proposed). By default the commits are yours alone, with no “Co-Authored-By: Claude” line; untick it to show Claude as co-author. Set it on each computer: the history then shows who did what."],
@@ -4148,12 +4199,12 @@ function choixGitHub(pre, nomPropose, v) {
   const mode = v ? v.github || "" : pre === "gh" ? "creer" : "", coche = (x) => mode === x ? " checked" : "";
   return `${pre !== "gh" ? `<label class="radio"><input type="radio" name="${pre}-gh" value=""${coche("")}> ${t("No GitHub for now")}</label>` : ""}
     <label class="radio"><input type="radio" name="${pre}-gh" value="creer"${coche("creer")}> ${t("Create a private repository")}</label>
-    <input type="text" class="gh-champ" id="${pre}-gh-nom" placeholder="${h(nomPropose)}" value="${h(v && mode === "creer" && v.depot !== nomPropose ? v.depot || "" : "")}" aria-label="${h(t("Create a private repository"))}">
+    <div class="gh-champ">${champsDepotGH(pre + "-gh", v && mode === "creer" ? v.depot : "", nomPropose)}${aideProprioGH()}</div>
     <label class="radio"><input type="radio" name="${pre}-gh" value="existant"${coche("lier")}> ${t("Use one of my repositories")}</label>
     <input type="text" class="gh-champ" id="${pre}-gh-depot" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" value="${h(mode === "lier" ? v.depot || "" : "")}" aria-label="${h(t("Use one of my repositories"))}">
     ${caseAuto(`id="${pre}-gh-auto"`, !(v && v.sans_pousse))}
     ${caseAtelier(`id="${pre}-gh-atelier"`, !!(v && v.atelier))}
-    ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too.", [h(etat.ghConnexion.login)]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(etat.ghConnexion.login)])}</p>`
+    ${(etat.ghConnexion || {}).connecte ? `<p class="muet petit">${etat.ghConnexion.acces_garde ? t("This computer is connected to GitHub as {0}: one of your repositories is linked at once, and a new one is created at once too.", [h(loginsGH())]) : t("This computer is connected to GitHub as {0}: one of your repositories is linked at once; creating a new one opens a sign-in.", [h(loginsGH())])}</p>`
       : pre !== "gh" && !(pre === "nm" && !mode) ? `<p class="attention petit" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}`;
 }
 // the workshop shared on GitHub: for someone who takes the project over with their Athanor (off by default)
@@ -4182,7 +4233,7 @@ function lireChoixGitHub(pre, nomProjet) {
     const tape = $("#" + pre + "-gh-nom").value.trim();
     const valeur = tape ? nomDepot(tape) : nomDepot(nomProjet);
     if (tape && valeur !== tape) $("#" + pre + "-gh-nom").value = valeur; // spaces and accents become a valid name
-    return { action: "lier", mode, valeur, auto, atelier };
+    return { action: "lier", mode, valeur: joindreDepot(($("#" + pre + "-gh-proprio") || {}).value || "", valeur), auto, atelier };
   }
   // OWNER/NAME, or the repository's address as GitHub shows it
   const v = $("#" + pre + "-gh-depot").value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/^git@github\.com:/i, "").replace(/\/+$/, "").replace(/\.git$/i, "");
@@ -4223,7 +4274,7 @@ function rendreGitHub(r) {
   const cx = g.connexion_pc || {};
   if (!g.lie) return `<h2>GitHub</h2>
     <p class="muet petit">${t("Send the project's commits to one of your GitHub repositories, by itself after each milestone.")} ${lienGuide("github")}</p>${manque}
-    <div class="gh-etape ${cx.connecte ? "faite" : ""}"><b>1. ${t("This computer connected to GitHub")}</b>${cx.connecte ? `<p class="ok petit m0">${ic("ok")} ${t("Connected as {0}", [h(cx.login)])}</p>`
+    <div class="gh-etape ${cx.connecte ? "faite" : ""}"><b>1. ${t("This computer connected to GitHub")}</b>${cx.connecte ? `<p class="ok petit m0">${ic("ok")} ${t("Connected as {0}", [h(loginsGH() || cx.login)])}</p>`
       : `<p class="petit m0">${t("Once per computer: Athanor then links any repository your account can push to (yours, or one you are a collaborator of).")}</p><div class="ligne"><button class="btn btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></div>`}</div>
     <div class="gh-etape"><b>2. ${t("Repository")}</b>${choixGitHub("gh", r.nom_propose || "")}</div>
     <div class="gh-etape"><b>3. ${t("Commits")}</b>${rendreAuteur(g.identite)}</div>
@@ -4250,7 +4301,7 @@ function rendreGitHub(r) {
     ${caseAtelier("data-gh-atelier", g.atelier)}
     ${rendreAuteur(g.identite)}
     <label class="champ mt-2"><span>${t("GitHub branch")}</span><div class="ligne"><input type="text" id="gh-branche" value="${h(g.branche)}"><button class="btn btn-petit" data-gh="branche">${t("Change")}</button></div></label>
-    <p class="muet petit">${g.connexion ? t("Athanor pushes with this computer's connection to GitHub ({0}), out of Claude's reach (Settings › Integrations › GitHub). It never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).", [h((g.connexion_pc || {}).login || g.compte || "")]) : g.cle_compte ? t("The key Athanor pushes with is on your GitHub account (you are a collaborator of this repository): it stays out of Claude's reach, and you can remove it in GitHub's Settings › SSH and GPG keys. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).") : t("The key Athanor pushes with works for this repository only and stays out of Claude's reach. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).")}</p>
+    <p class="muet petit">${g.connexion ? t("Athanor pushes with this computer's connection to GitHub ({0}), out of Claude's reach (Settings › Integrations › GitHub). It never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).", [h(g.compte || (g.connexion_pc || {}).login || "")]) : g.cle_compte ? t("The key Athanor pushes with is on your GitHub account (you are a collaborator of this repository): it stays out of Claude's reach, and you can remove it in GitHub's Settings › SSH and GPG keys. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).") : t("The key Athanor pushes with works for this repository only and stays out of Claude's reach. Athanor never overwrites what is on GitHub and checks every push for secrets (keys, tokens, .env files).")}</p>
     ${g.connexion ? "" : `<div class="gh-ancienne-cle"><p class="attention petit m0">${t("This project still pushes with a key of its own, from an older version of Athanor. Move it to this computer's connection to GitHub: one key for every project, nothing to link again.")}</p>
       <div class="ligne">${cx.connecte ? `<button class="btn btn-petit btn-primaire" data-gh="connexion">${t("Use my GitHub connection")}</button>` : `<button class="btn btn-petit btn-primaire" data-connexion-gh="connecter">${t("Connect to GitHub")}</button>`}</div></div>`}
     <div class="ligne"><button class="btn btn-petit" data-gh="actualiser">${t("Refresh")}</button><button class="btn btn-petit btn-danger" data-gh="delier">${t("Unlink")}</button></div>`;
@@ -4277,10 +4328,10 @@ async function majGitHub(jusqua) {
   if (!r.erreur) { etat.ghCache = etat.ghCache || {}; etat.ghCache[nom] = r; if (r.github && r.github.connexion_pc) etat.ghConnexion = r.github.connexion_pc; }
   const bloc = $("#gh-bloc");
   if (n !== etat.ghNumero || !bloc || etat.projet !== nom || etat.page !== "projet") return;
-  const saisis = {}; bloc.querySelectorAll("input[id]").forEach((i) => { saisis[i.id] = i.type === "checkbox" ? i.checked : i.value; });
+  const saisis = {}; bloc.querySelectorAll("input[id], [data-gh-proprio]").forEach((i) => { saisis[i.id] = i.type === "checkbox" ? i.checked : i.value; });
   const choix = (bloc.querySelector("input[name=gh-gh]:checked") || {}).value;
   bloc.innerHTML = rendreGitHub(r);
-  bloc.querySelectorAll("input[id]").forEach((i) => { if (i.id in saisis && i.id !== "gh-branche") { if (i.type === "checkbox") i.checked = saisis[i.id]; else i.value = saisis[i.id]; } });
+  bloc.querySelectorAll("input[id], [data-gh-proprio]").forEach((i) => { if (i.id in saisis && i.id !== "gh-branche") { if (i.type === "checkbox") i.checked = saisis[i.id]; else i.value = saisis[i.id]; } });
   if (choix) { const c = bloc.querySelector(`input[name=gh-gh][value="${choix}"]`); if (c) c.checked = true; }
   const g = r.github || {};
   // after "Link": the window is the user's; the block follows until the link and its first push are there
@@ -8676,8 +8727,8 @@ const nm = { f: null };
 const MISSION_VIDE = () => ({ texte: "", plan: "", projet: "", dossier: "", sans_projet: false, serveurs: [], autres: [], roles: {}, apis: [], url: "", plan_deploiement: "", moment: "livraison", mode: "manuel",
   modes: null, github: "", depot: "", sans_pousse: false, atelier: false, reglages: {}, multi: false, groupe: GROUPE_VIDE() });
 // several linked projects (groupe_api.go): what the block Multi-project holds; onglet: whose settings are shown ("": the common ones)
-const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, onglet: "" });
-const PROJET_VIDE = (github = "") => ({ nom: "", role: "", github, depot: "", sans_pousse: false, modes: null, reglages: {} });
+const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, sans_pousse: false, atelier: false, onglet: "" });
+const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", role: "", github, depot, sans_pousse: false, atelier: false, modes: null, reglages: {} });
 const cibleReglagesNm = () => { const f = nm.f, g = f.groupe; return !f.multi ? f : g.onglet === "" ? g : g.projets[g.onglet] || g; };
 function nouvelleMission(pre) {
   nm.f = { ...MISSION_VIDE(), ...(pre || {}) };
@@ -8727,8 +8778,8 @@ pages["nouvelle-mission"] = async () => {
         <textarea id="nm-texte" rows="5" maxlength="20000" required aria-describedby="nm-texte-aide" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nm-texte-liste">${v(f.texte)}</textarea>${listeMentionMission("nm-texte")}${barreAmeliorer("nm-texte", studio || multi ? "" : "serveurs")}</div>
       <div class="nm-blocs" role="group" aria-label="${h(t("What the mission uses"))}">
         ${edition && multi ? "" : bloc("nm-studio", studio, "Studio project", "Claude develops a project of any kind: plan, milestones, code, tests.", edition)}
-        ${edition && multi ? "" : bloc("nm-gestion", gestion, "Server management", "Claude installs, configures and links your servers, and deploys the project there when there is one.", false)}
         ${edition && !multi ? "" : bloc("nm-multi", multi, "Multi-project", "Several linked projects, each with its own repository and its own lead, under one principal lead.", edition)}
+        ${edition && multi ? "" : bloc("nm-gestion", gestion, "Server management", "Claude installs, configures and links your servers, and deploys the project there when there is one.", false)}
       </div>
       ${multi ? formGroupe(f.groupe, { edition, distant, projets, mdv }) : ""}
       <div class="nm-colonnes">
@@ -8780,7 +8831,8 @@ function lireFormMission() {
   if (f.multi) {
     const g = f.groupe; f.texte = val("nm-texte") ?? f.texte;
     Object.assign(g, { nom: val("nm-gp-groupe") ?? g.nom, dossier: (val("nm-gp-dossier") ?? g.dossier).trim(), chefs: Number(val("nm-gp-chefs") ?? g.chefs), autonome: (z.querySelector("[name=nm-gp-autonome]:checked") || {}).value === "1" });
-    z.querySelectorAll("[data-gp]").forEach((i) => { const p = g.projets[i.closest("[data-gp-ligne]").dataset.gpLigne]; if (p) p[i.dataset.gp] = i.type === "checkbox" ? !i.checked : i.value; });
+    z.querySelectorAll("[data-gp]").forEach((i) => { const p = g.projets[i.closest("[data-gp-ligne]").dataset.gpLigne]; if (p) p[i.dataset.gp] = i.value; });
+    z.querySelectorAll("[data-gp-depot]").forEach((x) => { const p = g.projets[x.closest("[data-gp-ligne]").dataset.gpLigne]; if (p) p.depot = depotLigneGroupe(x); });
     return f;
   }
   const studio = $("#nm-studio") ? $("#nm-studio").checked : !f.sans_projet, gestion = $("#nm-gestion") ? $("#nm-gestion").checked : !!f.gestion;
@@ -8833,13 +8885,14 @@ document.addEventListener("change", (ev) => {
     f.multi = i.id === "nm-multi"; f.sans_projet = f.multi ? f.sans_projet : i.id !== "nm-studio"; f.gestion = !f.multi && i.id === "nm-gestion";
     $("#nm-form").remove(); rendrePage();
   } else if (i.id === "nm-gp-propre") { // a project's own settings start from the common ones
-    const g = f.groupe, p = g.projets[g.onglet]; Object.assign(p, i.checked ? { modes: { ...(g.modes || {}) }, reglages: { ...g.reglages } } : { modes: null, reglages: {} }); rendrePage();
-  } else if (i.id === "nm-multi" || i.dataset.gp === "github" || i.dataset.gp === "nom") rendrePage();
+    const g = f.groupe, p = g.projets[g.onglet]; Object.assign(p, i.checked ? { modes: { ...(g.modes || {}) }, reglages: { ...g.reglages }, sans_pousse: g.sans_pousse, atelier: g.atelier } : { modes: null, reglages: {}, sans_pousse: false, atelier: false }); rendrePage();
+  } else if (i.dataset.gp === "github") { const l = i.closest("[data-gp-ligne]"); l.querySelector("[data-gp-depot]")?.remove(); f.groupe.projets[l.dataset.gpLigne].depot = i.value === "creer" ? depotVoisinGroupe(f.groupe.projets) : ""; rendrePage(); }
+  else if (i.id === "nm-multi" || i.dataset.gp === "nom") rendrePage();
   else if (i.id === "nm-studio" || i.id === "nm-gestion" || i.name === "nm-srv" || i.id.startsWith("nm-role-") || i.id === "nm-nom") rendrePage();
   else if (i.name === "nm-gh") { Object.assign(f, { github: i.value === "existant" ? "lier" : i.value, depot: "" }); rendrePage(); } // the connection's notice only with a repository chosen
-  else if (i.id === "nm-gh-auto") f.sans_pousse = !i.checked;
-  else if (i.id === "nm-gh-atelier") f.atelier = i.checked;
-  else if (i.id === "nm-gh-nom" || i.id === "nm-gh-depot") Object.assign(f, i.id === "nm-gh-depot" ? { github: "lier", depot: depotSaisi(i.value) || i.value.trim() } : { github: "creer", depot: i.value.trim() ? nomDepot(i.value) : "" });
+  else if (i.id === "nm-gh-auto") cibleReglagesNm().sans_pousse = !i.checked; // the project's, or the group's
+  else if (i.id === "nm-gh-atelier") cibleReglagesNm().atelier = i.checked;
+  else if (["nm-gh-nom", "nm-gh-proprio", "nm-gh-depot"].includes(i.id)) Object.assign(f, i.id === "nm-gh-depot" ? { github: "lier", depot: depotSaisi(i.value) || i.value.trim() } : { github: "creer", depot: joindreDepot($("#nm-gh-proprio").value, $("#nm-gh-nom").value) });
   else if (i.closest(".nm-reglages")) { const c = cibleReglagesNm(); c.reglages = { ...c.reglages, [i.id.slice(3)]: i.value }; }
 });
 document.addEventListener("focusout", (ev) => { // the goal written first: the new project's name proposed from it
@@ -8905,13 +8958,15 @@ function formGroupe(g, { edition, distant, projets, mdv }) {
         <button type="button" class="btn btn-petit" data-gp-retirer="${i}" aria-label="${h(t("Remove {0}", [nomDe(p, i)]))}">×</button></div>
       ${deja ? "" : `<div class="nm-gp-tete"><select id="nm-gp-gh-${i}" class="croit" data-gp="github" aria-label="${h(t("GitHub repository of {0}", [nomDe(p, i)]))}">${choixDepotGroupe(p.github)}</select>
         <button type="button" class="btn btn-petit" data-gp-reglages="${i}">${t("Settings")}</button></div>`}
-      ${!deja && p.github === "lier" ? `<input type="text" id="nm-gp-depot-${i}" data-gp="depot" value="${h(p.depot)}" autocomplete="off" spellcheck="false" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" aria-label="${h(t("GitHub repository of {0}", [nomDe(p, i)]))}">` : ""}
+      ${deja ? "" : champsDepotGroupe(`nm-gp-depot-${i}`, p, nomDe(p, i))}
       <textarea id="nm-gp-role-${i}" data-gp="role" rows="2" maxlength="500" placeholder="${h(t("What this project holds, in one or two sentences"))}" aria-label="${h(t("What {0} holds", [nomDe(p, i)]))}">${h(p.role)}</textarea>
       ${deja ? `<p class="muet petit m0">${t("One of your projects: Claude reads its code first, and adapts the others to what it really does.")}</p>` : ""}</li>`; };
   const neufs = g.projets.map((p, i) => [p, i]).filter(([p]) => !existant(p.nom));
   if (g.onglet !== "" && !neufs.some(([, i]) => i === g.onglet)) g.onglet = "";
   const p = g.onglet === "" ? null : g.projets[g.onglet];
-  const reglages = `<div id="nm-mode">${blocMode(mdv, true)}</div><div class="nm-reglages">${lignesReglagesProjet()}</div>`;
+  const cible = p && p.modes ? p : g;
+  const reglages = `<fieldset class="m0"><legend>${t("GitHub repository")}</legend>${caseAuto('id="nm-gh-auto"', !cible.sans_pousse)}${caseAtelier('id="nm-gh-atelier"', !!cible.atelier)}</fieldset>
+    <div id="nm-mode">${blocMode(mdv, true)}</div><div class="nm-reglages">${lignesReglagesProjet()}</div>`;
   const onglet = (i, nom) => `<button type="button" class="filtre${g.onglet === i ? " actif" : ""}" data-gp-onglet="${i}" aria-pressed="${g.onglet === i}">${h(nom)}</button>`;
   return `<div class="nm-colonnes"><section class="nm-col nm-bloc" aria-labelledby="nm-t-multi"><h3 class="m0" id="nm-t-multi">${t("The group and its projects")}</h3>
       <div class="champ"><label for="nm-gp-groupe">${t("Name of the group")}</label><input type="text" id="nm-gp-groupe" value="${h(g.nom)}" maxlength="60" autocomplete="off" spellcheck="false"></div>
@@ -8919,31 +8974,36 @@ function formGroupe(g, { edition, distant, projets, mdv }) {
         <datalist id="nm-projets">${projets.map((n) => `<option value="${h(n)}">`).join("")}</datalist>
         <ol class="nm-gps">${g.projets.map(ligne).join("")}</ol>
         <div class="ligne m0"><button type="button" class="btn btn-petit" data-gp-ajouter${g.projets.length >= 8 ? " disabled" : ""}>+ ${t("Add a project")}</button></div>
-        ${g.projets.some((p) => p.github) && !connecte ? `<p class="attention petit m0" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}</div>
+        ${g.projets.some((p) => p.github === "creer") ? aideProprioGH() : ""}${g.projets.some((p) => p.github) && !connecte ? `<p class="attention petit m0" data-avis-connexion>${t("To link a project, connect this computer to GitHub first, once (Settings › Integrations › GitHub).")} <button class="btn btn-petit" type="button" data-connexion-gh="connecter">${t("Connect to GitHub")}</button></p>` : ""}</div>
       <div class="champ"><label for="nm-gp-dossier">${t("Folder of the group (optional)")}</label><div class="ligne m0"><input type="text" id="nm-gp-dossier" class="croit" value="${h(g.dossier)}"${distant ? " readonly" : ""} aria-describedby="nm-gp-dossier-aide">${distant ? "" : `<button type="button" class="btn btn-petit" data-parcourir="nm-gp-dossier" data-titre="${h(t("Choose the group's folder"))}">${t("Choose…")}</button>`}</div>
         <p class="muet petit m0" id="nm-gp-dossier-aide">${t("One folder per project is created in it. By default, a folder with the group's name next to your other projects.")}</p></div>`}
     </section>
     <section class="nm-col nm-bloc" aria-labelledby="nm-t-gp-reglages"><h3 class="m0" id="nm-t-gp-reglages">${t("Settings")}</h3>
-      <div class="champ"><label for="nm-gp-chefs">${t("Project leads at work at the same time")}</label><select id="nm-gp-chefs" aria-describedby="nm-gp-chefs-aide">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === g.chefs ? " selected" : ""}>${n}</option>`).join("")}</select>
-        <p class="muet petit m0" id="nm-gp-chefs-aide">${t("Each one uses your quota: two finish sooner than one, and use it up faster.")}</p></div>
+      <div class="champ"><label for="nm-gp-chefs">${t("Project leads at work at the same time")}</label><select id="nm-gp-chefs" aria-describedby="nm-gp-chefs-aide">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === g.chefs ? " selected" : ""}>${n === 2 ? t("{0} (recommended)", [n]) : n}</option>`).join("")}</select>
+        <p class="muet petit m0" id="nm-gp-chefs-aide">${t("Every project always has its own lead: you do not need one here per project. This is how many work at the same moment, the others wait for their turn. With 5 projects, 2 is a good choice; more finish sooner, and use your quota up faster.")}</p></div>
       <fieldset class="m0"><legend>${t("A new project along the way")}</legend>
         ${[["0", "Ask me", "The principal lead proposes it, you accept it or not."], ["1", "Autonomous", "The principal lead creates it itself, in a private repository when the others have one."]].map(([x, nom, aide]) => `<label class="radio"><input type="radio" name="nm-gp-autonome" value="${x}"${(g.autonome ? "1" : "0") === x ? " checked" : ""}> <span><b>${t(nom)}</b><br><span class="muet petit">${t(aide)}</span></span></label>`).join("")}</fieldset>
       <div class="champ"><b>${t("Settings of the projects")}</b>
         <p class="muet petit m0">${t("What each new project starts with. Every one keeps its own Manage page, where you change them at any time.")}</p>
         ${edition || !neufs.length ? "" : `<div class="filtres-projets" role="group" aria-label="${h(t("Settings of the projects"))}">${onglet("", t("All projects"))}${neufs.map(([p, i]) => onglet(i, nomDe(p, i))).join("")}</div>`}
-        ${p ? `<label class="interrupteur m0"><input type="checkbox" id="nm-gp-propre"${p.modes ? " checked" : ""}><span>${h(t("{0} has its own settings", [nomDe(p, g.onglet)]))}</span></label>` : ""}
-        ${p && p.github ? `<label class="interrupteur m0" data-gp-ligne="${g.onglet}"><input type="checkbox" id="nm-gp-auto" data-gp="sans_pousse"${p.sans_pousse ? "" : " checked"}><span>${t("Push automatically after each milestone")}</span></label>` : ""}</div>
+        ${p ? `<label class="interrupteur m0"><input type="checkbox" id="nm-gp-propre"${p.modes ? " checked" : ""}><span>${h(t("{0} has its own settings", [nomDe(p, g.onglet)]))}</span></label>` : ""}</div>
       ${p && !p.modes ? "" : reglages}
     </section></div>`;
 }
+// a line's repository: where it is created and its name, or OWNER/NAME of an existing one
+const champsDepotGroupe = (id, p, nom) => p.github === "creer" ? `<div data-gp-depot>${champsDepotGH(id, p.depot, nomDepot(p.nom))}</div>`
+  : p.github === "lier" ? `<div class="nm-gp-tete" data-gp-depot><input type="text" id="${id}" value="${h(p.depot || "")}" autocomplete="off" spellcheck="false" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" aria-label="${h(t("GitHub repository of {0}", [nom]))}"></div>` : "";
+const depotLigneGroupe = (x) => { const s = x.querySelector("[data-gh-proprio]"), v = x.querySelector("input").value; return s ? joindreDepot(s.value, v) : v.trim(); };
+// a repository to create goes where the group's others do, until the owner says otherwise
+const depotVoisinGroupe = (l) => { const p = l.find((x) => x.github === "creer" && proprioDepot(x.depot)); return p ? proprioDepot(p.depot) + "/" : ""; };
 const choixDepotGroupe = (github) => [["", "No GitHub for now"], ["creer", "Create a private repository"], ["lier", "Use one of my repositories"]].map(([x, l]) => `<option value="${x}"${x === (github || "") ? " selected" : ""}>${h(t(l))}</option>`).join("");
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-gp-ajouter], [data-gp-retirer], [data-gp-onglet], [data-gp-reglages]"); if (!b || !nm.f) return;
   const g = lireFormMission().groupe, d = b.dataset, z = $("#nm-form");
   let cible = "";
-  if (d.gpAjouter !== undefined) { const der = g.projets[g.projets.length - 1]; g.projets.push(PROJET_VIDE(der ? (der.github === "lier" ? "creer" : der.github) : "")); cible = `#nm-gp-nom-${g.projets.length - 1}`; }
+  if (d.gpAjouter !== undefined) { const der = g.projets[g.projets.length - 1]; const github = der ? (der.github === "lier" ? "creer" : der.github) : ""; g.projets.push(PROJET_VIDE(github, github && depotVoisinGroupe(g.projets))); cible = `#nm-gp-nom-${g.projets.length - 1}`; }
   if (d.gpRetirer !== undefined) { g.projets.splice(Number(d.gpRetirer), 1); g.onglet = ""; z.querySelector(".nm-gps").remove(); cible = "[data-gp-ajouter]"; } // the lines left are not read under their old rank
-  if (d.gpOnglet !== undefined || d.gpReglages !== undefined) { const i = d.gpOnglet ?? d.gpReglages; $("#nm-gp-auto")?.closest("label").remove(); g.onglet = i === "" ? "" : Number(i); cible = `[data-gp-onglet="${i}"]`; }
+  if (d.gpOnglet !== undefined || d.gpReglages !== undefined) { const i = d.gpOnglet ?? d.gpReglages; g.onglet = i === "" ? "" : Number(i); cible = `[data-gp-onglet="${i}"]`; }
   await rendrePage();
   const c = $(cible); if (c) { c.focus(); if (d.gpReglages !== undefined) c.scrollIntoView({ block: "center" }); }
 });
@@ -8955,7 +9015,7 @@ async function lancerGroupeUI(f, err, b) {
   if (sansNom >= 0) return dire(t("Give each project a name."), "#nm-gp-nom-" + g.projets.indexOf(projets[sansNom]));
   const { onglet, ...groupe } = g;
   b.disabled = true; err.hidden = true;
-  const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, projets: projets.map(ligneGroupe) } };
+  const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, sans_pousse: !!groupe.sans_pousse, atelier: !!groupe.atelier, projets: projets.map(ligneGroupe) } };
   const r = await api(f.id ? "missions/" + encodeURIComponent(f.id) : "missions", "POST", { ...corps, ...(f.index !== undefined ? { index: f.index } : {}) }).catch((e) => { const d = e.data || {}; dire(d.args ? t(d.erreur_key, d.args.map((x) => t(x))) : e.message, "#nm-lancer"); return null; });
   b.disabled = false;
   if (!r) return;
@@ -8963,7 +9023,7 @@ async function lancerGroupeUI(f, err, b) {
   nm.f = null; location.hash = "#missions/" + encodeURIComponent(r.mission.id);
 }
 // what the owner sets of a project, as the server takes it
-const ligneGroupe = (p) => ({ nom: p.nom, role: p.role, dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
+const ligneGroupe = (p) => ({ nom: p.nom, role: p.role, dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
 
 const STATUTS_GROUPE = { ...STATUTS_MISSION, decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
 const STATUTS_MEMBRE = { a_creer: ["", "To create"], propose: ["attention", "Proposed by the principal lead"], en_cours: ["travaille", "In progress"], vous: ["attention", "Needs you"], attend: ["", "Waits for {0}"], attente: ["", "Its turn comes"], pause: ["", "Paused"], arretee: ["", "Pilot stopped"], terminee: ["entre_cycles", "Finished"], perdue: ["attention", "No longer in Studio"] };
@@ -9006,10 +9066,11 @@ function pageGroupe(m) {
   const g = m.groupe, id = h(m.id), [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], messages = [...(g.messages || [])].reverse(), questions = messages.filter((x) => x.a === "vous" && !x.reponse);
   const libres = projetsVisibles(etat.vue || {}).filter((p) => !p.groupe && !(g.delies || []).some((d) => d.nom === p.nom)).map((p) => p.nom), histo = [...(m.historique || [])].reverse().slice(0, 30);
   const contrat = g.contrat ? `<details class="bloc plus-options"${g.etat === "accord" ? " open" : ""}><summary>${t("Common contract: how the projects talk to each other")}${g.version > 1 ? ` <span class="muet">· ${h(t("version {0}", [g.version]))}</span>` : ""}</summary><div class="gp-texte">${mdChat(g.contrat, true)}</div></details>` : "";
+  if (g.etat === "accord") connexionConnueGH(); // where a repository can be created
   const accord = g.etat !== "accord" ? "" : `<form class="bloc" id="gp-accord"><h2>${t("The cut to accept")}</h2><div class="gp-texte">${mdChat(g.resume || "", true)}</div>
       <ol class="nm-gps">${g.projets.map((p, i) => { const deja = projetsVisibles(etat.vue || {}).some((x) => x.nom === p.nom);
         return `<li class="nm-gp" data-gp-ligne="${i}"><div class="nm-gp-tete"><b class="croit">${h(p.nom)}</b>${deja ? `<span class="muet petit">${t("one of your projects")}</span>` : `<select id="gp-gh-${i}" data-gp="github" aria-label="${h(t("GitHub repository of {0}", [p.nom]))}">${choixDepotGroupe(p.github)}</select>`}</div>
-        ${deja ? "" : `<input type="text" id="gp-depot-${i}" data-gp="depot" value="${h(p.depot || "")}"${p.github === "lier" ? "" : " hidden"} autocomplete="off" spellcheck="false" placeholder="${h(t("OWNER/NAME, e.g. octocat/my-site"))}" aria-label="${h(t("GitHub repository of {0}", [p.nom]))}">`}
+        ${deja ? "" : `<div data-gp-champs>${champsDepotGroupe(`gp-depot-${i}`, p, p.nom)}</div>`}
         <p class="m0">${h(p.role)}</p>${(p.depend || []).length ? `<p class="muet petit m0">${h(t("Needs: {0}", [p.depend.join(", ")]))}</p>` : ""}
         <details class="plus-options"><summary>${t("Its request")}</summary><div class="gp-texte petit">${mdChat(p.demande || "", true)}</div></details></li>`; }).join("")}</ol>
       <div class="ligne si-missions"><button type="submit" class="btn btn-primaire">${t("Accept and start")}</button></div>
@@ -9038,12 +9099,16 @@ function pageGroupe(m) {
   </div>`;
 }
 const faireGroupe = (id, corps) => action(api(`missions/${encodeURIComponent(id)}/groupe`, "POST", corps));
-document.addEventListener("change", (ev) => { const i = ev.target; if (i.dataset.gp === "github" && i.closest("#gp-accord")) $("#gp-depot-" + i.closest("[data-gp-ligne]").dataset.gpLigne).hidden = i.value !== "lier"; });
+document.addEventListener("change", (ev) => { const i = ev.target; if (i.dataset.gp !== "github" || !i.closest("#gp-accord")) return;
+  const li = i.closest("[data-gp-ligne]"), n = li.dataset.gpLigne, nom = etat.missionVue.mission.groupe.projets[n].nom, autre = [...document.querySelectorAll("#gp-accord [data-gh-proprio]")].map((s) => s.value).find(Boolean);
+  li.querySelector("[data-gp-champs]").innerHTML = champsDepotGroupe("gp-depot-" + n, { nom, github: i.value, depot: i.value === "creer" && autre ? autre + "/" : "" }, nom); });
 document.addEventListener("submit", async (ev) => {
   if (ev.target.id !== "gp-accord") return;
   ev.preventDefault();
   const z = ev.target, g = etat.missionVue.mission.groupe, b = z.querySelector("[type=submit]");
-  const projets = g.projets.map((p, i) => { const l = { ...p }; z.querySelectorAll(`[data-gp-ligne="${i}"] [data-gp]`).forEach((c) => { l[c.dataset.gp] = c.value; }); if (l.github !== "lier" && l.github !== p.github) l.depot = ""; return ligneGroupe(l); });
+  const projets = g.projets.map((p, i) => { const l = { ...p }, li = z.querySelector(`[data-gp-ligne="${i}"]`), s = li.querySelector("[data-gp=github]"), x = li.querySelector("[data-gp-depot]");
+    if (s) Object.assign(l, { github: s.value, depot: x ? depotLigneGroupe(x) : "" });
+    return ligneGroupe(l); });
   b.disabled = true;
   if (await faireGroupe(etat.missionId, { faire: "valider", projets })) rendrePage(); else b.disabled = false;
 });
@@ -11571,12 +11636,12 @@ async function suivrePage() {
   if (etat.page === "athanors" && ++mesa.tic % 2 === 0) await majMesAthanor();
   // after "Connect to GitHub": the window is the user's; the blocks follow until the connection is there
   if (etat.ghConnexionSuivi && Date.now() < etat.ghConnexionSuivi) {
-    const c = await majConnexionGH();
-    if (c && c.connecte) {
-      etat.ghConnexionSuivi = 0; toast(t("Connected to GitHub as {0}.", [c.login]), "ok");
+    const c = await majConnexionGH(), n = c && (c.comptes || []).find((x) => !(etat.ghAvant || []).includes(marqueCompteGH(x))); // a new account, or one connected again
+    if (n) {
+      etat.ghConnexionSuivi = 0; toast(t("Connected to GitHub as {0}.", [n.login]), "ok");
       if (etat.page === "projet") majGitHub();
       // the new project's page keeps what was typed: only its notices change
-      document.querySelectorAll("[data-avis-connexion]").forEach((x) => { x.className = "ok petit"; x.innerHTML = ic("ok") + " " + t("Connected as {0}", [h(c.login)]); });
+      document.querySelectorAll("[data-avis-connexion]").forEach((x) => { x.className = "ok petit"; x.innerHTML = ic("ok") + " " + t("Connected as {0}", [h(n.login)]); });
       const rj = $("#rj-rejoindre"); if (rj) rj.disabled = false;
     }
   }
@@ -11586,7 +11651,7 @@ async function suivrePage() {
   }
   if (etat.ghSignatureSuivi && Date.now() < etat.ghSignatureSuivi) {
     const c = await majConnexionGH();
-    if (c && c.signe) { etat.ghSignatureSuivi = 0; toast(t("The commits of the projects linked with this connection are now signed: GitHub marks them Verified."), "ok"); }
+    if (c && (c.comptes || []).some((x) => x.signe && x.login === etat.ghSignatureCompte)) { etat.ghSignatureSuivi = 0; toast(t("The commits of the projects linked with this connection are now signed: GitHub marks them Verified."), "ok"); }
   }
   if ((etat.page === "serveurs" || etat.page === "serveur") && ++etat.srvEtatTic % 3 === 0) await majEtatServeurs();
   if (etat.page === "serveur" && srv.tachesSig && !enSaisie() && ++etat.srvTic % 2 === 0) { // a task's states, live
