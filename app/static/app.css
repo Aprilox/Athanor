@@ -1271,6 +1271,9 @@ div.gh-champ { width: auto; }
 @keyframes chat-point { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
 /* GitHub block: the steps of a link, the state of a linked project */
+.version-gh { display: grid; gap: .5rem; margin: .75rem 0; }
+.bloc > .version-gh:only-child { margin: 0; }
+.versions-choix p { margin-top: .35rem; }
 .gh-etape { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
 .gh-etape:first-of-type { border-top: 0; }
 .gh-etape > b { font-size: 14px; }
