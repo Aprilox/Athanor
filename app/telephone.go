@@ -249,6 +249,23 @@ func (s *Serveur) notifierQuotaPlein(pv ProjetVue, vus map[string]string, premie
 	s.notifierAppareils(m)
 }
 
+// notifierVersion: a project's version came out on GitHub (outil_github_version.go), said once; one that waits for the
+// owner rings like the other requests (attenteVersion).
+func (s *Serveur) notifierVersion(pv ProjetVue, vus map[string]string, premier bool) {
+	cle := ""
+	if pv.version != nil && pv.version.Etat == "publiee" {
+		cle = pv.version.Sha + pv.version.Version
+	}
+	if cle == "" || vus[pv.Nom] == cle {
+		return
+	}
+	vus[pv.Nom] = cle
+	if premier {
+		return
+	}
+	s.notifierAppareils(MessagePush{Titre: s.textePush("version") + " " + pv.version.Version + " · " + pv.Nom, Texte: s.textePush("version_t"), URL: urlProjet(pv.Nom, "livraison"), Tag: "version-" + pv.Nom})
+}
+
 // CleApiTemporaire: an API key a project may use until a time (Unix), given from its page once confirmed.
 type CleApiTemporaire struct {
 	ID     string `json:"id"`

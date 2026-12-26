@@ -191,6 +191,16 @@ func TestVersionAutomatique(t *testing.T) {
 	if b.suivre("publiee"); b.releases["v1.0.0"]["prerelease"] != false || b.a(fichierVersionKO) {
 		t.Fatal("1.0.0 is a full release, and what failed before is closed")
 	}
+	// the pages keep every version that came out, the newest first, also while another one is prepared
+	b.pousser("en_cours", nil)
+	b.runs = `{"workflow_runs":[{"id":7,"name":"CI","status":"in_progress"}]}`
+	b.demander("1.1.0", "Next.")
+	b.suivre("ci")
+	var g SuiviGitHub
+	c, _ := os.ReadFile(filepath.Join(b.projet, ".athanor", "github.json"))
+	if json.Unmarshal(c, &g) != nil || g.Versions != "auto" || g.Version == nil || len(g.Version.Publiees) != 2 || g.Version.Publiees[0].Version != "1.0.0" || !strings.HasSuffix(g.Version.Publiees[1].URL, "/v0.1.0") {
+		t.Fatalf("%s", c)
+	}
 }
 
 // TestVersionDemandee: the owner publishes with the notes they corrected, or refuses; no credit, no access: they decide.

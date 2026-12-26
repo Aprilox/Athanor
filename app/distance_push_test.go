@@ -209,6 +209,11 @@ func TestDistancePush(t *testing.T) {
 	ecrireFichier(t, fichierConnexions(s.kitCourant().Racine), `{"liste":[{"id":"abo","type":"subscription","secret":"jeton-abo-0001","actif":true},{"id":"cle","type":"api","secret":"sk-ant-api-0001","actif":false}]}`, 0o600)
 	pv := ProjetVue{Nom: "demo", Dossier: t.TempDir(), Actif: true, Phase: "quota", Raison: &MessageMoteur{Cle: raisonToutesPleines}, Reprise: "2026-12-02 18:30"}
 	vus := map[string]string{}
+	sortie, dites := ProjetVue{Nom: "demo", version: &versionGH{Version: "1.0.0", Sha: "a", Etat: "publiee"}}, map[string]string{}
+	s.notifierVersion(sortie, dites, true) // published before Athanor opened: only learned
+	if dites["demo"] != "a1.0.0" {
+		t.Fatal("the version already out is not learned")
+	}
 	s.notifierQuotaPlein(pv, vus, true)  // already full at the first look
 	s.notifierQuotaPlein(pv, vus, false) // the same wait
 	pv.Reprise = "2026-12-02 19:30"

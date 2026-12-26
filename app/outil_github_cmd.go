@@ -315,14 +315,15 @@ type envoiGH struct {
 // pushes happen, read by the app wherever it runs): the link, the automatic push, the last commit GitHub
 // has and the last push tried.
 type SuiviGitHub struct {
-	Lie     bool       `json:"lie"`
-	Depot   string     `json:"depot,omitempty"`
-	Branche string     `json:"branche,omitempty"`
-	Auto    bool       `json:"auto"`
-	Equipe  bool       `json:"equipe,omitempty"` // Several computers: Start never waits for a request here
-	Envoye  *envoiGH   `json:"envoye,omitempty"`
-	Version *versionGH `json:"version,omitempty"` // the version under way, or the last one (outil_github_version.go)
-	Dernier *struct {
+	Lie      bool       `json:"lie"`
+	Depot    string     `json:"depot,omitempty"`
+	Branche  string     `json:"branche,omitempty"`
+	Auto     bool       `json:"auto"`
+	Equipe   bool       `json:"equipe,omitempty"` // Several computers: Start never waits for a request here
+	Envoye   *envoiGH   `json:"envoye,omitempty"`
+	Versions string     `json:"versions,omitempty"` // its releases: "" none, ask, auto
+	Version  *versionGH `json:"version,omitempty"`  // the version under way, or the last one (outil_github_version.go)
+	Dernier  *struct {
 		Quand    string   `json:"quand"`
 		Resultat string   `json:"resultat"`
 		Modele   string   `json:"modele"`
@@ -340,7 +341,7 @@ func publierSuiviGH(projet string) {
 	d := dossierGH(projet)
 	var v SuiviGitHub
 	if r, lie := lireReglagesGH(d); lie {
-		v = SuiviGitHub{Lie: true, Depot: r.Depot, Branche: firstNonEmpty(r.Branche, "main"), Auto: r.Auto, Equipe: r.Equipe}
+		v = SuiviGitHub{Lie: true, Depot: r.Depot, Branche: firstNonEmpty(r.Branche, "main"), Auto: r.Auto, Equipe: r.Equipe, Versions: r.Versions}
 		if b, err := os.ReadFile(d + "/envoye.json"); err == nil {
 			var e envoiGH
 			if json.Unmarshal(b, &e) == nil && e.Commit != "" {

@@ -802,7 +802,9 @@ function ligneGitHubSuivi(g, local) {
   else if (local && !echec) txt += ` <span class="petit">· ${t("the local one is not pushed yet")}</span>`;
   if (!g.auto) txt += ` <span class="petit">· ${t("automatic push off")}</span>`;
   const msg = echec ? `<div class="quota petit">${h(t(d.modele || "", d.args || []))}</div>` : "";
-  return `<dt>${t("Last commit on GitHub")}</dt><dd class="muet">${txt}${msg}</dd>`;
+  const der = ((g.version || {}).publiees || [])[0]; // the last version out, with its link
+  const ver = der ? `<dt>${t("Last version")}</dt><dd class="muet"><a href="#" data-lien="${h(der.url)}">${h(der.version)}</a> <span class="petit">· ${h(heureMaj(der.le))}</span></dd>` : "";
+  return `<dt>${t("Last commit on GitHub")}</dt><dd class="muet">${txt}${msg}</dd>${ver}`;
 }
 
 function heureMaj(iso) {
@@ -4319,6 +4321,14 @@ const caseAuto = (attribut, coche) => `<label class="interrupteur"><input type="
 // a project's versions on GitHub (5.1.0, outil_github_version.go): none, published by the owner, or on their own
 const caseVersions = (attribut, v) => `<div class="champ versions-choix"><label>${t("GitHub releases")} <select ${attribut} aria-label="${h(t("GitHub releases"))}">${[["", "Never"], ["ask", "Ask me before publishing"], ["auto", "Publish on its own"]].map(([x, nom]) => `<option value="${x}"${(v || "") === x ? " selected" : ""}>${h(t(nom))}</option>`).join("")}</select></label>
     <p class="muet petit m0">${t("A version comes out when a stage ends, at each delivery and for the corrections made after one, never at each milestone. The pilot writes its number and its notes; Athanor publishes the whole repository once GitHub's checks pass. Never: the pilot makes no version at all.")}</p></div>`;
+const signatureVersion = (g) => { const v = (g || {}).version || {}; return JSON.stringify([(g || {}).versions, v.version, v.etat, v.raison, v.accord, (v.publiees || []).length]); };
+// the versions already on GitHub, the newest first, each with its link, and the page that holds them all
+function listeVersions(v, depot, auto) {
+  const l = (v && v.publiees) || [], url = "https://github.com/" + encodeURI(depot || "") + "/releases";
+  if (!depot || !l.length && !auto && !(v && v.derniere)) return "";
+  return `<ul class="versions-liste">${l.map((x, i) => `<li><span class="ok">${ic("ok")}</span> <b>${h(t("Version {0}", [x.version]))}</b>${i ? "" : ` <span class="badge ok">${t("latest")}</span>`} <span class="muet petit">${h(heureMaj(x.le))}</span> <a href="#" data-lien="${h(x.url)}">${t("See on GitHub")}</a></li>`).join("")}</ul>
+    ${l.length || v && v.derniere ? "" : `<p class="muet petit m0">${t("No version published yet.")}</p>`}<p class="petit m0"><a href="#" data-lien="${h(url)}">${t("All the versions on GitHub")}</a></p>`;
+}
 // the version under way, or the last one: its state and, when it waits for the owner, the buttons
 function ligneVersion(v, distant) {
   if (!v || !v.version || v.etat === "refusee" && !v.derniere) return "";
@@ -5803,8 +5813,10 @@ pages.livraison = async () => {
   const d = suivreDonnees(chemin, await api(chemin));
   etat.livraisonDonnees = d;
   const l = d.livraisons || [], x = d.detail;
-  const version = ligneVersion(((etat.vue || {}).github || {}).version, !!(etat.vue || {}).distant);
-  if (!x) return `<div class="bloc"><h2>${t("Delivery")}</h2>${version}<div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
+  etat.versionSig = signatureVersion((etat.vue || {}).github);
+  const gv = (etat.vue || {}).github || {}, sorties = listeVersions(gv.version, gv.depot, gv.versions), enVue = gv.version && gv.version.etat === "publiee" && (gv.version.publiees || []).length;
+  const version = sorties ? `<div class="versions-gh"><h2 class="m0">${t("Versions on GitHub")}</h2>${enVue ? "" : ligneVersion(gv.version, !!(etat.vue || {}).distant)}${sorties}</div>` : "";
+  if (!x) return `${version ? `<div class="bloc">${version}</div>` : ""}<div class="bloc"><h2>${t("Delivery")}</h2><div class="vide">${t("No delivery yet. When the pilot has finished the request, its final report shows here: what was built, how to launch and test it, and each later delivery.")}</div></div>`;
   const s = x.sections || {}, distant = !!(etat.vue || {}).distant;
   const alertes = (x.alertes || []).filter((a) => a.niveau !== "note"), carte = carteAlertes(x.alertes);
   const avecAlerte = (texte) => String(texte || "").split("\n").some((l) => { const n = carte.get(l.trim()); return n && n !== "note"; });
@@ -11852,7 +11864,10 @@ async function rafraichir(sansHub) {
     if (etat.coupe) { etat.coupe = false; $("#coupure").hidden = true; rendrePage(); chargerMenu(); } // Athanor answers again: the page resumes by itself
     if (v.erreur_key === "Not paired") return afficherNonAppaire();
     if (etat.projet !== demande) return; // another project chosen meanwhile: this answer is stale, the choice refreshes again
+    const avantVersion = etat.vue && etat.vue.projet && v.projet && etat.vue.projet.nom === v.projet.nom ? ((etat.vue.github || {}).version || {}).publiees : null;
     etat.vue = v;
+    const sortie = (((v.github || {}).version || {}).publiees || [])[0]; // a version that has just come out, said wherever the page is
+    if (avantVersion && sortie && (avantVersion[0] || {}).version !== sortie.version) toast(t("Version {0} is published.", [sortie.version]), "ok");
     majAppairages(v); // a pairing waiting for the owner's Allow (the window only)
     document.body.classList.toggle("distant", !!v.distant);
     for (const n of ["assistant", "missions"]) document.body.classList.toggle("peut-" + n, !!(v.permis_distance || {})[n]);
@@ -11875,6 +11890,7 @@ async function rafraichir(sansHub) {
     annoncerFins(v);
     if (!v.verrouille) {
       if (etat.page === "journal") lireJournal();
+      if (etat.page === "livraison" && signatureVersion(v.github) !== etat.versionSig && !String(window.getSelection() || "")) rendrePage();
       // the Team page follows live, except while text is selected in it (a brief, a report)
       if (!String(window.getSelection() || "") && ((etat.page === "equipe" && !etat.agForm) || (etat.page === "suivi" && !enSaisie()))) rendrePage();
       if (["missions", "mission"].includes(etat.page) && !String(window.getSelection() || "")) suivreMissions();

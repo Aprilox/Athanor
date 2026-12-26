@@ -43,13 +43,29 @@ type versionGH struct {
 	Etat string `json:"etat"`
 	// attente and arret, why the owner is asked: "" (the project's setting), credit (GitHub started nothing: no Actions
 	// credit left), acces (this computer cannot write there), echecs
-	Raison   string `json:"raison,omitempty"`
-	Le       string `json:"le"`
-	URL      string `json:"url,omitempty"`
-	Echecs   int    `json:"echecs,omitempty"`   // in a row
-	Accord   bool   `json:"accord,omitempty"`   // the owner said yes to this one
-	CI       ciGH   `json:"ci"`                 // its commit's, then its tag's
-	Derniere string `json:"derniere,omitempty"` // the last one published
+	Raison   string           `json:"raison,omitempty"`
+	Le       string           `json:"le"`
+	URL      string           `json:"url,omitempty"`
+	Echecs   int              `json:"echecs,omitempty"`   // in a row
+	Accord   bool             `json:"accord,omitempty"`   // the owner said yes to this one
+	CI       ciGH             `json:"ci"`                 // its commit's, then its tag's
+	Derniere string           `json:"derniere,omitempty"` // the last one published
+	Publiees []versionPubliee `json:"publiees,omitempty"` // those published here, the newest first (maxVersionsGardees)
+}
+
+type versionPubliee struct {
+	Version string `json:"version"`
+	URL     string `json:"url"`
+	Le      string `json:"le"`
+}
+
+const maxVersionsGardees = 50
+
+// noterPubliee: the version is out, first in the list the pages show.
+func (v *versionGH) noterPubliee(url string) {
+	v.Derniere = v.Version
+	v.Publiees = append([]versionPubliee{{v.Version, url, time.Now().Format(time.RFC3339)}}, v.Publiees...)
+	v.Publiees = v.Publiees[:min(len(v.Publiees), maxVersionsGardees)]
 }
 
 var (
@@ -233,7 +249,8 @@ func creerReleaseGH(projet string, v *versionGH, jeton string) {
 		}
 		url = r.URL
 	}
-	v.Etat, v.Raison, v.URL, v.Echecs, v.Derniere, v.Le = "publiee", "", url, 0, v.Version, time.Now().Format(time.RFC3339)
+	v.Etat, v.Raison, v.URL, v.Echecs, v.Le = "publiee", "", url, 0, time.Now().Format(time.RFC3339)
+	v.noterPubliee(url)
 	v.CI.Echecs = nil
 	_ = fichierAtelier(projet, fichierVersionKO, true, nil)
 	_ = fichierAtelier(projet, fichierVersionDu, true, nil)
@@ -316,9 +333,12 @@ func prendreVersion(projet, d string, r reglagesGH, v versionGH) (versionGH, boo
 	if err != nil || errSha != nil || !ok || c.Sha != strings.TrimSpace(sha) || c.Depot != r.Depot {
 		return v, false // not pushed yet: taken once it is
 	}
-	n := versionGH{Sha: c.Sha, Le: time.Now().Format(time.RFC3339), Derniere: v.Derniere, Etat: "ci", CI: ciGH{Sha: c.Sha, Depot: c.Depot, Pousse: c.Pousse, Etat: c.Etat}}
+	n := versionGH{Sha: c.Sha, Le: time.Now().Format(time.RFC3339), Derniere: v.Derniere, Publiees: v.Publiees, Etat: "ci", CI: ciGH{Sha: c.Sha, Depot: c.Depot, Pousse: c.Pousse, Etat: c.Etat}}
 	if v.Etat == "echec" {
 		n.Echecs = v.Echecs
+	}
+	if len(n.Publiees) == 0 && v.Etat == "publiee" { // published before the list was kept
+		n.Publiees = []versionPubliee{{v.Version, v.URL, v.Le}}
 	}
 	n.Version, n.Notes, err = lireDemandeVersion(string(b))
 	_ = fichierAtelier(projet, fichierVersion, true, nil)
@@ -393,8 +413,8 @@ func suivreVersionGH(projet string) (versionGH, bool) {
 		} else if v.CI.Etat == "acces" { // the owner's: its tag stays, publishing again goes on from there
 			v.Etat, v.Raison, v.Accord = "attente", "acces", false
 		} else if v.CI.Etat == "echec" || v.CI.Etat == "refus" {
-			if _, _, code := releaseGH(v.CI.Depot, v.Tag, jeton); code == 200 {
-				v.Derniere = v.Version // people may have it already: the next one corrects it
+			if url, _, code := releaseGH(v.CI.Depot, v.Tag, jeton); code == 200 {
+				v.noterPubliee(url) // people may have it already: the next one corrects it
 				echouerVersion(projet, &v, "Its release is public, but a workflow of its tag failed: it is never replaced. Correct it and prepare the next number.")
 			} else if code == 404 {
 				appelerAPIGH("DELETE", "/repos/"+v.CI.Depot+"/git/refs/tags/"+v.Tag, jeton, nil)
