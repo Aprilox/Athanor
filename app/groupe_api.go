@@ -377,6 +377,7 @@ type MembreGroupeVue struct {
 	// stopped at a limit of the owner's (arreterSurLimite), its figures
 	Limite   string         `json:"limite,omitempty"`
 	Pourquoi *MessageMoteur `json:"pourquoi,omitempty"`
+	Finit    bool           `json:"finit,omitempty"` // it stops at the end of its milestone
 }
 
 // vueGroupe: v completed with the group's state and its projects read now. The whole texts stay out of the list the
@@ -399,6 +400,7 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 				b.Statut = "vous"
 			case x.actif:
 				b.Statut, b.Avance.Actuel = "en_cours", "travaille"
+				b.Finit = relais[p.Nom].Arret == "jalon"
 				actifs++
 			case x.livre && !x.reste:
 				b.Statut = "terminee"
@@ -421,6 +423,11 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 		v.Membres = append(v.Membres, b)
 	}
 	switch {
+	case g.Arret == "jalon":
+		v.Statut = "arretee"
+		if actifs > 0 {
+			v.Statut = "arret_jalon"
+		}
 	case g.Arret != "":
 		v.Statut = map[string]string{"pause": "pause", "arreter": "arretee"}[g.Arret]
 	case g.Etat == "decoupage" || g.Etat == "accord" || g.Etat == "essai":

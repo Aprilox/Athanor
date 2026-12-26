@@ -1399,21 +1399,23 @@ async function arreterMaintenant(b, chemin) {
   try { await action(api(chemin, "POST")); } finally { if (nom) delete etat.arret[nom]; }
   rafraichir();
 }
+const TEXTES_ARRET = {
+  jalon: "Finish the current milestone: Claude completes it and saves it, then the pilot stops. Nothing is lost. A deployment set after each milestone still puts this milestone online.",
+  pause: "Put on pause: the pilot stops now and the project's deployment waits. Its server tasks stay and change nothing until Start.",
+  immediat: "Stop immediately: the current cycle is cut off and the server tasks of the project's deployment are cancelled. Start does again what was not saved." };
+// a stop at the end of the cycle is already asked: true to cut it off now
+const couperMaintenant = async () => await choisir(t("The current cycle is cut off: what Claude has not saved yet is lost, and will be done again at the next start.\n\nA stop at the end of this cycle is already asked: waiting for it loses nothing."), [
+  { id: "", texte: t("Wait for the end of the cycle"), primaire: true }, { id: "maintenant", texte: t("Stop now"), danger: true }],
+  { titre: t("Stop the pilot now?"), large: true }) === "maintenant";
 async function arreterPilote(b) {
   if (arretEnCours(etat.vue || {})) return;
   if ((etat.vue || {}).arret_demande) {
-    const c = await choisir(t("The current cycle is cut off: what Claude has not saved yet is lost, and will be done again at the next start.\n\nA stop at the end of this cycle is already asked: waiting for it loses nothing."), [
-      { id: "", texte: t("Wait for the end of the cycle"), primaire: true }, { id: "maintenant", texte: t("Stop now"), danger: true }],
-      { titre: t("Stop the pilot now?"), large: true });
-    if (c === "maintenant") await arreterMaintenant(b, "pilote/arreter");
+    if (await couperMaintenant()) await arreterMaintenant(b, "pilote/arreter");
     return;
   }
   if (!(await arretDuSeul((etat.vue || {}).projet))) return rafraichir();
   // M298: three ways, as the request asks: the pause keeps the server tasks of the project's deployment, a stop cancels them
-  const c = await choisirArret(t("Stop the pilot?"), ["jalon", "pause", "immediat"], {
-    jalon: "Finish the current milestone: Claude completes it and saves it, then the pilot stops. Nothing is lost. A deployment set after each milestone still puts this milestone online.",
-    pause: "Put on pause: the pilot stops now and the project's deployment waits. Its server tasks stay and change nothing until Start.",
-    immediat: "Stop immediately: the current cycle is cut off and the server tasks of the project's deployment are cancelled. Start does again what was not saved." });
+  const c = await choisirArret(t("Stop the pilot?"), ["jalon", "pause", "immediat"], TEXTES_ARRET);
   if (c === "immediat" || c === "pause") await arreterMaintenant(b, c === "pause" ? "pilote/pause" : "pilote/arreter");
   if (c === "jalon") return arreterApresCycle(b);
 }
@@ -1425,15 +1427,59 @@ async function arretDuSeul(p) {
   const c = await choisir([t("“{0}” is linked to {1}, in the group “{2}”.", [p.nom, l(g.autres), g.nom]), g.besoins.length ? t("Needs it: {0}.", [l(g.besoins)]) : "",
     t("Stopped alone, the others go on with what does not depend on it, and wait for it when nothing else is left.")].filter(Boolean).join(" "), [
     { id: "", texte: t("Cancel") }, { id: "seul", texte: t("Stop {0} only", [p.nom]), primaire: true }, { id: "groupe", texte: t("Stop the whole group"), danger: true }], { titre: t("Stop a linked project"), large: true });
-  if (c === "groupe") await action(api(`missions/${encodeURIComponent(g.mission)}/arreter`, "POST"));
+  if (c === "groupe") await arreterGroupe(g.mission);
   return c === "seul";
 }
 // M251: the ways to stop offered (jalon, pause, immediat), each said in one paragraph; the choice, or null
 const LIBELLES_ARRET = { jalon: "Finish the current milestone", pause: "Put on pause", immediat: "Stop immediately" }; // M258: the request's words
-function choisirArret(titre, modes, textes) {
+function choisirArret(titre, modes, textes, libelles = LIBELLES_ARRET) {
   return choisir(modes.map((x) => t(textes[x])).join("\n\n"), [{ id: "", texte: t("Cancel") },
-    ...modes.map((x) => ({ id: x, texte: t(LIBELLES_ARRET[x]), primaire: x === "jalon", danger: x === "immediat" }))], { titre, large: true });
+    ...modes.map((x) => ({ id: x, texte: t(libelles[x]), primaire: x === "jalon", danger: x === "immediat" }))], { titre, large: true });
 }
+// The whole group stopped, in one of the same three ways (tenirGroupe), or started; from Projects, Missions and a
+// linked project's own Stop. true once done.
+const LIBELLES_ARRET_GROUPE = { ...LIBELLES_ARRET, jalon: "Finish the current milestones" };
+async function arreterGroupe(id) {
+  const c = await choisirArret(t("Stop the whole group?"), ["jalon", "pause", "immediat"], {
+    jalon: "Finish the current milestones: each project completes its milestone and saves it, then stops. Nothing is lost.",
+    pause: "Put on pause: every project stops now and the deployments wait. The server tasks stay and change nothing until Start.",
+    immediat: "Stop immediately: the cycles under way are cut off and the server tasks of the deployments are cancelled. Start does again what was not saved." }, LIBELLES_ARRET_GROUPE);
+  return !!c && !!(await action(api(`missions/${encodeURIComponent(id)}/${{ jalon: "jalon", pause: "pause", immediat: "arreter" }[c]}`, "POST")));
+}
+// the group's buttons: arret, how it is held ("" when it goes on); finit, some of its projects still finish their milestone
+function boutonsGroupe(id, arret, finit) {
+  const b = (quoi, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-tenir-groupe="${quoi}" data-groupe-id="${h(id)}">${t(lib)}</button>`;
+  return finit ? b("reprendre", "Cancel the stop") + b("arreter", "Stop now", " btn-danger") : arret ? b("reprendre", "Start the group", " btn-primaire") : b("choisir", "Stop the group");
+}
+// one project's own buttons, away from its page. x: actif, finit, arrete (only Start gets it going again)
+function boutonsPilote(nom, x) {
+  const b = (quoi, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-pilote="${quoi}" data-pilote-projet="${h(nom)}">${t(lib)}</button>`;
+  return x.finit ? b("annuler-arret", "Cancel the stop") + b("couper", "Stop now", " btn-danger") : x.actif ? b("choisir", "Stop") : x.arrete ? b("demarrer", "Start", " btn-primaire") : "";
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-tenir-groupe], [data-pilote]"); if (!b || b.disabled) return;
+  const { tenirGroupe: groupe, groupeId, pilote, piloteProjet: nom } = b.dataset;
+  const attendre = () => { const l = [...b.parentElement.querySelectorAll("[data-tenir-groupe], [data-pilote]")]; l.forEach((x) => { x.disabled = true; }); };
+  if (groupe) {
+    if (groupe === "choisir") { if (!(await arreterGroupe(groupeId))) return; }
+    else {
+      if (groupe === "arreter" && !(await couperMaintenant())) return;
+      attendre(); await action(api(`missions/${encodeURIComponent(groupeId)}/${groupe}`, "POST"));
+    }
+  } else if (pilote === "demarrer") { attendre(); await demarrer(null, nom); }
+  else {
+    const g = (((etat.vue || {}).projets || []).find((p) => p.nom === nom) || {}).groupe;
+    let ordre = pilote;
+    if (pilote === "couper") { if (!(await couperMaintenant())) return; ordre = "arreter"; }
+    if (pilote === "choisir") {
+      const c = await choisirArret(t("Stop “{0}”?", [nom]) + (g && g.besoins.length ? " " + t("Needs it: {0}.", [g.besoins.join(", ")]) : ""), ["jalon", "pause", "immediat"], TEXTES_ARRET);
+      if (!c) return;
+      ordre = { jalon: "arreter-apres-cycle", pause: "pause", immediat: "arreter" }[c];
+    }
+    attendre(); await action(api("pilote/" + ordre, "POST", undefined, nom));
+  }
+  await rafraichir(); rendrePage();
+});
 async function arreterApresCycle(b) {
   if (b) { b.disabled = true; b.textContent = t("Stop requested: end of cycle"); }
   await action(api("pilote/arreter-apres-cycle", "POST"));
@@ -2620,7 +2666,8 @@ function boutonsDistant(e) {
   const b = (ordre, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-pilote-distant="${h(ordre)}">${t(lib)}</button>`;
   return `<div class="ligne m0">${e.etat === "actif" ? b("arreter-apres-cycle", "Stop after cycle") + b("arreter", "Stop now", " btn-danger") : b("demarrer", "Start", " btn-primaire")}</div>`;
 }
-function ligneElement(e, modules) {
+// boutons (the Projects page): a Studio project's Stop and Start under its card, as a linked Athanor's project has
+function ligneElement(e, modules, boutons) {
   const m = modules.find((x) => x.id === e.module) || { id: e.module, nom: e.module };
   if (e.distant) {
     const [classe, libelle] = e.hors_ligne ? ["", "Offline"] : ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement, act = activiteElement(e);
@@ -2637,14 +2684,17 @@ function ligneElement(e, modules) {
   const cible = e.attente ? e.attente.page : e.lien;
   // a Dev project: the project is selected before its page opens (cliqueProjet), any other module: a plain link
   const lien = e.projet ? `href="${h(cible)}" data-projet="${h(e.projet)}" data-cible="${h(cible.replace(/^#/, ""))}"` : `href="${h(cible)}"`;
-  return `<a ${lien} class="bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.occupe ? " occupe" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}">
+  const tourne = e.groupe && !e.groupe.arret, attend = tourne && e.etat === "inactif" && !e.arret && !e.limite; // Athanor starts it when its turn comes
+  const pilote = !boutons || !e.projet || e.occupe || (e.groupe && e.groupe.arret) ? "" : boutonsPilote(e.projet, { actif: e.etat === "actif", finit: e.finit, arrete: e.etat === "inactif" && !attend }); // a held group: its own buttons only
+  const cadre = (cl, x) => pilote ? `<div class="${cl} avec-pilote"><a ${lien} class="cp-lien">${x}</a><div class="ligne m0">${pilote}</div></div>` : `<a ${lien} class="${cl}">${x}</a>`;
+  return cadre(`bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.occupe ? " occupe" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}`, `
     <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
     <div class="el-etat petit">${e.occupe ? marqueOccupe(e.occupe) : e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>`
       : e.raison ? ((r) => `<span class="el-raison muet" title="${h(r)}">${h(r)}</span>`)([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
-      : `<span class="muet">${t(TITRES_ARRET[e.arret] || libelle)}</span>`}</div>
+      : `<span class="muet">${e.finit ? t("Finishes its milestone, then stops") : e.limite ? titreLimite(e.limite) : t(TITRES_ARRET[e.arret] || (attend ? "Its turn comes" : libelle))}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${a.total ? texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan }) : ""}${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
-  </a>`;
+  `);
 }
 pages.global = async () => {
   const v = etat.vue; if (!v) return "";
@@ -2666,8 +2716,8 @@ pages.global = async () => {
 // the linked projects of a group side by side under its name, then the others
 function grilleParGroupe(liste, modules) {
   const seuls = liste.filter((e) => !e.groupe), lies = liste.filter((e) => e.groupe), groupes = [...new Set(lies.map((e) => e.groupe.mission))].map((id) => lies.filter((e) => e.groupe.mission === id));
-  const grille = (l) => `<div class="grille-projets">${l.map((e) => ligneElement(e, modules)).join("")}</div>`;
-  return groupes.map((l) => { const g = l[0].groupe; return `<section class="groupe-projets" aria-label="${h(g.nom)}"><div class="ligne m0">${ic("lien")}<h3 class="m0">${h(g.nom)}</h3><span class="muet petit">${h(t("{0} linked projects", [g.autres.length + 1]))}</span><span class="espace"></span><a class="btn btn-petit btn-fantome" href="#missions/${encodeURIComponent(g.mission)}">${t("Open the mission")}</a></div>${grille(l)}</section>`; }).join("")
+  const grille = (l) => `<div class="grille-projets">${l.map((e) => ligneElement(e, modules, true)).join("")}</div>`;
+  return groupes.map((l) => { const g = l[0].groupe, finit = g.arret === "jalon" && l.some((e) => e.etat === "actif"); return `<section class="groupe-projets" aria-label="${h(g.nom)}"><div class="ligne m0">${ic("lien")}<h3 class="m0">${h(g.nom)}</h3><span class="muet petit">${h(t("{0} linked projects", [g.autres.length + 1]))}</span>${g.arret ? `<span class="badge">${t(finit ? "Finishes its milestones, then stops" : g.arret === "pause" ? "Paused" : "Stopped")}</span>` : ""}<span class="espace"></span><span class="ligne m0 si-missions">${boutonsGroupe(g.mission, g.arret, finit)}</span><a class="btn btn-petit btn-fantome" href="#missions/${encodeURIComponent(g.mission)}">${t("Open the mission")}</a></div>${grille(l)}</section>`; }).join("")
     + (seuls.length ? grille(seuls) : "");
 }
 document.addEventListener("click", async (ev) => {
@@ -8659,7 +8709,7 @@ const MODES_MISSION = [["manuel", "Needs me", "Claude reads the server freely an
   ["auto", "Autonomous with the AI", "Claude works on the server without waiting for you; it still asks before a dangerous command (deleting, stopping, firewall…)."],
   ["ignorer", "Full autonomy", "No human action needed: Claude never asks you anything on the server, dangerous commands and putting it online included. For a server you can rebuild."]];
 const nomModeMission = (m) => t((MODES_MISSION.find(([x]) => x === m) || MODES_MISSION[0])[1]);
-const EVENEMENTS_MISSION = { lancee: "Launched", importee: "Imported", modifiee: "Changed", pause: "Paused", arretee: "Stopped", reprise: "Resumed", serveur_arrete: "Server work stopped", serveur_relance: "Server work launched again",
+const EVENEMENTS_MISSION = { lancee: "Launched", importee: "Imported", modifiee: "Changed", pause: "Paused", arretee: "Stopped", reprise: "Resumed", arret_jalon: "Stops after this milestone", serveur_arrete: "Server work stopped", serveur_relance: "Server work launched again",
   groupe_decoupe: "The cut of the projects is ready", groupe_projet: "Project created: {0}", groupe_decision: "The principal lead decided: {0}", groupe_essai: "{0} tries the projects together", groupe_essai_ok: "The projects work together",
   groupe_essai_ko: "The projects do not work together yet", groupe_lie: "{0} linked", groupe_delie: "{0} unlinked", planification: "Planning the milestones", jalons: "Milestones planned", jalon: "Milestone started", terminee: "Finished", attente: "Waiting for you", echec: "Failed", erreur: "Error" };
 // a servers mission's milestones (mission_serveurs.go), drawn like a project's
@@ -9068,13 +9118,13 @@ async function lancerGroupeUI(f, err, b, garder) { // garder: written, its cut n
 // what the owner sets of a project, as the server takes it
 const ligneGroupe = (p) => ({ nom: p.nom, voulu: p.voulu || "", dossier: p.dossier || "", github: p.github || "", depot: p.depot || "", sans_pousse: !!p.sans_pousse, atelier: !!p.atelier, modes: p.modes || null, reglages: p.modes ? p.reglages : {} });
 
-const STATUTS_GROUPE = { ...STATUTS_MISSION, decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
+const STATUTS_GROUPE = { ...STATUTS_MISSION, arret_jalon: ["", "Finishes its milestones, then stops"], decoupage: ["ok", "The projects are being cut"], accord: ["attention", "Waits for your accord"], essai: ["ok", "The projects are tried together"] };
 const STATUTS_MEMBRE = { a_creer: ["", "To create"], propose: ["attention", "Proposed by the principal lead"], en_cours: ["travaille", "In progress"], vous: ["attention", "Needs you"], attend: ["", "Waits for {0}"], attente: ["", "Its turn comes"], pause: ["", "Paused"], arretee: ["", "Pilot stopped"], terminee: ["entre_cycles", "Finished"], perdue: ["attention", "No longer in Studio"] };
 const quiGroupe = (x) => ({ chef: t("the principal lead"), vous: t("you"), tous: t("everyone"), athanor: "Athanor" })[x] || x;
 function membreGroupe(m, b, entier) {
   const [cl, lib] = STATUTS_MEMBRE[b.statut] || ["", b.statut], a = { fait: 0, ...b.avance }, ouvre = b.etat === "lie" && b.statut !== "perdue";
   const faire = (quoi, texte, plus = "") => `<button type="button" class="btn btn-petit${plus}" data-gp-faire="${quoi}" data-gp-projet="${h(b.nom)}">${t(texte)}</button>`;
-  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${b.etat === "lie" ? `<span class="si-missions">${faire("delier", "Unlink")}</span>` : ""}</div>
+  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(b.finit ? "Finishes its milestone, then stops" : lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${b.etat === "lie" ? `<span class="ligne m0 gp-boutons">${m.groupe.arret ? "" : boutonsPilote(b.nom, { actif: ["en_cours", "vous"].includes(b.statut), finit: b.finit, arrete: ["pause", "arretee"].includes(b.statut) })}<span class="si-missions">${faire("delier", "Unlink", " btn-fantome")}</span></span>` : ""}</div>
     ${a.total ? `<div class="mis-progres" role="progressbar" aria-label="${h(b.nom)}" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round(100 * a.fait / a.total)}%"></span></div>` : ""}
     ${b.statut === "attend" && b.raison ? `<p class="petit m0">${h(b.raison)}</p>` : a.titre || a.activite ? `<p class="muet petit m0">${h([a.titre, a.activite].filter(Boolean).join(" · "))}</p>` : ""}
     ${b.limite ? `<p class="attention petit m0">${h(titreLimite(b.limite) + ". " + texteMessage(b.pourquoi))} <a href="${LIMITES_ARRET[b.limite][1]}" data-projet="${h(b.nom)}" data-cible="${LIMITES_ARRET[b.limite][1].slice(1)}">${t("Change the limit")}</a></p>` : ""}
@@ -9098,7 +9148,7 @@ const directGroupe = (d) => !d ? "" : `<p class="muet petit m0">${h(t("Started {
 const coupeOuverte = (g) => ["decoupage", "accord"].includes(g.etat); // nothing is created yet: everything can still change
 const actionsGroupe = (m) => { const arrete = !!m.groupe.arret;
   if (m.groupe.etat === "decoupage" && !arrete) return `<div class="ligne m0 si-missions"><button type="button" class="btn btn-petit" data-mis-act="pause" data-puis-modifier>${t("Stop the cut and edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`;
-  return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : arrete ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t(m.groupe.etat === "decoupage" ? "Launch" : "Start the group")}</button>` : `<button type="button" class="btn btn-petit" data-mis-act="pause">${t("Pause the group")}</button><button type="button" class="btn btn-petit" data-mis-act="arreter">${t("Stop the group")}</button>`}
+  return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : m.groupe.etat === "decoupage" ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Launch")}</button>` : boutonsGroupe(m.id, m.groupe.arret, m.statut === "arret_jalon")}
     <button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
 function cadreGroupe(m) {
   const id = h(m.id), g = m.groupe, [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], lien = `#missions/${encodeURIComponent(m.id)}`, questions = g.messages || [];

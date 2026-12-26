@@ -622,20 +622,20 @@ func (s *Serveur) apiAgirMission(w http.ResponseWriter, r *http.Request) {
 	action, cle := r.PathValue("action"), ""
 	switch {
 	case m.Groupe != nil:
-		sorte, ok := map[string]string{"pause": "pause", "arreter": "arreter", "reprendre": ""}[action]
-		if !ok {
+		sorte, ok := map[string]string{"pause": "pause", "arreter": "arreter", "jalon": "jalon", "reprendre": ""}[action]
+		if !ok || sorte == "jalon" && (m.Groupe.Etat == "decoupage" || m.Groupe.Etat == "accord") {
 			s.erreur(w, http.StatusNotFound, "Unknown action")
 			return
 		}
 		err = s.tenirGroupe(m.ID, sorte)
-		cle = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "reprendre": "The group goes on."}[action]
+		cle = map[string]string{"pause": "The whole group is paused.", "arreter": "The whole group is stopped.", "jalon": "Each project finishes its milestone, then stops: nothing is lost.", "reprendre": "The group goes on."}[action]
 		if m.Groupe.Etat == "decoupage" {
 			cle = "The cut is stopped: nothing is created."
 			if sorte == "" {
 				cle = "The principal lead prepares the cut again."
 			}
 		}
-		action = map[string]string{"pause": "pause", "arreter": "arretee", "reprendre": "reprise"}[action]
+		action = map[string]string{"pause": "pause", "arreter": "arretee", "jalon": "arret_jalon", "reprendre": "reprise"}[action]
 	case m.Projet == "":
 		cle, action, err = s.agirTacheMission(&m, action)
 	case action == "pause" || action == "arreter":

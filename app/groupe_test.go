@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -998,5 +999,80 @@ func TestGroupeArretLimite(t *testing.T) {
 		if x.Nom == "Panel" && (x.Statut != "arretee" || x.Limite != "quota" || x.Pourquoi == nil) {
 			t.Errorf("the page does not say why: %+v", x)
 		}
+	}
+}
+
+// TestGroupeFinirJalon: the group stopped at the end of the milestones: the projects at work finish, nothing starts
+// meanwhile, and Start (or a stop withdrawn) sets everything going again.
+func TestGroupeFinirJalon(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	var demandes []string
+	var mu sync.Mutex
+	b.s.arretTest = func(p Projet) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		demandes = append(demandes, p.Nom)
+		return "", os.WriteFile(filepath.Join(p.Atelier(), "STOP"), nil, 0o644)
+	}
+	agir := func(quoi string) {
+		t.Helper()
+		if code, v := b.appel("POST", "/api/missions/"+id+"/"+quoi, nil); code != 200 {
+			t.Fatalf("%s: %d %v", quoi, code, v)
+		}
+	}
+	statut := func() (string, map[string]MembreGroupeVue) {
+		m, _ := lireMission(id)
+		var v VueMission
+		b.s.vueGroupe(m, &v, true)
+		l := map[string]MembreGroupeVue{}
+		for _, x := range v.Membres {
+			l[x.Nom] = x
+		}
+		return v.Statut, l
+	}
+	oublie := func() { // the grace after a start is over
+		groupesVol.Lock()
+		groupesVol.demarres = nil
+		groupesVol.Unlock()
+	}
+	oublie()
+	panel, daemon := b.projet("Panel"), b.projet("Daemon")
+	ecrireEssai(t, filepath.Join(panel.Atelier(), "pilot.pid"), strconv.Itoa(os.Getpid()))
+	_ = os.Remove(filepath.Join(daemon.Atelier(), "pilot.pid"))
+	if !panel.PiloteActif() || daemon.PiloteActif() {
+		t.Fatal("the bench: Panel at work, Daemon not")
+	}
+	agir("jalon")
+	st, l := statut()
+	if st != "arret_jalon" || !l["Panel"].Finit || l["Daemon"].Statut != "pause" || !slices.Equal(demandes, []string{"Panel"}) || len(b.arrets) != 0 {
+		t.Fatalf("finishing: %s %+v, asked %v, cut %v", st, l, demandes, b.arrets)
+	}
+	b.pilotes = nil
+	b.s.avancerGroupe(id)
+	if len(b.pilotes) != 0 {
+		t.Error("started while the group stops:", b.pilotes)
+	}
+	// withdrawn: Panel goes on, its stop removed, and Daemon starts again
+	agir("reprendre")
+	if _, err := os.Stat(filepath.Join(panel.Atelier(), "STOP")); err == nil || !slices.Contains(b.pilotes, "Daemon") || slices.Contains(b.pilotes, "Panel") {
+		t.Fatalf("withdrawn: STOP %v, started %v", err, b.pilotes)
+	}
+	if st, l = statut(); st != "en_cours" || l["Panel"].Finit {
+		t.Errorf("withdrawn: %s %+v", st, l["Panel"])
+	}
+	// to its end: the group is stopped, and Start starts it
+	agir("jalon")
+	oublie()
+	for _, p := range []Projet{panel, daemon} {
+		_ = os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
+	}
+	if st, _ = statut(); st != "arretee" {
+		t.Errorf("ended: %s", st)
+	}
+	b.pilotes = nil
+	agir("reprendre")
+	if !slices.Contains(b.pilotes, "Panel") {
+		t.Error("not started again:", b.pilotes)
 	}
 }

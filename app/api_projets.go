@@ -59,6 +59,7 @@ type ProjetVue struct {
 	Raison        *MessageMoteur `json:"raison,omitempty"`
 	Reprise       string         `json:"reprise,omitempty"`
 	Imprevu       bool           `json:"imprevu,omitempty"`
+	Finit         bool           `json:"finit,omitempty"`  // at work, and stops at the end of its milestone
 	Limite        string         `json:"limite,omitempty"` // stopped at a limit of the owner's (arreterSurLimite)
 	DerniereLigne string         `json:"derniere_ligne,omitempty"`
 }
@@ -110,6 +111,7 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 				pv.Raison, pv.Limite = e.Raison, limite
 			}
 		}
+		pv.Finit = pv.Actif && relais[p.Nom].Arret == "jalon"
 		if !pv.Actif && pv.Phase != "termine" { // a project that ended on its own since is finished, not stopped
 			pv.Arret = relais[p.Nom].Arret
 		}

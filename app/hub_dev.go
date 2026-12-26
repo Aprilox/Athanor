@@ -51,7 +51,7 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 		case pv.Phase == "termine" || pv.Jalons > 0 && pv.Faits == pv.Jalons:
 			e.Etat = "termine"
 		}
-		e.Limite = pv.Limite
+		e.Limite, e.Finit = pv.Limite, pv.Finit
 		e.Attente = attenteDev(pv)
 		if pv.Besoin == "pour_vous" { // read and left there: it rings no more, in the bell and everywhere (vus.go)
 			e.Attente.Actions = []ActionAlerte{{ID: "vu", Libelle: "Mark as seen", Route: "projets/" + url.PathEscape(pv.Nom) + "/vu", Corps: map[string]any{"taches": pv.aVoir}, Distance: true}}

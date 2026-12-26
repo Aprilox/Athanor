@@ -611,8 +611,8 @@ func (s *Serveur) oublierDansGroupes(nom string, garde bool) {
 	}
 }
 
-// tenirGroupe: the whole group paused or stopped now (sorte pause | arreter), or started again (""): a project the
-// owner had stopped alone stays so.
+// tenirGroupe: the whole group paused or stopped now (sorte pause | arreter), stopped once each project under way has
+// finished its milestone (jalon), or started again (""): a project the owner had stopped alone stays so.
 func (s *Serveur) tenirGroupe(id, sorte string) error {
 	if sorte == "" {
 		m, err := modifierGroupe(id, func(m *Mission) error {
@@ -620,6 +620,12 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 			g.Arret, g.Prochain, g.Echecs, g.Erreur = "", "", 0, ""
 			for i := range g.Projets {
 				if g.Projets[i].ParGroupe {
+					if pr, ok := s.projetLocalChat(g.Projets[i].Nom); ok && pr.PiloteActif() { // it was finishing its milestone
+						if err := retirerStop(pr); err != nil {
+							return err
+						}
+						marqueAuto(pr, true)
+					}
 					pauserProjet(g.Projets[i].Nom, false)
 					noterArret(g.Projets[i].Nom, "")
 					noterDemarrage(g.Projets[i].Nom, time.Time{})
@@ -636,7 +642,9 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	var arreter []Projet
 	if _, err := modifierGroupe(id, func(m *Mission) error {
 		m.Groupe.Arret = sorte // first: nothing starts while the leads end
-		m.Groupe.Tour++
+		if sorte != "jalon" {  // else the principal lead ends what it settles
+			m.Groupe.Tour++
+		}
 		relais := lireRelais()
 		for i := range m.Groupe.Projets {
 			p := &m.Groupe.Projets[i]
@@ -649,12 +657,16 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	}); err != nil {
 		return err
 	}
-	arreterPrincipal(id)
+	if sorte != "jalon" {
+		arreterPrincipal(id)
+	}
 	erreurs := make([]error, len(arreter))
 	var attente sync.WaitGroup
 	for i, pr := range arreter {
 		attente.Go(func() {
-			if pr.PiloteActif() || time.Since(dernierDemarrage(pr.Nom)) < graceDemarre {
+			if sorte == "jalon" {
+				erreurs[i] = s.finirJalon(pr)
+			} else if pr.PiloteActif() || time.Since(dernierDemarrage(pr.Nom)) < graceDemarre {
 				erreurs[i] = s.arreterProjet(pr, sorte)
 			} else {
 				pauserProjet(pr.Nom, true)
@@ -665,6 +677,24 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 	}
 	attente.Wait()
 	return cmpErreur(erreurs)
+}
+
+// finirJalon: p's pilot stops at the end of its milestone; one that is not at work only stays stopped.
+func (s *Serveur) finirJalon(p Projet) error {
+	if !p.PiloteActif() {
+		if time.Since(dernierDemarrage(p.Nom)) < graceDemarre { // it only starts: nothing to finish
+			defer noterDemarrage(p.Nom, time.Time{})
+			return s.arreterProjet(p, "pause")
+		}
+		noterArret(p.Nom, "pause")
+		return nil
+	}
+	marqueAuto(p, false)
+	_, err := s.demanderArretApresCycle(p)
+	if err == nil {
+		noterArret(p.Nom, "jalon")
+	}
+	return err
 }
 
 func cmpErreur(l []error) error {

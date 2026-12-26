@@ -151,8 +151,9 @@ func (g *Groupe) noterMessage(x MessageGroupe) {
 type LienGroupe struct {
 	Mission string   `json:"mission"`
 	Nom     string   `json:"nom"`
-	Autres  []string `json:"autres"`  // the projects linked with it
-	Besoins []string `json:"besoins"` // those that need it
+	Autres  []string `json:"autres"`          // the projects linked with it
+	Besoins []string `json:"besoins"`         // those that need it
+	Arret   string   `json:"arret,omitempty"` // the whole group held: pause, arreter, jalon
 }
 
 var liensCache struct {
@@ -188,7 +189,7 @@ func liensGroupes() map[string]LienGroupe {
 		}
 		for i, n := range noms {
 			liens[strings.ToLower(n)] = LienGroupe{Mission: m.ID, Nom: m.Groupe.Nom,
-				Autres: slices.Concat([]string{}, noms[:i], noms[i+1:]), Besoins: m.Groupe.dependants(n)}
+				Autres: slices.Concat([]string{}, noms[:i], noms[i+1:]), Besoins: m.Groupe.dependants(n), Arret: m.Groupe.Arret}
 		}
 	}
 	liensCache.liens = nil
