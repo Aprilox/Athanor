@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	maxContratGroupe = 30000
+	maxContratGroupe = 60000
 	maxTexteMessage  = 2000
 	maxFicheGroupe   = 3000
 	dureePrincipal   = 20 * time.Minute
