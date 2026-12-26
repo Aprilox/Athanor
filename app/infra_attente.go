@@ -83,7 +83,7 @@ func (s *Serveur) alertesAttenteInfra() []AlerteHub {
 		vus[a] = true
 		out = append(out, AlerteHub{Empreinte: "infra-attente-" + a.Module + "-" + a.Element, Module: a.Module, Element: a.Element, Titre: "Waiting for the unlock",
 			Raison: "{0} waits for the vault's infra keys (a server action). The rest goes on; it resumes where it was once you unlock.", Args: []any{a.Element},
-			Actions: []ActionAlerte{{ID: "voir", Libelle: "Unlock", Page: "coffre"}}})
+			Actions: []ActionAlerte{{ID: "voir", Libelle: "Unlock", Page: "#coffre"}}})
 	}
 	slices.SortFunc(out, func(x, y AlerteHub) int { return cmpTexte(x.Empreinte, y.Empreinte) })
 	return out

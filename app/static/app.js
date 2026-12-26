@@ -2865,7 +2865,9 @@ function blocListeAccueil(cl, titre, liste, vide, modules, apres = "") {
     ${liste.length ? `<div class="grille-projets">${liste.slice(0, 4).map((e) => ligneElement(e, modules)).join("")}</div>` : `<div class="vide">${t(vide)}</div>`}${apres}
   </section>`;
 }
-const blocAttente = (tous, modules) => blocListeAccueil("a-repondre", "Waiting for your answer", tous.filter((e) => e.attente), "Nothing waits for you.", modules);
+// the groups' questions too: a group is no element, the bell has what it asks (groupe_api.go)
+const blocAttente = (tous, modules) => blocListeAccueil("a-repondre", "Waiting for your answer", [...alertesHub().filter((a) => a.module === "missions").map((a) => ({ module: "missions", titre: a.titre, attente: { raison: a.raison, args: a.args, page: a.actions[0].page } })),
+  ...tous.filter((e) => e.attente)], "Nothing waits for you.", modules);
 const blocEnCours = (tous, modules) => blocListeAccueil("en-cours", "In progress", tous.filter((e) => !e.attente && e.etat === "actif"), "Nothing in progress right now.", modules);
 // M151: mentions of the bar. A chip = { type: projet|serveur|cle|nouveau, ref, nom }; the Go checks the refs again.
 const TYPES_MENTION = { projet: "Project", serveur: "Server", api: "API", dossier: "Folder", nouveau: "New project" };

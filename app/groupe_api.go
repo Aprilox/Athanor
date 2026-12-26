@@ -452,7 +452,7 @@ func (s *Serveur) alertesGroupes() []AlerteHub {
 			h := sha256.Sum256([]byte("groupe\x00" + m.ID + "\x00" + cle))
 			empreinte := hex.EncodeToString(h[:12])
 			out = append(out, AlerteHub{Empreinte: empreinte, Module: "missions", Element: m.ID, Titre: g.Nom, Raison: raison, Args: args,
-				Actions: []ActionAlerte{{ID: "voir", Libelle: "View", Page: "missions/" + m.ID}, ignorerOuRouvrir(empreinte, true)}})
+				Actions: []ActionAlerte{{ID: "voir", Libelle: "View", Page: "#missions/" + m.ID}, ignorerOuRouvrir(empreinte, true)}})
 		}
 		if g.Etat == "accord" {
 			dire("accord"+hacherTexte(g.Resume), "The cut of the projects is ready: read it and accept it.")

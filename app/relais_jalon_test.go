@@ -153,7 +153,7 @@ func TestRelaisJalon(t *testing.T) {
 	}
 	// a real failure still rings
 	al := s.alertesRelais()
-	if len(al) != 1 || al[0].Element != p.Nom || al[0].Actions[0].Page != "acces" || al[0].Args[0] != "M2 : Deux" {
+	if len(al) != 1 || al[0].Element != p.Nom || al[0].Actions[0].Page != "#acces" || al[0].Args[0] != "M2 : Deux" {
 		t.Fatalf("bell: %+v", al)
 	}
 	actives, _ := s.alertesHub(nil)

@@ -332,7 +332,7 @@ func (s *Serveur) alertesRelais() []AlerteHub {
 		empreinte := hex.EncodeToString(h[:12])
 		out = append(out, AlerteHub{Empreinte: empreinte, Module: "dev", Element: p.Nom, Titre: p.Nom,
 			Raison: "Deployment failed ({0}): {1}", Args: []any{v.Jalon, messageOuTexte(v.Message, v.Erreur)}, Actions: []ActionAlerte{
-				{ID: "voir", Libelle: "View", Page: "acces", Projet: p.Nom}, ignorerOuRouvrir(empreinte, true)}})
+				{ID: "voir", Libelle: "View", Page: "#acces", Projet: p.Nom}, ignorerOuRouvrir(empreinte, true)}})
 	}
 	return out
 }
@@ -370,7 +370,7 @@ func (s *Serveur) alertesAnciensSites() []AlerteHub {
 			empreinte := "ancien-site-" + p.Nom + "-" + nom
 			out = append(out, AlerteHub{Empreinte: empreinte, Module: "dev", Element: p.Nom, Titre: p.Nom, Info: true,
 				Raison: texteAncienSite, Args: []any{cmp.Or(hoteEnv(&e), nom)}, Actions: []ActionAlerte{
-					{ID: "voir", Libelle: "View", Page: "acces", Projet: p.Nom}, ignorerOuRouvrir(empreinte, true)}})
+					{ID: "voir", Libelle: "View", Page: "#acces", Projet: p.Nom}, ignorerOuRouvrir(empreinte, true)}})
 		}
 	}
 	return out

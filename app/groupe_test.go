@@ -519,7 +519,7 @@ func TestGroupePrincipal(t *testing.T) {
 	if !strings.Contains(b.demandes[len(b.demandes)-1], "Call it Backend") || b.groupe(id).Etat != "accord" {
 		t.Error("the owner's comment did not reach the principal lead")
 	}
-	if len(b.s.alertesGroupes()) != 1 {
+	if a := b.s.alertesGroupes(); len(a) != 1 || a[0].Actions[0].Page != "#missions/"+id {
 		t.Error("the cut to accept does not ring")
 	}
 	b.appel("POST", "/api/missions/"+id+"/groupe", map[string]any{"faire": "valider", "projets": []any{}})
