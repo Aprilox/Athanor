@@ -115,7 +115,7 @@ Chaque module garde ses propres données (`modules/<nom>/` dans le dossier d'Ath
 
 ### 1. Récupérer Athanor
 
-Un seul fichier (un zip sur le Mac). Depuis la [**dernière version**](https://github.com/Aprilox/Athanor/releases/latest) :
+Un seul fichier (une image disque sur le Mac). Depuis la [**dernière version**](https://github.com/Aprilox/Athanor/releases/latest) :
 
 | Votre système | Téléchargement |
 |---|---|
@@ -162,7 +162,7 @@ Puis *Installation & santé* → *Tout installer* (Claude Code, la barrière et 
 
 #### macOS, pas à pas
 
-1. Téléchargez [**Athanor-macOS.dmg**](https://github.com/Aprilox/Athanor/releases/latest/download/Athanor-macOS.dmg). Ouvrez l’image disque, glissez **Athanor.app** dans *Applications*, puis éjectez l’image disque.
+1. Téléchargez [**Athanor-macOS.dmg**](https://github.com/Aprilox/Athanor/releases/latest/download/Athanor-macOS.dmg). Ouvrez l'image disque, glissez **Athanor.app** dans *Applications*, puis éjectez l'image disque.
 2. Ouvrez Athanor.app (double-clic). La première fois, macOS dit qu'il ne peut pas vérifier l'application, parce qu'elle n'est pas signée par Apple : cliquez sur *Terminé*, ouvrez *Réglages Système → Confidentialité et sécurité*, descendez jusqu'à *« Athanor » a été bloqué* et cliquez sur **Ouvrir quand même**, puis votre mot de passe. Une seule fois.
 3. *Créer* : le dossier d'Athanor est créé, puis sa fenêtre s'ouvre. Juste après la langue, elle propose un raccourci dans *Applications* : l'Athanor.app téléchargé ne sert alors plus.
 4. *Installation & santé* → *Tout installer*, *Tout vérifier*, puis la ligne *Jeton* → *Réparer*, et collez le jeton dans *Réglages → IA → Connexions IA* (ou la clé d'une autre IA, sous *Autre service d'IA*).

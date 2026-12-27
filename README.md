@@ -115,7 +115,7 @@ Each module keeps its own data (`modules/<name>/` in Athanor's folder) and talks
 
 ### 1. Get Athanor
 
-One file (a zip on the Mac). From the [**latest release**](https://github.com/Aprilox/Athanor/releases/latest):
+One file (a disk image on the Mac). From the [**latest release**](https://github.com/Aprilox/Athanor/releases/latest):
 
 | Your system | Download |
 |---|---|
