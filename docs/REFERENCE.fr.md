@@ -38,7 +38,7 @@ Tout se modifie dans l'application (*Réglages*, en six catégories : *Général
 | `MAX_HOURS` | limite de temps de travail, en heures : seul compte le temps où le pilote travaille (ni ses attentes, ni le temps où il est arrêté) ; 0 = illimité, par défaut, le pilote s'arrêtant de lui-même à la livraison ; un projet peut avoir la sienne : *Gérer → Mode de travail* |
 | `QUOTA_WAIT_MIN` | attente quand l'heure de réouverture du quota est illisible |
 | `IDLE_MAX_MIN`, `CYCLE_MAX_MIN`, `CLOSE_AFTER_MILESTONE` | surveillance des cycles, clôture après ses jalons (`0` : jamais fermés par le pilote, un jalon par cycle) |
-| `KEEP_AWAKE` | le PC reste éveillé tant qu'un pilote tourne : `1` (par défaut ; l'écran aussi pour Roblox Studio et Unreal), `screen` (l'écran toujours), `0` (désactivé) |
+| `KEEP_AWAKE` | le PC reste éveillé tant qu'un pilote tourne : `1` (par défaut ; l'écran aussi pour Roblox Studio et Unreal, rallumé s'il est trouvé éteint), `screen` (l'écran toujours), `0` (désactivé) |
 | `RTK`, `TZ` | compression des sorties de commandes, fuseau horaire des journaux (vide = celui du système) |
 | `PONYTAIL` | les règles de Ponytail pour les cycles qui construisent : `1` (par défaut), `0` (désactivé) |
 | `UE_DIR`, `BLENDER_EXE`, `ANDROID_SDK_DIR`, `ANDROID_JDK_DIR` | chemins des outils quand la détection automatique les manque (facultatifs, absents par défaut) |

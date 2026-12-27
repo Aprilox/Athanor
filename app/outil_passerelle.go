@@ -629,6 +629,13 @@ func (p *passerelle) robloxStudio(args []string) int {
 			fmt.Fprintln(p.sortie, "Windows session LOCKED (lock screen up): Studio draws nothing until the user unlocks it. Do not retry captures nor restart Studio: note it in .athanor/BUGS.md and go on with what needs no image.")
 			return 3
 		}
+		for i := 0; ecranEteint(); i++ { // the pilot's keep-awake program switches it back on within a few seconds
+			if i == 20 {
+				fmt.Fprintln(p.sortie, "The screen is OFF and Athanor could not switch it back on: Studio draws nothing. Ask the user once to switch it on (athanor todo add), then go on with what needs no image.")
+				return 3
+			}
+			time.Sleep(time.Second)
+		}
 		if ouvert() {
 			fmt.Fprintln(p.sortie, "Windows session unlocked, Roblox Studio running: it can draw.")
 		} else {
