@@ -135,6 +135,18 @@ func (s *Serveur) apiInstance(w http.ResponseWriter, r *http.Request) {
 	case "urgence": // athanor emergency-stop
 		s.ecrireJSON(w, s.arretUrgence("terminal"))
 		return
+	case "pilote": // athanor start in a terminal: the project's hub token, as the Start button gives it
+		var c struct {
+			Dossier string `json:"dossier"`
+		}
+		if err := lireCorps(r, &c); err != nil {
+			s.erreur(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := s.jetonPiloteTerminal(c.Dossier); err != nil {
+			s.erreur(w, http.StatusConflict, err.Error())
+			return
+		}
 	case "terminal":
 		// athanor tui while Athanor runs: a single-use address for the terminal (the secret of instance.json,
 		// a file of the user's own, mode 0600, out of reach of Claude's sandbox: as for "montrer")

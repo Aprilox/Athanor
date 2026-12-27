@@ -214,9 +214,29 @@ func TestArretUrgence(t *testing.T) {
 	}
 	b, _ = json.Marshal(infoInstance{port, jetonInstance, os.Getpid()})
 	_ = os.WriteFile(fichierInstance(), b, 0o600)
+	// athanor start in a terminal: its hub token asked of the running Athanor, kept when asked again, for a known
+	// project only, never while the emergency stop is on
+	demo, _ := s.projetParNom("demo")
+	demande := func(dossier string) (string, error) {
+		err := appelInstance("pilote", map[string]string{"dossier": dossier}, &struct{}{})
+		j, _ := os.ReadFile(s.fichierJeton(demo))
+		return strings.TrimSpace(string(j)), err
+	}
+	s.revoquerJetonProjet(demo, "test")
+	j1, err1 := demande(demo.Dossier)
+	j2, err2 := demande(demo.Dossier)
+	if _, ok := s.verifierJeton(j1); err1 != nil || err2 != nil || !ok || j1 != j2 {
+		t.Errorf("start in a terminal: %v %v, valid %v, kept %v", err1, err2, ok, j1 == j2)
+	}
+	if _, err := demande(t.TempDir()); err == nil {
+		t.Error("a token for a folder that is no project")
+	}
 	arretes = nil
 	if code := lancerArretUrgence(nil); code != 0 || s.coffre.Urgence() == "" || !slices.Contains(arretes, "demo") {
 		t.Errorf("emergency-stop: %d, vault %q, stopped %v", code, s.coffre.Urgence(), arretes)
+	}
+	if j, err := demande(demo.Dossier); err == nil || j != "" {
+		t.Errorf("a token during the emergency stop: %v", err)
 	}
 	if strings.Count(auditTexte(t), "coffre verrouillé") != 3 {
 		t.Error("CLI stop not in the audit log")

@@ -151,6 +151,8 @@ func lancerDemarrer(args []string) int {
 			fmt.Println("(previous end-of-cycle stop cancelled: the pilot restarts)")
 		}
 	}
+	// its hub token, asked of the Athanor open on this computer (none open: the pilot runs without the hub's tools)
+	_ = appelInstance("pilote", map[string]string{"dossier": projet}, &struct{}{})
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Println("Athanor's executable cannot be found: " + err.Error())

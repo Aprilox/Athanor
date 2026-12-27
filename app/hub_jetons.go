@@ -215,6 +215,28 @@ func (s *Serveur) creerJetonPilote(p Projet) error {
 	return nil
 }
 
+// jetonPiloteTerminal: the token of a pilot about to start from a terminal; the button's own launch has its token
+// already. None while the emergency stop is on: its owner resumes first.
+func (s *Serveur) jetonPiloteTerminal(dossier string) error {
+	if s.coffre != nil && s.coffre.Urgence() != "" {
+		return errors.New("Emergency stop")
+	}
+	s.mu.Lock()
+	i := slices.IndexFunc(s.config.Projets, func(p Projet) bool { return memeFichier(p.Dossier, dossier) })
+	var p Projet
+	if i >= 0 {
+		p = s.config.Projets[i]
+	}
+	s.mu.Unlock()
+	if i < 0 {
+		return errors.New("Unknown project")
+	}
+	if s.jetons != nil && slices.ContainsFunc(s.jetons.Liste(), func(x SessionHub) bool { return x.Projet == p.Nom && s.piloteVu(p, x) }) {
+		return nil
+	}
+	return s.creerJetonPilote(p)
+}
+
 // revoquerJetons: the sessions f selects (and the expired ones) are revoked, their files removed.
 func (s *Serveur) revoquerJetons(raison string, f func(SessionHub) bool) {
 	if s.jetons == nil {
