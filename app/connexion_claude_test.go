@@ -58,12 +58,12 @@ func TestDepenseAPI(t *testing.T) {
 		t.Fatalf("all: %v %d", d, n)
 	}
 	ecrireFichier(t, filepath.Join(kit, ".env"), "CLAUDE_AUTH=api\nANTHROPIC_API_KEY=sk-ant-x\nAPI_BUDGET_USD=1\nAPI_BUDGET_SINCE="+strconv.FormatInt(ancien+1, 10)+"\n", 0o600)
-	e := etatDepenseKit(kit)
+	e := etatDepense(kit, connexionCourante(kit, ""))
 	if e == nil || e.Depense != 1.25 || e.Budget != 1 || !e.Atteint || !e.Cle {
 		t.Fatalf("%+v", e)
 	}
 	ecrireFichier(t, filepath.Join(kit, ".env"), "CLAUDE_AUTH=subscription\n", 0o600)
-	if etatDepenseKit(kit) != nil {
+	if etatDepense(kit, connexionCourante(kit, "")) != nil {
 		t.Fatal("subscription: the quota, not the spend")
 	}
 }
@@ -225,7 +225,7 @@ func TestDejaEtArretDepense(t *testing.T) {
 	kit := t.TempDir()
 	ecrireFichier(t, filepath.Join(kit, ".env"), "CLAUDE_AUTH=api\nANTHROPIC_API_KEY=sk-ant-x\nAPI_BUDGET_USD=100\nAPI_SPENT_USD=20\nAPI_STOP_USD=80\nAPI_BUDGET_SINCE=1\n", 0o600)
 	noterDepense(kit, modeConnexionAPI, "", 59.5, "p", "cycle 1")
-	e := etatDepenseKit(kit)
+	e := etatDepense(kit, connexionCourante(kit, ""))
 	if e.Depense != 79.5 || e.Deja != 20 || e.Arret != 80 || e.ArretAtteint || e.Atteint {
 		t.Fatalf("%+v", e)
 	}

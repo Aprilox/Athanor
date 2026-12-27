@@ -22,7 +22,8 @@ const masque = "••••••••"
 // clesEnvCachees: settings of older versions, still in an older .env but read by nothing any more:
 // never shown (Unreal: the MCP library; PILOT_ENGINE: there is one pilot only, in Go, since 2.25).
 var clesEnvCachees = map[string]bool{"UNREAL_MCP": true, "UNREAL_MCP_URL": true, "PILOT_ENGINE": true,
-	"API_BUDGET_SINCE": true, "API_STOP_USD": true} // (these: set from Overview › API spend, which shows them)
+	"API_BUDGET_SINCE": true, "API_STOP_USD": true, // (these: set from Overview › API spend, which shows them)
+	"API_BUDGET_USD": true, "API_SPENT_USD": true} // each key has its own budget in the list; .env's is the terminal's
 
 func (s *Serveur) apiEnv(w http.ResponseWriter, r *http.Request) {
 	chemin := s.kitCourant().Env()

@@ -55,23 +55,11 @@ func limitesPropres(kit string) bool {
 
 // depenseConnexion: the dollars spent on the connection id since depuis (Unix seconds), from logs/depenses.tsv.
 func depenseConnexion(kit, id string, depuis int64) float64 {
-	b, err := os.ReadFile(fichierDepenses(kit))
-	if err != nil || id == "" {
+	if id == "" {
 		return 0
 	}
-	total := 0.0
-	for _, l := range strings.Split(string(b), "\n") {
-		ch := strings.Split(strings.TrimSuffix(l, "\r"), "\t")
-		if len(ch) < 6 || ch[5] != id {
-			continue
-		}
-		t, err1 := strconv.ParseInt(ch[0], 10, 64)
-		c, err2 := strconv.ParseFloat(ch[2], 64)
-		if err1 == nil && err2 == nil && t >= depuis && c > 0 {
-			total += c
-		}
-	}
-	return math.Round(total*100) / 100
+	d, _ := depenseSur(kit, id, depuis)
+	return d
 }
 
 // budgetPropreAtteint: an API key's own budget spent.
@@ -196,12 +184,13 @@ func connexionsPermises(l []ConnexionClaude, permises []string) []ConnexionClaud
 
 // choisirConnexion: the first connection of connexionsPermises (permises: the project's choice, nil: none), in the smart
 // quota's order when the project uses it (quota_intelligent.go); with bascule
-// (the rules switch, or a connection has its own limit), the first not at its limit (an API key: its own budget, or
-// .env's budget of every API key, spent). dossier: the project whose own limits apply ("": Settings').
+// (the rules switch, or a connection has its own limit), the first not at its limit (an API key: its own budget
+// spent). dossier: the project whose own limits apply ("": Settings').
 // actuel: the id the pilot runs on, kept when all of them are at their limit.
 func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, permises []string, dossier string, bascule bool, actuel string) ChoixConnexion {
 	base := connexionDesLignes(lignes, origine)
-	if len(lireListeConnexions(kit)) == 0 {
+	sauvees := lireListeConnexions(kit)
+	if len(sauvees) == 0 {
 		return ChoixConnexion{Connexion: base} // no list yet: .env's connection, as with a single one
 	}
 	tous := connexionsEffectivesLignes(lignes, kit, origine)
@@ -221,6 +210,7 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 	}
 	avec := func(c ConnexionClaude) connexionClaude {
 		x := base
+		x.Liste = slices.ContainsFunc(sauvees, func(s ConnexionClaude) bool { return s.ID == c.ID })
 		x.ID, x.Nom, x.Mode, x.Jeton, x.Cle = c.ID, c.Nom, c.Type, "", ""
 		x.SeuilPropre, x.BudgetPropre, x.DepuisPropre = c.Seuil, c.Budget, c.BudgetDepuis
 		if c.Type == modeConnexionIA {
@@ -779,14 +769,66 @@ func listeAEcrire(kit string) []ConnexionClaude {
 	return l
 }
 
+// budgetReporte: .env's budget of every API key (before 5.1.1), handed to the keys of the list that have none: what is
+// left of it, shared between them, so that a limit once set is never lost nor raised. Then what .env keeps: nothing of
+// it, and the automatic stop, now compared with one key's spend, brought down by what was spent.
+func budgetReporte(kit string, l []ConnexionClaude) ([]ConnexionClaude, map[string]string) {
+	c := connexionDesLignes(LireEnv(filepath.Join(kit, ".env")), nil)
+	cle := func(x ConnexionClaude) bool { return x.Type == modeConnexionAPI }
+	if c.Budget == 0 && c.Deja == 0 && c.Depuis == 0 || !slices.ContainsFunc(l, cle) {
+		return l, nil
+	}
+	depense, _ := depenseAPI(kit, c.Depuis)
+	depense += c.Deja
+	reste := map[string]string{"API_BUDGET_USD": "", "API_SPENT_USD": "", "API_BUDGET_SINCE": ""}
+	l = slices.Clone(l)
+	var sans []*ConnexionClaude
+	for i := range l {
+		if cle(l[i]) && l[i].Budget == 0 {
+			sans = append(sans, &l[i])
+		}
+	}
+	for _, x := range sans {
+		if x.BudgetDepuis = c.Depuis; c.Budget == 0 && c.Deja == 0 {
+			continue // no budget: the same count goes on
+		}
+		if c.Budget > 0 {
+			x.Budget = math.Max(0.01, math.Floor((c.Budget-depense)/float64(len(sans))*100)/100)
+		}
+		if c.Budget == 0 || depense < c.Budget { // else spent already: counted from the same start, it stays so
+			x.BudgetDepuis = time.Now().Unix()
+			if c.Arret > 0 {
+				reste["API_STOP_USD"] = strconv.FormatFloat(math.Max(0.01, math.Round((c.Arret-depense)*100)/100), 'f', -1, 64)
+			}
+		}
+	}
+	return l, reste
+}
+
+// reporterBudgetAPI: the same when Athanor or a pilot starts, for a list written before.
+func reporterBudgetAPI(kit string) {
+	connexionsMu.Lock()
+	defer connexionsMu.Unlock()
+	if len(lireListeConnexions(kit)) > 0 {
+		l := listeAEcrire(kit) // with .env's own key, when it is another one
+		if _, reste := budgetReporte(kit, l); reste != nil {
+			_ = ecrireConnexions(kit, l)
+		}
+	}
+}
+
 // ecrireConnexions: the list saved, then its first Claude connection on copied into .env (none on: .env's token and
 // key emptied, the pilots wait for one). An AI service never goes into .env: what reads .env alone (health, the
 // configure command, an older Athanor) only knows Claude's two kinds.
 func ecrireConnexions(kit string, l []ConnexionClaude) error {
+	l, reste := budgetReporte(kit, l)
 	if err := ecrireJSONFichier(fichierConnexions(kit), map[string]any{"liste": l}, 0o600); err != nil {
 		return err
 	}
 	v := map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "", "ANTHROPIC_API_KEY": ""}
+	for k, x := range reste {
+		v[k] = x
+	}
 	if i := slices.IndexFunc(l, func(x ConnexionClaude) bool { return x.Actif && x.Type != modeConnexionIA }); i >= 0 {
 		v["CLAUDE_AUTH"] = l[i].Type
 		if l[i].Type == modeConnexionAPI {

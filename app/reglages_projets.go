@@ -213,7 +213,7 @@ func texteEnvProjet(m map[string]string) string {
 	return strings.Join(l, "")
 }
 
-// vueEnvProjet: Manage › Settings › AI for this project: each setting of the tool's .env a project may replace,
+// vueEnvProjet: Manage › Settings › Pilots for this project: each setting of the tool's .env a project may replace,
 // in the order of the file, with the value of Settings and the project's own.
 func vueEnvProjet(k Kit, projet string) []ReglageVue {
 	cf, l, vus := lireConfig(), []ReglageVue{}, map[string]bool{}

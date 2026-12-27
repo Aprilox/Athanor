@@ -2281,6 +2281,7 @@ func lancerPilote(args []string) int {
 		return n
 	}
 
+	reporterBudgetAPI(kit) // connexions.go
 	p := &pilote{
 		empreinteReglages:        empreinteLue,
 		origineConn:              origineConn,

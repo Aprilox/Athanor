@@ -10,8 +10,9 @@ package main
 // new key put in Settings (another account, a key with credit left) is used at once, the wait cut short.
 //
 // API mode: what each Claude Code run cost (its total_cost_usd) is written into the tool's
-// logs/depenses.tsv; with a budget (API_BUDGET_USD), the pilot waits once it is spent, counted from
-// API_BUDGET_SINCE (set when the budget or the key is saved, and by Overview › API spend › Count again).
+// logs/depenses.tsv. Each key of Settings' list has its own budget, counted on its own runs (connexions.go). A key
+// that is only in .env (the terminal, no list) has .env's: API_BUDGET_USD, counted from API_BUDGET_SINCE;
+// reporterBudgetAPI hands it to the list's keys.
 
 import (
 	"bufio"
@@ -40,6 +41,8 @@ var clesConnexionClaude = []string{"CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "AN
 type connexionClaude struct {
 	ID  string // its entry of Settings › AI › AI connections ("": .env's alone, connexions.go)
 	Nom string // the name given to it there
+	// saved in that list, not only read in .env
+	Liste bool
 	// its own limit there: a subscription's percent of any window, an API key's dollars counted from DepuisPropre
 	SeuilPropre  int
 	BudgetPropre float64
@@ -57,6 +60,9 @@ type connexionClaude struct {
 }
 
 func (c connexionClaude) api() bool { return c.Mode == modeConnexionAPI }
+
+// duFichier: .env's own connection, not one of Settings' list: .env's budget is its budget.
+func (c connexionClaude) duFichier() bool { return !c.Liste }
 
 func (c connexionClaude) ia() bool { return c.Mode == modeConnexionIA }
 
@@ -234,7 +240,10 @@ func noterDepense(kit, mode, id string, cout float64, projet, origine string) {
 }
 
 // depenseAPI: the dollars spent in API mode since depuis (Unix seconds), and how many runs.
-func depenseAPI(kit string, depuis int64) (float64, int) {
+func depenseAPI(kit string, depuis int64) (float64, int) { return depenseSur(kit, "", depuis) }
+
+// depenseSur: the same on the connection id alone ("": every Claude API key).
+func depenseSur(kit, id string, depuis int64) (float64, int) {
 	f, err := os.Open(fichierDepenses(kit))
 	if err != nil {
 		return 0, 0
@@ -245,7 +254,7 @@ func depenseAPI(kit string, depuis int64) (float64, int) {
 	sc.Buffer(make([]byte, 4096), 1<<20)
 	for sc.Scan() {
 		ch := strings.Split(sc.Text(), "\t")
-		if len(ch) < 3 || ch[1] != modeConnexionAPI {
+		if len(ch) < 3 || id == "" && ch[1] != modeConnexionAPI || id != "" && (len(ch) < 6 || ch[5] != id) {
 			continue
 		}
 		t, err1 := strconv.ParseInt(ch[0], 10, 64)
@@ -269,28 +278,36 @@ type EtatDepense struct {
 	Runs         int     `json:"runs"`
 	Atteint      bool    `json:"atteint,omitempty"`
 	ArretAtteint bool    `json:"arret_atteint,omitempty"`
-	Cle          bool    `json:"cle"` // an API key is set
+	Cle          bool    `json:"cle"`          // an API key is set
+	ID           string  `json:"id,omitempty"` // that key in Settings' list, and its name there
+	Nom          string  `json:"nom,omitempty"`
 }
 
-// depenseTotale: what was spent already, and what was counted since the count started.
+// depenseTotale: what was spent on this key since its count started (.env's: and what was spent already).
 func depenseTotale(kit string, c connexionClaude) (float64, int) {
+	if !c.duFichier() {
+		return depenseSur(kit, c.ID, c.DepuisPropre)
+	}
 	d, n := depenseAPI(kit, c.Depuis)
 	return math.Round((c.Deja+d)*100) / 100, n
 }
 
-func etatDepenseKit(kit string) *EtatDepense {
-	c := lireConnexionClaude(kit, nil)
+func etatDepense(kit string, c connexionClaude) *EtatDepense {
 	if !c.api() {
 		return nil
 	}
 	d, n := depenseTotale(kit, c)
+	if !c.duFichier() {
+		return &EtatDepense{Depense: d, Budget: c.BudgetPropre, Arret: c.Arret, Depuis: c.DepuisPropre, Runs: n, ID: c.ID, Nom: c.Nom,
+			Atteint: budgetPropreAtteint(kit, c), ArretAtteint: c.Arret > 0 && d >= c.Arret, Cle: c.Cle != ""}
+	}
 	return &EtatDepense{Depense: d, Deja: c.Deja, Budget: c.Budget, Arret: c.Arret, Depuis: c.Depuis, Runs: n,
 		Atteint: c.Budget > 0 && d >= c.Budget, ArretAtteint: c.Arret > 0 && d >= c.Arret, Cle: c.Cle != ""}
 }
 
-// budgetAtteint: API mode with a budget, and it is spent (the dollars spent, the budget).
+// budgetAtteint: .env's own API key with .env's budget, and it is spent (the dollars spent).
 func budgetAtteint(kit string, c connexionClaude) (bool, float64) {
-	if !c.api() || c.Budget <= 0 {
+	if !c.api() || c.Budget <= 0 || !c.duFichier() {
 		return false, 0
 	}
 	d, _ := depenseTotale(kit, c)
@@ -439,8 +456,20 @@ func lancerDepense(args []string) int {
 		fmt.Fprintln(os.Stderr, "No settings in "+kit+" (.env): athanor configure, or Settings in the app.")
 		return 1
 	}
+	c := connexionCourante(kit, "")
 	if zero {
-		if err := EcrireEnv(filepath.Join(kit, ".env"), valeursCompterDepense()); err != nil {
+		err := EcrireEnv(filepath.Join(kit, ".env"), valeursCompterDepense())
+		if l := lireListeConnexions(kit); err == nil && !c.duFichier() {
+			for i := range l {
+				if l[i].ID == c.ID {
+					l[i].BudgetDepuis = time.Now().Unix()
+				}
+			}
+			if err = ecrireConnexions(kit, l); err == nil {
+				marquerConnexion(kit, c.ID, 0, 0, "", "")
+			}
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -465,7 +494,7 @@ func lancerDepense(args []string) int {
 			fmt.Printf("Automatic stop on the API spend: after the cycle that reaches %s $.\n", v)
 		}
 	}
-	c := lireConnexionClaude(kit, nil)
+	c = connexionCourante(kit, "")
 	if !c.api() {
 		etat := "token set"
 		if c.Jeton == "" {
@@ -477,23 +506,28 @@ func lancerDepense(args []string) int {
 	if c.Cle == "" {
 		fmt.Println("Connection: API key (paid per use), but no key is set: ANTHROPIC_API_KEY in Settings.")
 	} else {
-		fmt.Println("Connection: API key (paid per use).")
+		fmt.Println("Connection: " + c.nom() + " (paid per use).")
 	}
-	d, n := depenseTotale(kit, c)
+	e := etatDepense(kit, c)
+	d, n := e.Depense, e.Runs
+	ou := "API_BUDGET_USD"
+	if !c.duFichier() {
+		ou = "Settings › AI › AI connections"
+	}
 	depuis := "since Athanor 2.49"
-	if c.Depuis > 0 {
-		depuis = "since " + time.Unix(c.Depuis, 0).Format("2006-01-02 15:04")
+	if e.Depuis > 0 {
+		depuis = "since " + time.Unix(e.Depuis, 0).Format("2006-01-02 15:04")
 	}
-	if c.Budget > 0 {
-		fmt.Printf("Spent: %.2f $ of %.2f $ (%.0f %%), %.2f $ left, %s, %d runs of Claude.\n", d, c.Budget, math.Min(100, d/c.Budget*100), math.Max(0, c.Budget-d), depuis, n)
-		if d >= c.Budget {
-			fmt.Println("Budget spent: the pilot waits (raise API_BUDGET_USD, count again with: athanor spend zero, or put another key).")
+	if e.Budget > 0 {
+		fmt.Printf("Spent: %.2f $ of %.2f $ (%.0f %%), %.2f $ left, %s, %d runs of Claude.\n", d, e.Budget, math.Min(100, d/e.Budget*100), math.Max(0, e.Budget-d), depuis, n)
+		if e.Atteint {
+			fmt.Println("Budget spent: the pilot waits (raise it: " + ou + ", count again with: athanor spend zero, or put another key).")
 		}
 	} else {
-		fmt.Printf("Spent: %.2f $, %s, %d runs of Claude (no budget: API_BUDGET_USD).\n", d, depuis, n)
+		fmt.Printf("Spent: %.2f $, %s, %d runs of Claude (no budget: %s).\n", d, depuis, n, ou)
 	}
-	if c.Deja > 0 {
-		fmt.Printf("Of which %.2f $ spent already when the count started (API_SPENT_USD).\n", c.Deja)
+	if e.Deja > 0 {
+		fmt.Printf("Of which %.2f $ spent already when the count started (API_SPENT_USD).\n", e.Deja)
 	}
 	if c.Arret > 0 {
 		fmt.Printf("Automatic stop: after the cycle that reaches %.2f $", c.Arret)

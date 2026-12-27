@@ -898,7 +898,7 @@ function entreesPalette() {
     ajouter(t(c.nom), t("Settings"), () => allerReglages(c.id));
     for (const [k, n] of c.cartes) ajouter(t(n), t("Settings"), () => allerReglages(c.id, k), t(c.nom));
   }
-  for (const [cle, [g, n]] of Object.entries(REGLAGES)) if (n) ajouter(t(n), t("Settings"), () => allerReglages("claude", g), cle);
+  for (const [cle, [g, n]] of Object.entries(REGLAGES)) if (n) ajouter(t(n), t("Settings"), () => allerReglages((CATEGORIES_REGLAGES.find((c) => c.cartes.some(([k]) => k === g)) || {}).id || "claude", g), cle);
   if (etat.projet) for (const [id, n] of CARTES_GERER) ajouter(t(n), t("Manage"), () => { location.hash = "#projet@" + id; }, t("Manage"));
   // the header's buttons, as they are now (Start or Stop), and Lock when a password is set
   const bouton = (sel, nom) => { const b = document.querySelector(sel); if (b && !b.disabled && b.offsetParent !== null) ajouter(nom, t("Actions"), () => b.click()); };
@@ -2487,16 +2487,16 @@ function rendreDepense(d) {
       <div class="ligne m0 quota-pied"><span class="muet petit">${d.budget ? h(t("{0} left", [dol(Math.max(0, d.budget - d.depense))])) + " · " : ""}${pied}</span></div></div>`;
   } else {
     corps = `<div class="quota-ligne"><div class="ligne m0"><b>${h(dol(d.depense))}</b><span class="espace"></span><span class="muet petit">${pied}</span></div></div>
-      <p class="muet petit">${t("No budget: the pilot never stops for the spend. Set one in Settings › AI › API budget (the credit left on the API account).")}</p>`;
+      <p class="muet petit">${t("No budget: the pilot never stops for the spend. Set one on its key, in Settings › AI › AI connections.")}</p>`;
   }
   const etat = d.arret_atteint ? `<p class="petit"><span class="attention">${t("Automatic stop reached: the pilot starts no other cycle. Raise it or switch it off (Auto stop), then Start.")}</span></p>`
     : d.atteint ? `<p class="petit"><span class="attention">${t("Budget spent: the pilot waits. Raise it in Settings, count again from now, or put another API key: it resumes at once.")}</span></p>` : "";
   const arret = `<div class="quota-arret petit"><span class="muet">${t("Auto stop")}</span>
     <input type="text" inputmode="decimal" id="depense-arret" value="${d.arret || ""}" placeholder="${h(t("off"))}" title="${h(t("The dollars spent at which the pilot stops, after the cycle that reaches them (the cost of a cycle is known at its end). Empty: no automatic stop."))}"> $
     <span class="muet">${t("after the cycle")}</span></div>`;
-  return `<div class="bloc quota-bloc"><h2>${t("API spend")}</h2>${!d.cle ? `<p class="petit"><span class="attention">${t("API mode is chosen, but no API key is set: Settings › AI.")}</span></p>` : ""}${corps}${etat}
+  return `<div class="bloc quota-bloc"><h2>${t("API spend")}${d.nom ? ` <span class="muet petit">${h(d.nom)}</span>` : ""}</h2>${!d.cle ? `<p class="petit"><span class="attention">${t("API mode is chosen, but no API key is set: Settings › AI.")}</span></p>` : ""}${corps}${etat}
     <div class="ligne m0 quota-pied"><span class="espace"></span>${arret}</div>
-    <div class="ligne mt-1"><span class="muet petit croit">${t("Counted by Athanor from what Claude Code reports at the end of each run (list price): the API account's own balance is on console.anthropic.com.")}</span><button class="btn btn-petit" type="button" id="depense-zero" title="${h(t("Credit added, or a new count: the spend starts again from 0 now."))}">${t("Count again from now")}</button></div></div>`;
+    <div class="ligne mt-1"><span class="muet petit croit">${t("Counted by Athanor from what Claude Code reports at the end of each run (list price): the API account's own balance is on console.anthropic.com.")}</span><button class="btn btn-petit" type="button" id="depense-zero" data-id="${h(d.id || "")}" title="${h(t("Credit added, or a new count: the spend starts again from 0 now."))}">${t("Count again from now")}</button></div></div>`;
 }
 
 // --- progress: the milestones done over time, the projection to the last one (time and cost), the cost of
@@ -4056,8 +4056,8 @@ function cartesRp() {
 function rendreEnvProjet(l) {
   if (!l.length) return "";
   const n = l.filter((x) => x.propre).length;
-  return `<details class="plus-options mt-1" id="rp-env"><summary>${t("Settings › AI for this project")}${n ? ` <span class="muet petit">${t("{0} replaced", [n])}</span>` : ""}</summary>
-    <p class="muet petit">${t("Empty: as in Settings › AI. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.")}</p>
+  return `<details class="plus-options mt-1" id="rp-env"><summary>${t("Settings › Pilots for this project")}${n ? ` <span class="muet petit">${t("{0} replaced", [n])}</span>` : ""}</summary>
+    <p class="muet petit">${t("Empty: as in Settings › Pilots. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.")}</p>
     ${l.map((x) => { const nom = (REGLAGES[x.cle] || [])[1]; return `<div class="reglage"><label for="rpe-${h(x.cle)}" class="nom-reglage">${nom ? h(t(nom)) + " " : ""}<code class="cle-env">${h(x.cle)}</code></label>
       <div><input type="text" id="rpe-${h(x.cle)}" data-rp-env="${h(x.cle)}" value="${h(x.propre)}" placeholder="${h(t("As in Settings ({0})", [x.defaut || t("empty")]))}"></div></div>`; }).join("")}</details>`;
 }
@@ -6317,14 +6317,14 @@ async function rendreSortie() {
 // The labels of the settings Athanor knows: [group, name]. Unknown ones go to "Advanced".
 const REGLAGES = {
   CLAUDE_AUTH: ["connexion", "Connect with"], CLAUDE_CODE_OAUTH_TOKEN: ["connexion", "Connection token"],
-  ANTHROPIC_API_KEY: ["connexion", "API key"], API_BUDGET_USD: ["connexion", "API budget"], API_SPENT_USD: ["connexion", "Already spent"],
+  ANTHROPIC_API_KEY: ["connexion", "API key"],
   MODEL: ["modeles", "Model of the lead"], FALLBACK_MODEL: ["modeles", "Fallback model"],
   FRAMING_MODEL: ["modeles", "Model of the framing"], WORKER_MODEL: ["modeles", "Model of the parallel workers"],
   SUBAGENT_MODEL: ["modeles", "Model of the sub-agents"], CHEAP_MODEL: ["modeles", "Small tasks"], EFFORT: ["modeles", "Thinking effort"],
   CLOSE_AFTER_MILESTONE: ["marche", "Close the cycle after its milestones"], RELAY_CONTEXT_K: ["marche", "Fresh session beyond"],
   MAX_HOURS: ["marche", "Work time limit"], CYCLE_MAX_MIN: ["marche", "Longest cycle"], IDLE_MAX_MIN: ["marche", "Silent cycle stopped after"],
   FRAMING_MAX_MIN: ["marche", "Longest framing"], RTK: ["marche", "Compressed command outputs"], PONYTAIL: ["marche", "Simplest code (Ponytail)"],
-  KEEP_AWAKE: ["marche", "Keep the PC awake"],
+  KEEP_AWAKE: ["veille", "Keep the PC awake"],
   LANGUAGE: ["avance", "Language of Claude's documents"], TZ: ["avance", "Time zone of the logs"],
   QUOTA_WAIT_MIN: ["avance", "Wait when the quota's end is unknown"], ERROR_WAIT_MIN: ["avance", "Wait after an error"],
 };
@@ -6369,8 +6369,8 @@ const boutonDetail = (cle) => DETAILS_REGLAGES[cle] ? `<button type="button" cla
 const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
 // the connection (connexion_claude.go): the subscription's token or an API key; each one's settings shown
 // with it only
-const ORDRE_CONNEXION = ["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "API_BUDGET_USD", "API_SPENT_USD"];
-const MODE_CONNEXION = { CLAUDE_CODE_OAUTH_TOKEN: "subscription", ANTHROPIC_API_KEY: "api", API_BUDGET_USD: "api", API_SPENT_USD: "api" };
+const ORDRE_CONNEXION = ["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
+const MODE_CONNEXION = { CLAUDE_CODE_OAUTH_TOKEN: "subscription", ANTHROPIC_API_KEY: "api" };
 function modeConnexion(v) { return String(v || "").toLowerCase() === "api" ? "api" : "subscription"; }
 function majModeConnexion(mode) {
   document.querySelectorAll("[data-connexion]").forEach((x) => { x.hidden = x.dataset.connexion !== mode; });
@@ -6814,17 +6814,19 @@ function champReglage(l, modeles) {
   return `<input type="${l.secret && !etat.envSecrets ? "password" : "text"}" id="${id}" data-cle="${h(l.cle)}" value="${h(l.valeur)}" ${l.secret ? 'autocomplete="off"' : ""}>`;
 }
 
-// 3.4.0: the settings in 5 categories, a summary on the left (a category, then its cards); every card is rendered, the
+// 3.4.0: the settings in categories, a summary on the left (a category, then its cards); every card is rendered, the
 // other categories only hidden: switching never loses what is being typed, and Save still reads every field
 const CATEGORIES_REGLAGES = [
   { id: "general", nom: "General", cartes: [["apparence", "Appearance"], ["demarrage", "Startup"], ["version", "Version"], ["raccourci", "Shortcut"]],
     colonnes: [["apparence"], ["demarrage", "version", "raccourci"]], ids: ["bloc-version", "bloc-raccourci"] },
   { id: "claude", nom: "AI", intro: "The models chosen here are levels (opus the most capable, sonnet the main one, haiku the fast one), the default of every project whatever the AI: each connection gives its own model for each level (AI connections › Models). A project can have its own in Manage › This project's settings.",
-    cartes: [["connexion", "AI connections"], ["modeles", "Models"], ["marche", "How the pilot works"], ["avance", "Advanced"]], colonnes: [["connexion", "modeles", "marche", "avance"]], ids: [] },
+    cartes: [["connexion", "AI connections"], ["modeles", "Models"]], colonnes: [["connexion", "modeles"]], ids: [] },
+  { id: "pilotes", nom: "Pilots", intro: "How every pilot works, whatever its AI. A project can have its own values in Manage › This project's settings.",
+    cartes: [["marche", "How the pilot works"], ["avance", "Advanced"]], colonnes: [["marche", "avance"]], ids: [] },
   { id: "securite", nom: "Security", intro: "The permission mode chosen here is the default of every project: a project can have its own in Manage › This project's settings.",
     cartes: [["verrou", "Lock"], ["permissions", "Permissions"]], colonnes: [["verrou"], ["permissions"]], ids: ["bloc-verrou", "bloc-permissions"] },
-  { id: "ordinateur", nom: "This computer", cartes: [["mode", "Execution mode"], ["bureau", "“Claude” desktop"], ["dossier", "Athanor's folder"]],
-    colonnes: [["mode", "dossier"], ["bureau"]], ids: ["bloc-mode"] },
+  { id: "ordinateur", nom: "This computer", cartes: [["mode", "Execution mode"], ["bureau", "“Claude” desktop"], ["veille", "Sleep"], ["dossier", "Athanor's folder"]],
+    colonnes: [["mode", "dossier"], ["bureau", "veille"]], ids: ["bloc-mode"] },
   { id: "integrations", nom: "Integrations", cartes: [["github", "GitHub"], ["clients", "MCP clients"]],
     colonnes: [["github"], ["clients"]], ids: ["bloc-connexion-gh", "bloc-clients-mcp"] },
 ];
@@ -6842,7 +6844,7 @@ pages.reglages = async () => {
     <button type="button" data-categorie-reglages="${x.id}"${x.id === cat ? ' aria-current="page"' : ""}>${h(t(x.nom))}${x.id === "claude" ? panneIA : ""}</button>
     <div class="rg-sous">${x.cartes.filter(([k]) => cartes[k]).map(([k, n]) => `<button type="button" data-carte-reglages="${k}">${h(t(n))}${k === "connexion" ? panneIA : ""}</button>`).join("")}</div></div>`).join("")}</nav>`;
   const sections = CATEGORIES_REGLAGES.map((x) => `<section class="reglages-categorie" data-categorie="${x.id}"${x.id === cat ? "" : " hidden"}>
-    <h2 class="reglages-titre">${h(t(x.nom))}</h2>${x.intro ? `<p class="muet petit m0">${h(t(x.intro))}</p>` : ""}${x.id === "claude" ? cartes.tete : ""}
+    <h2 class="reglages-titre">${h(t(x.nom))}</h2>${x.intro ? `<p class="muet petit m0">${h(t(x.intro))}</p>` : ""}${x.id === "claude" ? cartes.teteIA : x.id === "pilotes" ? cartes.tete : ""}
     <div class="grille${x.colonnes.length > 1 ? " grille-2" : ""}">${x.colonnes.map((col) => `<div class="colonne">${col.map(marquer).join("")}</div>`).join("")}</div></section>`).join("");
   return `<div class="reglages-page">${sommaire}<div class="reglages-contenu">${sections}</div></div>`;
 };
@@ -6868,7 +6870,7 @@ async function afficherSecrets(i) {
   etat.envSecrets = i.checked;
   rendrePage();
 }
-// Settings › AI: the connection, the models, the pilot's pace and the advanced settings, with their Save bar
+// Settings › AI, Pilots, and This computer › Sleep: the .env settings; Save, wherever it is, saves them all
 async function cartesClaude() {
   const [env, mod, cx, fi] = await Promise.all([api("env"), api("modeles").catch(() => ({ modeles: [] })), api("connexions").catch(() => ({ liste: [] })), api("ia/fiches").catch(() => ({ fiches: [] }))]);
   etat.fichesIA = fi.fiches || [];
@@ -6893,13 +6895,17 @@ async function cartesClaude() {
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
   const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions, etat.fichesIA) + blocLimites(cx.limites, cx.intelligent) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
+  const boutons = `<button class="btn btn-primaire" data-rg-env="enregistrer">${t("Save")}</button>
+      ${actif ? `<button class="btn" data-rg-env="redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}`;
+  const veille = groupe("veille");
   return {
-    tete: `<div class="ligne reglages-tete">
+    teteIA: `<div class="ligne reglages-tete">
       <p class="muet petit m0 croit">${t("The pilot reads these settings when it starts (a new token or key: at once). Tokens and keys give access to your accounts, Claude's or another AI's: never share them.")}</p>
       ${(etat.vue || {}).distant ? "" : `<label class="interrupteur m0"><input type="checkbox" id="rg-secrets" ${etat.envSecrets ? "checked" : ""}> <span>${t("Show secrets")}</span></label>`}
-      <button class="btn btn-primaire" id="rg-enregistrer">${t("Save")}</button>
-      ${actif ? `<button class="btn" id="rg-redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}
+      ${boutons}
     </div>`,
+    tete: `<div class="ligne reglages-tete"><p class="muet petit m0 croit">${t("The pilot reads these settings when it starts.")}</p>${boutons}</div>`,
+    veille: veille.length ? `<div class="bloc"><h2>${t("Sleep")}</h2>${veille.map(ligne).join("")}<div class="ligne mt-1"><span class="espace"></span>${boutons}</div></div>` : "",
     connexion: bloc("connexion", "AI connections"), modeles: bloc("modeles", "Models"), marche: bloc("marche", "How the pilot works"),
     avance: avance.length ? `<div class="bloc"><h2>${t("Advanced")} <span class="muet petit">${t("{0} setting(s)", [avance.length])}</span></h2>${avance.map(ligne).join("")}</div>` : "",
   };
@@ -7004,9 +7010,9 @@ $("#page").addEventListener("change", async (ev) => {
 });
 // Overview › API spend › Count again from now (credit added to the API account)
 $("#page").addEventListener("click", async (ev) => {
-  if (!ev.target.closest("#depense-zero")) return;
+  const b = ev.target.closest("#depense-zero"); if (!b) return;
   if (!await confirmer(t("Count the API spend again from now (0 $)? Do it when you added credit to the API account; the budget then counts from now."), { ok: t("Count again from now") })) return;
-  if (await action(api("depense", "POST", { action: "zero" }))) rafraichir();
+  if (await action(b.dataset.id ? api("connexions", "POST", { action: "zero", id: b.dataset.id }) : api("depense", "POST", { action: "zero" }))) rafraichir();
 });
 $("#page").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-direct]"); if (!b) return;
@@ -8930,7 +8936,7 @@ pages["nouvelle-mission"] = async () => {
   const projets = projetsVisibles(etat.vue || {}).map((p) => p.nom), existant = projets.find((n) => n.toLowerCase() === f.projet.trim().toLowerCase());
   const pris = [...f.serveurs, ...f.autres], srvInconnus = gestion ? pris.filter((x) => !serveurs.some((s) => s.id === x)) : [], clesInconnues = f.apis.filter((x) => !apis.some((a) => a.id === x));
   const avecServeurs = gestion && pris.some((x) => serveurs.some((s) => s.id === x)), recoit = studio && gestion && f.serveurs.some((x) => serveurs.some((s) => s.id === x));
-  // the settings are New project's own cards; Settings › AI for this project stays on Manage
+  // the settings are New project's own cards; Settings › Pilots for this project stays on Manage
   etat.rp = { mission: true, neuf: { limites: [], ...(neuf || { reglages: mis.reglages || [] }), env: [] }, connexions: cx.liste || [], intelligent: cx.intelligent || {} };
   brouillonReglage();
   const v = (x) => h(String(x || ""));
@@ -11640,8 +11646,8 @@ $("#page").addEventListener("click", async (ev) => {
     if (b.dataset.categorieReglages) return montrerReglages(b.dataset.categorieReglages);
     if (b.dataset.carteReglages) return montrerReglages(b.closest(".rg-groupe").dataset.groupe, b.dataset.carteReglages);
     if (b.dataset.pour) { const i = $("#" + b.dataset.pour); i.value = b.dataset.val; b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("actif", x === b)); if (i.dataset.cle === "CLAUDE_AUTH") majModeConnexion(modeConnexion(i.value)); majModelesReels(); return; }
-    if (b.id === "rg-enregistrer") return action(api("env", "POST", lireEnvFormulaire()));
-    if (b.id === "rg-redemarrer") { const r = await action(api("env", "POST", lireEnvFormulaire())); if (r) await action(api("pilote/redemarrer-apres-cycle", "POST")); return; }
+    if (b.dataset.rgEnv === "enregistrer") return action(api("env", "POST", lireEnvFormulaire()));
+    if (b.dataset.rgEnv === "redemarrer") { const r = await action(api("env", "POST", lireEnvFormulaire())); if (r) await action(api("pilote/redemarrer-apres-cycle", "POST")); return; }
   }
   if (page === "reglages") {
     if (b.dataset.gerer) { if (b.dataset.archive) { location.hash = "#archives"; return; } etat.projet = b.dataset.gerer; etat.evenements = []; etat.dernierJournal = 0; await rafraichir(); location.hash = "#projet"; return; }

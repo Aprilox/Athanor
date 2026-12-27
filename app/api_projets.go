@@ -350,7 +350,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		// a single quota block: that key's, even none yet, never the newest of any (3.5.11: the key a project left out)
 		vue.Quota = quotasParConnexion(kit.Racine, tous)[enService]
 	}
-	vue.Depense = etatDepenseKit(kit.Racine)
+	vue.Depense = etatDepense(kit.Racine, cx)
 	m := etatMajCourant(kit)
 	vue.Maj = &m
 	if ok {

@@ -78,6 +78,7 @@ func main() {
 	if config.Kit == "" {
 		config.Kit = devinerKit()
 	}
+	reporterBudgetAPI(config.Kit) // connexions.go
 	s := nouveauServeur(config)
 	s.cleAcces = aleatoire(24)  // only the windows Athanor opens can use the interface (acces.go)
 	s.reprendreChatsEnAttente() // before the pilots restarted by themselves: a change waited for one of them

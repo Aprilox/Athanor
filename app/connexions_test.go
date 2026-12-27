@@ -340,3 +340,71 @@ func TestSeuilQuotaCompte(t *testing.T) {
 		t.Fatalf("its own cycle on another key: %q", s)
 	}
 }
+
+// TestBudgetReporte: .env's budget of every API key goes to the list's keys that have none, what is left of it, once;
+// each key then counts its own runs alone.
+func TestBudgetReporte(t *testing.T) {
+	kit := t.TempDir()
+	env := filepath.Join(kit, ".env")
+	valeur := func(cle string) string {
+		for _, l := range LireEnv(env) {
+			if l.Cle == cle {
+				return l.Valeur
+			}
+		}
+		return ""
+	}
+	liste := func(l ...ConnexionClaude) {
+		t.Helper()
+		if err := ecrireJSONFichier(fichierConnexions(kit), map[string]any{"liste": l}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cle := func(id string, budget float64) ConnexionClaude {
+		return ConnexionClaude{ID: id, Type: modeConnexionAPI, Secret: "temoin-" + id, Actif: true, Budget: budget}
+	}
+	const debut = "CLAUDE_AUTH=api\nANTHROPIC_API_KEY=temoin-a\n"
+	ecrireFichier(t, env, debut+"API_BUDGET_USD=100\nAPI_SPENT_USD=10\nAPI_BUDGET_SINCE=5\nAPI_STOP_USD=80\n", 0o600)
+	noterDepense(kit, modeConnexionAPI, "a", 20, "p", "cycle 1")
+	liste(cle("a", 0), cle("b", 7), cle("c", 0))
+	reporterBudgetAPI(kit)
+	l := lireListeConnexions(kit)
+	if l[0].Budget != 35 || l[1].Budget != 7 || l[2].Budget != 35 || l[0].BudgetDepuis < time.Now().Unix()-60 {
+		t.Fatalf("70 $ left for the two keys without a budget: %+v", l)
+	}
+	if valeur("API_BUDGET_USD")+valeur("API_SPENT_USD")+valeur("API_BUDGET_SINCE") != "" || valeur("API_STOP_USD") != "50" || valeur("ANTHROPIC_API_KEY") != "temoin-a" {
+		t.Fatalf("left in .env: %+v", LireEnv(env))
+	}
+	reporterBudgetAPI(kit)
+	if lireListeConnexions(kit)[0].Budget != 35 {
+		t.Fatal("done twice")
+	}
+	// another key's runs are not this one's
+	noterDepense(kit, modeConnexionAPI, "b", 40, "p", "cycle 2")
+	c := choisirConnexion(LireEnv(env), kit, nil, nil, "", false, "").Connexion
+	if e := etatDepense(kit, c); c.ID != "a" || e.Budget != 35 || e.Atteint || e.ID != "a" {
+		t.Fatalf("%+v %+v", c, e)
+	}
+	// spent already: it stays spent
+	ecrireFichier(t, env, debut+"API_BUDGET_USD=15\nAPI_BUDGET_SINCE=5\n", 0o600)
+	liste(cle("a", 0))
+	reporterBudgetAPI(kit)
+	if c := connexionCourante(kit, ""); !budgetPropreAtteint(kit, c) {
+		t.Fatalf("a spent budget starts again: %+v", c)
+	}
+	// no API key in the list, or a key that is only in .env: the limit is not lost, nor is the key
+	ecrireFichier(t, env, "CLAUDE_AUTH=subscription\nCLAUDE_CODE_OAUTH_TOKEN=temoin-abo\nAPI_BUDGET_USD=15\n", 0o600)
+	liste(ConnexionClaude{ID: "abo", Type: modeConnexionAbonnement, Secret: "temoin-abo", Actif: true})
+	reporterBudgetAPI(kit)
+	if valeur("API_BUDGET_USD") != "15" {
+		t.Fatal("the limit is lost before there is a key to take it")
+	}
+	ecrireFichier(t, env, debut+"API_BUDGET_USD=1000\n", 0o600)
+	if c := connexionCourante(kit, ""); c.Liste || c.Cle != "temoin-a" || etatDepense(kit, c).Budget != 1000 {
+		t.Fatalf("the terminal's key keeps its budget: %+v", c)
+	}
+	reporterBudgetAPI(kit)
+	if l := lireListeConnexions(kit); len(l) != 2 || l[0].Secret != "temoin-a" || l[0].Budget < 900 || valeur("ANTHROPIC_API_KEY") != "temoin-a" {
+		t.Fatalf("%+v", l)
+	}
+}

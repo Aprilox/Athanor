@@ -111,7 +111,7 @@ func ponytailDansEnv(env string) bool {
 	return true
 }
 
-// ponytailDuProjet: the same for a project: its own value (Manage › Settings › AI for this project), else Settings'.
+// ponytailDuProjet: the same for a project: its own value (Manage › Settings › Pilots for this project), else Settings'.
 func ponytailDuProjet(k Kit, nom string) bool {
 	if v := reglagePropre(lireConfig(), nom, "env:PONYTAIL"); v != "" {
 		return v != "0"
