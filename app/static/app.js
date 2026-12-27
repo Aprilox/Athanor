@@ -2452,10 +2452,21 @@ function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "", entete
     <div class="muet petit mt-1">${q.statut === "rejected" ? `<span class="attention">${t("Limit reached: the pilot waits for it to start again.")}</span> ` : ""}${vieux ? t("As of the last cycle, {0} ago: it may have changed since.", [age < 7200 ? t("{0} min", [Math.round(age / 60)]) : t("{0} h", [Math.round(age / 3600)])]) : t("As Claude Code reported it a moment ago.")}</div></div>`;
 }
 
-// several subscriptions (Settings › AI › AI connections): each one's own quota, the one in use first and marked
+// an API key or an AI service of the project (5.1.1): whether it is used, what was spent on it, when it last served here
+function rendreCleApi(c) {
+  const dol = (x) => (x || 0).toFixed(2) + " $";
+  const usage = c.dernier ? t("Last used by this project: {0}", [quandLisible(c.dernier)]) : t("This project has never used it.");
+  return `${teteQuota([t("API key"), c.nom].filter(Boolean).join(" · "), c.utilisee)}
+    <div class="ligne m0"><span class="petit">${h(c.utilisee ? "" : usage)}</span><span class="espace"></span>${c.utilisee ? "" : `<span class="badge">${t("in reserve")}</span>`}</div>
+    ${c.jusqua ? `<p class="attention petit m0">${h(t("At its limit until {0}", [quandLisible(c.jusqua)]))}</p>` : ""}
+    <p class="muet petit m0">${h(t("Spent on this key, by all the projects: {0}", [c.budget ? t("{0} of {1}", [dol(c.depense), dol(c.budget)]) : dol(c.depense)]))}</p></div>`;
+}
+// several connections (Settings › AI › AI connections): each one's own quota, the one in use first and marked
 // with the smart quota on (c.ordre), in its order: the first one says what it would lose at its week's reset
-function rendreQuotasConnexions(l) {
+// depense: the API key in use has its own block (rendreDepense), said once
+function rendreQuotasConnexions(l, depense) {
   return [...l].sort((a, b) => !!b.utilisee - !!a.utilisee || (a.ordre || 99) - (b.ordre || 99)).map((c) => {
+    if (c.type) return c.utilisee && depense ? rendreDepense(depense, true) : rendreCleApi(c);
     const titre = [t("Subscription quota"), c.nom || t("Claude subscription (token)")].join(" · ");
     return rendreQuota(c.quota, c.regles, titre, c.id, ligneOrdre(c), c.utilisee) || `${teteQuota(titre, c.utilisee)}${ligneOrdre(c)}<p class="muet petit m0">${t("No quota reported yet: it shows once a cycle has run on this connection.")}</p></div>`;
   }).join("");
@@ -2470,7 +2481,7 @@ function ligneOrdre(c) {
 
 // rendreDepense: API mode (connexion_claude.go): what Claude cost since the count started, against the
 // budget when one is set, in place of the subscription's quota
-function rendreDepense(d) {
+function rendreDepense(d, service = false) {
   const dol = (x) => (x || 0).toFixed(2) + " $";
   const depuis = d.depuis ? t("since {0}", [quandLisible(d.depuis)]) : t("since Athanor 2.49");
   const pied = [d.deja ? t("of which {0} before the count", [dol(d.deja)]) : "", depuis, t("{0} runs of Claude", [d.runs || 0])].filter(Boolean).map(h).join(" · ");
@@ -2494,7 +2505,7 @@ function rendreDepense(d) {
   const arret = `<div class="quota-arret petit"><span class="muet">${t("Auto stop")}</span>
     <input type="text" inputmode="decimal" id="depense-arret" value="${d.arret || ""}" placeholder="${h(t("off"))}" title="${h(t("The dollars spent at which the pilot stops, after the cycle that reaches them (the cost of a cycle is known at its end). Empty: no automatic stop."))}"> $
     <span class="muet">${t("after the cycle")}</span></div>`;
-  return `<div class="bloc quota-bloc"><h2>${t("API spend")}${d.nom ? ` <span class="muet petit">${h(d.nom)}</span>` : ""}</h2>${!d.cle ? `<p class="petit"><span class="attention">${t("API mode is chosen, but no API key is set: Settings › AI.")}</span></p>` : ""}${corps}${etat}
+  return `${teteQuota([t("API spend"), d.nom].filter(Boolean).join(" · "), service)}${!d.cle ? `<p class="petit"><span class="attention">${t("API mode is chosen, but no API key is set: Settings › AI.")}</span></p>` : ""}${corps}${etat}
     <div class="ligne m0 quota-pied"><span class="espace"></span>${arret}</div>
     <div class="ligne mt-1"><span class="muet petit croit">${t("Counted by Athanor from what Claude Code reports at the end of each run (list price): the API account's own balance is on console.anthropic.com.")}</span><button class="btn btn-petit" type="button" id="depense-zero" data-id="${h(d.id || "")}" title="${h(t("Credit added, or a new count: the spend starts again from 0 now."))}">${t("Count again from now")}</button></div></div>`;
 }
@@ -3521,7 +3532,7 @@ pages.suivi = async () => {
     </div>
     ${blocJournee(v.journee)}
     ${blocJalonsDeploiement(v.jalons_deploiement)}
-    ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions) + (v.depense ? rendreDepense(v.depense) : "") : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
+    ${(v.quotas_connexions || []).length ? rendreQuotasConnexions(v.quotas_connexions, v.depense) : v.depense ? rendreDepense(v.depense) : rendreQuota(v.quota, v.quota_arret, undefined, v.quota_arret_cx)}</div>
     <div class="colonne colonne-plan"><div class="bloc bloc-plan"><div class="bloc-tete"><h2>${t("Project plan")}</h2>${faits ? `<button type="button" class="btn btn-petit" data-jalons="">${t("Milestones and proofs")}</button>` : ""}${plan.length ? boutonDefil("plan") : ""}</div>
       ${plan.length ? `<div class="barre"><i style="width:${etapeJalons ? (etapeFaits / etapeJalons) * 100 : 0}%"></i></div><div class="muet petit">${avancementPlan(v.projet)}</div>
       <ul class="plan">${listePlan(plan, false)}</ul>`

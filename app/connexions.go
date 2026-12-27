@@ -390,7 +390,8 @@ func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 	return out
 }
 
-// QuotaConnexion: Overview › Subscription quota, one per subscription on when there are several.
+// QuotaConnexion: Overview › Subscription quota, one per connection of the project when there are several (5.1.1: its API
+// keys and AI services too, with what was spent on each and when this project last ran on it).
 type QuotaConnexion struct {
 	ID       string     `json:"id"`
 	Nom      string     `json:"nom"`
@@ -398,8 +399,30 @@ type QuotaConnexion struct {
 	Jusqua   int64      `json:"jusqua,omitempty"`
 	Quota    *EtatQuota `json:"quota,omitempty"`
 	// Settings' limits of this connection (the Overview's Auto stop of its block changes them)
-	Regles map[string]RegleQuota `json:"regles"`
-	Ordre  int                   `json:"ordre,omitempty"` // the smart quota on in Settings: its turn among the keys that play it (1: first)
+	Regles  map[string]RegleQuota `json:"regles"`
+	Ordre   int                   `json:"ordre,omitempty"`   // the smart quota on in Settings: its turn among the keys that play it (1: first)
+	Type    string                `json:"type,omitempty"`    // "" a subscription, else an API key or an AI service: what follows
+	Depense float64               `json:"depense,omitempty"` // dollars, by every project, since its count started
+	Budget  float64               `json:"budget,omitempty"`
+	Dernier int64                 `json:"dernier,omitempty"` // when this project last started a cycle on it (0: never, in the cycles kept)
+}
+
+// derniereFois: when the project last started a cycle on that connection (Unix seconds, 0: none among the cycles kept).
+func derniereFois(cycles map[string]string, id string) int64 {
+	dernier := ""
+	for k, x := range cycles { // "cycle-20261227-111138-0057": the names sort by date
+		if x == id && k > dernier {
+			dernier = k
+		}
+	}
+	if len(dernier) < 21 {
+		return 0
+	}
+	t, err := time.ParseInLocation("20060102-150405", dernier[6:21], time.Local)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
 }
 
 // quotasConnexions: dossier, the project shown ("": none), whose own connections give the list and the order (3.5.11: a
@@ -408,15 +431,25 @@ type QuotaConnexion struct {
 func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) []QuotaConnexion {
 	kit := s.kitCourant().Racine
 	permises := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
+	cycles := map[string]string{}
+	if dossier != "" {
+		lireJSONFichier(fichierConnexionsCycles(Projet{Dossier: dossier}.LogsDir()), &cycles)
+	}
 	var l []QuotaConnexion
 	for _, c := range s.vueConnexions(false) {
-		if c.Type == modeConnexionAbonnement && (c.ID == enService || slices.ContainsFunc(permises, func(x ConnexionClaude) bool { return x.ID == c.ID })) {
-			l = append(l, QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.ID == enService, Jusqua: c.Jusqua,
-				Regles: versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))})
+		if c.ID != enService && !slices.ContainsFunc(permises, func(x ConnexionClaude) bool { return x.ID == c.ID }) {
+			continue
 		}
+		q := QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.ID == enService, Jusqua: c.Jusqua}
+		if c.Type == modeConnexionAbonnement {
+			q.Regles = versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))
+		} else {
+			q.Type, q.Depense, q.Budget, q.Dernier = c.Type, c.Depense, c.Budget, derniereFois(cycles, c.ID)
+		}
+		l = append(l, q)
 	}
 	if len(l) < 2 {
-		return nil // a single subscription: the Overview's quota is its own
+		return nil // a single connection: the Overview's quota is its own
 	}
 	q := quotasParConnexion(kit, projets)
 	ordre := map[string]int{}

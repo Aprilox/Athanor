@@ -201,7 +201,7 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 	for _, c := range s.quotasConnexions(s.config.Projets, "", "") {
 		ordres = append(ordres, fmt.Sprintf("%s:%d", c.ID, c.Ordre))
 	}
-	if strings.Join(ordres, " ") != "un:2 deux:1" {
+	if strings.Join(ordres, " ") != "un:2 deux:1 cle:0" { // the API key is shown too, outside the smart quota's order
 		t.Fatalf("the Overview's order: %v", ordres)
 	}
 

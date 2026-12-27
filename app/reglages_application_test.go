@@ -359,3 +359,34 @@ func TestConnexionEnServiceDuProjet(t *testing.T) {
 		t.Fatal("every project's reports: demo's only, read just before")
 	}
 }
+
+// TestCleApiSurLaCarte (5.1.1): a project's API key is on its page beside its subscriptions, with its spend, its budget
+// and when the project last ran on it (never: 0), even with a single subscription.
+func TestCleApiSurLaCarte(t *testing.T) {
+	s, _ := reglagesTest(t)
+	kit := s.config.Kit
+	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"subscription","secret":"jeton-un-0001","actif":true},{"id":"api1","nom":"Free","type":"api","secret":"temoin-api-0002","actif":true,"budget":5}]}`, 0o600)
+	demo, _ := s.projetNomme("demo")
+	if err := os.MkdirAll(demo.LogsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	carte := func() QuotaConnexion {
+		t.Helper()
+		l := s.quotasConnexions(s.config.Projets, demo.Dossier, "un")
+		if len(l) != 2 || l[0].Type != "" || !l[0].Utilisee || l[1].ID != "api1" || l[1].Type != modeConnexionAPI || l[1].Utilisee {
+			t.Fatalf("the subscription in use, then the API key: %+v", l)
+		}
+		return l[1]
+	}
+	if c := carte(); c.Dernier != 0 || c.Depense != 0 || c.Budget != 5 {
+		t.Fatalf("never used: %+v", c)
+	}
+	noterDepense(kit, modeConnexionAPI, "api1", 1.5, "autre", "cycle 1")
+	for _, n := range []string{"cycle-20261226-100000-0001", "cycle-20261227-111138-0002"} {
+		noterConnexionCycle(filepath.Join(demo.LogsDir(), n+".jsonl"), "api1")
+	}
+	noterConnexionCycle(filepath.Join(demo.LogsDir(), "cycle-20261227-120000-0003.jsonl"), "un")
+	if c := carte(); c.Dernier != time.Date(2026, 12, 27, 11, 11, 38, 0, time.Local).Unix() || c.Depense != 1.5 {
+		t.Fatalf("used at 11:11:38, 1.50 $ spent: %+v", c)
+	}
+}
