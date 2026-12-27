@@ -81,10 +81,28 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent dist/Athanor.app Athanor-macOS.zip
           # where Athanor's own update on the Mac takes the executable (app/maj.go)
           unzip -l Athanor-macOS.zip | grep -q " Athanor.app/Contents/MacOS/athanor$"
+      - name: Package and check the macOS disk image
+        run: |
+          set -e
+          image=$(mktemp -d "$RUNNER_TEMP/athanor-image.XXXXXX")
+          volume=$(mktemp -d "$RUNNER_TEMP/athanor-volume.XXXXXX")
+          ditto dist/Athanor.app "$image/Athanor.app"
+          ln -s /Applications "$image/Applications"
+          hdiutil create -volname "Athanor Hub" -srcfolder "$image" -fs HFS+ -format UDZO Athanor-macOS.dmg
+          hdiutil verify Athanor-macOS.dmg
+          hdiutil attach Athanor-macOS.dmg -readonly -nobrowse -mountpoint "$volume"
+          trap 'hdiutil detach "$volume"' EXIT
+          test "$(readlink "$volume/Applications")" = /Applications
+          codesign --verify --deep --strict --verbose=2 "$volume/Athanor.app"
+          maison=$(mktemp -d "$RUNNER_TEMP/athanor-dmg-home.XXXXXX")
+          HOME="$maison" "$volume/Athanor.app/Contents/MacOS/athanor" --yes self-test
+          test -x "$maison/Library/Application Support/Athanor/athanor"
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: Athanor-macOS.zip
+          path: |
+            Athanor-macOS.zip
+            Athanor-macOS.dmg
 
   publish:
     needs: [version, checks, mac]
@@ -116,6 +134,7 @@ jobs:
           install -m 755 dist/athanor-linux-amd64 publie/Athanor-Linux-x64
           install -m 755 dist/athanor-linux-arm64 publie/Athanor-Linux-ARM64
           cp Athanor-macOS.zip publie/Athanor-macOS.zip
+          cp Athanor-macOS.dmg publie/Athanor-macOS.dmg
           (cd publie && sha256sum ./* | sed 's#\./##' > SHA256SUMS.txt)
           ls -l publie
           # Release text: what is new (docs/releases/VERSION.md, when present), then the downloads.
@@ -130,7 +149,7 @@ jobs:
             echo "| Your system | Download | Then |"
             echo "|---|---|---|"
             echo "| **Windows 10 / 11** | [**Athanor-Windows-x64.exe**](${telecharger}/Athanor-Windows-x64.exe) | double-click it. An ARM PC (Snapdragon…): [Athanor-Windows-ARM64.exe](${telecharger}/Athanor-Windows-ARM64.exe) |"
-            echo "| **macOS** 11 or later | [**Athanor-macOS.zip**](${telecharger}/Athanor-macOS.zip) | Apple Silicon and Intel. Safari opens the zip by itself (else a double-click): open **Athanor.app**, from *Downloads* or *Applications*; the first time, macOS asks to allow it: *System Settings → Privacy & Security → Open Anyway* (see [macOS, step by step](${depot}#macos-step-by-step)) |"
+            echo "| **macOS** 11 or later | [**Athanor-macOS.dmg**](${telecharger}/Athanor-macOS.dmg) | Apple Silicon and Intel. Open the disk image, drag **Athanor.app** into *Applications*, then open it there; the first time, macOS asks to allow it: *System Settings → Privacy & Security → Open Anyway* (see [macOS, step by step](${depot}#macos-step-by-step)) |"
             echo "| **Linux** | [**Athanor-Linux-x64**](${telecharger}/Athanor-Linux-x64) | \`chmod +x Athanor-Linux-x64 && ./Athanor-Linux-x64\`. An ARM PC: [Athanor-Linux-ARM64](${telecharger}/Athanor-Linux-ARM64) |"
             echo
             echo "At its first launch, Athanor asks before creating its folder, then opens. **Updating:** Athanor looks for a new version when it opens: *Update now* at the top of its window (or *Settings → Options → Version*). Running pilots go on."
@@ -154,6 +173,7 @@ jobs:
             publie/Athanor-Windows-x64.exe
             publie/Athanor-Windows-ARM64.exe
             publie/Athanor-macOS.zip
+            publie/Athanor-macOS.dmg
             publie/Athanor-Linux-x64
             publie/Athanor-Linux-ARM64
             publie/SHA256SUMS.txt
