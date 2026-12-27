@@ -57,10 +57,32 @@ func idsOuvriers(tous, projet []ConnexionClaude, ia string) []string {
 // iaSession: the AI asked for this process's one run (athanor chat session: the one chosen in Chat), "" the project's.
 var iaSession string
 
+// connexionsSession: the connections this process's one run may take, in this order (the principal lead's), nil the
+// project's.
+var connexionsSession []string
+
+// connexionsPrincipal: Settings' connections, then the ones of the projects it leads: as long as one of them can work,
+// their principal lead can too.
+func connexionsPrincipal(kit string, dossiers []string) []string {
+	var ids []string
+	tous := connexionsEffectives(kit, nil)
+	for _, d := range append([]string{""}, dossiers...) {
+		for _, c := range connexionsPermises(tous, connexionsDuProjet(dossierDeProjet(d))) {
+			if !slices.Contains(ids, c.ID) {
+				ids = append(ids, c.ID)
+			}
+		}
+	}
+	return ids
+}
+
 // connexionsPourIA: the connections of a run asked on the AI ia ("": the project's), that AI's first; the others take
 // over at its limit, as everywhere.
 func connexionsPourIA(kit, dossier, ia string) []string {
 	projet := connexionsDuProjet(dossier)
+	if connexionsSession != nil {
+		projet = connexionsSession
+	}
 	if ia != "" {
 		tous := connexionsEffectives(kit, nil)
 		if ids := idsOuvriers(tous, connexionsPermises(tous, projet), ia); ids != nil {

@@ -73,7 +73,7 @@ func (s *Serveur) elementsAthanorsIntegres() []ElementHub {
 		switch {
 		case e.HorsLigne:
 		case p.Actif:
-			e.Etat, e.Activite = "actif", firstNonEmpty(p.JalonTitre, p.Jalon)
+			e.Etat, e.Phase, e.Activite = "actif", p.Phase, firstNonEmpty(p.JalonTitre, p.Jalon)
 		case p.Phase == "termine" || p.Jalons > 0 && p.Faits == p.Jalons:
 			e.Etat = "termine"
 		}

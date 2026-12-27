@@ -537,7 +537,7 @@ a[data-href] { cursor: pointer; }
 .sel-projet:hover, .sel-projet[aria-expanded="true"] { border-color: var(--accent); }
 .sel-projet .chevron { margin-left: auto; color: var(--muted); font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faible); flex: none; }
-.dot.travaille { background: var(--ok); box-shadow: 0 0 0 3px var(--accent-halo); } .dot.quota { background: var(--attention); } .dot.erreur, .dot.connexion { background: var(--erreur); } .dot.entre_cycles { background: var(--info); }
+.dot.travaille { background: var(--ok); box-shadow: 0 0 0 3px var(--accent-halo); } .dot.quota, .dot.attention { background: var(--attention); } .dot.erreur, .dot.connexion { background: var(--erreur); } .dot.entre_cycles { background: var(--info); }
 .sel-projet .nom, .menu-liste .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .menu-projets { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--ombre); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .menu-projets input { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13.5px; }

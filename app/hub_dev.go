@@ -44,12 +44,14 @@ func (moduleDev) Elements(s *Serveur) []ElementHub {
 		}
 		switch {
 		case pv.Actif:
-			e.Etat, e.Activite, e.Raison, e.Reprise = "actif", firstNonEmpty(pv.JalonTitre, pv.Jalon), pv.Raison, pv.Reprise
+			e.Etat, e.Phase, e.Activite, e.Raison, e.Reprise = "actif", pv.Phase, firstNonEmpty(pv.JalonTitre, pv.Jalon), pv.Raison, pv.Reprise
 			if p, ok := s.projetParNom(pv.Nom); ok {
 				e.Action = s.activiteChef(p)
 			}
 		case pv.Phase == "termine" || pv.Jalons > 0 && pv.Faits == pv.Jalons:
 			e.Etat = "termine"
+		case pv.Imprevu: // gone without a stop (a crash): red, as in the projects' menu
+			e.Phase = "erreur"
 		}
 		e.Limite, e.Finit = pv.Limite, pv.Finit
 		e.Attente = attenteDev(pv)

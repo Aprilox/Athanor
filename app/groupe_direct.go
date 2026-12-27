@@ -220,7 +220,7 @@ func (s *Serveur) vueDirect(id string) *DirectPrincipal {
 	d.Lock()
 	defer d.Unlock()
 	l := append(slices.Clone(d.faits), lignesEcrites(d.texte)...)
-	l = slices.Clone(l[max(0, len(l)-lignesDirectMax):])
+	l = append([]LigneDirect{}, l[max(0, len(l)-lignesDirectMax):]...) // never null: the page reads its length
 	for i := range l {
 		l[i].Texte = s.masquerSecrets(l[i].Texte)
 	}

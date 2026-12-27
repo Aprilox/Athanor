@@ -368,7 +368,9 @@ func lancerPrincipal(args []string) int {
 		return 2
 	}
 	echec := func(err error) int { fmt.Fprintln(os.Stderr, err); return 1 }
-	kit := abspathOS(args[0])
+	kit, origine := abspathOS(args[0]), origineConnexion()
+	connexionsSession = connexionsPrincipal(kit, args[2:])
+	defer func() { connexionsSession = nil }()
 	chargerEnvKit(kit, "")
 	texte, err := os.ReadFile(args[1])
 	if err != nil {
@@ -400,11 +402,29 @@ func lancerPrincipal(args []string) int {
 	for _, x := range dossiers {
 		a = append(a, "--add-dir", x.Chemin)
 	}
-	if m := os.Getenv("MODEL"); m != "" {
-		a = append(a, "--model", modeleSelonEnv(m))
-	}
 	ctx, fin := context.WithTimeout(context.Background(), dureePrincipal)
 	defer fin()
+	for {
+		cx := connexionCourante(kit, "")
+		code, plein := sessionPrincipal(ctx, claude, a, travail, texte)
+		i := slices.Index(connexionsSession, cx.ID)
+		if !plein || i < 0 || len(connexionsSession) == 1 {
+			return code
+		}
+		// this connection is full or has no credit: the next one, with nothing of an AI service left in the environment
+		connexionsSession = slices.Delete(connexionsSession, i, i+1)
+		for k := range cx.variablesIA() {
+			_ = os.Unsetenv(k)
+		}
+		appliquerConnexionProcessus(kit, "", origine)
+	}
+}
+
+// sessionPrincipal: one session on this process's connection; plein: refused, its quota or its credit used up.
+func sessionPrincipal(ctx context.Context, claude string, a []string, travail string, texte []byte) (code int, plein bool) {
+	if m := os.Getenv("MODEL"); m != "" {
+		a = append(slices.Clone(a), "--model", modeleSelonEnv(m))
+	}
 	c := commandeContexte(ctx, claude, a...)
 	c.Dir, c.Stdin = travail, bytes.NewReader(texte)
 	c.Env = append(os.Environ(), "ENABLE_CLAUDEAI_MCP_SERVERS=false")
@@ -416,21 +436,18 @@ func lancerPrincipal(args []string) int {
 		return err
 	}}
 	c.Stdout, c.Stderr = &flux, os.Stderr
-	err = c.Run()
+	err := c.Run()
 	reponse, _, erreur := reponseJSONClaude(flux.resultat)
 	noterDepenseCourte(flux.resultat, "Multi-project")
 	switch {
 	case ctx.Err() != nil:
 		fmt.Fprintln(os.Stderr, "Claude took too long: try again in a moment")
-		return 124
-	case err != nil:
-		fmt.Fprintln(os.Stderr, cmpOr(couper(reponse, 300), err.Error()))
-		return 1
-	case erreur:
-		fmt.Fprintln(os.Stderr, couper(reponse, 300))
-		return 1
+		return 124, false
+	case err != nil || erreur:
+		fmt.Fprintln(os.Stderr, cmpOr(couper(reponse, 300), errTexte(err)))
+		return 1, reQuotaTextePilote.MatchString(reponse) || reCreditTextePilote.MatchString(reponse)
 	}
-	return 0
+	return 0, false
 }
 
 // appelerPrincipal: one call for group id, its decision checked and applied; a failure is tried again later, the
@@ -467,7 +484,11 @@ func (s *Serveur) appelerPrincipal(id string) {
 			if recu {
 				g.Erreur, g.Rejet = "its answer could not be used", g.Erreur
 			}
-			g.Prochain = time.Now().Add(min(time.Duration(g.Echecs*g.Echecs)*2*time.Minute, time.Hour)).UTC().Format(time.RFC3339)
+			attente := min(time.Duration(g.Echecs*g.Echecs)*2*time.Minute, time.Hour)
+			if t := err.Error(); !recu && (reQuotaTextePilote.MatchString(t) || reCreditTextePilote.MatchString(t) || reErreurReseau.MatchString(t)) {
+				attente = min(attente, 5*time.Minute) // every key full, or no network: asking costs nothing, and it starts again soon after its projects
+			}
+			g.Prochain = time.Now().Add(attente).UTC().Format(time.RFC3339)
 			return nil
 		}
 		g.Erreur, g.Rejet, g.Echecs, g.Prochain = "", "", 0, ""

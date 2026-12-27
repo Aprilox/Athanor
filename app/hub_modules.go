@@ -94,6 +94,7 @@ type ElementHub struct {
 	Limite     string          `json:"limite,omitempty"`   // stopped at a limit of the owner's: quota, duree, depense
 	Raison     *MessageMoteur  `json:"raison,omitempty"`   // why it waits on its own (a full quota…), and until when
 	Reprise    string          `json:"reprise,omitempty"`
+	Phase      string          `json:"phase,omitempty"`  // what a running pilot does (ProjetVue.Phase): the colour of its dot
 	Lien       string          `json:"lien"`             // the page that opens it
 	Projet     string          `json:"projet,omitempty"` // the Dev project to select before opening Lien
 	// a project of a linked Athanor brought in (athanors_integres.go): the link's id, the project's name there, that

@@ -171,6 +171,9 @@ func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[str
 // refusal, a quota full, takes the next one: "no limit" is the whole quota, then the next), or a limit that switches
 // applies to the one it uses.
 func basculeConnexions(fichierRegles, kit, dossier string) bool {
+	if len(connexionsSession) > 1 {
+		return true
+	}
 	l := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
 	if len(l) > 1 {
 		return true

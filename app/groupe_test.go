@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -707,6 +708,9 @@ func TestDirectPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, fin := suivreDirect(id, []string{filepath.Join(b.racine, "Daemon")})
+	if v := b.s.vueDirect(id); v == nil || v.Lignes == nil { // null on the page: "Try again" said "reading 'length'"
+		t.Error("nothing said yet: no list")
+	}
 	flux := fluxLignes{lire: func(l []byte) error { d.lire(l); return nil }}
 	delta := func(x string) string {
 		j, _ := json.Marshal(x)
@@ -1326,6 +1330,137 @@ func TestGroupeAidesTraduites(t *testing.T) {
 			if dico[x] == "" || strings.Count(dico[x], "**") != strings.Count(x, "**") {
 				t.Errorf("%s: %q is not translated", l, x)
 			}
+		}
+	}
+}
+
+// A running project's dot says what its pilot does: the phase is given to the group's card and to the project's own.
+func TestGroupePhaseQuota(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	id := b.lancerEssai()
+	p := b.projet("Panel")
+	ecrireEssai(t, filepath.Join(p.Atelier(), "pilot.pid"), strconv.Itoa(os.Getpid()))
+	ecrireEssai(t, filepath.Join(p.Atelier(), "STATE.json"), `{"phase":"quota","reprise_prevue":"18:32"}`)
+	m, _ := lireMission(id)
+	var v VueMission
+	b.s.vueGroupe(m, &v, true)
+	for _, x := range v.Membres {
+		if x.Nom == "Panel" && (x.Statut != "en_cours" || x.Phase != "quota" || x.Reprise != "18:32") {
+			t.Errorf("the group's card: %+v", x)
+		}
+	}
+	for _, e := range (moduleDev{}).Elements(b.s) {
+		if e.Projet == "Panel" && (e.Etat != "actif" || e.Phase != "quota") {
+			t.Errorf("the project's card: %+v", e)
+		}
+	}
+	// gone without a stop: an error; finished: no error
+	_ = os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
+	for phase, veut := range map[string][2]string{"travail": {"inactif", "erreur"}, "termine": {"termine", ""}} {
+		ecrireEssai(t, filepath.Join(p.Atelier(), "STATE.json"), `{"phase":"`+phase+`","maj":"2026-12-27T10:00:00Z"}`)
+		for _, e := range (moduleDev{}).Elements(b.s) {
+			if e.Projet == "Panel" && (e.Etat != veut[0] || e.Phase != veut[1]) {
+				t.Errorf("stopped in the phase %s: %+v", phase, e)
+			}
+		}
+	}
+}
+
+// The principal lead goes on with the keys of the projects it leads when Settings' are full or without credit, and
+// nothing of an AI service stays behind; every key full: the refusal is said.
+func TestPrincipalConnexions(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	b.lancerEssai()
+	kit := t.TempDir()
+	fiche, err := os.ReadFile(filepath.Join("..", "apis", "deepseek.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecrireEssai(t, filepath.Join(kit, "apis", "deepseek.json"), string(fiche))
+	ecrireEssai(t, filepath.Join(kit, ".env"), "LANGUAGE=en\n")
+	ecrireEssai(t, fichierConnexions(kit), `{"liste":[{"id":"ds","type":"ia","fiche":"deepseek","secret":"temoin-ds","actif":true},{"id":"max","type":"subscription","secret":"temoin-max","actif":true},{"id":"projet","type":"subscription","secret":"temoin-projet","actif":false}]}`)
+	if err := ecrireReglagesProjets(map[string]map[string]string{"Panel": {"connexions": "projet"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(fichierReglagesProjets()) })
+	src, faux := filepath.Join(kit, "faux", "main.go"), filepath.Join(kit, "faux", "faux.exe")
+	ecrireEssai(t, src, `package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	cle := os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") + os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	f, _ := os.OpenFile(os.Getenv("FAUX_VUES"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	fmt.Fprintln(f, cle, os.Getenv("ANTHROPIC_BASE_URL") != "")
+	f.Close()
+	refus := map[string]string{"temoin-ds": "Credit balance is too low", "temoin-max": "You've hit your weekly limit"}[cle]
+	if os.Getenv("FAUX_PLEIN") != "" {
+		refus = "You've hit your weekly limit"
+	}
+	fmt.Printf("{\"type\":\"result\",\"is_error\":%v,\"result\":%q}\n", refus != "", refus+"ok")
+	if refus != "" {
+		os.Exit(1)
+	}
+}
+`)
+	if out, err := exec.Command("go", "build", "-o", faux, src).CombinedOutput(); err != nil {
+		t.Fatalf("fake claude: %v %s", err, out)
+	}
+	vues, texte := filepath.Join(kit, "vues"), filepath.Join(kit, "texte")
+	ecrireEssai(t, texte, "decide")
+	t.Setenv("FAUX_VUES", vues)
+	t.Setenv("CLAUDE_BIN", faux)
+	for _, k := range append(slices.Clone(variablesClaudeIA), "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "MODEL", "PATH") { // put back after the test
+		t.Setenv(k, os.Getenv(k))
+		if k != "PATH" {
+			_ = os.Unsetenv(k)
+		}
+	}
+	args := []string{kit, texte, b.projet("Daemon").Dossier, b.projet("Panel").Dossier}
+	if code := lancerPrincipal(args); code != 0 {
+		t.Errorf("one key works: code %d", code)
+	}
+	if v, _ := os.ReadFile(vues); string(v) != "temoin-ds true\ntemoin-max false\ntemoin-projet false\n" {
+		sautSiQuarantaine(t, faux)
+		t.Errorf("tried:\n%s", v)
+	}
+	// a key already known full is not even tried
+	for _, k := range []string{"CLAUDE_CODE_OAUTH_TOKEN"} {
+		_ = os.Unsetenv(k)
+	}
+	_ = os.Remove(vues)
+	marquerConnexion(kit, "ds", time.Now().Add(time.Hour).Unix(), 0, "", "no credit")
+	marquerConnexion(kit, "max", time.Now().Add(time.Hour).Unix(), 0, "seven_day", "full")
+	if code := lancerPrincipal(args); code != 0 {
+		t.Errorf("known full: code %d", code)
+	}
+	if v, _ := os.ReadFile(vues); string(v) != "temoin-projet false\n" {
+		t.Errorf("known full, tried:\n%s", v)
+	}
+	t.Setenv("FAUX_PLEIN", "1")
+	_ = os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
+	if code := lancerPrincipal(args); code != 1 {
+		t.Errorf("every key full: code %d", code)
+	}
+}
+
+// Every key full, the principal lead asks again every 5 minutes at most, however long it lasts; another failure waits
+// longer and longer.
+func TestPrincipalAttenteQuota(t *testing.T) {
+	b := nouveauBancGroupe(t)
+	const id = "00000000000000ab"
+	for texte, maxi := range map[string]time.Duration{"You've hit your weekly limit": 5 * time.Minute, "Credit balance is too low": 5 * time.Minute, "API Error: getaddrinfo ENOTFOUND api.anthropic.com": 5 * time.Minute, "Claude took too long: try again in a moment": time.Hour} {
+		if err := ecrireMission(Mission{ID: id, Phrase: "x", Etat: "lancee", Groupe: &Groupe{Nom: "Games", Etat: "decoupage", Echecs: 8}}); err != nil {
+			t.Fatal(err)
+		}
+		demanderPrincipal = func(*Serveur, string, []string, *directPrincipal) (string, error) { return "", errors.New(texte) }
+		b.s.appelerPrincipal(id)
+		quand, _ := time.Parse(time.RFC3339, b.groupe(id).Prochain)
+		if d := time.Until(quand); d > maxi || d < maxi-time.Minute {
+			t.Errorf("%s: tried again in %v", texte, d)
 		}
 	}
 }

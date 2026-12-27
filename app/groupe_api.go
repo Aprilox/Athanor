@@ -367,6 +367,8 @@ type MembreGroupeVue struct {
 	Limite   string         `json:"limite,omitempty"`
 	Pourquoi *MessageMoteur `json:"pourquoi,omitempty"`
 	Finit    bool           `json:"finit,omitempty"` // it stops at the end of its milestone
+	Phase    string         `json:"phase,omitempty"` // en_cours: what its pilot does (a full quota…), and until when
+	Reprise  string         `json:"reprise,omitempty"`
 }
 
 // vueGroupe: v completed with the group's state and its projects read now. The whole texts stay out of the list the
@@ -389,6 +391,7 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 				b.Statut = "vous"
 			case x.actif:
 				b.Statut, b.Avance.Actuel = "en_cours", "travaille"
+				b.Phase, b.Reprise = e.Phase, e.ReprisePrevue
 				b.Finit = relais[p.Nom].Arret == "jalon"
 				actifs++
 			case x.livre && !x.reste:

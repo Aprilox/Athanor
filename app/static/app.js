@@ -16,6 +16,8 @@ const ic = (n) => `<i class="ic ic-${n}" aria-hidden="true"></i>`;
 const permis = (n) => !(etat.vue || {}).distant || !!((etat.vue || {}).permis_distance || {})[n];
 // pilot phase (STATE.json) -> status dot class
 const classePhase = (x) => x && x.imprevu ? "erreur" : !x || !x.actif ? "" : ({ travail: "travaille", quota: "quota", budget: "quota", attente_vous: "quota", erreur: "erreur", connexion: "erreur", entre_cycles: "entre_cycles", attente: x.raison ? "quota" : "" }[x.phase] || "travaille");
+// the dot of a project's card: what its pilot does when it runs (a full quota is orange), else its state's
+const classeEtat = (x, classe) => x.phase ? classePhase({ ...x, actif: true }) : classe;
 // escaped text with `code` spans rendered (the plan and requests are Markdown-ish)
 const md = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 // a milestone as the pilot reports it is the full plan line: find its short title in the plan
@@ -2713,7 +2715,7 @@ function ligneElement(e, modules, boutons) {
     const [classe, libelle] = e.hors_ligne ? ["", "Offline"] : ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement, act = activiteElement(e);
     const ou = t("A project of {0}: it opens there, through My Athanors.", [e.nom_athanor || ""]);
     return `<div class="bloc carte-projet ligne-element element-distant${e.attente ? " besoin" : ""}${e.hors_ligne ? " hors-ligne" : ""}" data-distant-id="${h(e.distant)}" data-distant-projet="${h(e.nom_distant)}" data-distant-athanor="${h(e.nom_athanor || "")}">
-    <a class="cp-tete" href="${h(e.lien)}" title="${h(ou)}"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom">${h(e.titre)}</b><span class="pastille-module pastille-athanor"><span class="ico ico-athanors" aria-hidden="true"></span>${h(e.nom_athanor || "")}</span></a>
+    <a class="cp-tete" href="${h(e.lien)}" title="${h(ou)}"><span class="dot ${e.hors_ligne ? "" : classeEtat(e, classe)}" aria-hidden="true"></span><b class="cp-nom">${h(e.titre)}</b><span class="pastille-module pastille-athanor"><span class="ico ico-athanors" aria-hidden="true"></span>${h(e.nom_athanor || "")}</span></a>
     <div class="el-etat petit">${e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, e.attente.args || []))}">${h(t(e.attente.raison, e.attente.args || []))}</span>` : `<span class="muet">${e.limite ? titreLimite(e.limite) : t(libelle)}</span>`}</div>
     ${act ? `<div class="cp-jalon petit" title="${h(act)}">${h(act)}</div>` : ""}
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}${a && a.texte ? `<div class="muet petit">${a.total ? texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan }) : ""}${h(t(a.texte, [a.fait, a.total]))}</div>` : ""}
@@ -2728,7 +2730,7 @@ function ligneElement(e, modules, boutons) {
   const pilote = !boutons || !e.projet || e.occupe || (e.groupe && e.groupe.arret) ? "" : boutonsPilote(e.projet, { actif: e.etat === "actif", finit: e.finit, arrete: e.etat === "inactif" && !attend }); // a held group: its own buttons only
   const cadre = (cl, x) => pilote ? `<div class="${cl} avec-pilote"><a ${lien} class="cp-lien">${x}</a><div class="ligne m0">${pilote}</div></div>` : `<a ${lien} class="${cl}">${x}</a>`;
   return cadre(`bloc carte-projet ligne-element${e.attente ? " besoin" : ""}${e.occupe ? " occupe" : ""}${e.projet && etat.vue && etat.vue.projet && etat.vue.projet.nom === e.projet ? " courant" : ""}`, `
-    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
+    <div class="cp-tete"><span class="dot ${classeEtat(e, classe)}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="pastille-module"><span class="ico ico-${h(m.id)}" aria-hidden="true"></span>${h(t(m.nom))}</span></div>
     <div class="el-etat petit">${e.occupe ? marqueOccupe(e.occupe) : e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> <span class="el-raison" title="${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}">${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}</span>`
       : e.raison ? ((r) => `<span class="el-raison muet" title="${h(r)}">${h(r)}</span>`)([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
       : `<span class="muet">${e.finit ? t("Finishes its milestone, then stops") : e.limite ? titreLimite(e.limite) : t(TITRES_ARRET[e.arret] || (attend ? "Its turn comes" : libelle))}</span>`}</div>
@@ -2793,7 +2795,7 @@ function carteTel(nom, e, x) {
     : e.etat === "termine" ? lien("suivi", t("See"))
     : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
   return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}${e.occupe ? " occupe" : ""}" data-tel-projet="${h(nom)}">
-    <div class="cp-tete"><span class="dot ${classe}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan })}${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
+    <div class="cp-tete"><span class="dot ${classeEtat(e, classe)}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan })}${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
     ${e.groupe ? `<div class="muet petit">${h(t("Group {0}", [e.groupe.nom]))}</div>` : ""}
     <div class="el-etat petit">${etatTel}</div>
     ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
@@ -9239,7 +9241,7 @@ const quiGroupe = (x) => ({ chef: t("the principal lead"), vous: t("you"), tous:
 function membreGroupe(m, b, entier) {
   const [cl, lib] = STATUTS_MEMBRE[b.statut] || ["", b.statut], a = { fait: 0, ...b.avance }, ouvre = b.etat === "lie" && b.statut !== "perdue";
   const faire = (quoi, texte, plus = "") => `<button type="button" class="btn btn-petit${plus}" data-gp-faire="${quoi}" data-gp-projet="${h(b.nom)}">${t(texte)}</button>`;
-  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${cl}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(t(b.finit ? "Finishes its milestone, then stops" : lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${b.etat === "lie" ? `<span class="ligne m0 gp-boutons">${m.groupe.arret ? "" : boutonsPilote(b.nom, { actif: ["en_cours", "vous"].includes(b.statut), finit: b.finit, arrete: ["pause", "arretee"].includes(b.statut) })}<span class="si-missions">${faire("delier", "Unlink", " btn-fantome")}</span></span>` : ""}</div>
+  return `<li class="gp-membre"><div class="ligne m0"><span class="dot ${classeEtat(b, b.erreur ? "erreur" : cl)}" aria-hidden="true"></span>${ouvre ? `<a href="#suivi" data-mis-projet="${h(b.nom)}"><b>${h(b.nom)}</b></a>` : `<b>${h(b.nom)}</b>`}<span class="muet petit">${h(b.finit ? t("Finishes its milestone, then stops") : ["quota", "budget", "erreur", "connexion"].includes(b.phase) ? phraseProjet({ ...b, actif: true, raison: null }) : t(lib, [b.attend]))}</span><span class="espace"></span>${a.total ? `<span class="muet petit">${texteEtape(a)}${a.fait}/${a.total}</span>` : ""}${b.etat === "lie" ? `<span class="ligne m0 gp-boutons">${m.groupe.arret ? "" : boutonsPilote(b.nom, { actif: ["en_cours", "vous"].includes(b.statut), finit: b.finit, arrete: ["pause", "arretee"].includes(b.statut) })}<span class="si-missions">${faire("delier", "Unlink", " btn-fantome")}</span></span>` : ""}</div>
     ${a.total ? `<div class="mis-progres" role="progressbar" aria-label="${h(b.nom)}" aria-valuemin="0" aria-valuemax="${a.total}" aria-valuenow="${a.fait}"><span style="width:${Math.round(100 * a.fait / a.total)}%"></span></div>` : ""}
     ${b.statut === "attend" && b.raison ? `<p class="petit m0">${h(b.raison)}</p>` : a.titre || a.activite ? `<p class="muet petit m0">${h([a.titre, a.activite].filter(Boolean).join(" · "))}</p>` : ""}
     ${b.limite ? `<p class="attention petit m0">${h(titreLimite(b.limite) + ". " + texteMessage(b.pourquoi))} <a href="${LIMITES_ARRET[b.limite][1]}" data-projet="${h(b.nom)}" data-cible="${LIMITES_ARRET[b.limite][1].slice(1)}">${t("Change the limit")}</a></p>` : ""}
