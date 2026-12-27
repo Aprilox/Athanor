@@ -20,7 +20,8 @@ type bancVersion struct {
 	tags          map[string]string // tag -> commit
 	releases      map[string]map[string]any
 	refus, appels int
-	refusLire     bool // the runs cannot be read
+	refusLire     bool   // the runs cannot be read
+	anciennes     string // the releases made before Athanor
 }
 
 func nouveauBancVersion(t *testing.T, choix string) *bancVersion {
@@ -140,6 +141,8 @@ func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		http.NotFound(w, r)
+	case p == "/releases" && r.Method == "GET" && b.anciennes != "":
+		fmt.Fprint(w, b.anciennes)
 	case p == "/releases" && r.Method == "POST":
 		tag := corps["tag_name"].(string)
 		b.tags[tag] = corps["target_commitish"].(string)
@@ -482,5 +485,61 @@ func TestVersionSuperieure(t *testing.T) {
 	}
 	if v, n, err := lireDemandeVersion("**Version: v1.2.3**\r\n\r\n- a\r\n- b\r\n"); err != nil || v != "1.2.3" || n != "- a\n- b" {
 		t.Errorf("%q %q %v", v, n, err)
+	}
+}
+
+// TestVersionCommeAvant: a project that already had releases keeps their title, their language and their files.
+func TestVersionCommeAvant(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	b.anciennes = `[{"tag_name":"v1.18.0","name":"draft","draft":true},{"tag_name":"v1.17.0","name":"1.17.0","body":"Nouveau","assets":[]},
+		{"tag_name":"v1.16.0","name":"Guppy 1.16.0","body":"## What's new","assets":[{"name":"Guppy-Setup-1.16.0.exe"}]}]`
+	if err := ecrireVersionGH(b.d, versionGH{Version: "1.17.0", Sha: strings.Repeat("a", 40), Etat: "publiee", Derniere: "1.17.0", CI: ciGH{Depot: "moi/app"}, Publiees: []versionPubliee{{Version: "1.17.0"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ko := func() string {
+		c, _ := os.ReadFile(filepath.Join(b.projet, ".athanor", fichierVersionKO))
+		return string(c)
+	}
+
+	// nothing builds its .exe: not published, Claude is told; then without it on purpose, under the title asked for
+	b.pousser("ok", nil)
+	b.demander("1.17.1", "Fixed.")
+	if b.suivre("echec"); len(b.releases)+len(b.tags) != 0 || !strings.Contains(ko(), "Guppy-Setup-1.16.0.exe") {
+		t.Fatalf("published without its files: %v %s", b.releases, ko())
+	}
+	if c := consigneVersions(b.projet); !strings.Contains(c, "`Guppy 1.16.0`") || !strings.Contains(c, "## What's new") || strings.Contains(c, "Nouveau") {
+		t.Fatalf("Claude is not shown the owner's last release: %s", c)
+	}
+	b.pousser("ok", nil)
+	b.demander("1.17.1", "title: The small one\nfiles: none\n\nFixed.")
+	if b.suivre("publiee"); b.releases["v1.17.1"]["name"] != "The small one" || b.releases["v1.17.1"]["body"] != "Fixed." {
+		t.Fatalf("%v", b.releases)
+	}
+
+	// built by the project's workflow: the title of before; its .exe missing, the next number corrects it
+	vieillir := func() {
+		v, _ := lireVersionGH(b.d)
+		v.CI.Pousse = "2026-01-01T00:00:00Z"
+		_ = ecrireVersionGH(b.d, v)
+	}
+	b.runs = `{"workflow_runs":[{"id":7,"name":"Release","head_branch":"v1.18.0","status":"in_progress"}]}`
+	b.pousser("ok", map[string]string{".github/workflows/release.yml": "on:\n  push:\n    tags: ['v*']\n"})
+	b.demander("1.18.0", "New.")
+	b.suivre("construction")
+	b.releases["v1.18.0"] = map[string]any{"id": 5, "name": "v1.18.0", "html_url": "x", "assets": []any{}}
+	b.runs = `{"workflow_runs":[{"id":7,"name":"Release","head_branch":"v1.18.0","status":"completed","conclusion":"success"}]}`
+	b.suivre("construction") // another workflow may still attach it
+	vieillir()
+	if v := b.suivre("echec"); b.releases["v1.18.0"]["name"] != "Guppy 1.18.0" || v.Echecs != 1 || v.Derniere != "1.18.0" || !strings.Contains(ko(), "next number") {
+		t.Fatalf("%+v %v %s", v, b.releases["v1.18.0"], ko())
+	}
+	b.pousser("ok", nil)
+	b.demander("1.18.1", "With its installer.")
+	b.runs = `{"workflow_runs":[{"id":8,"name":"Release","head_branch":"v1.18.1","status":"in_progress"}]}`
+	b.suivre("construction")
+	b.releases["v1.18.1"] = map[string]any{"id": 6, "name": "v1.18.1", "html_url": "x", "assets": []any{map[string]any{"name": "Guppy-1.18.1.exe"}}}
+	b.runs = `{"workflow_runs":[{"id":8,"name":"Release","head_branch":"v1.18.1","status":"completed","conclusion":"success"}]}`
+	if v := b.suivre("publiee"); v.Echecs != 0 || b.releases["v1.18.1"]["name"] != "Guppy 1.18.1" || b.a(fichierVersionKO) {
+		t.Fatalf("%+v %v", v, b.releases["v1.18.1"])
 	}
 }
