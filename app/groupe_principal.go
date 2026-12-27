@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	maxContratGroupe = 60000
+	maxContratGroupe = 120000
 	maxTexteMessage  = 2000
 	maxFicheGroupe   = 3000
 	dureePrincipal   = 20 * time.Minute
@@ -29,7 +29,9 @@ const (
 type DecisionPrincipal struct {
 	Resume  string `json:"resume"`
 	Contrat string `json:"contrat"` // whole, "" when it does not change
-	Projets []struct {
+	// only the sections of the contract that change (fondreSections); an empty text takes the section away
+	Sections []SectionContrat `json:"sections"`
+	Projets  []struct {
 		Nom     string   `json:"nom"`
 		Role    string   `json:"role"`
 		Demande string   `json:"demande"`
@@ -49,6 +51,96 @@ type DecisionPrincipal struct {
 		Texte  string `json:"texte"`
 	} `json:"fiches"`
 	Question string `json:"question"` // to the owner
+}
+
+type SectionContrat struct {
+	Titre string `json:"titre"`
+	Texte string `json:"texte"`
+}
+
+// blocContrat: a heading of the contract and what follows it, up to the next heading of any level (niveau 0: what
+// stands before the first one).
+type blocContrat struct {
+	niveau int
+	titre  string
+	texte  string
+}
+
+var reTitreContrat = regexp.MustCompile(`^(#{1,6})\s+(.*\S)\s*$`)
+
+func cleTitre(t string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimLeft(t, "# ")), " "))
+}
+
+func blocsContrat(contrat string) []blocContrat {
+	l, code := []blocContrat{{}}, false
+	for _, ligne := range strings.SplitAfter(strings.ReplaceAll(contrat, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(ligne), "```") { // a "#" of an example is no heading
+			code = !code
+		} else if m := reTitreContrat.FindStringSubmatch(strings.TrimRight(ligne, "\n")); m != nil && !code {
+			l = append(l, blocContrat{len(m[1]), cleTitre(m[2]), ""})
+		}
+		l[len(l)-1].texte += ligne
+	}
+	return l
+}
+
+// fondreSections: d's sections put in their place in the contract, which d then holds whole; a heading the contract
+// does not have goes at its end.
+func (d *DecisionPrincipal) fondreSections(contrat string) error {
+	if len(d.Sections) == 0 {
+		return nil
+	}
+	l := blocsContrat(cmpOr(strings.TrimSpace(d.Contrat), contrat))
+	for _, x := range d.Sections {
+		cle, texte := cleTitre(x.Titre), strings.TrimSpace(x.Texte)
+		if cle == "" {
+			return errors.New("a section of the contract has no heading")
+		}
+		if texte != "" && !reTitreContrat.MatchString(strings.SplitN(texte, "\n", 2)[0]) {
+			titre := strings.TrimSpace(x.Titre)
+			if !strings.HasPrefix(titre, "#") {
+				titre = "## " + titre
+			}
+			texte = titre + "\n\n" + texte
+		}
+		i := -1
+		for k, b := range l {
+			if b.niveau > 0 && b.titre == cle {
+				if i >= 0 {
+					return fmt.Errorf("the contract has two headings %q: give them different names, or send it whole", couper(x.Titre, 120))
+				}
+				i = k
+			}
+		}
+		if texte == "" {
+			if i >= 0 {
+				l = slices.Delete(l, i, i+1)
+			}
+			continue
+		}
+		neufs := blocsContrat(texte + "\n\n")[1:]
+		if i < 0 {
+			l[len(l)-1].texte = strings.TrimRight(l[len(l)-1].texte, "\n") + "\n\n"
+			l = append(l, neufs...)
+			continue
+		}
+		// written with its sub-sections: they take the place of those it had, the others stay
+		fin := i + 1
+		for fin < len(l) && l[fin].niveau > l[i].niveau {
+			fin++
+		}
+		reste := slices.DeleteFunc(slices.Clone(l[i+1:fin]), func(b blocContrat) bool {
+			return slices.ContainsFunc(neufs[1:], func(n blocContrat) bool { return n.titre == b.titre })
+		})
+		l = slices.Concat(l[:i], neufs, reste, l[fin:])
+	}
+	var b strings.Builder
+	for _, x := range l {
+		b.WriteString(x.texte)
+	}
+	d.Contrat = strings.TrimSpace(b.String())
+	return nil
 }
 
 const consignePrincipal = `You are the PRINCIPAL LEAD of a group of linked projects, driven by a tool called Athanor. Each project has its own folder, its own repository, its own plan and its own lead (an autonomous Claude Code session that never sees the others' work except through you, the common contract and read-only copies). You write no code and change no file: you read what you need with Read, Glob and Grep, then you answer ONE decision, which Athanor applies.
@@ -80,8 +172,9 @@ YOUR TASK NOW: cut the owner's goal into projects.
 
 const consigneSuivi = `
 YOUR TASK NOW: settle what is waiting for you below. Every field may be left out when it has nothing to say.
-{"resume": "one or two plain sentences for the owner: what you decided and why", "contrat": "the WHOLE new contract, only if it changes", "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request: its lead takes it up at its next cycle, before its next milestone"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "question": "one question to the owner, only for a choice that is truly theirs"}
+{"resume": "one or two plain sentences for the owner: what you decided and why", "sections": [{"titre": "the exact heading of a section of the contract that changes", "texte": "that section as it is now, whole, its heading included"}], "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request: its lead takes it up at its next cycle, before its next milestone"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "question": "one question to the owner, only for a choice that is truly theirs"}
 - Answer every item by its id. Two leads disagree: decide, simplest first, and say why.
+- The contract is changed by "sections", never written again whole: only those that change. A section goes from its heading to the next heading, whatever its level: a sub-section is one of its own. A new heading adds a section at the end; an empty "texte" takes the section away. Keep the contract short: what is settled now, not how it was decided. Only to put it all in another order, or to shorten it: "contrat", the whole new contract, instead of "sections".
 - A contract that changes: send a request to each project the change touches, and only to them.
 - "projets" adds a NEW project to the group (%d at most in all): only when the work really needs one.
 - A project just LINKED (or linked again): read its real code and the others', and compare it with the contract. The project that is FINISHED is the reference: the unfinished ones adapt to it. Send the finished one a request only when something it must offer is really missing. If two finished projects do not fit, change the one that costs the least. Then write the contract as it really is now, and the sheet of the linked project.
@@ -193,7 +286,7 @@ func (s *Serveur) etatPourPrincipal(b *strings.Builder, m Mission) {
 		b.WriteString("\nThe owner listed none: you choose them.\n")
 	}
 	if g.Contrat != "" {
-		fmt.Fprintf(b, "\n## The common contract (version %d)\n\n%s\n", g.Version, donnees(g.Contrat))
+		fmt.Fprintf(b, "\n## The common contract (version %d, %d characters, %d at most)\n\n%s\n", g.Version, len([]rune(g.Contrat)), maxContratGroupe, donnees(g.Contrat))
 	}
 }
 
@@ -265,7 +358,7 @@ func (g *Groupe) pourPrincipal() []MessageGroupe {
 // verifierDecision: what a cut must hold before it is shown or applied; the error goes back to the principal lead.
 func (s *Serveur) verifierDecision(g *Groupe, d DecisionPrincipal) error {
 	if len([]rune(d.Contrat)) > maxContratGroupe {
-		return fmt.Errorf("the contract is too long: %d characters at most", maxContratGroupe)
+		return fmt.Errorf("the contract would hold %d characters, %d at most: shorten it", len([]rune(d.Contrat)), maxContratGroupe)
 	}
 	noms := map[string]bool{}
 	for _, p := range d.Projets {
@@ -476,17 +569,20 @@ func (s *Serveur) appelerPrincipal(id string) {
 			return nil // stopped, or the owner changed their mind meanwhile: this answer is for another question
 		}
 		if err == nil {
+			err = d.fondreSections(g.Contrat)
+		}
+		if err == nil {
 			err = s.verifierDecision(g, d)
 		}
 		if err != nil {
-			g.Echecs++
 			g.Erreur, g.Rejet = s.masquerSecrets(couper(err.Error(), 400)), ""
 			if recu {
 				g.Erreur, g.Rejet = "its answer could not be used", g.Erreur
 			}
-			attente := min(time.Duration(g.Echecs*g.Echecs)*2*time.Minute, time.Hour)
-			if t := err.Error(); !recu && (reQuotaTextePilote.MatchString(t) || reCreditTextePilote.MatchString(t) || reErreurReseau.MatchString(t)) {
-				attente = min(attente, 5*time.Minute) // every key full, or no network: asking costs nothing, and it starts again soon after its projects
+			attente := 5 * time.Minute // every key full, or no network: asking costs nothing, and it starts again soon after its projects
+			if t := err.Error(); recu || !reQuotaTextePilote.MatchString(t) && !reCreditTextePilote.MatchString(t) && !reErreurReseau.MatchString(t) {
+				g.Echecs++
+				attente = min(time.Duration(g.Echecs*g.Echecs)*2*time.Minute, time.Hour)
 			}
 			g.Prochain = time.Now().Add(attente).UTC().Format(time.RFC3339)
 			return nil

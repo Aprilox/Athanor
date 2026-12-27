@@ -24,8 +24,9 @@ const consigneChefChat = `You are the PRINCIPAL LEAD of a group of linked projec
 
 const consigneChefChatSuivi = `
 When the owner wants something done, or agrees with what you propose, end your answer with ONE decision, a JSON object between <decision> and </decision>: Athanor shows it as a card, the owner sends it with one click, and each project's lead takes its request up at its next cycle. You cannot send anything yourself: say that the card is ready, never that it is done.
-{"demandes": [{"projet": "a project of the group, its exact name", "titre": "a short title", "texte": "a complete request, in Markdown: its lead reads only it and the contract; what to change, and what done means"}], "contrat": "the WHOLE new common contract, only if it changes", "projets": [{"nom": "a NEW project, only when the owner wants one", "role": "…", "demande": "its complete request", "depend": ["the projects it needs"]}]}
+{"demandes": [{"projet": "a project of the group, its exact name", "titre": "a short title", "texte": "a complete request, in Markdown: its lead reads only it and the contract; what to change, and what done means"}], "sections": [{"titre": "the exact heading of a section of the contract that changes", "texte": "that section as it is now, whole, its heading included"}], "projets": [{"nom": "a NEW project, only when the owner wants one", "role": "…", "demande": "its complete request", "depend": ["the projects it needs"]}]}
 - Leave out the fields that have nothing to say. Only the projects the change touches get a request; when the contract changes, each project it touches gets one.
+- The contract is changed by "sections", only those that change: a section goes from its heading to the next heading, whatever its level. A new heading adds a section at the end; an empty "texte" takes the section away. "contrat", the whole new contract, only to put it in another order or to shorten it.
 - A decision that is changed after more talk is written again, whole.`
 
 const consigneChefChatAccord = `
@@ -88,6 +89,11 @@ func (s *Serveur) carteChef(g *Groupe, msgs []MessageChat, i int) (*CarteChef, d
 	}
 	_ = json.Unmarshal([]byte(jsonDecision(l[len(l)-1][1])), &d) // just read: its other field
 	c := &CarteChef{Contrat: strings.TrimSpace(d.Contrat), Remarque: strings.TrimSpace(d.Remarque)}
+	for _, x := range d.Sections { // shown as they are, sent in their place in the contract
+		c.Contrat += "\n\n" + cmpOr(strings.TrimSpace(x.Texte), "~~"+strings.TrimLeft(x.Titre, "# ")+"~~")
+	}
+	c.Contrat = strings.TrimSpace(c.Contrat)
+	err = d.fondreSections(g.Contrat)
 	for _, x := range d.Demandes {
 		c.Demandes = append(c.Demandes, CarteChefDemande{strings.TrimSpace(x.Projet), strings.TrimSpace(x.Titre), strings.TrimSpace(x.Texte)})
 	}
@@ -103,7 +109,7 @@ func (s *Serveur) carteChef(g *Groupe, msgs []MessageChat, i int) (*CarteChef, d
 	case g.Etat == "decoupage" || accord != (c.Remarque != ""):
 		c.Erreur = "The group has moved on since this proposal: ask the principal lead to write it again."
 	case accord:
-	case !suivi || s.verifierDecision(g, d.DecisionPrincipal) != nil:
+	case !suivi || err != nil || s.verifierDecision(g, d.DecisionPrincipal) != nil:
 		c.Erreur = erreurCarteChef
 	case c.Contrat != "" && (i == 0 || msgs[i-1].Contrat != g.Version): // written on an older contract: it would undo the newer one
 		c.Erreur = "The common contract changed since this proposal: ask the principal lead to write it again."

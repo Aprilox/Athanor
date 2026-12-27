@@ -1462,5 +1462,53 @@ func TestPrincipalAttenteQuota(t *testing.T) {
 		if d := time.Until(quand); d > maxi || d < maxi-time.Minute {
 			t.Errorf("%s: tried again in %v", texte, d)
 		}
+		if n := b.groupe(id).Echecs; (n == 8) != (maxi < time.Hour) {
+			t.Errorf("%s: %d failures counted", texte, n)
+		}
+	}
+	// Athanor opened again: at once, whatever was waited for
+	b.s.relancerPrincipaux()
+	if g := b.groupe(id); g.Prochain != "" || g.Echecs != 0 {
+		t.Fatalf("still waits: %q, %d", g.Prochain, g.Echecs)
+	}
+}
+
+// The principal lead sends only the sections of the contract that change; the rest stays letter for letter.
+func TestContratSections(t *testing.T) {
+	const c = "# Contract\n\nIntro.\n\n## 1. API\n\nGET /a\n\n```sh\n# 2. Files\n```\n\n### Errors\n\n404\n\n### Limits\n\n10\n\n## 2. Files\n\nzip"
+	for nom, x := range map[string]struct {
+		l    []SectionContrat
+		veut string
+	}{
+		"one section, its heading without its marks": {[]SectionContrat{{"2. files", "tar"}}, strings.Replace(c, "## 2. Files\n\nzip", "## 2. files\n\ntar", 1)},
+		"a sub-section":                {[]SectionContrat{{"### Limits", "### Limits\n\n20"}}, strings.Replace(c, "10", "20", 1)},
+		"with one of its sub-sections": {[]SectionContrat{{"## 1. API", "## 1. API\n\nGET /b\n\n### Errors\n\n500"}}, "# Contract\n\nIntro.\n\n## 1. API\n\nGET /b\n\n### Errors\n\n500\n\n### Limits\n\n10\n\n## 2. Files\n\nzip"},
+		"a new one":                    {[]SectionContrat{{"## 3. Events", "restart"}}, c + "\n\n## 3. Events\n\nrestart"},
+		"one taken away":               {[]SectionContrat{{"### Limits", ""}}, strings.Replace(c, "### Limits\n\n10\n\n", "", 1)},
+	} {
+		d := DecisionPrincipal{Sections: x.l}
+		if err := d.fondreSections(c); err != nil || d.Contrat != x.veut {
+			t.Errorf("%s: %v\n%s", nom, err, d.Contrat)
+		}
+	}
+	d := DecisionPrincipal{Sections: []SectionContrat{{"A", "x"}}}
+	if d.fondreSections("## A\n\n1\n\n## A\n\n2") == nil || d.Contrat != "" {
+		t.Error("two headings of the same name: which one?")
+	}
+
+	// whole way: the answer to a lead's request, the contract too long to be written again
+	b := nouveauBancGroupe(t)
+	const id = "00000000000000ac"
+	long := "# C\n\n" + strings.Repeat("x", 59000) + "\n\n## Manifest\n\nprovisional"
+	if err := ecrireMission(Mission{ID: id, Phrase: "x", Etat: "lancee", Groupe: &Groupe{Nom: "Games", Etat: "travail", Contrat: long, Version: 23,
+		Messages: []MessageGroupe{{ID: "q1", De: "Panel", A: "chef", Genre: "demande", Texte: "Settle the manifest."}}}}); err != nil {
+		t.Fatal(err)
+	}
+	demanderPrincipal = func(_ *Serveur, texte string, _ []string, _ *directPrincipal) (string, error) {
+		return `<decision>{"resume":"Settled.","sections":[{"titre":"## Manifest","texte":"## Manifest\n\n` + strings.Repeat("y", 3000) + `"}],"reponses":[{"id":"q1","texte":"Accepted"}]}</decision>`, nil
+	}
+	b.s.appelerPrincipal(id)
+	if g := b.groupe(id); g.Erreur != "" || g.Version != 24 || !strings.HasPrefix(g.Contrat, "# C\n\nxxx") || strings.Contains(g.Contrat, "provisional") || g.Messages[0].Reponse != "Accepted" {
+		t.Fatalf("%s %s, version %d, %q", g.Erreur, g.Rejet, g.Version, g.Messages[0].Reponse)
 	}
 }

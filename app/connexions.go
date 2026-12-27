@@ -778,6 +778,7 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "connexion Claude: " + c.Action, Resultat: c.ID})
+	s.relancerPrincipaux()
 	s.ecrireJSON(w, map[string]any{"message_key": "Connections saved: the running pilots take them at once.", "args": []string{}, "liste": s.vueConnexions(false)})
 }
 

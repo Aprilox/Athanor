@@ -83,8 +83,22 @@ func (s *Serveur) groupesFond() {
 			_ = os.RemoveAll(f)
 		}
 	}
+	s.relancerPrincipaux()
 	for range time.Tick(10 * time.Second) {
 		s.avancerGroupes()
+	}
+}
+
+// relancerPrincipaux: Athanor just opened (an update, the computer restarted), or the owner changed the keys: the principal
+// leads that waited after a failure try at once.
+func (s *Serveur) relancerPrincipaux() {
+	for _, m := range lireMissions() {
+		if m.Groupe != nil && m.Groupe.Prochain != "" {
+			_, _ = modifierGroupe(m.ID, func(m *Mission) error {
+				m.Groupe.Prochain, m.Groupe.Echecs = "", 0
+				return nil
+			})
+		}
 	}
 }
 

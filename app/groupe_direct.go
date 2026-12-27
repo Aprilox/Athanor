@@ -198,7 +198,7 @@ func lignesEcrites(texte string) []LigneDirect {
 			l = append(l, LigneDirect{Genre: "dit", Texte: couper(x, 400)})
 		}
 	}
-	if strings.Contains(decision, `"contrat"`) {
+	if strings.Contains(decision, `"contrat"`) || strings.Contains(decision, `"sections"`) {
 		l = append(l, LigneDirect{Genre: "contrat"})
 	}
 	if _, projets, ok := strings.Cut(decision, `"projets"`); ok {
