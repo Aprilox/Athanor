@@ -5670,7 +5670,7 @@ const actionsDemande = () => etat.ndVite ? `<button class="btn btn-primaire" id=
     : `<button class="btn btn-primaire" id="nd-ajouter">${t("Add to the queue")}</button>`;
 document.addEventListener("change", (ev) => { // the typed text stays: only the title and the buttons change
   if (ev.target.name !== "nd-quand") return;
-  etat.ndVite = ev.target.value === "vite";
+  etat.ndVite = ev.target.value === "vite"; etat.ndChoisi = etat.projet;
   $("#nd-titre-champ").hidden = etat.ndVite; $("#nd-actions").innerHTML = actionsDemande();
 });
 pages.demandes = async () => {
@@ -5679,6 +5679,8 @@ pages.demandes = async () => {
   const plan = d.plan || [];
   etat.rqListe = d.remarques || [];
   const enCours = d.demande && !/^\s*$/.test(d.demande.replace(/^#.*$/gm, "").replace(/^\(.*\)$/gm, ""));
+  // while milestones are left, what is written is for now; nothing under way: a new request
+  if (etat.ndChoisi !== etat.projet) etat.ndVite = enCours && (!plan.length || plan.some((j) => !j.fait));
   const titreDemande = (d.demande.match(/^#\s*(.+)$/m) || [])[1] || t("Current request");
   return `
   <div class="grille grille-2">
@@ -5686,8 +5688,8 @@ pages.demandes = async () => {
       <div class="bloc"><h2>${t("New request")}</h2>
         <p class="intro petit">${t("A request changes the project. To ask a question without changing anything, use the Chat tab.")}</p>
         <div class="nd-quand" role="radiogroup" aria-label="${h(t("When"))}">
-          <label class="radio srv-facon"><input type="radio" name="nd-quand" value=""${etat.ndVite ? "" : " checked"}> <span><b>${t("When the whole plan is finished")}</b><br><span class="muet petit">${t("For what comes next: Claude takes it once every milestone of the plan is done, which can take hours or days. You can change the order.")}</span></span></label>
           <label class="radio srv-facon"><input type="radio" name="nd-quand" value="vite"${etat.ndVite ? " checked" : ""}> <span><b>${t("After the milestone in progress")}</b><br><span class="muet petit">${t("For a change, a correction or instructions: Claude reads it as soon as the milestone in progress is saved, with its files, and adapts the plan.")}</span></span></label>
+          <label class="radio srv-facon"><input type="radio" name="nd-quand" value=""${etat.ndVite ? "" : " checked"}> <span><b>${t("When the whole plan is finished")}</b><br><span class="muet petit">${t("For what comes next: Claude takes it once every milestone of the plan is done, which can take hours or days. You can change the order.")}</span></span></label>
         </div>
         <label class="champ" id="nd-titre-champ"${etat.ndVite ? " hidden" : ""}><span>${t("Short title")}</span><input type="text" id="nd-titre" placeholder="${h(t("e.g. ten levels, each with its own music"))}"></label>
         <label class="champ"><span>${t("What you want")}</span><textarea id="nd-texte" rows="6" placeholder="${h(t("Describe the expected result, for whom, on which platform. Technologies are free unless you impose one."))}"></textarea></label>
