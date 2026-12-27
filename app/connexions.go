@@ -390,7 +390,7 @@ func quotasParConnexion(kit string, projets []Projet) map[string]*EtatQuota {
 	return out
 }
 
-// QuotaConnexion: Overview › Subscription quota, one per connection of the project when there are several (5.1.1: its API
+// QuotaConnexion: Overview › Subscription quota, one per connection of the project when there are several (5.2.0: its API
 // keys and AI services too, with what was spent on each and when this project last ran on it).
 type QuotaConnexion struct {
 	ID       string     `json:"id"`
@@ -802,7 +802,7 @@ func listeAEcrire(kit string) []ConnexionClaude {
 	return l
 }
 
-// budgetReporte: .env's budget of every API key (before 5.1.1), handed to the keys of the list that have none: what is
+// budgetReporte: .env's budget of every API key (before 5.2.0), handed to the keys of the list that have none: what is
 // left of it, shared between them, so that a limit once set is never lost nor raised. Then what .env keeps: nothing of
 // it, and the automatic stop, now compared with one key's spend, brought down by what was spent.
 func budgetReporte(kit string, l []ConnexionClaude) ([]ConnexionClaude, map[string]string) {

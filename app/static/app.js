@@ -2452,7 +2452,7 @@ function rendreQuota(q, regles, titre = t("Subscription quota"), cx = "", entete
     <div class="muet petit mt-1">${q.statut === "rejected" ? `<span class="attention">${t("Limit reached: the pilot waits for it to start again.")}</span> ` : ""}${vieux ? t("As of the last cycle, {0} ago: it may have changed since.", [age < 7200 ? t("{0} min", [Math.round(age / 60)]) : t("{0} h", [Math.round(age / 3600)])]) : t("As Claude Code reported it a moment ago.")}</div></div>`;
 }
 
-// an API key or an AI service of the project (5.1.1): whether it is used, what was spent on it, when it last served here
+// an API key or an AI service of the project (5.2.0): whether it is used, what was spent on it, when it last served here
 function rendreCleApi(c) {
   const dol = (x) => (x || 0).toFixed(2) + " $";
   const usage = c.dernier ? t("Last used by this project: {0}", [quandLisible(c.dernier)]) : t("This project has never used it.");

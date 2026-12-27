@@ -360,7 +360,7 @@ func TestConnexionEnServiceDuProjet(t *testing.T) {
 	}
 }
 
-// TestCleApiSurLaCarte (5.1.1): a project's API key is on its page beside its subscriptions, with its spend, its budget
+// TestCleApiSurLaCarte (5.2.0): a project's API key is on its page beside its subscriptions, with its spend, its budget
 // and when the project last ran on it (never: 0), even with a single subscription.
 func TestCleApiSurLaCarte(t *testing.T) {
 	s, _ := reglagesTest(t)
