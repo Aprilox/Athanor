@@ -358,17 +358,12 @@ func TestGroupeArretDelierRelier(t *testing.T) {
 	if len(b.pilotes) != 0 || b.groupe(id).Etat != "travail" {
 		t.Fatalf("a project stopped by the owner was started: %v", b.pilotes)
 	}
-	// the whole group stopped then started: Panel, stopped alone before, stays stopped
+	// the whole group stopped then started: Panel, stopped alone before, starts too: nothing else would
 	if code, _ := b.appel("POST", "/api/missions/"+id+"/arreter", map[string]any{}); code != 200 {
 		t.Fatal("stop the group", code)
 	}
-	if code, _ := b.appel("POST", "/api/missions/"+id+"/reprendre", map[string]any{}); code != 200 || len(b.pilotes) != 0 {
+	if code, _ := b.appel("POST", "/api/missions/"+id+"/reprendre", map[string]any{}); code != 200 || !slices.Equal(b.pilotes, []string{"Panel"}) {
 		t.Fatalf("start the group: %d, pilots %v", code, b.pilotes)
-	}
-	noterArret("Panel", "")
-	b.s.avancerGroupe(id)
-	if !slices.Equal(b.pilotes, []string{"Panel"}) {
-		t.Fatalf("Panel allowed again: %v", b.pilotes)
 	}
 	// now at work: held and started again with the group
 	b.pilotes, b.arrets = nil, nil
@@ -1082,6 +1077,38 @@ func TestGroupeFinirJalon(t *testing.T) {
 	agir("reprendre")
 	if !slices.Contains(b.pilotes, "Panel") {
 		t.Error("not started again:", b.pilotes)
+	}
+	// Panel stopped alone, then the group: Start starts Daemon and leaves Panel; both stopped alone: it starts both
+	stopper := func(noms ...string) {
+		for _, p := range []Projet{panel, daemon} {
+			_ = os.Remove(filepath.Join(p.Atelier(), "pilot.pid"))
+		}
+		oublie()
+		for _, n := range noms {
+			noterArret(n, "jalon")
+		}
+		agir("arreter")
+		b.pilotes = nil
+		agir("reprendre")
+	}
+	if stopper("Panel"); !slices.Equal(b.pilotes, []string{"Daemon"}) {
+		t.Error("Panel stopped alone:", b.pilotes)
+	}
+	if stopper("Panel", "Daemon"); len(b.pilotes) != 2 {
+		t.Error("each stopped alone, then the group started:", b.pilotes)
+	}
+}
+
+// TestFonctionsDeLaPage: a function the page waits for exists (Start of a linked project called one that did not).
+func TestFonctionsDeLaPage(t *testing.T) {
+	b, err := os.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`\bawait ([A-Za-z_$][\w$]*)\(`).FindAllStringSubmatch(string(b), -1) {
+		if nom := regexp.QuoteMeta(m[1]); m[1] != "fetch" && !regexp.MustCompile(`(?:function|const|let) `+nom+`\b|[(,] ?`+nom+`[,)]`).Match(b) {
+			t.Errorf("%s() is not defined", m[1])
+		}
 	}
 }
 

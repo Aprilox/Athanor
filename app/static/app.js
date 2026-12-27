@@ -481,10 +481,10 @@ async function resoudreBrancheGitHub() {
 
 // Start: always there. When the tooling was not seen installed or the request is empty, the user is asked
 // first (install, open the check, or start anyway): nobody stays stuck on the first steps.
-async function demarrerPilote(b) {
-  const v = etat.vue || {}, projet = etat.projet; // the project clicked on, even if another one is chosen during the checks
+async function demarrerPilote(b, projet = etat.projet) {
+  const v = etat.vue || {}; // projet: the project clicked on, even if another one is chosen during the checks
   // Several computers: the request comes with the others' work, the pilot brings it in
-  if (v.demande_vide && !(v.github && v.github.equipe)) {
+  if (projet === etat.projet && v.demande_vide && !(v.github && v.github.equipe)) {
     const c = await choisir(t("The project has no request yet: Claude would wait for one. Write what you want first."), [
       { id: "demande", texte: t("Write the request"), primaire: true }, { id: "", texte: t("Cancel") }]);
     if (c === "demande") location.hash = "#demandes";
@@ -1469,7 +1469,7 @@ document.addEventListener("click", async (ev) => {
       if (groupe === "arreter" && !(await couperMaintenant())) return;
       attendre(); await action(api(`missions/${encodeURIComponent(groupeId)}/${groupe}`, "POST"));
     }
-  } else if (pilote === "demarrer") { attendre(); await demarrer(null, nom); }
+  } else if (pilote === "demarrer") { attendre(); await demarrerPilote(null, nom); }
   else {
     const g = (((etat.vue || {}).projets || []).find((p) => p.nom === nom) || {}).groupe;
     let ordre = pilote;
@@ -2739,7 +2739,7 @@ pages.global = async () => {
 function grilleParGroupe(liste, modules) {
   const seuls = liste.filter((e) => !e.groupe), lies = liste.filter((e) => e.groupe), groupes = [...new Set(lies.map((e) => e.groupe.mission))].map((id) => lies.filter((e) => e.groupe.mission === id));
   const grille = (l) => `<div class="grille-projets">${l.map((e) => ligneElement(e, modules, true)).join("")}</div>`;
-  return groupes.map((l) => { const g = l[0].groupe, finit = g.arret === "jalon" && l.some((e) => e.etat === "actif"); return `<section class="groupe-projets" aria-label="${h(g.nom)}"><div class="ligne m0">${ic("lien")}<h3 class="m0">${h(g.nom)}</h3><span class="muet petit">${h(t("{0} linked projects", [g.autres.length + 1]))}</span>${g.arret ? `<span class="badge">${t(finit ? "Finishes its milestones, then stops" : g.arret === "pause" ? "Paused" : "Stopped")}</span>` : ""}<span class="espace"></span><span class="ligne m0 si-missions">${boutonsGroupe(g.mission, g.arret, finit)}</span><a class="btn btn-petit btn-fantome" href="#missions/${encodeURIComponent(g.mission)}">${t("Open the mission")}</a></div>${grille(l)}</section>`; }).join("")
+  return groupes.map((l) => { const g = l[0].groupe, finit = g.arret === "jalon" && l.some((e) => e.etat === "actif"), arret = g.arret || l.length > g.autres.length && l.every((e) => e.etat !== "actif" && e.arret); return `<section class="groupe-projets" aria-label="${h(g.nom)}"><div class="ligne m0">${ic("lien")}<h3 class="m0">${h(g.nom)}</h3><span class="muet petit">${h(t("{0} linked projects", [g.autres.length + 1]))}</span>${g.arret ? `<span class="badge">${t(finit ? "Finishes its milestones, then stops" : g.arret === "pause" ? "Paused" : "Stopped")}</span>` : ""}<span class="espace"></span><span class="ligne m0 si-missions">${boutonsGroupe(g.mission, arret, finit)}</span><a class="btn btn-petit btn-fantome" href="#missions/${encodeURIComponent(g.mission)}">${t("Open the mission")}</a></div>${grille(l)}</section>`; }).join("")
     + (seuls.length ? grille(seuls) : "");
 }
 document.addEventListener("click", async (ev) => {
@@ -9263,7 +9263,7 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-
 const coupeOuverte = (g) => ["decoupage", "accord"].includes(g.etat); // nothing is created yet: everything can still change
 const actionsGroupe = (m, page) => { const arrete = !!m.groupe.arret;
   if (m.groupe.etat === "decoupage" && !arrete) return `<div class="ligne m0 si-missions"><button type="button" class="btn btn-petit" data-mis-act="pause" data-puis-modifier>${t("Stop the cut and edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`;
-  return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : m.groupe.etat === "decoupage" ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Launch")}</button>` : boutonsGroupe(m.id, m.groupe.arret, m.statut === "arret_jalon")}
+  return `<div class="ligne m0 si-missions">${coupeOuverte(m.groupe) && !arrete ? "" : m.groupe.etat === "decoupage" ? `<button type="button" class="btn btn-petit btn-primaire" data-mis-act="reprendre">${t("Launch")}</button>` : boutonsGroupe(m.id, m.groupe.arret || m.statut === "arretee" && m.membres.some((b) => !b.limite && ["arretee", "pause"].includes(b.statut)), m.statut === "arret_jalon")}
     ${page ? "" : lienChef(m)}<button type="button" class="btn btn-petit" data-mis-modifier="${h(m.id)}">${t("Edit")}</button>${page && !coupeOuverte(m.groupe) ? `<button type="button" class="btn btn-petit" data-gp-faire="essayer"${m.membres.every((b) => b.statut === "terminee") ? "" : " disabled"} title="${h(t("Once every project is delivered: one of them runs them all and checks that they work together."))}">${t("Try them together")}</button>` : ""}<span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`; };
 function cadreGroupe(m) {
   const id = h(m.id), g = m.groupe, [cl, lib] = STATUTS_GROUPE[m.statut] || ["", m.statut], lien = `#missions/${encodeURIComponent(m.id)}`, questions = g.messages || [];

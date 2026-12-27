@@ -618,8 +618,10 @@ func (s *Serveur) tenirGroupe(id, sorte string) error {
 		m, err := modifierGroupe(id, func(m *Mission) error {
 			g := m.Groupe
 			g.Arret, g.Prochain, g.Echecs, g.Erreur = "", "", 0, ""
+			// a project the owner stopped alone stays stopped, unless Start would then start nothing at all
+			tous := !slices.ContainsFunc(s.suivreGroupe(g), func(x suiviProjet) bool { return x.actif || x.ParGroupe && x.reste })
 			for i := range g.Projets {
-				if g.Projets[i].ParGroupe {
+				if g.Projets[i].ParGroupe || tous && g.Projets[i].Etat == "lie" {
 					if pr, ok := s.projetLocalChat(g.Projets[i].Nom); ok && pr.PiloteActif() { // it was finishing its milestone
 						if err := retirerStop(pr); err != nil {
 							return err
