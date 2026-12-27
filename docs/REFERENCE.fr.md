@@ -66,7 +66,7 @@ Si le quota d'un abonnement Claude est épuisé pour tous les modèles, le pilot
 - **Le web.** Une IA sans recherche web à elle (`web_search` dans son fichier) reçoit le MCP de recherche web d'Exa, et le WebSearch de Claude Code lui est refusé.
 - **Sa dépense.** Comptée aux prix de son fichier, avec son propre budget comme une clé API. Les fenêtres de quota, les limites de quota et le quota intelligent ne concernent que les abonnements.
 
-**Réglages › IA pour un projet.** *Gérer → Qui travaille ? → Réglages fins → Réglages › Pilotes pour ce projet* liste les réglages de *Réglages → IA* avec leur valeur là-bas : une valeur tapée pour l'un d'eux ne vaut que pour ce projet, vide c'est la valeur des *Réglages*. La connexion, les modèles (*Qui travaille ?*) et les secrets n'y sont pas. Les valeurs sont gardées par l'app, jamais dans le dossier du projet ; un pilote en marche redémarre avec un changement à la fin de son cycle.
+**Réglages › Pilotes pour un projet.** *Gérer → Qui travaille ? → Réglages fins → Réglages › Pilotes pour ce projet* liste les réglages de *Réglages → Pilotes* avec leur valeur là-bas : une valeur tapée pour l'un d'eux ne vaut que pour ce projet, vide c'est la valeur des *Réglages*. La connexion, les modèles (*Qui travaille ?*) et les secrets n'y sont pas. Les valeurs sont gardées par l'app, jamais dans le dossier du projet ; un pilote en marche redémarre avec un changement à la fin de son cycle.
 
 ---
 

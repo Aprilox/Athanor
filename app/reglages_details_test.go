@@ -49,7 +49,7 @@ func TestDetailsReglagesTraduits(t *testing.T) {
 		if l.Cle == "MAX_HOURS" && l.Valeur != "0" {
 			t.Errorf("MAX_HOURS=%s in .env.example: unlimited (0) is the default", l.Valeur)
 		}
-		if l.Cle == "MAX_HOURS" || l.Cle == "FRAMING_MAX_MIN" {
+		if l.Aide != "" && !clesEnvCachees[l.Cle] {
 			textes = append(textes, l.Aide)
 		}
 	}
@@ -57,8 +57,8 @@ func TestDetailsReglagesTraduits(t *testing.T) {
 		t.Fatal("empty .env.example")
 	}
 	for _, x := range textes {
-		cle, _ := json.Marshal(x)
-		if n := strings.Count(i18n, string(cle)+": "); n < 5 {
+		cle := `"` + strings.ReplaceAll(x, `"`, `\"`) + `"`
+		if n := strings.Count(i18n, cle+": "); n < 5 {
 			t.Errorf("translated in %d language(s) out of 5: %s", n, x)
 		}
 	}

@@ -66,7 +66,7 @@ When a Claude subscription's quota is exhausted for every model, the pilot waits
 - **The web.** An AI without a web search of its own (`web_search` in its file) gets the Exa web search MCP, and Claude Code's WebSearch is denied.
 - **Its spend.** Counted at the prices of its file, with its own budget like an API key. The quota windows, the quota limits and the smart quota are the subscriptions' only.
 
-**Settings › Pilots for one project.** *Manage → Who works? → Fine settings → Settings › Pilots for this project* lists the settings of *Settings → AI* with their value there: a value typed for one of them applies to this project only, empty is the value of *Settings*. The connection, the models (*Who works?*) and the secrets are not in it. The values are kept by the app, never in the project's folder; a running pilot restarts with a change at the end of its cycle.
+**Settings › Pilots for one project.** *Manage → Who works? → Fine settings → Settings › Pilots for this project* lists the settings of *Settings → Pilots* with their value there: a value typed for one of them applies to this project only, empty is the value of *Settings*. The connection, the models (*Who works?*) and the secrets are not in it. The values are kept by the app, never in the project's folder; a running pilot restarts with a change at the end of its cycle.
 
 ---
 
