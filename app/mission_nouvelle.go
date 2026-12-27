@@ -542,7 +542,9 @@ func (s *Serveur) arreterProjet(p Projet, sorte string) error {
 	if sorte == "arreter" {
 		s.arreterTachesProjet(p.Nom)
 	}
-	return arreterPiloteProjet(s, p)
+	err := arreterPiloteProjet(s, p)
+	noterDemarrage(p.Nom, time.Time{}) // just started by its group (graceDemarre): the group's card shows it stopped at once
+	return err
 }
 
 // relancerServeurMission: the mission's server work again: its first deployment when it has no method yet (as

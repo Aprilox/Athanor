@@ -1097,6 +1097,13 @@ func TestGroupeFinirJalon(t *testing.T) {
 	if stopper("Panel", "Daemon"); len(b.pilotes) != 2 {
 		t.Error("each stopped alone, then the group started:", b.pilotes)
 	}
+	// just started by its group, then stopped alone: its card says it at once
+	if err := b.s.arreterProjet(panel, "arreter"); err != nil {
+		t.Fatal(err)
+	}
+	if _, l = statut(); l["Panel"].Statut != "arretee" || l["Daemon"].Statut != "en_cours" {
+		t.Errorf("Panel stopped just after its start: %s, Daemon %s", l["Panel"].Statut, l["Daemon"].Statut)
+	}
 }
 
 // TestFonctionsDeLaPage: a function the page waits for exists (Start of a linked project called one that did not).

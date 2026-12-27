@@ -500,10 +500,10 @@ async function demarrerPilote(b, projet = etat.projet) {
     if (c !== "demarrer") return;
   }
   if (b) b.disabled = true;
-  const avant = b ? b.textContent : "";
-  if (b) b.textContent = t("Checking GitHub…");
+  const avant = b ? b.innerHTML : "";
+  if (b) b.innerHTML = enCoursHtml(t("Checking GitHub…"));
   const ok = await avantDemarrageGitHub(projet);
-  if (b) { b.textContent = avant; b.disabled = ok; }
+  if (b) { b.innerHTML = avant; b.disabled = ok; }
   if (!ok) return;
   etat.demarrage[projet] = Date.now() + 25000;
   const r = await api("pilote/demarrer", "POST", undefined, projet).catch((e) => e);
@@ -1328,14 +1328,14 @@ function rendreBandeau(v) {
       // a stop asked for the end of the cycle: the button says it, and a click withdraws it
       const arrete = arretEnCours(v), apres = v.arret_demande === "arret" || v.arret_demande === "relance";
       if (apres && !arrete) boutons.push(`<button class="btn btn-attente" data-arret="annuler" title="${h(t("Click to cancel: the pilot then goes on after this cycle."))}">${v.arret_demande === "relance" ? t(attente.includes("reglages") ? "Restart at the end of the cycle: new settings" : "Restart requested: end of cycle") : t("Stop requested: end of cycle")}</button>`);
-      boutons.push(arrete ? `<button class="btn" data-act="arreter" disabled>${t("Stopping…")}</button>`
+      boutons.push(arrete ? `<button class="btn" data-act="arreter" disabled>${enCoursHtml(t("Stopping…"))}</button>`
         : `<button class="btn${apres ? " btn-danger" : ""}" data-act="arreter">${t(apres ? "Stop now" : "Stop")}</button>`);
     } else if (v.projet.occupe) { // Start is refused until the action under way is over: the button says which
       boutons.push(`<button class="btn bouton-occupe" disabled>${marqueOccupe(v.projet.occupe)}</button>`);
     } else {
       // right after a click, the pilot takes a few seconds to show up: no second start
       const enDemarrage = (etat.demarrage[v.projet.nom] || 0) > Date.now();
-      boutons.push(`<button class="btn btn-primaire" data-act="demarrer" ${enDemarrage ? "disabled" : ""}>${enDemarrage ? t("Starting…") : t("Start")}</button>`);
+      boutons.push(`<button class="btn btn-primaire" data-act="demarrer" ${enDemarrage ? "disabled" : ""}>${enDemarrage ? enCoursHtml(t("Starting…")) : t("Start")}</button>`);
     }
     if (!cadre.actif) boutons.push(boutonFenetres(v.bureau));
   }
@@ -1397,7 +1397,8 @@ function rendreSelecteur(v) {
 function arretEnCours(v) { return v.arret_demande === "maintenant" || (etat.arret[(v.projet || {}).nom] || 0) > Date.now(); }
 async function arreterMaintenant(b, chemin) {
   const nom = ((etat.vue || {}).projet || {}).nom;
-  b.disabled = true; b.textContent = t("Stopping…");
+  b.disabled = true; b.innerHTML = enCoursHtml(t("Stopping…"));
+  if (nom) delete etat.demarrage[nom];
   if (nom) etat.arret[nom] = Date.now() + 30000; // the page rebuilt meanwhile keeps it greyed
   try { await action(api(chemin, "POST")); } finally { if (nom) delete etat.arret[nom]; }
   rafraichir();
@@ -1442,34 +1443,45 @@ function choisirArret(titre, modes, textes, libelles = LIBELLES_ARRET) {
 // The whole group stopped, in one of the same three ways (tenirGroupe), or started; from Projects, Missions and a
 // linked project's own Stop. true once done.
 const LIBELLES_ARRET_GROUPE = { ...LIBELLES_ARRET, jalon: "Finish the current milestones" };
-async function arreterGroupe(id) {
+async function arreterGroupe(id, b) {
   const c = await choisirArret(t("Stop the whole group?"), ["jalon", "pause", "immediat"], {
     jalon: "Finish the current milestones: each project completes its milestone and saves it, then stops. Nothing is lost.",
     pause: "Put on pause: every project stops now and the deployments wait. The server tasks stay and change nothing until Start.",
     immediat: "Stop immediately: the cycles under way are cut off and the server tasks of the deployments are cancelled. Start does again what was not saved." }, LIBELLES_ARRET_GROUPE);
-  return !!c && !!(await action(api(`missions/${encodeURIComponent(id)}/${{ jalon: "jalon", pause: "pause", immediat: "arreter" }[c]}`, "POST")));
+  return !!c && !!(await pendantAction("g:" + id, "Stopping…", b, () => action(api(`missions/${encodeURIComponent(id)}/${{ jalon: "jalon", pause: "pause", immediat: "arreter" }[c]}`, "POST"))));
 }
+// the starts and stops under way ("p:" project | "g:" group → what the button says, with its ring): kept here, the
+// cards are rebuilt meanwhile
+const enAction = new Map();
+async function pendantAction(cle, lib, b, f) {
+  enAction.set(cle, lib);
+  if (b) { b.parentElement.querySelectorAll("[data-tenir-groupe], [data-pilote]").forEach((x) => { x.disabled = true; }); b.innerHTML = enCoursHtml(t(lib)); }
+  try { return await f(); } finally { enAction.delete(cle); }
+}
+const boutonEnAction = (lib) => `<button type="button" class="btn btn-petit" disabled>${enCoursHtml(t(lib))}</button>`;
 // the group's buttons: arret, how it is held ("" when it goes on); finit, some of its projects still finish their milestone
 function boutonsGroupe(id, arret, finit) {
   const b = (quoi, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-tenir-groupe="${quoi}" data-groupe-id="${h(id)}">${t(lib)}</button>`;
+  if (enAction.has("g:" + id)) return boutonEnAction(enAction.get("g:" + id));
   return finit ? b("reprendre", "Cancel the stop") + b("arreter", "Stop now", " btn-danger") : arret ? b("reprendre", "Start the group", " btn-primaire") : b("choisir", "Stop the group");
 }
 // one project's own buttons, away from its page. x: actif, finit, arrete (only Start gets it going again)
 function boutonsPilote(nom, x) {
   const b = (quoi, lib, cl = "") => `<button type="button" class="btn btn-petit${cl}" data-pilote="${quoi}" data-pilote-projet="${h(nom)}">${t(lib)}</button>`;
+  const lib = enAction.get("p:" + nom) || (!x.actif && (etat.demarrage[nom] || 0) > Date.now() ? "Starting…" : ""); // started: a few seconds before it shows
+  if (lib) return boutonEnAction(lib);
   return x.finit ? b("annuler-arret", "Cancel the stop") + b("couper", "Stop now", " btn-danger") : x.actif ? b("choisir", "Stop") : x.arrete ? b("demarrer", "Start", " btn-primaire") : "";
 }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-tenir-groupe], [data-pilote]"); if (!b || b.disabled) return;
   const { tenirGroupe: groupe, groupeId, pilote, piloteProjet: nom } = b.dataset;
-  const attendre = () => { const l = [...b.parentElement.querySelectorAll("[data-tenir-groupe], [data-pilote]")]; l.forEach((x) => { x.disabled = true; }); };
   if (groupe) {
-    if (groupe === "choisir") { if (!(await arreterGroupe(groupeId))) return; }
+    if (groupe === "choisir") { if (!(await arreterGroupe(groupeId, b))) return; }
     else {
       if (groupe === "arreter" && !(await couperMaintenant())) return;
-      attendre(); await action(api(`missions/${encodeURIComponent(groupeId)}/${groupe}`, "POST"));
+      await pendantAction("g:" + groupeId, groupe === "arreter" ? "Stopping…" : "Starting…", b, () => action(api(`missions/${encodeURIComponent(groupeId)}/${groupe}`, "POST")));
     }
-  } else if (pilote === "demarrer") { attendre(); await demarrerPilote(null, nom); }
+  } else if (pilote === "demarrer") await pendantAction("p:" + nom, "Starting…", b, () => demarrerPilote(null, nom));
   else {
     const g = (((etat.vue || {}).projets || []).find((p) => p.nom === nom) || {}).groupe;
     let ordre = pilote;
@@ -1479,7 +1491,8 @@ document.addEventListener("click", async (ev) => {
       if (!c) return;
       ordre = { jalon: "arreter-apres-cycle", pause: "pause", immediat: "arreter" }[c];
     }
-    attendre(); await action(api("pilote/" + ordre, "POST", undefined, nom));
+    if (ordre !== "annuler-arret") delete etat.demarrage[nom];
+    await pendantAction("p:" + nom, ordre === "annuler-arret" ? "An action is under way…" : "Stopping…", b, () => action(api("pilote/" + ordre, "POST", undefined, nom)));
   }
   await rafraichir(); rendrePage();
 });
@@ -2744,7 +2757,7 @@ function grilleParGroupe(liste, modules) {
 }
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pilote-distant]"); if (!b) return;
-  const c = b.closest("[data-distant-id]"); b.disabled = true;
+  const c = b.closest("[data-distant-id]"); b.disabled = true; b.innerHTML = enCoursHtml(t(b.dataset.piloteDistant === "demarrer" ? "Starting…" : "Stopping…"));
   const v = await action(api("athanors/" + encodeURIComponent(c.dataset.distantId) + "/pilote", "POST", { projet: c.dataset.distantProjet, ordre: b.dataset.piloteDistant }));
   if (v) toast(t("Order sent to {0}.", [c.dataset.distantAthanor || c.querySelector(".cp-nom").textContent]));
   rendrePage();
@@ -2803,6 +2816,7 @@ document.addEventListener("click", async (ev) => {
   if (["arreter", "pause"].includes(b.dataset.telPilote) && !(await arretDuSeul(((etat.vue || {}).projets || []).find((x) => x.nom === nom)))) return;
   if (b.dataset.telPilote === "arreter" && !(await confirmer(t("Stop the pilot of {0} now? Start picks it up where it stopped.", [nom]), { ok: t("Stop"), danger: true }))) return;
   b.disabled = true;
+  if (b.dataset.telPilote) b.innerHTML = enCoursHtml(t(b.dataset.telPilote === "demarrer" ? "Starting…" : "Stopping…"));
   if (b.dataset.telPv) await action(api("pourvous", "POST", { id: b.dataset.id, action: b.dataset.telPv }, nom));
   else if (b.dataset.telAccord) await deciderApprobation({ id: b.dataset.id, decision: b.dataset.telAccord });
   else {
