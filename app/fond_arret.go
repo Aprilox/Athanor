@@ -57,6 +57,31 @@ func tachesEnFond(journal string) []tacheFond {
 	return l
 }
 
+// finSurRefus: Claude's last turn ended because its connection goes no further (limit reached, no credit, key refused)
+// and nothing followed. Without background work Claude Code would have closed; with some it stays, for hours, and the
+// pilot can neither switch keys nor wait for the limit's end.
+func finSurRefus(journal string, ia *FicheIA) bool {
+	var f finsCycle
+	for _, o := range lignesJSON(journal, maxLectureRelais) {
+		f.ligne(o)
+	}
+	r, enErreur, _, _, finLog, _ := analyserJournalCycle(journal)
+	if f.n == 0 || f.apresLaFin || !enErreur {
+		return false
+	}
+	if ia != nil {
+		e := classerErreurIA(ia, texteErreurIA(r, finLog))
+		return e == "vide" || e == "refusee"
+	}
+	return journalQuotaPilote(journal) || reCreditTextePilote.MatchString(r) || reConnTextePilote.MatchString(r)
+}
+
+func (p *pilote) refuseAvecFond(journal string, vu *int64, maintenant int64) bool {
+	*vu = maintenant
+	c := p.connexionActuelle()
+	return len(tachesEnFond(journal)) > 0 && finSurRefus(journal, c.IA)
+}
+
 func nomsTachesFond(l []tacheFond) string {
 	var noms []string
 	for _, t := range l {

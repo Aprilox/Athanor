@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -192,5 +193,69 @@ func bancFondArret(t *testing.T, bin, cas string) {
 		sautSiQuarantaine(t, bin)
 		i := max(0, strings.Index(string(b), "### Background work"))
 		t.Errorf("%s: next session told %q; pilot output:\n%s", cas, court(string(b)[i:], 900), sortie)
+	}
+}
+
+const (
+	refusFond   = `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"keep the screen on"}]}` + "\n"
+	refusLimite = `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1798357200,"rateLimitType":"five_hour"}}` + "\n" +
+		`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit"}]}}` + "\n" +
+		`{"type":"result","is_error":true,"result":"You've hit your 5-hour limit"}` + "\n"
+)
+
+// TestFinSurRefus: a session refused by its connection ends at once, whatever still runs in the background; one that
+// works again, or that waits for a test, goes on.
+func TestFinSurRefus(t *testing.T) {
+	j := filepath.Join(t.TempDir(), "c.jsonl")
+	reveil := `{"type":"assistant","message":{"content":[{"type":"text","text":"The test is over"}]}}` + "\n"
+	fini := `{"type":"result","is_error":false,"result":"waiting for the test"}` + "\n"
+	erreur := func(s string) string {
+		return refusFond + `{"type":"result","is_error":true,"result":"` + s + `"}` + "\n"
+	}
+	for _, c := range []struct {
+		texte string
+		ia    *FicheIA
+		veut  bool
+	}{
+		{refusFond + refusLimite, nil, true},
+		{refusFond + refusLimite + reveil, nil, false},
+		{refusFond + refusLimite + reveil + fini, nil, false},
+		{refusFond + fini, nil, false},
+		{refusFond, nil, false},
+		{erreur("Credit balance is too low"), nil, true},
+		{erreur("Invalid API key"), nil, true},
+		{erreur("API Error: 529 overloaded"), nil, false}, // the end of the test wakes Claude up
+		{erreur("402 insufficient balance"), &FicheIA{}, true},
+		{erreur("529 overloaded"), &FicheIA{}, false},
+	} {
+		ecrireFichier(t, j, c.texte, 0o644)
+		if finSurRefus(j, c.ia) != c.veut {
+			t.Errorf("%s: want %v", c.texte, c.veut)
+		}
+	}
+}
+
+// TestSessionRefusee: the whole loop, with this test program in Claude's place: it is stopped within seconds, and
+// nothing says that the pilot cut it (the cycle is judged on the refusal: another key, or the limit's end).
+func TestSessionRefusee(t *testing.T) {
+	if os.Getenv("ATHANOR_TEST_REFUSED") == "1" {
+		fmt.Print(refusFond + refusLimite)
+		time.Sleep(time.Minute)
+		return
+	}
+	d, kit := t.TempDir(), t.TempDir()
+	t.Setenv("ATHANOR_TEST_REFUSED", "1")
+	p := &pilote{projet: d, etat: filepath.Join(d, ".athanor"), prive: t.TempDir(), kit: kit, claudeBin: os.Args[0], natif: runtime.GOOS == "windows",
+		cheminClaude: os.Getenv("PATH"), secondsPerMinute: 2, watchInterval: 1, idleMaxMin: 1000, cycleMaxMin: 1000, arretCh: make(chan struct{})}
+	debut := time.Now()
+	p.lancerClaudeSurveille(filepath.Join(d, "cycle.jsonl"), []string{"-test.run=^TestSessionRefusee$"}, false, 0, false)
+	if s := time.Since(debut); s > 40*time.Second {
+		t.Fatal("still waiting for the background work:", s)
+	}
+	if s := lireTexteCourt(filepath.Join(p.prive, "cycle_arrete")); s != "" {
+		t.Fatal("told as cut by the pilot:", s)
+	}
+	if b, _ := os.ReadFile(filepath.Join(p.prive, "fond.md")); !strings.Contains(string(b), "keep the screen on") {
+		t.Fatalf("the next cycle is not told what was cut: %s", b)
 	}
 }

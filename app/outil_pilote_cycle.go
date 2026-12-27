@@ -540,6 +540,8 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 	debut := time.Now().Unix()
 	defer os.Remove(fichierFinCycle(p.etat))
 	var aClore, fondVu int64 // the cycle ends as soon as nothing runs in the background any more; waited for since (fond_arret.go)
+	var refusVu int64
+	refus := false // stopped on a refusal: judged as a session that ended by itself on it
 	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou, dernierGH int64
 	// the computer put to sleep: its sleep counts neither as Claude's silence nor in the cycle's time
 	var precedent, reveil, dormi int64
@@ -596,6 +598,9 @@ boucleSurveillance:
 			// 10 minutes are enough to tell, a session that works writes something long before
 			kb, _ := imageGelee(journal)
 			motif = fmt.Sprintf("no activity for %d min, right after an image of %d KB", gel, kb)
+		} else if maintenant-derniere >= int64(p.secondsPerMinute) && maintenant-refusVu >= int64(p.secondsPerMinute) && p.refuseAvecFond(journal, &refusVu, maintenant) {
+			motif, refus = "Claude was refused (limit, credit or connection) and only its background work kept the session open", true
+			p.log("Claude was refused (limit, credit or connection): the session ends now, without waiting for what runs in the background.")
 		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) && !commandeEnFond(journal) {
 			motif = fmt.Sprintf("no activity for %d min", p.idleMaxMin)
 		} else if maintenant-debut-dormi >= int64(limiteMin*p.secondsPerMinute) {
@@ -710,7 +715,9 @@ boucleSurveillance:
 			}
 		}
 		if motif != "" {
-			_ = os.WriteFile(filepath.Join(p.prive, "cycle_arrete"), []byte(motif+"\n"), 0o644)
+			if !refus {
+				_ = os.WriteFile(filepath.Join(p.prive, "cycle_arrete"), []byte(motif+"\n"), 0o644)
+			}
 			p.transmettreFond(journal, fondVu)
 			arreterSessionClaude(false, fSid, fWin, journalArret)
 			select {
