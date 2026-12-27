@@ -114,6 +114,11 @@ func TestCommandeEnFond(t *testing.T) {
 	if c := commandesDuCycle(j); len(c) != 1 || c[0].duree != 5*time.Minute {
 		t.Errorf("a background command's length: %+v", c)
 	}
+	// cut with the session: not what a run of it takes
+	ecrireFichier(t, j, strings.Replace(lire(t, j), `"completed"`, `"stopped"`, 1), 0o644)
+	if c := commandesDuCycle(j); len(c) != 0 {
+		t.Errorf("a stopped command counts: %+v", c)
+	}
 }
 
 func TestFamilleCommande(t *testing.T) {

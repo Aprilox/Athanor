@@ -46,6 +46,21 @@ func jalonAAvancer(plan []byte) string {
 	return idAvance(ouverts[1][1])
 }
 
+// avancable: a milestone the lead may choose instead, when it is building the offered one itself (the first of the plan
+// waits for the user): any open one between the first and the last, before the stage's end.
+func avancable(plan []byte, id string) bool {
+	ouverts := reJalonOuvertPilote.FindAllSubmatch(plan, -1)
+	for i, m := range ouverts {
+		if reEtapePlan.Match(m[1]) || i == len(ouverts)-1 {
+			return false
+		}
+		if i > 0 && idAvance(m[1]) == id {
+			return true
+		}
+	}
+	return false
+}
+
 func idAvance(ligne []byte) string {
 	if m := reIdentJalon.FindSubmatch(ligne); m != nil {
 		return string(m[1])
@@ -149,11 +164,11 @@ func commencerAvance(projet, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s := jalonAAvancer(plan); s != id {
-		if s == "" {
-			return "", errors.New("no milestone of the plan can be begun ahead now: end your turn")
+	if !avancable(plan, id) {
+		if s := jalonAAvancer(plan); s != "" {
+			return "", fmt.Errorf("%s cannot be begun ahead: take %s, or the open milestone after the one you are building", id, s)
 		}
-		return "", fmt.Errorf("only %s, the one after the milestone under way, can be begun ahead", s)
+		return "", errors.New("no milestone of the plan can be begun ahead now: end your turn")
 	}
 	if baseAvance(projet, id) != "" {
 		return "", fmt.Errorf("%s is begun already: end your turn", id)
@@ -333,12 +348,14 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 			fmt.Fprintf(&b, "\n\n## %[1]s was begun ahead\n\nA sub-agent wrote a first version of %[1]s while the tests of the milestone before ran. **Before anything else for %[1]s, run `athanor ahead take %[1]s`:** it puts that work in the project, not committed, with the notes of who wrote it. Nobody has run it: read it as a reviewer, complete it, test it and close it as any milestone. Never write again what it does well. If it is worth nothing, `git status` shows what to undo.\n", id)
 			p.optionsCycle = strings.TrimPrefix(p.optionsCycle+",ahead", ",")
 			p.log(fmt.Sprintf("Milestone %s was begun ahead: this cycle starts from that work.", id))
+		default: // the first of the plan may wait for the user: the lead then builds one of these
+			fmt.Fprintf(&b, "\n\n**%[1]s was begun ahead by a sub-agent.** If %[1]s is the milestone you build in this cycle (those before it wait for the user), run `athanor ahead take %[1]s` before anything else for it: that work is put in the project, not committed, for you to read, complete and test. Else leave it.\n", id)
 		}
 	}
 	if id := jalonAAvancer(plan); offerte && id != "" && baseAvance(p.projet, id) == "" && !estLien(filepath.Dir(f)) {
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		_ = os.WriteFile(f, []byte(id+"\n"), 0o644)
-		fmt.Fprintf(&b, "\n\n## Never wait with nothing to do\n\nWhen all that is left of this milestone is to wait (a test, a measure, the computer another project keeps), **have %[1]s begun by a sub-agent**: `athanor ahead %[1]s` makes a copy of the project as it is now and tells you what to give `developer`, launched in the background. It writes the code in that copy, so it disturbs neither your test nor your commit; reading and writing files does not disturb a measure either. Once per cycle. Read nothing for %[1]s yourself beyond its line of the plan: your context is for the milestone under way. The exceptions: %[1]s cannot be written without the result you are waiting for, or it waits for the user.\n", id)
+		fmt.Fprintf(&b, "\n\n## Never wait with nothing to do\n\nWhen all that is left of this milestone is to wait (a test, a measure, the computer another project keeps), **have %[1]s begun by a sub-agent**: `athanor ahead %[1]s` makes a copy of the project as it is now and tells you what to give `developer`, launched in the background. It writes the code in that copy, so it disturbs neither your test nor your commit; reading and writing files does not disturb a measure either. Once per cycle. Read nothing for %[1]s yourself beyond its line of the plan: your context is for the milestone under way. If %[1]s is the one you are building yourself, or waits for the user, take the next open milestone of the plan that waits for nobody. The exception: it cannot be written without the result you are waiting for.\n", id)
 	}
 	return b.String()
 }
@@ -367,6 +384,6 @@ func gardeFinTour(e map[string]any) string {
 		return ""
 	}
 	return fmt.Sprintf("You are about to wait with nothing to do. Run `athanor ahead %[1]s` now: it makes a copy of the project and tells you how to have "+
-		"%[1]s begun there by `developer`, in the background, without disturbing what runs. Then end your turn. If %[1]s cannot be written before the result "+
-		"you are waiting for, or waits for the user, say so in one sentence and end your turn.", id)
+		"%[1]s begun there by `developer`, in the background, without disturbing what runs. Then end your turn. If %[1]s is the one you are building, or waits for "+
+		"the user, take the next open milestone of the plan instead; if it cannot be written before the result you are waiting for, say so in one sentence and end your turn.", id)
 }

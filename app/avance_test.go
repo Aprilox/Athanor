@@ -163,6 +163,16 @@ func TestJalonAAvancer(t *testing.T) {
 			t.Errorf("%q: %q", plan, s)
 		}
 	}
+	// the first one waits for the user: the lead builds M3 and may choose M4, never the last nor what follows a stage
+	plan := []byte("- [ ] M2: b\n- [ ] M3: c\n- [ ] M4: d\n- [ ] M5: e\n")
+	for id, veut := range map[string]bool{"M2": false, "M3": true, "M4": true, "M5": false, "M9": false} {
+		if avancable(plan, id) != veut {
+			t.Errorf("%s: want %v", id, veut)
+		}
+	}
+	if avancable([]byte("- [ ] M2: b\n- [ ] S1: Stage 1/2 verified\n- [ ] M3: c\n- [ ] M4: d\n"), "M3") {
+		t.Error("a milestone of the next stage")
+	}
 }
 
 // TestEveilPropre: a pilot started again at once does not keep the program of the one before alive.

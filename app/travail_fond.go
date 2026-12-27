@@ -80,6 +80,7 @@ func consigneFond(lentes, outils []commandeLente) string {
 		b.WriteString(" Those that held the last cycle up: " + strings.Join(bloquants, ", ") + ".")
 	}
 	b.WriteString("\n")
+	b.WriteString("- **A command that only holds something is not work** (it keeps the screen or the computer on, it follows a log): whether the computer and its screen stay on is the pilot's business. Launch none for that; stop any other you started before you end your last turn, or the next cycle waits for it.\n")
 	b.WriteString("- Nothing useful left: end your turn, the end of the command wakes you up. Never fill the time with work the request and the plan do not ask for.\n")
 	return b.String()
 }

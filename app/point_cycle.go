@@ -35,7 +35,9 @@ func commandesDuCycle(journal string) []commandeCycle {
 		if id, _ := o["tool_use_id"].(string); o["subtype"] == "task_notification" && fond[id].cmd != "" {
 			quand, _ := o["written_at"].(string)
 			if t, err := time.Parse(time.RFC3339Nano, quand); err == nil {
-				out = append(out, commandeCycle{fond[id].cmd, t.Sub(fond[id].t)})
+				if o["status"] != "stopped" { // cut with the session, or by Claude: not what a run of it takes
+					out = append(out, commandeCycle{fond[id].cmd, t.Sub(fond[id].t)})
+				}
 			}
 			delete(fond, id)
 			continue
