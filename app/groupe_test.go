@@ -1117,6 +1117,15 @@ func TestFonctionsDeLaPage(t *testing.T) {
 			t.Errorf("%s() is not defined", m[1])
 		}
 	}
+	// a web address opens in its own tab, and a bare "#" is no page: it opened Home (and nothing on a phone)
+	for _, l := range regexp.MustCompile(`<a href="(?:https?:|\$\{h\((?:[a-z]\w*\.)?(?:url|page|homepage|u)\)).{0,120}`).FindAllString(string(b), -1) {
+		if !strings.Contains(l, `target="_blank"`) {
+			t.Errorf("a web link without its own tab: %s", l)
+		}
+	}
+	if !strings.Contains(string(b), `a.dataset.href !== "#"`) {
+		t.Error(`a link "#" opens Home`)
+	}
 }
 
 // The home's assistant knows what runs, the groups and what is asked of the owner, and its cards stop and start a

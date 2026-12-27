@@ -675,7 +675,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-href]");
   if (!a || e.defaultPrevented || a.getAttribute("aria-disabled") === "true") return;
   e.preventDefault();
-  if (location.hash !== a.dataset.href) location.hash = a.dataset.href;
+  if (a.dataset.href !== "#" && location.hash !== a.dataset.href) location.hash = a.dataset.href; // a bare "#" is an action's link: followed, it opened Home
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches("a[data-href]")) e.target.click(); });
 document.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }, true);
@@ -803,7 +803,7 @@ function ligneGitHubSuivi(g, local) {
   if (!g.auto) txt += ` <span class="petit">· ${t("automatic push off")}</span>`;
   const msg = echec ? `<div class="quota petit">${h(t(d.modele || "", d.args || []))}</div>` : "";
   const der = ((g.version || {}).publiees || [])[0]; // the last version out, with its link
-  const ver = der ? `<dt>${t("Last version")}</dt><dd class="muet"><a href="#" data-lien="${h(der.url)}">${h(der.version)}</a> <span class="petit">· ${h(heureMaj(der.le))}</span></dd>` : "";
+  const ver = der ? `<dt>${t("Last version")}</dt><dd class="muet"><a href="${h(der.url)}" target="_blank" rel="noopener noreferrer">${h(der.version)}</a> <span class="petit">· ${h(heureMaj(der.le))}</span></dd>` : "";
   return `<dt>${t("Last commit on GitHub")}</dt><dd class="muet">${txt}${msg}</dd>${ver}`;
 }
 
@@ -2140,12 +2140,17 @@ const tableauChat = (s) => s.replace(/(^|\n)(\|[^\n]*\|[ \t]*\n\|[ \t:|-]*-[ \t:
   const l = b.split("\n").map((x) => x.trim().slice(1, -1).split("|").map((c) => c.trim()));
   return a + `<div class="chat-tableau"><table><thead><tr>${l[0].map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${l.slice(2).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 });
+// the web addresses of a text already escaped, [name](address) or bare, as links (an escaped quote or bracket ends one)
+const liensChat = (s) => s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s<>()]+)\)|https?:\/\/(?:(?!&(?:quot|lt|gt|#39);)[^\s<>`|])+/g, (m, nom, adresse) => {
+  const u = adresse || m.replace(/[.,;:!?)\]*]+$/, "");
+  return `<a href="${u}" target="_blank" rel="noopener noreferrer">${nom || u}</a>${adresse ? "" : m.slice(u.length)}`;
+});
 function mdChat(s, sobre) {
   return String(s || "").split(/```/).map((bloc, i) => {
     if (i % 2) return `<pre class="chat-code">${h(bloc.replace(/^[a-zA-Z0-9_+-]*\n/, ""))}</pre>`;
-    return tableauChat(h(sobre ? sansEmoji(bloc) : bloc)).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    return liensChat(tableauChat(h(sobre ? sansEmoji(bloc) : bloc)).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
       .replace(/^(\s*)[-*] (.*)$/gm, "$1• $2").replace(/^#{1,4} (.*)$/gm, "<b>$1</b>")
-      .replace(/(^|[^\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/gm, "$1<i>$2</i>").replace(/\n/g, "<br>"); // M195: *italic*, never a*b*c
+      .replace(/(^|[^\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/gm, "$1<i>$2</i>")).replace(/\n/g, "<br>"); // M195: *italic*, never a*b*c
   }).join("");
 }
 
@@ -4351,13 +4356,13 @@ const signatureVersion = (g) => { const v = (g || {}).version || {}; return JSON
 function listeVersions(v, depot, auto) {
   const l = (v && v.publiees) || [], url = "https://github.com/" + encodeURI(depot || "") + "/releases";
   if (!depot || !l.length && !auto && !(v && v.derniere)) return "";
-  return `<ul class="versions-liste">${l.map((x, i) => `<li><span class="ok">${ic("ok")}</span> <b>${h(t("Version {0}", [x.version]))}</b>${i ? "" : ` <span class="badge ok">${t("latest")}</span>`} <span class="muet petit">${h(heureMaj(x.le))}</span> <a href="#" data-lien="${h(x.url)}">${t("See on GitHub")}</a></li>`).join("")}</ul>
-    ${l.length || v && v.derniere ? "" : `<p class="muet petit m0">${t("No version published yet.")}</p>`}<p class="petit m0"><a href="#" data-lien="${h(url)}">${t("All the versions on GitHub")}</a></p>`;
+  return `<ul class="versions-liste">${l.map((x, i) => `<li><span class="ok">${ic("ok")}</span> <b>${h(t("Version {0}", [x.version]))}</b>${i ? "" : ` <span class="badge ok">${t("latest")}</span>`} <span class="muet petit">${h(heureMaj(x.le))}</span> <a href="${h(x.url)}" target="_blank" rel="noopener noreferrer">${t("See on GitHub")}</a></li>`).join("")}</ul>
+    ${l.length || v && v.derniere ? "" : `<p class="muet petit m0">${t("No version published yet.")}</p>`}<p class="petit m0"><a href="${h(url)}" target="_blank" rel="noopener noreferrer">${t("All the versions on GitHub")}</a></p>`;
 }
 // the version under way, or the last one: its state and, when it waits for the owner, the buttons
 function ligneVersion(v, distant) {
   if (!v || !v.version || v.etat === "refusee" && !v.derniere) return "";
-  const lien = v.url && v.etat === "publiee" ? ` <a href="#" data-lien="${h(v.url)}">${t("See on GitHub")}</a>` : "", n = [v.version];
+  const lien = v.url && v.etat === "publiee" ? ` <a href="${h(v.url)}" target="_blank" rel="noopener noreferrer">${t("See on GitHub")}</a>` : "", n = [v.version];
   const attend = v.etat === "attente" || v.etat === "arret";
   const texte = v.etat === "publiee" ? t("Version {0} is published.", n) : v.etat === "ci" ? t("Version {0} is prepared: GitHub's checks run on it first.", n)
     : v.etat === "construction" ? t("Version {0} is being built by GitHub.", n) : v.etat === "echec" ? t("Version {0} was not published: Claude corrects it first, at its next cycle.", n)
@@ -4773,14 +4778,13 @@ function rendreSession(a, appels, nom, mission, avatar) {
 // ----------------------------------------------------------------------------- For you: tasks only the user can do
 // Claude hands over what it cannot do itself (an account, a payment, a code, a key…); the user answers
 // "done" (with a text, files, secret values) or "skip" (Claude finds another way), and sees Claude's verdict.
-// Links in Claude's text open in the default browser (POST /api/lien), never inside the application.
 function avecLiens(texte) {
   // links are cut from the raw text, then every piece is escaped
   const brut = String(texte || ""), re = /https?:\/\/[^\s<>"'`]+/g;
   let html = "", i = 0, m;
   while ((m = re.exec(brut))) {
     const u = m[0].replace(/[.,;:!?)\]]+$/, "");
-    html += h(brut.slice(i, m.index)) + `<a href="#" data-lien="${h(u)}">${h(u)}</a>`;
+    html += h(brut.slice(i, m.index)) + `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(u)}</a>`;
     i = m.index + u.length; re.lastIndex = i;
   }
   return html + h(brut.slice(i));
@@ -5413,7 +5417,7 @@ async function pagePlugins(d) {
       <div class="muet petit">${[x.auteur && t("by {0}", [h(x.auteur)]), x.source && h(x.source)].filter(Boolean).join(" · ")}</div>
       ${x.raison ? `<div class="muet petit">${h(t(x.raison))}</div>` : ""}
       <div class="ligne">${x.installe ? `<span class="ok petit">${ic("ok")} ${t("Installed")}</span>` : x.raison ? "" : `<button class="btn btn-petit btn-primaire" data-plg-installer="${h(x.marche)}|${h(x.nom)}" ${occ("i|" + x.marche + "|" + x.nom)}>${plg.occupe === "i|" + x.marche + "|" + x.nom ? t("Installing…") : t("Install")}</button>`}
-        ${x.homepage && /^https:\/\//.test(x.homepage) ? `<a href="#" class="petit" data-lien="${h(x.homepage)}">${t("Web page")}</a>` : ""}</div></div>`).join("");
+        ${x.homepage && /^https:\/\//.test(x.homepage) ? `<a href="${h(x.homepage)}" class="petit" target="_blank" rel="noopener noreferrer">${t("Web page")}</a>` : ""}</div></div>`).join("");
   const marches = (p.marches || []).map((m) => `<div class="ligne petit"><span><b>${h(m.nom)}</b> <span class="muet">${m.depot ? "github.com/" + h(m.depot) : h(m.url || "")} · ${m.charge ? t("{0} plugin(s)", [m.n]) : m.erreur ? h(t(m.erreur)) : t("not loaded yet")}${m.maj ? " · " + t("updated {0}", [h(m.maj)]) : ""}</span></span><span class="espace"></span>
       <button class="btn btn-petit" data-plg-marche="actualiser|${h(m.id)}" ${occ("m|" + m.id)}>${plg.occupe === "m|" + m.id ? t("Loading…") : t("Refresh")}</button>
       ${m.id === "claude-plugins-official" ? "" : `<button class="btn btn-petit btn-danger" data-plg-marche="retirer|${h(m.id)}" title="${h(t("Remove"))}">${ic("croix")}</button>`}</div>`).join("");
@@ -5855,7 +5859,7 @@ pages.livraison = async () => {
     <div class="ligne livraison-tete"><h2 class="m0">${h(t("Delivery {0}", [x.n]))}</h2><span class="badge ok">${t("delivered")}</span>${x.n > 1 ? `<span class="badge badge-relivraison">${t("redelivery")}</span>` : ""}
       <span class="espace"></span><span class="muet petit">${h(dateLivraison(x.le, true))}${x.commit ? " · " + h(t("commit {0}", [x.commit.slice(0, 7)])) : ""}</span></div>
     ${banniereAlertes(alertes)}<div class="chiffres">${tuiles.map(([v, lib]) => `<div class="chiffre"><b>${h(v)}</b><span>${h(lib)}</span></div>`).join("")}</div>
-    <div class="ligne livraison-actions">${url ? `<a href="#" class="btn btn-primaire" data-lien="${h(url)}">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>${etat.vue.livrable ? `<button type="button" class="btn" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>${x.derniere && livraisonAVoir(etat.vue || {}) ? `<button type="button" class="btn" data-vu="livraison" title="${h(t("It stops alerting you. The next delivery alerts you again."))}">${t("Mark as seen")}</button>` : ""}
+    <div class="ligne livraison-actions">${url ? `<a href="${h(url)}" class="btn btn-primaire" target="_blank" rel="noopener noreferrer">${ic("globe")} ${t("See online")}</a>` : ""}${distant ? "" : `<button type="button" class="btn" data-ouvrir="projet">${t("Open the folder")}</button>${etat.vue.livrable ? `<button type="button" class="btn" data-ouvrir="deliverable">${t("Deliverable")}</button>` : ""}`}<button type="button" class="btn" data-livraison-rapport>${t("Full report")}</button>${x.derniere && livraisonAVoir(etat.vue || {}) ? `<button type="button" class="btn" data-vu="livraison" title="${h(t("It stops alerting you. The next delivery alerts you again."))}">${t("Mark as seen")}</button>` : ""}
       ${url ? `<span class="muet petit">${h(enLigne.a_la_livraison ? t("{0}, deployed at this delivery", [hote]) : t("{0}, commit {1} online", [hote, String(enLigne.commit || "").slice(0, 7)]))}</span>` : ""}</div>
     ${section(t("In short"), s.bref)}${section(t("How to launch and test"), s.lancer, true)}
     ${s.construit ? `<section class="livraison-section"><h3 class="m0">${t("What was built")}</h3>${rapportHtml(s.construit, x.nouveaux, x.n, carte)}</section>` : ""}
@@ -7896,7 +7900,7 @@ const cmpVersion = (a, b) => { const x = String(a).split(".").map(Number), y = S
 // (3.4.0): the report's alerts by their first line (carteAlertes), each in a coloured box where it is; a "> " quote too
 function notesHtml(texte, neufs, alertes, base) {
   const enLigne = (s) => h(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g, "$1<i>$2</i>")
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => { try { u = new URL(u.replace(/&amp;/g, "&"), base || undefined).href; } catch { return x; } return /^https?:\/\//.test(u) ? `<a href="#" data-lien="${h(u)}">${x}</a>` : x; });
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => { try { u = new URL(u.replace(/&amp;/g, "&"), base || undefined).href; } catch { return x; } return /^https?:\/\//.test(u) ? `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${x}</a>` : x; });
   let html = "", liste = false, encart = null; // encart: the alert block or the quote being read
   const encartHtml = (niveau, titre, lignes) => { const c = lignes.map(enLigne).join("<br>"); return niveau ? `<div class="encart encart-${niveau}">${ic(niveau === "note" ? "info" : "alerte")} ${titre ? `<b>${h(titre)}</b> ` : ""}${c}</div>` : `<blockquote>${c}</blockquote>`; };
   const fermerListe = () => { if (liste) { html += "</ul>"; liste = false; } };
@@ -7940,7 +7944,7 @@ function carteVersion(v, statut, ouverte) {
   const badge = statut === "nouvelle" ? ` <span class="badge ok">${t("new")}</span>` : statut === "installee" ? ` <span class="badge">${t("installed")}</span>` : "";
   const tete = `<b>Athanor ${h(v.version)}</b>${badge} <span class="muet petit">· ${h(date)}</span>`;
   const base = /\/releases\/tag\/[^/]+$/.test(v.page || "") ? v.page.replace("/releases/tag/", "/blob/") + "/docs/releases/" : ""; // where its [x](2.24.10.md) are
-  const corps = `<div class="notes-version">${texte ? notesHtml(texte, null, null, base) : `<p class="muet petit">${t("No notes for this version.")}</p>`}${v.page ? `<a href="#" class="petit" data-lien="${h(v.page)}">${t("Release page")}</a>` : ""}</div>`;
+  const corps = `<div class="notes-version">${texte ? notesHtml(texte, null, null, base) : `<p class="muet petit">${t("No notes for this version.")}</p>`}${v.page ? `<a href="${h(v.page)}" class="petit" target="_blank" rel="noopener noreferrer">${t("Release page")}</a>` : ""}</div>`;
   return ouverte ? `<section class="version-carte"><div>${tete}</div>${corps}</section>` : `<details class="version-carte"><summary>${tete}</summary>${corps}</details>`;
 }
 async function ouvrirChangelog() {
@@ -11781,11 +11785,12 @@ $("#page").addEventListener("change", (ev) => {
   if (i.type === "file" && i.id.endsWith("-fichiers")) { ajouterPieces(i.id.slice(0, -"-fichiers".length), i.files); i.value = ""; }
 });
 // the sub-agent being written keeps its fields if the page is drawn again
-// links in Claude's texts (For you page) open in the default browser, in a dialog too (the changelog's, 4.0.1)
+// a web link, wherever it is: on the computer, in the default browser and never in Athanor's window; on a paired
+// device, a plain link its own browser opens (asked of the computer, nothing showed on the phone)
 document.addEventListener("click", (ev) => {
-  const a = ev.target.closest("a[data-lien]"); if (!a) return;
+  const a = ev.target.closest('a[target="_blank"]'); if (!a || (etat.vue || {}).distant) return;
   ev.preventDefault();
-  action(api("lien", "POST", { url: a.dataset.lien }));
+  action(api("lien", "POST", { url: a.href }));
 });
 // answers being written on the For you page survive the page being drawn again
 $("#page").addEventListener("input", (ev) => {

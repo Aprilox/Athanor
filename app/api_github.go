@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -261,12 +260,7 @@ func argsLierGitHub(p Projet, mode, cible string, auto bool, branche string, ate
 }
 
 // ouvrirLien: the address in the default browser (a variable: the tests replace it, they never open one).
-var ouvrirLien = func(url string) error {
-	if runtime.GOOS == "windows" {
-		return commande("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	}
-	return commande("xdg-open", url).Start()
-}
+var ouvrirLien = Ouvrir
 
 func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.projetRequis(w, r)
