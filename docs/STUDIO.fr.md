@@ -328,8 +328,8 @@ Les logiciels installés sont détectés sur **tous les disques** (`C:`, `D:`…
 
 ### Projet terminé, suite, nouveau projet
 
-- **Demandes à la suite** : page *Demandes*. Dès que la demande en cours est terminée, le pilote prend la première de la file, l'ajoute à `REQUEST.md` et rouvre le projet avec un jalon de reprise.
-- **Remarque en cours de route** : page *Demandes*, choix *Tout de suite*, lue au début du cycle suivant, sans redémarrage.
+- **Demandes à la suite** : page *Demandes*, choix *Quand tout le plan sera fini*. Dès que la demande en cours est terminée, le pilote prend la première de la file, l'ajoute à `REQUEST.md` et rouvre le projet avec un jalon de reprise.
+- **Remarque en cours de route** : page *Demandes*, choix *Après le jalon en cours*, lue au début du cycle suivant, sans redémarrage.
 - **Rouvrir à la main** : remplacez `STATUS: DONE` par `STATUS: REOPENED` dans `.athanor/FINAL_REPORT.md`, puis *Démarrer*.
 - **Lire une livraison** : *Plus › Livraison* (la notification de projet livré l'ouvre) : le rapport final mis en forme, ses chiffres, ses alertes d'abord, *Voir en ligne*, *Ouvrir le dossier*. Chaque livraison y reste (Livraison 1, 2…), avec la raison de la réouverture et ce qui a changé depuis la précédente ; *Le code de la livraison N* rejoue le projet jusqu'à elle.
 - **Nouveau projet** : *Projets › Nouveau projet*, ou *+ Nouveau projet* dans le sélecteur de projet. **Nettoyer un projet fini** : supprimez son dossier `.athanor/`.

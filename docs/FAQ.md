@@ -25,7 +25,7 @@ Anything Claude Code can build and check by itself in a folder: websites and web
 <details>
 <summary><b>Can I steer it while it works?</b></summary>
 
-Yes. A request added with *Requests → Right away* is read at the start of the next cycle. New requests are queued and can be reordered. *Stop › Finish the current milestone* finishes it, saves it, then stops, so nothing is lost. *Put on pause* stops the pilot now and makes the project's deployment wait; *Stop immediately* cuts the cycle off and cancels the server tasks of its deployment.
+Yes. A request added with *Requests → After the milestone in progress* is read as soon as that milestone is saved, with its files. With *When the whole plan is finished*, it is queued, can be reordered, and waits for every milestone to be done. *Stop › Finish the current milestone* finishes it, saves it, then stops, so nothing is lost. *Put on pause* stops the pilot now and makes the project's deployment wait; *Stop immediately* cuts the cycle off and cancels the server tasks of its deployment.
 </details>
 
 <details>

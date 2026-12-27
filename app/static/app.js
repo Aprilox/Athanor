@@ -5663,7 +5663,7 @@ async function envoyerPieces(id, cible, projet) {
   if (ok) toast(t("{0} file(s) attached to the request.", [ok]), "ok");
 }
 
-// S12 (M317): the buttons of the one request form: a note (Right away), or a request (a stopped project can start on it)
+// S12 (M317): the buttons of the one request form: a note (after the milestone in progress), or a request (a stopped project can start on it)
 const actionsDemande = () => etat.ndVite ? `<button class="btn btn-primaire" id="nd-ajouter">${t("Add the note")}</button>`
   : etat.vue && etat.vue.projet && etat.vue.kit_valide && !etat.vue.actif
     ? `<button class="btn btn-primaire" id="nd-demarrer">${t("Add and start")}</button><button class="btn" id="nd-ajouter">${t("Add without starting")}</button>`
@@ -5686,8 +5686,8 @@ pages.demandes = async () => {
       <div class="bloc"><h2>${t("New request")}</h2>
         <p class="intro petit">${t("A request changes the project. To ask a question without changing anything, use the Chat tab.")}</p>
         <div class="nd-quand" role="radiogroup" aria-label="${h(t("When"))}">
-          <label class="radio srv-facon"><input type="radio" name="nd-quand" value=""${etat.ndVite ? "" : " checked"}> <span><b>${t("After the current request")}</b><br><span class="muet petit">${t("It is time-stamped and queued. Claude takes it when the current request is finished; you can change the order.")}</span></span></label>
-          <label class="radio srv-facon"><input type="radio" name="nd-quand" value="vite"${etat.ndVite ? " checked" : ""}> <span><b>${t("Right away")}</b><br><span class="muet petit">${t("To correct without waiting: Claude reads it at the start of the next cycle, during the current request.")}</span></span></label>
+          <label class="radio srv-facon"><input type="radio" name="nd-quand" value=""${etat.ndVite ? "" : " checked"}> <span><b>${t("When the whole plan is finished")}</b><br><span class="muet petit">${t("For what comes next: Claude takes it once every milestone of the plan is done, which can take hours or days. You can change the order.")}</span></span></label>
+          <label class="radio srv-facon"><input type="radio" name="nd-quand" value="vite"${etat.ndVite ? " checked" : ""}> <span><b>${t("After the milestone in progress")}</b><br><span class="muet petit">${t("For a change, a correction or instructions: Claude reads it as soon as the milestone in progress is saved, with its files, and adapts the plan.")}</span></span></label>
         </div>
         <label class="champ" id="nd-titre-champ"${etat.ndVite ? " hidden" : ""}><span>${t("Short title")}</span><input type="text" id="nd-titre" placeholder="${h(t("e.g. ten levels, each with its own music"))}"></label>
         <label class="champ"><span>${t("What you want")}</span><textarea id="nd-texte" rows="6" placeholder="${h(t("Describe the expected result, for whom, on which platform. Technologies are free unless you impose one."))}"></textarea></label>
@@ -11616,18 +11616,17 @@ $("#page").addEventListener("click", async (ev) => {
     // one request / note per click, even on a double-click
     if (b.id === "nd-ajouter" || b.id === "nd-demarrer") { // nd-demarrer (M315): a stopped project takes the request at once
       if (b.disabled) return; b.disabled = true;
+      // its files first: the note or the request names them, so the pilot never takes it without them
+      const titre = $("#nd-titre").value, texte = $("#nd-texte").value, projet = etat.projet, pieces = [];
+      for (const f of texte.trim() || etat.ndVite ? etat.pieces.nd || [] : []) {
+        try { pieces.push((await envoyerPiece(f, "remarque", projet)).chemin); } catch (e) { toast(t("{0} could not be attached: {1}", [f.name, e.message]), "erreur"); b.disabled = false; return; }
+      }
       if (etat.ndVite) { // a note along the way: added to the current request, Claude takes it at the next cycle
-        // its files first: the note names them, so they leave with it when it is removed
-        const texte = $("#nd-texte").value, projet = etat.projet, pieces = [];
-        for (const f of etat.pieces.nd || []) {
-          try { pieces.push((await envoyerPiece(f, "remarque", projet)).chemin); } catch (e) { toast(t("{0} could not be attached: {1}", [f.name, e.message]), "erreur"); b.disabled = false; return; }
-        }
         const r = await action(api("remarque", "POST", { texte, pieces }, projet));
         b.disabled = false; if (r) { etat.pieces.nd = []; await rafraichir(); rendrePage(); } return;
       }
-      const r = await action(api("demandes", "POST", { titre: $("#nd-titre").value, texte: $("#nd-texte").value }));
-      if (r && (etat.pieces.nd || []).length) await envoyerPieces("nd", r.ou === "attente" && r.fichier ? r.fichier : "demande", etat.projet);
-      b.disabled = false; if (r) rendrePage();
+      const r = await action(api("demandes", "POST", { titre, texte, pieces }, projet));
+      b.disabled = false; if (r) { etat.pieces.nd = []; rendrePage(); }
       if (r && b.id === "nd-demarrer") { await rafraichir(); demarrerPilote(null); }
       return;
     }

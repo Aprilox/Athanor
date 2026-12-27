@@ -25,7 +25,7 @@ Tout ce que Claude Code peut construire et vérifier seul dans un dossier : site
 <details>
 <summary><b>Puis-je le guider pendant qu'il travaille ?</b></summary>
 
-Oui. Une demande ajoutée avec *Demandes → Tout de suite* est lue au début du cycle suivant. Les nouvelles demandes vont dans la file et se réordonnent. *Arrêter › Terminer le jalon en cours* l'achève, l'enregistre, puis s'arrête : rien n'est perdu. *Mettre en pause* arrête le pilote tout de suite et fait attendre le déploiement du projet ; *Arrêter immédiatement* coupe le cycle et annule les tâches serveur de son déploiement.
+Oui. Une demande ajoutée avec *Demandes → Après le jalon en cours* est lue dès que ce jalon est enregistré, avec ses fichiers. Avec *Quand tout le plan sera fini*, elle va dans la file, qui se réordonne, et attend la fin de tous les jalons. *Arrêter › Terminer le jalon en cours* l'achève, l'enregistre, puis s'arrête : rien n'est perdu. *Mettre en pause* arrête le pilote tout de suite et fait attendre le déploiement du projet ; *Arrêter immédiatement* coupe le cycle et annule les tâches serveur de son déploiement.
 </details>
 
 <details>

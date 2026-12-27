@@ -328,8 +328,8 @@ Installed software is detected on **every drive** (`C:`, `D:`…), and the newes
 
 ### Finished project, follow-ups, new project
 
-- **Follow-up requests**: *Requests* page. As soon as the current request is done, the pilot takes the first queued one, appends it to `REQUEST.md` and reopens the project with a resume milestone.
-- **Note along the way**: *Requests* page, choice *Right away*, read at the start of the next cycle, without a restart.
+- **Follow-up requests**: *Requests* page, choice *When the whole plan is finished*. As soon as the current request is done, the pilot takes the first queued one, appends it to `REQUEST.md` and reopens the project with a resume milestone.
+- **Note along the way**: *Requests* page, choice *After the milestone in progress*, read at the start of the next cycle, without a restart.
 - **Reopen by hand**: replace `STATUS: DONE` with `STATUS: REOPENED` in `.athanor/FINAL_REPORT.md`, then *Start*.
 - **Read a delivery**: *More › Delivery* (the *Project delivered* notification opens it): the final report arranged, its figures, its alerts first, *See online*, *Open the folder*. Every delivery stays there (Delivery 1, 2…), with why the project was reopened and what changed since the previous one; *The code of delivery N* replays the project up to it.
 - **New project**: *Projects › New project*, or *+ New project* in the project picker. **Clean a finished project**: delete its `.athanor/` folder.

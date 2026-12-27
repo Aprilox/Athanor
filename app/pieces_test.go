@@ -64,6 +64,26 @@ func TestPiecesJointes(t *testing.T) {
 	if c, _ := envoi("../REQUEST.md", "x.txt", []byte("x")); c != 400 {
 		t.Errorf("bad target: %d", c)
 	}
+	// a request that comes with its files, sent before it: queued with them at once
+	demander := func(corps string) int {
+		r := httptest.NewRequest("POST", "/api/demandes?p=a", strings.NewReader(corps))
+		r.Header.Set("X-Athanor", "jeton")
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := demander(`{"titre":"Update","texte":"Follow it.","pieces":[".athanor/attachments/request/update.md",".athanor/attachments/request/b.png"]}`); c != 200 {
+		t.Fatalf("request with files: %d", c)
+	}
+	l := p.LireFileAttente()
+	b, _ = os.ReadFile(filepath.Join(p.FileAttente(), l[len(l)-1].Fichier))
+	if !strings.HasSuffix(strings.TrimSpace(string(b)), "Follow it.\n\n## Fichiers joints\n\n- `.athanor/attachments/request/update.md`\n- `.athanor/attachments/request/b.png`") {
+		t.Fatalf("queued without its files:\n%s", b)
+	}
+	if c := demander(`{"texte":"x","pieces":["../../.env"]}`); c != 400 {
+		t.Errorf("a file from elsewhere: %d", c)
+	}
 	// too large
 	taillePieceMax = 10
 	defer func() { taillePieceMax = 50 << 20 }()

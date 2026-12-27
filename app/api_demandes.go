@@ -111,10 +111,11 @@ func (s *Serveur) apiDemandes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Serveur) apiAjouterDemande(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Titre string `json:"titre"`
-		Texte string `json:"texte"`
+		Titre  string   `json:"titre"`
+		Texte  string   `json:"texte"`
+		Pieces []string `json:"pieces"` // files already sent, as for a note: the pilot never takes the request before them
 	}
-	if err := lireCorps(r, &c); err != nil || strings.TrimSpace(c.Texte) == "" {
+	if err := lireCorps(r, &c); err != nil || strings.TrimSpace(c.Texte) == "" || slices.ContainsFunc(c.Pieces, func(x string) bool { return !rePieceNote.MatchString(x) }) {
 		s.erreur(w, http.StatusBadRequest, "Missing text")
 		return
 	}
@@ -124,6 +125,9 @@ func (s *Serveur) apiAjouterDemande(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(c.Titre) == "" {
 		c.Titre = court(c.Texte, 50)
+	}
+	if len(c.Pieces) > 0 {
+		c.Texte = strings.TrimSpace(c.Texte) + "\n\n" + firstNonEmpty(enteteFichiers[s.langue()], enteteFichiers["en"]) + "\n\n- `" + strings.Join(c.Pieces, "`\n- `") + "`"
 	}
 	ou, f, err := s.ajouterDemande(p, c.Titre, c.Texte)
 	switch {
