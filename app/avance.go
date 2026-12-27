@@ -360,17 +360,43 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 	return b.String()
 }
 
+// avanceProposee: the milestone the pilot offers in this cycle, not begun nor recalled yet ("": none), and its file.
+func avanceProposee(e map[string]any) (id, f string) {
+	projet := os.Getenv("PROJECT")
+	if projet == "" || !fondOuvert() || e["agent_id"] != nil {
+		return "", ""
+	}
+	etat := filepath.Join(projet, ".athanor")
+	f = filepath.Join(etat, ".verif", fichierProposee)
+	if id = lireTexteCourt(f); !reIDAvance.MatchString(id) || fichierRegulierPilote(fichierFinCycle(etat)) {
+		return "", ""
+	}
+	return id, f
+}
+
+const attenteLongue = 45 // seconds: a command that sleeps that long waits for something
+
+// gardeAttente (Bash hook): the lead waits inside a command instead of ending its turn, and the milestone offered is not
+// begun: it is told once, as at the end of a turn (seen in 22 cycles out of 103: nothing was begun ahead in them).
+func gardeAttente(commande string, e map[string]any) string {
+	if secondesAttente(commande) < attenteLongue {
+		return ""
+	}
+	id, f := avanceProposee(e)
+	if id == "" || os.Remove(f) != nil {
+		return ""
+	}
+	return fmt.Sprintf("Not now: this command only waits. Run `athanor ahead %[1]s` first: it makes a copy of the project and tells you how to have "+
+		"%[1]s begun there by `developer`, in the background, without disturbing what runs. Then wait as you meant to, or better, end your turn: the end of a "+
+		"command in the background wakes you up. If %[1]s is the one you are building, or waits for the user, take the next open milestone of the plan "+
+		"instead; if it cannot be written before the result you are waiting for, just run this command again. (Said once.)", id)
+}
+
 // gardeFinTour (Stop hook): Claude ends its turn with a command still running and nothing else under way, and the
 // milestone the pilot offered is not begun: it is told once. "": the turn ends.
 func gardeFinTour(e map[string]any) string {
-	projet := os.Getenv("PROJECT")
-	if projet == "" || !fondOuvert() || e["agent_id"] != nil {
-		return ""
-	}
-	etat := filepath.Join(projet, ".athanor")
-	f := filepath.Join(etat, ".verif", fichierProposee)
-	id := lireTexteCourt(f)
-	if !reIDAvance.MatchString(id) || fichierRegulierPilote(fichierFinCycle(etat)) {
+	id, f := avanceProposee(e)
+	if id == "" {
 		return ""
 	}
 	attend := false

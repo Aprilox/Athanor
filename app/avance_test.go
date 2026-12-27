@@ -151,6 +151,28 @@ func TestFinDeTour(t *testing.T) {
 	}
 }
 
+// TestGardeAttente: a wait inside a command is answered once with the milestone offered, never a sub-agent's nor a short one.
+func TestGardeAttente(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("PROJECT", d)
+	t.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "0")
+	f := filepath.Join(d, ".athanor", ".verif", fichierProposee)
+	ecrireFichier(t, f, "M3\n", 0o644)
+	long := "sleep 75; tail -n 4 .athanor/.verif/un.log"
+	if s := gardeAttente("sleep 5; curl -s localhost", map[string]any{}); s != "" {
+		t.Error("a short wait:", s)
+	}
+	if s := gardeAttente(long, map[string]any{"agent_id": "a1"}); s != "" {
+		t.Error("a sub-agent:", s)
+	}
+	if s := gardeAttente(long, map[string]any{}); !strings.Contains(s, "athanor ahead M3") {
+		t.Error("not told:", s)
+	}
+	if s := gardeAttente(long, map[string]any{}); s != "" {
+		t.Error("told twice:", s)
+	}
+}
+
 func TestJalonAAvancer(t *testing.T) {
 	for plan, veut := range map[string]string{
 		"- [x] M1: a\n- [ ] M2: b\n- [ ] M3: c\n- [ ] M4: d\n":     "M3",

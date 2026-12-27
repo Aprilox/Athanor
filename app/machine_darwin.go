@@ -102,3 +102,6 @@ func lireMachine() lectureMachine {
 	}
 	return l
 }
+
+// shortcut: not read on this system, a command is never held there; read it (vm_stat) if macOS ever runs short.
+func memoireDispo() (libre, total uint64) { return 0, 0 }

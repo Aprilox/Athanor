@@ -110,3 +110,13 @@ func performanceVolume(lettre string) (diskPerformance, bool) {
 	err = windows.DeviceIoControl(h, ioctlDiskPerformance, nil, 0, (*byte)(unsafe.Pointer(&p)), uint32(unsafe.Sizeof(p)), &n, nil)
 	return p, err == nil && p.QueryTime > 0
 }
+
+// memoireDispo: the memory a new program can take: free, and still allowed by the page file (Windows refuses to start a
+// program past it, whatever is free).
+func memoireDispo() (libre, total uint64) {
+	m := memoryStatusEx{Length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
+	if r, _, _ := pGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0, 0
+	}
+	return min(m.AvailPhys, m.AvailPageFile), m.TotalPhys
+}

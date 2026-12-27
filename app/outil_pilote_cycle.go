@@ -550,6 +550,7 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 
 boucleSurveillance:
 	for {
+		avant := time.Now().Unix()
 		select {
 		case <-fluxDone:
 			break boucleSurveillance
@@ -566,7 +567,9 @@ boucleSurveillance:
 		if saut := veille(precedent, maintenant, intervalle); saut > 0 {
 			dormi += saut
 			reveil = maintenant
-			p.log(fmt.Sprintf("The computer was asleep for %d min: the cycle goes on.", saut/60))
+			if veille(avant, maintenant, intervalle) > 0 { // else this loop's own work was slow (a push, a computer short of memory)
+				p.log(fmt.Sprintf("The computer was asleep for %d min: the cycle goes on.", saut/60))
+			}
 		}
 		precedent = maintenant
 		p.conclureNotes(false)

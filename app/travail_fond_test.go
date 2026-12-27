@@ -89,6 +89,26 @@ func TestGardeCheckLongEnFond(t *testing.T) {
 	}
 }
 
+// TestSuiviDeJournal: a log is never followed in the foreground; read once, or followed in the background, it may be.
+func TestSuiviDeJournal(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "0")
+	for commande, refusee := range map[string]bool{
+		`timeout 560 tail -n +1 -F .athanor/.verif/m78-full.log | grep --line-buffered -m1 -a "CHECK:"`: true,
+		"timeout 560 tail -n +1 -f a.log 2>/dev/null | grep -m1 fini":                                   true,
+		"tail --follow=name a.log":           true,
+		"tail -n 32 a.log | cut -f 1":        false,
+		"tail -n 5 a.log; grep -f mots b":    false,
+		"docker logs base | tail -2; ls -lF": false,
+	} {
+		if r := gardeFond(commande, map[string]any{"tool_input": map[string]any{"command": commande}}); (r != "") != refusee {
+			t.Errorf("%s: %q", commande, r)
+		}
+	}
+	if r := gardeFond("timeout 560 tail -f a.log", map[string]any{"tool_input": map[string]any{"run_in_background": true}}); r != "" {
+		t.Errorf("in the background: %q", r)
+	}
+}
+
 func TestCommandeEnFond(t *testing.T) {
 	j := filepath.Join(t.TempDir(), "c.jsonl")
 	lancee := `{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash"}]}` + "\n"

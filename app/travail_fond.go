@@ -24,6 +24,7 @@ var (
 	reLimite = regexp.MustCompile(`(?:^|[\s;&|('"])timeout\s+(?:-\S+\s+(?:\d+[smh]?\s+)?)*\d`)
 	// a loop that sleeps until a program ends or writes something in its log
 	reBoucle      = regexp.MustCompile(`(?s)\b(?:until|while|for)\b.*\bdo\b.*\bsleep\s`)
+	reSuivi       = regexp.MustCompile(`\btail\s[^|;&\n]*(?:\s-\w*[fF]\b|--follow)`) // a log followed: over when the program is
 	reFinAttendue = regexp.MustCompile(`kill -0|\bpgrep\b|\btasklist\b|CHECK:|grep[^|;&]*\.(?:log|txt|out)\b`)
 )
 
@@ -43,10 +44,10 @@ func gardeFond(commande string, e map[string]any) string {
 	case fond && !reLimite.MatchString(commande):
 		return "Refused by the pilot: a command in the background needs a limit, or it could keep the session open for " +
 			"good. Launch it again with timeout N before the program (twice its usual length) and its output in a file."
-	case !fond && sousAgent == "" && fondOuvert() && reBoucle.MatchString(commande) && reFinAttendue.MatchString(commande):
+	case !fond && sousAgent == "" && fondOuvert() && (reSuivi.MatchString(commande) || reBoucle.MatchString(commande) && reFinAttendue.MatchString(commande)):
 		return "Refused by the pilot: never wait for a program to end or to write in its log. Launch the program itself " +
 			"with run_in_background: true, its end is announced to you; to be told of something it writes on the way, run " +
-			"this same loop with run_in_background: true. Meanwhile, do something else that is useful (\"Never wait for a test\")."
+			"this same command with run_in_background: true. Meanwhile, do something else that is useful (\"Never wait for a test\")."
 	}
 	return ""
 }
@@ -81,6 +82,10 @@ func consigneFond(lentes, outils []commandeLente) string {
 	}
 	b.WriteString("\n")
 	b.WriteString("- **A command that only holds something is not work** (it keeps the screen or the computer on, it follows a log): whether the computer and its screen stay on is the pilot's business. Launch none for that; stop any other you started before you end your last turn, or the next cycle waits for it.\n")
+	if libre, total := memoireDispo(); total > 0 { // garde_memoire.go
+		const go1 = 1 << 30
+		fmt.Fprintf(&b, "- **Memory: this computer has %d GB, %d GB free now, shared with the user and the other projects.** Always leave about a fifth of it free (%d GB). Before starting several copies of a heavy program at once (game clients, containers, browsers, editors), look at what is free and start only as many as fit; run the others after.\n", (total+go1/2)/go1, libre/go1, max(1, (total/5+go1/2)/go1))
+	}
 	b.WriteString("- Nothing useful left: end your turn, the end of the command wakes you up. Never fill the time with work the request and the plan do not ask for.\n")
 	return b.String()
 }

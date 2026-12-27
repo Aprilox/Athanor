@@ -209,7 +209,7 @@ func TestReglagesContenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(out)
-	attendus := []string{`"enableAllProjectMcpServers": true`, `"mcp__unreal"`, `"includeCoAuthoredBy": false`}
+	attendus := []string{`"enableAllProjectMcpServers": true`, `"mcp__unreal"`, `"includeCoAuthoredBy": false`, `"timeout": 60`}
 	if runtime.GOOS != "windows" { // native Windows: no sandbox, and the paths written Windows' way
 		attendus = append(attendus, `hook files `+p, `"failIfUnavailable": true`)
 		if runtime.GOOS == "darwin" { // TLS checks inside Seatbelt (curl, git): the trust agent only

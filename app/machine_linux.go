@@ -70,3 +70,9 @@ func lireMachine() lectureMachine {
 	}
 	return l
 }
+
+func memoireDispo() (libre, total uint64) {
+	b, _ := os.ReadFile("/proc/meminfo")
+	total, util := memProc(string(b))
+	return total - util, total
+}

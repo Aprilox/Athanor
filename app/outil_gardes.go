@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var outilsEcriture = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
@@ -482,7 +483,14 @@ func gardeBash(entree []byte) string {
 	if r := gardeFond(commande, e); r != "" { // travail_fond.go
 		return r
 	}
-	return gardeCheckComplet(commande, e) // garde_check.go
+	if r := gardeAttente(commande, e); r != "" { // avance.go
+		return r
+	}
+	if r := gardeCheckComplet(commande, e); r != "" { // garde_check.go
+		return r
+	}
+	attendreMemoire(commande, memoireDispo, func() { time.Sleep(2 * time.Second) })
+	return ""
 }
 
 func lancerHook(args []string) int {

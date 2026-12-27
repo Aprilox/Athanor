@@ -260,7 +260,11 @@ func construireReglages(kitArg, sortie string) error {
 	crochet := func(matcher, commande string) objetJSON {
 		var h objetJSON
 		h.mettre("type", "command")
-		h.mettre("timeout", 10)
+		limite := 10
+		if strings.HasSuffix(commande, " bash") { // it may hold a command while the computer is short of memory (garde_memoire.go)
+			limite = 60
+		}
+		h.mettre("timeout", limite)
 		h.mettre("command", commande)
 		var c objetJSON
 		c.mettre("matcher", matcher)
