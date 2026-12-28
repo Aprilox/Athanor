@@ -10,6 +10,7 @@ package main
 import (
 	"encoding/json"
 	"maps"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -84,6 +85,17 @@ func (c connexionClaude) niveauSession() string {
 		}
 	}
 	return ""
+}
+
+// enTetesOpenCode: what OpenCode asks of a client, on a request to it alone: its own name and the conversation's id
+// (OpenCode Go refuses a request without one; the others use it for their cache). Claude Code talking to it directly
+// sends its own.
+func enTetesOpenCode(req *http.Request, session string) {
+	if session == "" || !strings.EqualFold(req.URL.Hostname(), "opencode.ai") {
+		return
+	}
+	req.Header.Set("User-Agent", "Athanor/"+versionAthanor)
+	req.Header.Set("X-Opencode-Session", session)
 }
 
 // nomService: the service of an AI connection, for the log ("DeepSeek").

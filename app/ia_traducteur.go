@@ -125,6 +125,7 @@ func servirTraducteur(w http.ResponseWriter, r *http.Request, secret string) {
 	if cle != "" {
 		amont.Header.Set("Authorization", "Bearer "+cle)
 	}
+	enTetesOpenCode(amont, r.Header.Get("X-Claude-Code-Session-Id"))
 	if req.Stream {
 		amont.Header.Set("Accept", "text/event-stream")
 	}

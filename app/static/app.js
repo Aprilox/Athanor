@@ -6597,7 +6597,8 @@ function texteTestIA(r) {
     : { refused: t("Key refused"), empty: t("No credit left"), wait: t("Busy: try again in a moment") }[r.raison] || t("Error");
   // a request the service found wrong (400, 404, 422) on a model: most often its name
   const nomFaux = ko.some((e) => /^HTTP (400|404|422)\b/.test(e.message || ""));
-  const quoi = nomFaux ? t("Check the model's name: Read the models gives the ones the service has.") : { refused: t("Check that the key is whole and belongs to this service."), empty: t("Add credit on the service's site, or use another key.") }[r.raison] || "";
+  const gratuitOpenCode = ko.some((e) => /-free$/.test(e.modele || "") && /^HTTP 403\b|opencode/i.test(e.message || ""));
+  const quoi = gratuitOpenCode ? t("OpenCode keeps its free models for its own app: choose a paid model, or one of OpenCode Go.") : nomFaux ? t("Check the model's name: Read the models gives the ones the service has.") : { refused: t("Check that the key is whole and belongs to this service."), empty: t("Add credit on the service's site, or use another key.") }[r.raison] || "";
   const lignes = essais.map((e) => `<li class="${e.ok ? "ok" : "echec"}">${ic(e.ok ? "ok" : "croix")} ${t("{0}: {1}", [h(niveaux(e.niveaux)), `<code>${h(e.modele)}</code>`])}${e.ok ? "" : ` — ${h(e.message || t("Error"))}`}</li>`).join("");
   return `<b>${h(titre)}</b>${lignes ? `<ul class="cx-essais">${lignes}</ul>` : r.message ? ` — ${h(r.message)}` : ""}${quoi ? `<span class="cx-quoi">${h(quoi)}</span>` : ""}`;
 }

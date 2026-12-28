@@ -162,6 +162,7 @@ func testerModelesIA(ctx context.Context, f FicheIA, cle string) ResultatTestIA 
 func testerServiceIA(ctx context.Context, f FicheIA, cle, m string) ResultatTestIA {
 	ctx, fin := context.WithTimeout(ctx, 90*time.Second)
 	defer fin()
+	session := "ses_" + aleatoire(12)
 	essai := func(champMax string) (int, []byte, error) {
 		corps := map[string]any{"model": reSuffixeModele.ReplaceAllString(m, ""), champMax: 32,
 			"messages": []map[string]any{{"role": "user", "content": "Answer exactly: OK"}}}
@@ -180,6 +181,7 @@ func testerServiceIA(ctx context.Context, f FicheIA, cle, m string) ResultatTest
 			req.Header.Set("X-Api-Key", cle)
 			req.Header.Set("Anthropic-Version", "2023-06-01")
 		}
+		enTetesOpenCode(req, session)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return 0, nil, err

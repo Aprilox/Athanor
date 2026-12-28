@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -519,3 +520,34 @@ func TestTesterModelesIA(t *testing.T) {
 		t.Errorf("a key refused: %d %+v %v", c, r, lirePannes(kit))
 	}
 }
+
+// OpenCode gets a session's id from Test and from the translator (Claude Code's own); another service never does.
+func TestSessionOpenCode(t *testing.T) {
+	var recu http.Header
+	faux := transportTest(func(r *http.Request) (*http.Response, error) {
+		recu = r.Header
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
+			`{"id":"c","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`))}, nil
+	})
+	avantTest, avantTrad := http.DefaultClient.Transport, clientTraducteur.Transport
+	http.DefaultClient.Transport, clientTraducteur.Transport = faux, faux
+	defer func() { http.DefaultClient.Transport, clientTraducteur.Transport = avantTest, avantTrad }()
+	for url, opencode := range map[string]bool{"https://opencode.ai/inference/go/openai/v1": true, "https://opencode.ai.example.com/v1": false} {
+		f := ficheTest("openai", url)
+		if r := testerServiceIA(context.Background(), *f, "k", "moyen"); !r.OK || strings.HasPrefix(recu.Get("X-Opencode-Session"), "ses_") != opencode {
+			t.Errorf("Test, %s: %+v %v", url, r, recu)
+		}
+		_ = adresseTraducteur(*f)
+		req := httptest.NewRequest(http.MethodPost, "/s/essai/v1/messages", strings.NewReader(`{"model":"moyen","max_tokens":10,"messages":[{"role":"user","content":"x"}]}`))
+		req.Header.Set("X-Claude-Code-Session-Id", "abc")
+		w := httptest.NewRecorder()
+		servirTraducteur(w, req, "s")
+		if w.Code != 200 || (recu.Get("X-Opencode-Session") == "abc") != opencode || !opencode && recu.Get("X-Opencode-Session") != "" {
+			t.Errorf("translator, %s: %d %v", url, w.Code, recu)
+		}
+	}
+}
+
+type transportTest func(*http.Request) (*http.Response, error)
+
+func (f transportTest) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
