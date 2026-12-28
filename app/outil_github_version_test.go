@@ -383,6 +383,9 @@ func TestConsigneVersions(t *testing.T) {
 	if reglageGH("releases", []string{b.projet, "auto"}, &w) != 0 || !strings.Contains(consigneVersions(b.projet), "publishes versions") {
 		t.Fatal("on: the pilot is not told")
 	}
+	if !strings.Contains(consigneVersions(b.projet), ".athanor/guides/RELEASES.md") || !existeGH("../template/guides/RELEASES.md") {
+		t.Fatal("the guide of the builds")
+	}
 	if reglageGH("releases", []string{b.projet, "often"}, &w) != 2 || reglageGH("releases", []string{b.projet, "never"}, &w) != 0 {
 		t.Fatal("setting")
 	}
