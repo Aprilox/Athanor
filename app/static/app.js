@@ -4382,7 +4382,7 @@ document.addEventListener("click", async (ev) => {
   b.disabled = true;
   if (act === "lire") {
     const r = await action(api("github")), v = r && r.github && r.github.version;
-    if (v) await modaleSftp(t("Version {0}", [v.version]), `<p class="muet petit m0">${t("What people will read on GitHub. Correct it if needed: once published, everyone who sees the repository sees it.")}</p><textarea id="version-notes" rows="14" maxlength="18000" aria-label="${h(t("Notes of the version"))}">${h(v.notes || "")}</textarea>`,
+    if (v) await modaleSftp(t("Version {0}", [v.version]), `<p class="muet petit m0">${t("What people will read on GitHub. Correct it if needed: once published, everyone who sees the repository sees it.")}</p><textarea id="version-notes" rows="14" maxlength="18000" aria-label="${h(t("Notes of the version"))}">${h(v.notes || "")}</textarea>${v.fichiers ? `<p class="muet petit m0">${h(t("Its files: {0}", [v.fichiers.join(", ")]))}</p>` : ""}`,
       [{ id: "publier", texte: t("Publish"), primaire: true }, { id: "", texte: t("Cancel") }], { large: true, enCours: t("Publishing…"), valider: async (id, el) => !id || !!(await action(envoyer("publier_version", el.querySelector("#version-notes").value))) });
   } else await action(envoyer(act === "refuser" ? "refuser_version" : "publier_version"));
   await rafraichir(); rendrePage();

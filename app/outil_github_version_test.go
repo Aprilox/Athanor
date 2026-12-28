@@ -21,17 +21,19 @@ type bancVersion struct {
 	releases      map[string]map[string]any
 	refus, appels int
 	refusLire     bool   // the runs cannot be read
+	couper        string // the upload of that file fails
+	recus         map[string]string
 	anciennes     string // the releases made before Athanor
 }
 
 func nouveauBancVersion(t *testing.T, choix string) *bancVersion {
 	t.Helper()
 	t.Setenv("ATHANOR_GITHUB_DIR", filepath.Join(t.TempDir(), "github"))
-	b := &bancVersion{t: t, projet: t.TempDir(), tags: map[string]string{}, releases: map[string]map[string]any{}, runs: `{"workflow_runs":[]}`}
+	b := &bancVersion{t: t, projet: t.TempDir(), tags: map[string]string{}, releases: map[string]map[string]any{}, runs: `{"workflow_runs":[]}`, recus: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(b.repondre))
-	ancien := githubAPI
-	githubAPI = srv.URL
-	t.Cleanup(func() { githubAPI = ancien; srv.Close() })
+	ancien, envois := githubAPI, githubEnvois
+	githubAPI, githubEnvois = srv.URL, srv.URL
+	t.Cleanup(func() { githubAPI, githubEnvois = ancien, envois; srv.Close() })
 	if err := os.MkdirAll(dossierConnexionGH(), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -125,12 +127,32 @@ func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
 		delete(b.tags, strings.TrimPrefix(p, "/git/refs/tags/"))
 		w.WriteHeader(204)
 	case strings.HasPrefix(p, "/releases/tags/"):
-		if x, ok := b.releases[strings.TrimPrefix(p, "/releases/tags/")]; ok {
+		if x, ok := b.releases[strings.TrimPrefix(p, "/releases/tags/")]; ok && x["draft"] != true {
 			_ = json.NewEncoder(w).Encode(x)
 			return
 		}
 		http.NotFound(w, r)
-	case strings.HasPrefix(p, "/releases/") && r.Method == "PATCH":
+	case strings.HasSuffix(p, "/assets") && r.Method == "POST":
+		nom := r.URL.Query().Get("name")
+		if nom == b.couper {
+			w.WriteHeader(502)
+			return
+		}
+		for _, x := range b.releases {
+			if fmt.Sprint(x["id"]) == strings.Split(p, "/")[2] {
+				l, _ := x["assets"].([]any)
+				x["assets"], b.recus[nom] = append(l, map[string]any{"name": nom, "state": "uploaded"}), string(c)+fmt.Sprint(" draft:", x["draft"])
+				w.WriteHeader(201)
+			}
+		}
+	case strings.HasPrefix(p, "/releases/") && r.Method == "DELETE":
+		for n, x := range b.releases {
+			if fmt.Sprint(x["id"]) == strings.TrimPrefix(p, "/releases/") {
+				delete(b.releases, n)
+			}
+		}
+		w.WriteHeader(204)
+	case strings.HasPrefix(p, "/releases/"):
 		for _, x := range b.releases {
 			if fmt.Sprint(x["id"]) == strings.TrimPrefix(p, "/releases/") {
 				for k, v := range corps {
@@ -141,12 +163,19 @@ func (b *bancVersion) repondre(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		http.NotFound(w, r)
-	case p == "/releases" && r.Method == "GET" && b.anciennes != "":
-		fmt.Fprint(w, b.anciennes)
+	case p == "/releases" && r.Method == "GET":
+		l := []any{}
+		_ = json.Unmarshal([]byte(b.anciennes), &l)
+		for _, x := range b.releases {
+			l = append(l, x)
+		}
+		_ = json.NewEncoder(w).Encode(l)
 	case p == "/releases" && r.Method == "POST":
 		tag := corps["tag_name"].(string)
-		b.tags[tag] = corps["target_commitish"].(string)
-		corps["html_url"], corps["id"] = "https://github.com/moi/app/releases/tag/"+tag, 1
+		if corps["draft"] != true {
+			b.tags[tag] = corps["target_commitish"].(string)
+		}
+		corps["html_url"], corps["id"] = "https://github.com/moi/app/releases/tag/"+tag, 100+len(b.releases)
 		b.releases[tag] = corps
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(corps)
@@ -492,7 +521,7 @@ func TestVersionSuperieure(t *testing.T) {
 func TestVersionCommeAvant(t *testing.T) {
 	b := nouveauBancVersion(t, "auto")
 	b.anciennes = `[{"tag_name":"v1.18.0","name":"draft","draft":true},{"tag_name":"v1.17.0","name":"1.17.0","body":"Nouveau","assets":[]},
-		{"tag_name":"v1.16.0","name":"Guppy 1.16.0","body":"## What's new","assets":[{"name":"Guppy-Setup-1.16.0.exe"}]}]`
+		{"tag_name":"v1.16.0","name":"Pixel 1.16.0","body":"## What's new","assets":[{"name":"Pixel-Setup-1.16.0.exe"}]}]`
 	if err := ecrireVersionGH(b.d, versionGH{Version: "1.17.0", Sha: strings.Repeat("a", 40), Etat: "publiee", Derniere: "1.17.0", CI: ciGH{Depot: "moi/app"}, Publiees: []versionPubliee{{Version: "1.17.0"}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -504,10 +533,10 @@ func TestVersionCommeAvant(t *testing.T) {
 	// nothing builds its .exe: not published, Claude is told; then without it on purpose, under the title asked for
 	b.pousser("ok", nil)
 	b.demander("1.17.1", "Fixed.")
-	if b.suivre("echec"); len(b.releases)+len(b.tags) != 0 || !strings.Contains(ko(), "Guppy-Setup-1.16.0.exe") {
+	if b.suivre("echec"); len(b.releases)+len(b.tags) != 0 || !strings.Contains(ko(), "Pixel-Setup-1.16.0.exe") {
 		t.Fatalf("published without its files: %v %s", b.releases, ko())
 	}
-	if c := consigneVersions(b.projet); !strings.Contains(c, "`Guppy 1.16.0`") || !strings.Contains(c, "## What's new") || strings.Contains(c, "Nouveau") {
+	if c := consigneVersions(b.projet); !strings.Contains(c, "`Pixel 1.16.0`") || !strings.Contains(c, "## What's new") || strings.Contains(c, "Nouveau") {
 		t.Fatalf("Claude is not shown the owner's last release: %s", c)
 	}
 	b.pousser("ok", nil)
@@ -530,16 +559,82 @@ func TestVersionCommeAvant(t *testing.T) {
 	b.runs = `{"workflow_runs":[{"id":7,"name":"Release","head_branch":"v1.18.0","status":"completed","conclusion":"success"}]}`
 	b.suivre("construction") // another workflow may still attach it
 	vieillir()
-	if v := b.suivre("echec"); b.releases["v1.18.0"]["name"] != "Guppy 1.18.0" || v.Echecs != 1 || v.Derniere != "1.18.0" || !strings.Contains(ko(), "next number") {
+	if v := b.suivre("echec"); b.releases["v1.18.0"]["name"] != "Pixel 1.18.0" || v.Echecs != 1 || v.Derniere != "1.18.0" || !strings.Contains(ko(), "next number") {
 		t.Fatalf("%+v %v %s", v, b.releases["v1.18.0"], ko())
 	}
 	b.pousser("ok", nil)
 	b.demander("1.18.1", "With its installer.")
 	b.runs = `{"workflow_runs":[{"id":8,"name":"Release","head_branch":"v1.18.1","status":"in_progress"}]}`
 	b.suivre("construction")
-	b.releases["v1.18.1"] = map[string]any{"id": 6, "name": "v1.18.1", "html_url": "x", "assets": []any{map[string]any{"name": "Guppy-1.18.1.exe"}}}
+	b.releases["v1.18.1"] = map[string]any{"id": 6, "name": "v1.18.1", "html_url": "x", "assets": []any{map[string]any{"name": "Pixel-1.18.1.exe"}}}
 	b.runs = `{"workflow_runs":[{"id":8,"name":"Release","head_branch":"v1.18.1","status":"completed","conclusion":"success"}]}`
-	if v := b.suivre("publiee"); v.Echecs != 0 || b.releases["v1.18.1"]["name"] != "Guppy 1.18.1" || b.a(fichierVersionKO) {
+	if v := b.suivre("publiee"); v.Echecs != 0 || b.releases["v1.18.1"]["name"] != "Pixel 1.18.1" || b.a(fichierVersionKO) {
 		t.Fatalf("%+v %v", v, b.releases["v1.18.1"])
+	}
+}
+
+// The files built on this computer: checked, copied when the version is prepared, on the release before it is public.
+func TestVersionFichiersDuPC(t *testing.T) {
+	b := nouveauBancVersion(t, "auto")
+	b.anciennes = `[{"tag_name":"v1.17.0","name":"1.17.0","body":"Bare","assets":[{"name":"Other-1.17.0.exe"}]},
+		{"tag_name":"v1.16.0","name":"Pixel 1.16.0","body":"` + strings.Repeat("a", 3000) + `## SHA-256","assets":[{"name":"Pixel-1.16.0-x64.exe"},{"name":"latest.yml"}]}]`
+	if err := ecrireVersionGH(b.d, versionGH{Version: "1.17.0", Sha: strings.Repeat("a", 40), Etat: "publiee", Derniere: "1.17.0", CI: ciGH{Depot: "moi/app"}, Publiees: []versionPubliee{{Version: "1.17.0"}}}); err != nil {
+		t.Fatal(err)
+	}
+	livrable := filepath.Join(b.projet, ".athanor", "deliverable")
+	_ = os.MkdirAll(livrable, 0o755)
+	for f, c := range map[string]string{"Pixel-1.18.0-x64.exe": "MZ new", "latest.yml": "version: 1.18.0", "Setup.exe": "MZ", "server.key": "x", "vide.exe": "", "conf.yml": "k: ghp_" + strings.Repeat("a1B2", 9)} {
+		ecrireFichier(t, filepath.Join(livrable, f), c, 0o644)
+	}
+	ecrireFichier(t, filepath.Join(b.projet, ".athanor", "LOG.md"), "log", 0o644)
+	const bons = "files: .athanor/deliverable/Pixel-1.18.0-x64.exe, `.athanor\\deliverable\\latest.yml`\n\n"
+	for corps, veut := range map[string]string{
+		"files: .athanor/deliverable/Setup.exe, .athanor/deliverable/latest.yml\n\nNew.": "Pixel-1.18.0-x64.exe", // another name
+		"files: .athanor/deliverable/server.key\n\nNew.":                                 "private key",
+		"files: .athanor/deliverable/conf.yml\n\nNew.":                                   "GitHub token",
+		"files: .athanor/deliverable/vide.exe\n\nNew.":                                   "is empty",
+		"files: .athanor/LOG.md\n\nNew.":                                                 "not a file to publish",
+		"files: ../elsewhere.exe\n\nNew.":                                                "cannot be read",
+		bons + "New.\n\nPixel-1.18.0-x64.exe: " + strings.Repeat("0", 64):                "SHA-256",
+	} {
+		v, _ := lireVersionGH(b.d)
+		v.Echecs = 0
+		_ = ecrireVersionGH(b.d, v)
+		b.pousser("ok", nil)
+		b.demander("1.18.0", corps)
+		b.suivre("echec")
+		if c, _ := os.ReadFile(filepath.Join(b.projet, ".athanor", fichierVersionKO)); !strings.Contains(string(c), veut) || len(b.releases) != 0 {
+			t.Errorf("%q: %s", corps, c)
+		}
+	}
+	if c := consigneVersions(b.projet); !strings.Contains(c, "`Pixel 1.16.0`") || !strings.Contains(c, "[…]") || !strings.Contains(c, "## SHA-256") {
+		t.Fatalf("the model: its two ends: %s", c)
+	}
+
+	// GitHub cuts the second file: a draft nobody sees, then it goes on from there, with the files as they were prepared
+	b.couper = "latest.yml"
+	b.pousser("ok", nil)
+	b.demander("1.18.0", bons+"New.")
+	if v := b.suivre("attente"); v.Brouillon == 0 || b.releases["v1.18.0"]["draft"] != true {
+		t.Fatalf("%+v %v", v, b.releases)
+	}
+	ecrireFichier(t, filepath.Join(livrable, "latest.yml"), "changed since", 0o644)
+	b.couper = ""
+	v := b.suivre("publiee")
+	if r := b.releases["v1.18.0"]; r["draft"] != false || r["name"] != "Pixel 1.18.0" || len(r["assets"].([]any)) != 2 || b.recus["latest.yml"] != "version: 1.18.0 draft:true" || b.recus["Pixel-1.18.0-x64.exe"] != "MZ new draft:true" {
+		t.Fatalf("%v %v", r, b.recus)
+	}
+	if v.Brouillon != 0 || existeGH(dossierFichiersGH(b.d)) {
+		t.Fatal("the copies stay")
+	}
+
+	// the project's workflow makes a release with its text only (as a draft here): the files join it
+	b.runs = `{"workflow_runs":[{"id":7,"name":"Release","head_branch":"v1.18.1","status":"completed","conclusion":"success"}]}`
+	b.releases["v1.18.1"] = map[string]any{"id": 5, "tag_name": "v1.18.1", "name": "v1.18.1", "draft": true, "html_url": "x", "assets": []any{map[string]any{"name": "app.zip"}}, "body": "By the workflow\n" + strings.Repeat("c", 64) + "  app.zip"}
+	b.pousser("ok", map[string]string{".github/workflows/release.yml": "on:\n  push:\n    tags: ['v*']\n"})
+	b.demander("1.18.1", "files: new, .athanor/deliverable/Setup.exe\n\nFixed.")
+	b.suivre("publiee")
+	if r := b.releases["v1.18.1"]; r["draft"] != false || len(r["assets"].([]any)) != 2 || !strings.HasPrefix(r["body"].(string), "Fixed.") || !strings.Contains(r["body"].(string), strings.Repeat("c", 64)+"  app.zip") || strings.Contains(r["body"].(string), "By the workflow") {
+		t.Fatalf("%v", r)
 	}
 }
