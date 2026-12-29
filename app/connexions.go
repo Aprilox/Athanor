@@ -757,7 +757,8 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 	case "supprimer":
 		effacerPanne(kit, l[i].ID)
 		if l = slices.Delete(l, i, i+1); len(l) > 0 && !slices.ContainsFunc(l, func(y ConnexionClaude) bool { return y.Actif }) {
-			l[0].Actif = true // Athanor keeps a key of its own outside the projects
+			// Athanor keeps a key of its own outside the projects: a subscription before a paid one
+			l[max(0, slices.IndexFunc(l, func(y ConnexionClaude) bool { return y.Type == modeConnexionAbonnement }))].Actif = true
 		}
 		var err error
 		if touches, vides, err = oublierCle(c.ID); err != nil {
