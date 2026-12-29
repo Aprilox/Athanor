@@ -4078,7 +4078,7 @@ const enregistrerCles = (l) => enregistrerRp("connexions", l.map((c) => c.id).jo
 // one block with two thin chevrons: the order of a list, the same everywhere
 const CHEVRON = { haut: "M3.5 10 8 5.5l4.5 4.5", bas: "M3.5 6 8 10.5 12.5 6" };
 const boutonsOrdre = (haut, bas, qui = "") => `<span class="ordre">${[["haut", haut, t("Move up")], ["bas", bas, t("Move down")]].map(([sens, attr, nom]) => `<button type="button" ${attr || "disabled"} title="${h(nom)}" aria-label="${h(qui ? nom + " " + qui : nom)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${CHEVRON[sens]}"/></svg></button>`).join("")}</span>`;
-// a key's limits (each window of a subscription's quota), folded under its line: Settings' own, or this project's
+// a key's limits (each window of a subscription's quota), folded under its line: Settings' own, or this project's. Always the three: Claude Code's reports mostly leave out a model's own week (Fable)
 const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
 const modelesSemaine = (c) => ((c.quota || {}).fenetres || []).map((f) => (f.nom.match(/^seven_day_(.+)$/) || [])[1]).filter(Boolean).map((m) => m.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase())).join(", ");
 const nomLimite = (f, c, court) => f === "five_hour" ? t("5 h") : f === "seven_day" ? (court ? t("week") : t("Week, all models")) : court ? modelesSemaine(c) || t("each model") : t("Week, {0}", [modelesSemaine(c) || t("each model")]);
@@ -4089,7 +4089,7 @@ const SEUILS_CLE = [50, 60, 70, 80, 90, 95];
 function limitesCle(c, carte, projet) {
   const propre = projet ? carte.propre || {} : {}, defaut = carte.defaut || {}, regles = projet ? { ...defaut } : carte.regles || {};
   for (const [f, v] of Object.entries(propre)) { const [n, a] = v.split(":"); if (Number(n)) regles[f] = { seuil: Number(n), action: a }; else delete regles[f]; } // a new project's: not saved yet
-  const l = FENETRES_LIMITES.filter((f) => f !== "modele" || modelesSemaine(c) || regles.modele), sans = t("no limit");
+  const l = FENETRES_LIMITES, sans = t("no limit");
   const resume = l.every((f) => texteLimite(regles[f], sans) === sans) ? t("none set") : l.map((f) => nomLimite(f, c, true) + " " + texteLimite(regles[f], sans)).join(" · ");
   const liste = (f) => {
     const brut = projet ? propre[f] || "" : regles[f] ? regles[f].seuil + ":" + regles[f].action : "0";
