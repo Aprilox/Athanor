@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -70,6 +72,10 @@ type StreamProcessor struct {
 
 	// Track stop reason for delayed message_delta emission
 	stopReason string
+
+	// Athanor: the next block's index, and the tool call whose block is open (nil when none)
+	nextIndex int
+	openTool  *toolCallState
 }
 
 type toolCallState struct {
@@ -78,7 +84,6 @@ type toolCallState struct {
 	arguments  string
 	blockIndex int
 	started    bool
-	closed     bool
 }
 
 // NewStreamProcessor creates a new stream processor.
@@ -242,14 +247,75 @@ func (sp *StreamProcessor) processChoice(choice *models.StreamChoice) error {
 	return nil
 }
 
+// openBlock (Athanor): the index of a new block, the one open before it closed: Claude's format has one block open at a
+// time, each with its own index, closed once.
+func (sp *StreamProcessor) openBlock() (int, error) {
+	err := sp.closeBlocks()
+	i := sp.nextIndex
+	sp.nextIndex++
+	return i, err
+}
+
+// closeBlocks (Athanor): closes what is open, then gives whole the tool calls that waited for the open one to end.
+// Nothing open: nothing sent (OpenRouter gives its finish reason twice, the second time with the usage).
+func (sp *StreamProcessor) closeBlocks() error {
+	if sp.thinkingStarted {
+		sp.thinkingStarted = false
+		if err := sp.emitContentBlockStop(sp.thinkingBlockIndex); err != nil {
+			return err
+		}
+	}
+	if sp.textStarted {
+		sp.textStarted = false
+		if err := sp.emitContentBlockStop(sp.textBlockIndex); err != nil {
+			return err
+		}
+	}
+	if sp.openTool != nil {
+		i := sp.openTool.blockIndex
+		sp.openTool = nil
+		if err := sp.emitContentBlockStop(i); err != nil {
+			return err
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(sp.activeToolCalls)) {
+		tc := sp.activeToolCalls[k]
+		if tc.started || tc.id == "" || tc.name == "" {
+			continue
+		}
+		tc.started = true
+		if err := sp.emitWholeTool(tc.id, tc.name, tc.arguments); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// emitWholeTool (Athanor): a tool call known whole, as one block.
+func (sp *StreamProcessor) emitWholeTool(id, name, arguments string) error {
+	i := sp.nextIndex
+	sp.nextIndex++
+	if err := sp.emitContentBlockStart(i, "tool_use", id, name); err != nil {
+		return err
+	}
+	if arguments != "" {
+		if err := sp.emitContentBlockDelta(i, "input_json_delta", "", arguments); err != nil {
+			return err
+		}
+	}
+	return sp.emitContentBlockStop(i)
+}
+
 // handleThinkingContent handles reasoning/thinking content from O1/O3 models.
 // This is emitted as a "thinking" content block in Anthropic format.
 func (sp *StreamProcessor) handleThinkingContent(thinking string) error {
 	// Start thinking block if not started
 	if !sp.thinkingStarted {
-		// Thinking block comes at index 0, text starts at index 1
-		sp.thinkingBlockIndex = 0
-		sp.textBlockIndex = 1 // Shift text block to index 1
+		i, err := sp.openBlock()
+		if err != nil {
+			return err
+		}
+		sp.thinkingBlockIndex, sp.textBlockIndex = i, i+1
 
 		if err := sp.emitThinkingBlockStart(sp.thinkingBlockIndex); err != nil {
 			return err
@@ -284,6 +350,11 @@ func (sp *StreamProcessor) handleTextContent(text string) error {
 
 	// Start text block if not started
 	if !sp.textStarted {
+		i, err := sp.openBlock()
+		if err != nil {
+			return err
+		}
+		sp.textBlockIndex = i
 		if err := sp.emitContentBlockStart(sp.textBlockIndex, "text", "", ""); err != nil {
 			return err
 		}
@@ -300,15 +371,7 @@ func (sp *StreamProcessor) handleToolCall(tc *models.OpenAIToolCall) error {
 	tcState, exists := sp.activeToolCalls[tc.Index]
 
 	if !exists {
-		// New tool call
-		tcState = &toolCallState{
-			blockIndex: sp.textBlockIndex + len(sp.activeToolCalls) + 1,
-		}
-		if sp.textStarted {
-			tcState.blockIndex = sp.textBlockIndex + 1 + len(sp.activeToolCalls)
-		} else {
-			tcState.blockIndex = len(sp.activeToolCalls)
-		}
+		tcState = &toolCallState{}
 		sp.activeToolCalls[tc.Index] = tcState
 	}
 
@@ -323,27 +386,27 @@ func (sp *StreamProcessor) handleToolCall(tc *models.OpenAIToolCall) error {
 		tcState.arguments += tc.Function.Arguments
 	}
 
-	// Start tool block if we have enough info and not started
-	if tcState.id != "" && tcState.name != "" && !tcState.started {
-		// Close text block if open
-		if sp.textStarted && sp.state == StateTextContent {
-			if err := sp.emitContentBlockStop(sp.textBlockIndex); err != nil {
-				return err
-			}
-			sp.state = StateToolCall
-		}
-
-		if err := sp.emitContentBlockStart(tcState.blockIndex, "tool_use", tcState.id, tcState.name); err != nil {
+	// Start its block if we have enough info; while another tool call is open, it waits (closeBlocks): their
+	// arguments may come interleaved
+	if tcState.id != "" && tcState.name != "" && !tcState.started && sp.openTool == nil {
+		tcState.started = true
+		i, err := sp.openBlock()
+		if err != nil {
 			return err
 		}
-		tcState.started = true
+		tcState.blockIndex, sp.openTool, sp.state = i, tcState, StateToolCall
+		if err := sp.emitContentBlockStart(i, "tool_use", tcState.id, tcState.name); err != nil {
+			return err
+		}
+		if tcState.arguments != "" { // those that came before its name too
+			return sp.emitContentBlockDelta(i, "input_json_delta", "", tcState.arguments)
+		}
+		return nil
 	}
 
 	// Emit tool input delta if we have arguments
-	if tcState.started && tc.Function.Arguments != "" {
-		if err := sp.emitContentBlockDelta(tcState.blockIndex, "input_json_delta", "", tc.Function.Arguments); err != nil {
-			return err
-		}
+	if sp.openTool == tcState && tc.Function.Arguments != "" {
+		return sp.emitContentBlockDelta(tcState.blockIndex, "input_json_delta", "", tc.Function.Arguments)
 	}
 
 	return nil
@@ -351,33 +414,15 @@ func (sp *StreamProcessor) handleToolCall(tc *models.OpenAIToolCall) error {
 
 // handleFinishReason handles the finish reason from the stream.
 func (sp *StreamProcessor) handleFinishReason(reason string) error {
-	// Close any open thinking block first (thinking comes before text)
-	if sp.thinkingStarted {
-		if err := sp.emitContentBlockStop(sp.thinkingBlockIndex); err != nil {
-			return err
-		}
-	}
-
-	// Close any open text block
-	if sp.textStarted && sp.state == StateTextContent {
-		if err := sp.emitContentBlockStop(sp.textBlockIndex); err != nil {
-			return err
-		}
-	}
-
-	// Close any open tool blocks
-	for _, tcState := range sp.activeToolCalls {
-		if tcState.started && !tcState.closed {
-			if err := sp.emitContentBlockStop(tcState.blockIndex); err != nil {
-				return err
-			}
-			tcState.closed = true
-		}
+	if err := sp.closeBlocks(); err != nil {
+		return err
 	}
 
 	// Map finish reason to Anthropic stop reason and store it
 	// Don't emit message_delta yet - wait for usage data in finalize()
-	sp.stopReason = mapFinishReason(reason)
+	if sp.stopReason == "" { // given twice (OpenRouter): the first one counts
+		sp.stopReason = mapFinishReason(reason)
+	}
 
 	return nil
 }
@@ -390,6 +435,11 @@ func (sp *StreamProcessor) finalize() error {
 	// Call usage callback if set and we have usage data
 	if sp.usageCallback != nil && sp.usage != nil {
 		sp.usageCallback(sp.usage.PromptTokens, sp.usage.CompletionTokens)
+	}
+
+	// A stream that ended without a finish reason: its blocks closed all the same
+	if err := sp.closeBlocks(); err != nil {
+		return err
 	}
 
 	// Emit message_delta with final usage (delayed from handleFinishReason)
@@ -688,29 +738,13 @@ func parseXMLParameters(xmlContent string) map[string]interface{} {
 // emitExtractedToolCall emits an extracted Grok XML tool call as Anthropic format.
 // Note: This method must be called while holding sp.mu lock (called via handleTextContent from processChunk).
 func (sp *StreamProcessor) emitExtractedToolCall(tc extractedToolCall) error {
-	// Close text block if open
-	if sp.textStarted && sp.state == StateTextContent {
-		if err := sp.emitContentBlockStop(sp.textBlockIndex); err != nil {
-			return err
-		}
+	if err := sp.closeBlocks(); err != nil {
+		return err
 	}
 
 	// Generate a unique tool call ID
 	sp.xmlToolCallID++
 	toolID := fmt.Sprintf("toolu_grok_%d", sp.xmlToolCallID)
-
-	// Calculate block index
-	var blockIndex int
-	if sp.textStarted {
-		blockIndex = sp.textBlockIndex + 1 + len(sp.activeToolCalls)
-	} else {
-		blockIndex = len(sp.activeToolCalls)
-	}
-
-	// Emit content_block_start for tool_use
-	if err := sp.emitContentBlockStart(blockIndex, "tool_use", toolID, tc.name); err != nil {
-		return err
-	}
 
 	// Convert arguments to JSON and emit
 	argsJSON, err := json.Marshal(tc.arguments)
@@ -718,12 +752,7 @@ func (sp *StreamProcessor) emitExtractedToolCall(tc extractedToolCall) error {
 		argsJSON = []byte("{}")
 	}
 
-	if err := sp.emitContentBlockDelta(blockIndex, "input_json_delta", "", string(argsJSON)); err != nil {
-		return err
-	}
-
-	// Close the tool block
-	if err := sp.emitContentBlockStop(blockIndex); err != nil {
+	if err := sp.emitWholeTool(toolID, tc.name, string(argsJSON)); err != nil {
 		return err
 	}
 
