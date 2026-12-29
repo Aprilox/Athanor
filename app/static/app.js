@@ -6486,6 +6486,20 @@ function lireContexte(s) {
   const x = String(s || "").trim().replace(/[\s_']/g, "").replace(",", "."), m = x.match(/^(\d+(?:\.\d+)?)([kKmM]?)$/);
   return !x ? 0 : m ? Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1)) : NaN;
 }
+// the most context typed for each level in z (Add a connection, a key's Models); null when one is none: said, its field shown
+function contextesSaisis(z) {
+  const contextes = {};
+  for (const x of z.querySelectorAll("[data-cx-contexte]")) {
+    const v = contextes[x.dataset.cxContexte] = lireContexte(x.value);
+    if (!Number.isNaN(v) && (!v || v >= 4000 && v <= 1e8)) continue;
+    const r = z.querySelector(".cx-resultat");
+    r.className = "cx-resultat petit echec";
+    r.textContent = t("A context is a number of tokens, from 4K to 100M: 128K, 1M or 131072.");
+    x.focus();
+    return null;
+  }
+  return contextes;
+}
 const texteContexte = (n) => !n ? "" : n % 1e6 === 0 ? n / 1e6 + "M" : n % 1000 === 0 ? n / 1000 + "K" : String(n);
 // its Models button: the three levels, each the key's own model or empty for the service's (in grey), and its most context
 function editeurModeles(c) {
@@ -6521,7 +6535,9 @@ function formNouvelleConnexion(types, fiches) {
       ${champ(t("The service's address"), "cx-perso-url", `<input type="url" id="cx-perso-url" placeholder="https://api.example.com/v1">`)}
       ${champ(t("Format"), "cx-perso-format", `<select id="cx-perso-format"><option value="openai">${h(t("OpenAI format (Chat Completions)"))}</option><option value="anthropic">${h(t("Claude format (Messages)"))}</option></select>`, ' id="cx-perso-format-champ"')}
     </div>
-    ${champ(t("Models"), "cx-perso-opus", `<div class="cx-modeles">${NIVEAUX_IA().map(([n, l]) => `<input type="text" id="cx-perso-${n}" list="cx-perso-modeles" placeholder="${h(l)}" aria-label="${h(l)}" title="${h(l)}" maxlength="120">`).join("")}<datalist id="cx-perso-modeles"></datalist></div>
+    ${champ(t("Models"), "cx-perso-opus", `<div class="cx-modeles">${NIVEAUX_IA().map(([n, l]) => `<div class="cx-niveau"><input type="text" id="cx-perso-${n}" list="cx-perso-modeles" placeholder="${h(l)}" aria-label="${h(l)}" title="${h(l)}" maxlength="120">
+        <label class="petit muet">${t("Max context")}<input type="text" inputmode="decimal" data-cx-contexte="${n}" aria-label="${h(`${t("Max context")} (${l})`)}" placeholder="${h(t("not given"))}" maxlength="12"></label></div>`).join("")}<datalist id="cx-perso-modeles"></datalist></div>
+      <p class="muet petit m0">${t("Max context: the most the model takes, in tokens (128K, 1M). A session hands over to a fresh one at three quarters of it at most, and never past Settings' “Fresh session beyond”.")}</p>
       <button type="button" class="btn btn-petit" data-cx="lire-modeles">${t("Read the models")}</button>`, ' id="cx-modeles-champ" hidden')}
     ${champ(t("Name"), "cx-nouveau-nom", `<input type="text" id="cx-nouveau-nom" placeholder="${h(t("Name, e.g. My Max plan"))}" maxlength="60">`)}
     ${champ(`<span id="cx-cle-libelle">${t("Connection token")}</span>`, "cx-nouveau-secret", `<input type="password" id="cx-nouveau-secret" autocomplete="off">`)}
@@ -6553,6 +6569,8 @@ function majFormIA() {
     $("#cx-perso-url").value = heberge ? f.url : "";
     if (heberge) $("#cx-perso-format").value = f.format;
     for (const n of ["opus", "sonnet", "haiku"]) $("#cx-perso-" + n).value = f ? (f.models || {})[n] || "" : "";
+    const fenetre = f && Number((f.env || {}).CLAUDE_CODE_AUTO_COMPACT_WINDOW || (f.env || {}).CLAUDE_CODE_MAX_CONTEXT_TOKENS); // as its fiche says (FicheIA.fenetre)
+    $("#cx-modeles-champ").querySelectorAll("[data-cx-contexte]").forEach((x) => { x.value = ""; x.placeholder = fenetre ? fmtTokens(fenetre) : t("not given"); });
     $("#cx-perso-modeles").innerHTML = f ? [...new Set([...Object.values(f.models || {}), ...(f.model_list || [])])].map((m) => `<option value="${h(m)}">`).join("") : "";
     if (heberge) lireModelesIA(true);
   }
@@ -6730,6 +6748,8 @@ $("#page").addEventListener("click", async (ev) => {
     let secret = $("#cx-nouveau-secret").value.trim(), fiche = type === "ia" ? $("#cx-nouveau-fiche").value : "";
     // no key on a server of yours or a custom service: the server gives Claude Code one, any (Ollama's docs: "ollama")
     if (!secret && !(type === "ia" && (heberge || !fiche))) { toast(t("Paste the token or the API key first."), "erreur"); $("#cx-nouveau-secret").focus(); return; }
+    const contextes = type === "ia" ? contextesSaisis(b.closest(".cx-nouvelle")) : {};
+    if (!contextes) return;
     if (type === "ia" && (!fiche || heberge)) { // a custom or self-hosted service: its fiche first (local/apis/), then its connection
       const p = servicePerso();
       if (!p.url || !(p.modeles.opus || p.modeles.sonnet || p.modeles.haiku)) { toast(t("Give the service's address and at least one model."), "erreur"); return; }
@@ -6740,22 +6760,16 @@ $("#page").addEventListener("click", async (ev) => {
       if (r.erreur) { toast(r.erreur, "erreur"); return; }
       fiche = r.fiche;
     }
-    return changerConnexion({ action: a, nom, type, secret, fiche, ...(type === "ia" ? { modeles: servicePerso().modeles } : {}) }, b);
+    return changerConnexion({ action: a, nom, type, secret, fiche, ...(type === "ia" ? { modeles: servicePerso().modeles, contextes } : {}) }, b);
   }
   if (a === "modeles" || a === "modeles-fermer") { // a key's models (connexions.go, its modeles)
     etat.cxModeles = a === "modeles" && etat.cxModeles !== b.dataset.id ? b.dataset.id : null;
     return rendrePage();
   }
   if (a === "modeles-enregistrer") {
-    const z = b.closest(".cx-modeles-edit"), modeles = {}, contextes = {};
+    const z = b.closest(".cx-modeles-edit"), modeles = {}, contextes = contextesSaisis(z);
+    if (!contextes) return;
     z.querySelectorAll("[data-cx-modele]").forEach((x) => { modeles[x.dataset.cxModele] = x.value.trim(); });
-    const faux = [...z.querySelectorAll("[data-cx-contexte]")].find((x) => { const v = lireContexte(x.value); contextes[x.dataset.cxContexte] = v; return Number.isNaN(v) || v && (v < 4000 || v > 1e8); });
-    if (faux) {
-      const r = z.querySelector(".cx-resultat");
-      r.className = "cx-resultat petit echec";
-      r.textContent = t("A context is a number of tokens, from 4K to 100M: 128K, 1M or 131072.");
-      return faux.focus();
-    }
     etat.cxModeles = null;
     return changerConnexion({ action: "modifier", id: b.dataset.id, modeles, contextes }, b);
   }

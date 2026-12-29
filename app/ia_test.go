@@ -505,11 +505,14 @@ func TestTesterModelesIA(t *testing.T) {
 	_, _, b := appel(s.apiFicheIA, `{"nom":"Essai","format":"anthropic","url":"`+srv.URL+`","modeles":{"sonnet":"bon"}}`)
 	fiche, _ := b["fiche"].(string)
 	for _, cle := range []string{"cle-bonne", "cle-refusee"} {
-		if c, _, b := appel(s.apiConnexionsModifier, `{"action":"ajouter","type":"ia","fiche":"`+fiche+`","secret":"`+cle+`"}`); c != 200 {
+		if c, _, b := appel(s.apiConnexionsModifier, `{"action":"ajouter","type":"ia","fiche":"`+fiche+`","secret":"`+cle+`","contextes":{"opus":0,"sonnet":1000000}}`); c != 200 {
 			t.Fatalf("add: %d %v", c, b)
 		}
 	}
 	l := lireListeConnexions(kit)
+	if len(l[0].Contextes) != 1 || l[0].Contextes["sonnet"] != 1000000 {
+		t.Errorf("the max context given when added: %v", l[0].Contextes)
+	}
 	if c, r, _ := appel(s.apiTesterIA, `{"id":"`+l[0].ID+`","modeles":{"opus":"faux"}}`); c != 200 || r.OK || len(r.Essais) != 2 || len(lirePannes(kit)) != 0 {
 		t.Errorf("a model typed wrong: %d %+v %v", c, r, lirePannes(kit))
 	}

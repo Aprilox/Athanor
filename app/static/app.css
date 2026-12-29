@@ -1195,7 +1195,7 @@ div.gh-champ { width: auto; }
 /* a key's Models (4.0.0): its three levels under its line, an empty field showing the service's model in grey */
 .cx-modeles-resume { overflow-wrap: anywhere; }
 .cx-modeles-edit { flex-basis: 100%; display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; container-type: inline-size; }
-.cx-modeles-edit label { display: grid; gap: 3px; min-width: 0; }
+.cx-modeles-edit label, .cx-niveau label { display: grid; gap: 3px; min-width: 0; }
 .cx-niveau { display: grid; gap: 6px; min-width: 0; } /* a level: its model, its max context under it */
 .cx-modeles-edit .ligne { gap: 6px; flex-wrap: wrap; }
 @container (max-width: 520px) { .cx-modeles-edit .cx-modeles { grid-template-columns: minmax(0, 1fr); } }
