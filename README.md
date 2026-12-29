@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#security-in-short"><b>Security</b></a> ·
   <a href="docs/FAQ.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/5.2.2.md"><b>What's new</b></a> ·
+  <a href="docs/releases/5.3.0.md"><b>What's new</b></a> ·
   <a href="README.fr.md"><b>Français</b></a>
 </p>
 
@@ -76,7 +76,7 @@ Athanor answers with a **card**: the project Studio will build, with its folder,
 - **Build a whole project while you do something else.** Describe a game, a website, an app or a tool in your own words. Claude Code works cycle after cycle, milestone by milestone, tests and commits, for hours or days, until it is delivered: usage limits, errors, restarts and nights included.
 - **See what was built, milestone by milestone.** Each milestone done keeps its proofs: its figures and its screens before and after, taken from the project's own check, no quota spent. *The code* draws the project as a sky of files that grows commit after commit, and *Replay* plays it again from the first commit. *Delivery* arranges each delivery's final report, its alerts first.
 - **Go faster, or spend less.** Parallel mode puts up to 10 workers on independent milestones at once, eco mode spares the quota, fast mode keeps the full check for the end; several computers can even build one project together through its GitHub repository.
-- **Make the most of your quota.** Several Claude subscriptions and API keys, in your order, each with its quota in sight and its own limit; the smart quota uses first the one whose week starts again the earliest, and a project can keep its own keys.
+- **Make the most of your quota.** Several Claude subscriptions and API keys, each with its quota in sight and its own limits; every project ticks the ones it may use, in its order, and its smart quota uses first the one whose week starts again the earliest.
 - **Other AIs too.** Beside your Claude subscriptions, an AI connection to DeepSeek, GPT, Gemini, Kimi, GLM, Qwen, MiniMax, Groq, xAI, OpenRouter, OpenCode, or Ollama and LM Studio on your own PC, or any service that speaks OpenAI's or Claude's format: Claude Code stays the engine, with the same tools, MCP servers and skills, and a web search given when the AI has none. Each service is a JSON file in [`apis/`](apis/README.md), open to fixes and pull requests; a key refused or out of credit turns red in Settings, and the project's next connection takes over.
 - **A real team, real tools.** A project lead with scouts, an architect, developers, a tester and a critic; skills and MCP servers from a verified catalog; your PC's software (Unreal Engine, Blender, the Android SDK, Docker) through a controlled bridge.
 - **Put it online on your own servers.** Add a VPS: Athanor reads it, prepares it, sets its DNS and HTTPS through Cloudflare, deploys after each milestone or at delivery, checks the site every 15 minutes and goes back to the previous version in one click.

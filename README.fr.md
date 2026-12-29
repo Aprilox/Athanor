@@ -24,7 +24,7 @@
   <a href="#guides"><b>Guides</b></a> ·
   <a href="#la-sécurité-en-bref"><b>Sécurité</b></a> ·
   <a href="docs/FAQ.fr.md"><b>FAQ</b></a> ·
-  <a href="docs/releases/5.2.2.md"><b>Nouveautés</b></a> ·
+  <a href="docs/releases/5.3.0.md"><b>Nouveautés</b></a> ·
   <a href="README.md"><b>English</b></a>
 </p>
 
@@ -76,7 +76,7 @@ Athanor répond par une **carte** : le projet que Studio va construire, avec son
 - **Construire un projet entier pendant que vous faites autre chose.** Décrivez un jeu, un site, une app ou un outil avec vos mots. Claude Code travaille cycle après cycle, jalon après jalon, teste et committe, des heures ou des jours, jusqu'à la livraison : limites d'usage, erreurs, redémarrages et nuits compris.
 - **Voir ce qui a été construit, jalon après jalon.** Chaque jalon fait garde ses preuves : ses chiffres et ses écrans avant et après, pris dans la vérification du projet lui-même, sans dépenser de quota. *Le code* dessine le projet en un ciel de fichiers qui grandit commit après commit, et *Rejouer* le rejoue depuis le premier commit. *Livraison* met en forme le rapport final de chaque livraison, ses alertes d'abord.
 - **Aller plus vite, ou dépenser moins.** Le mode parallèle met jusqu'à 10 ouvriers sur des jalons indépendants à la fois, le mode éco ménage le quota, le mode fast garde la vérification complète pour la fin ; plusieurs ordinateurs peuvent même construire un projet ensemble, par son dépôt GitHub.
-- **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API Claude, dans votre ordre, chacun avec son quota sous les yeux et sa propre limite ; le quota intelligent utilise d'abord celui dont la semaine repart le plus tôt, et un projet peut garder ses propres clés.
+- **Tirer le meilleur de votre quota.** Plusieurs abonnements et clés API Claude, chacun avec son quota sous les yeux et ses propres limites ; chaque projet coche ceux qu'il peut utiliser, dans son ordre, et son quota intelligent utilise d'abord celui dont la semaine repart le plus tôt.
 - **D'autres IA aussi.** À côté de vos abonnements Claude, une connexion IA vers DeepSeek, GPT, Gemini, Kimi, GLM, Qwen, MiniMax, Groq, xAI, OpenRouter, OpenCode, ou Ollama et LM Studio sur votre propre PC, ou tout service qui parle le format d'OpenAI ou celui de Claude : Claude Code reste le moteur, avec les mêmes outils, serveurs MCP et skills, et une recherche web donnée quand l'IA n'en a pas. Chaque service est un fichier JSON dans [`apis/`](apis/README.md), ouvert aux corrections et aux pull requests ; une clé refusée ou sans crédit passe en rouge dans les Réglages, et la connexion suivante du projet prend le relais.
 - **Une vraie équipe, de vrais outils.** Un chef de projet avec des éclaireurs, un architecte, des développeurs, un testeur et un critique ; des skills et des serveurs MCP d'un catalogue vérifié ; les logiciels de votre PC (Unreal Engine, Blender, le SDK Android, Docker) par une passerelle contrôlée.
 - **Le mettre en ligne sur vos propres serveurs.** Ajoutez un VPS : Athanor le lit, le prépare, règle son DNS et son HTTPS par Cloudflare, déploie après chaque jalon ou à la livraison, vérifie le site toutes les 15 minutes et revient à la version précédente en un clic.
