@@ -24,6 +24,7 @@ type ProjetVue struct {
 	Existe  bool   `json:"existe"`
 	Actif   bool   `json:"actif"`
 	Phase   string `json:"phase"`
+	IA      string `json:"ia,omitempty"`    // Etat.IA
 	Arret   string `json:"arret,omitempty"` // M315: stopped by the owner, and how (pause | arret | jalon)
 	Jalon   string `json:"jalon"`
 	// the title of the milestone in progress, when the plan has it (Jalon is what the pilot wrote)
@@ -47,7 +48,8 @@ type ProjetVue struct {
 	Faits  int `json:"faits,omitempty"`
 	Jalons int `json:"jalons,omitempty"`
 	// why the project needs the user, "" if it does not (besoinProjet, hub_dev.go)
-	Besoin string `json:"besoin,omitempty"`
+	Besoin  string `json:"besoin,omitempty"`
+	sansCle bool   // no key to run on (cles_projet.go)
 	// the grants of its current environment (the badge next to Start), current project only
 	Acces *ResumeAcces `json:"acces,omitempty"`
 	// a large request cut into stages: the stage under way, out of how many (etapesPlan)
@@ -74,6 +76,7 @@ type FinVue struct {
 }
 
 func (s *Serveur) vuesProjets(courant string) []ProjetVue {
+	kitCles := s.kitCourant().Racine
 	s.mu.Lock()
 	projets := append([]Projet{}, s.config.Projets...)
 	vues := map[string]string{}
@@ -97,7 +100,7 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 		pv.AVerifier = p.AVerifier()
 		e, lu := p.LireEtat()
 		if lu {
-			pv.Phase, pv.Jalon = e.Phase, e.JalonEnCours
+			pv.Phase, pv.Jalon, pv.IA = e.Phase, e.JalonEnCours, e.IA
 			// "termine": the pilot ended on its own (a stop asked by the user is "arrete")
 			limite := ""
 			if e.Phase == "arrete" && relais[p.Nom].Arret == "" {
@@ -138,6 +141,7 @@ func (s *Serveur) vuesProjets(courant string) []ProjetVue {
 		}
 		pv.Etape, pv.Etapes = etapesPlan(plan)
 		pv.EtapeFaits, pv.EtapeJalons = progresEtape(plan)
+		pv.sansCle = sansCle(kitCles, p.Dossier)
 		pv.Besoin = besoinProjet(pv)
 		if g := lireSuiviGH(p); g != nil {
 			pv.version = g.Version
@@ -199,10 +203,9 @@ type EtatVue struct {
 	Quota       *EtatQuota      `json:"quota,omitempty"`
 	// several subscriptions in Settings › AI › AI connections: each one's own quota (connexions.go)
 	QuotasConnexions []QuotaConnexion      `json:"quotas_connexions,omitempty"`
-	QuotaArret       map[string]RegleQuota `json:"quota_arret"`               // Settings' limits of the connection in use
+	QuotaArret       map[string]RegleQuota `json:"quota_arret"`               // this project's limits of the connection in use
 	QuotaArretCx     string                `json:"quota_arret_cx,omitempty"`  // its id ("": every connection's limits, no list)
 	PrevisionQuota   bool                  `json:"prevision_quota,omitempty"` // the quota cards forecast when a window is full (quota_intelligent.go)
-	QuotaContinu     bool                  `json:"quota_continu,omitempty"`   // the smart quota's Always go on: the cards' percents only
 	Maj              *EtatMaj              `json:"maj,omitempty"`             // updates of Athanor (maj.go)
 	GitHub           *SuiviGitHub          `json:"github,omitempty"`          // the Overview's GitHub line (.athanor/github.json)
 	Relais           *RelaisJalon          `json:"relais,omitempty"`          // the dev deployment after the last milestone (M136)
@@ -343,8 +346,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	vue.QuotasConnexions = s.quotasConnexions(tous, dossier, enService)
 	vue.PrevisionQuota = previsionQuota(kit.Racine)
-	vue.QuotaContinu = continuIntelligent(kit.Racine, dossier)
-	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), "", cx.ID, cx.SeuilPropre))
+	vue.QuotaArret = versRegles(reglesConnexion(fichierReglesQuota(kit), dossier, cx.ID, cx.SeuilPropre))
 	if len(lireListeConnexions(kit.Racine)) > 0 {
 		vue.QuotaArretCx = cx.ID
 		// a single quota block: that key's, even none yet, never the newest of any (3.5.11: the key a project left out)
@@ -507,7 +509,7 @@ func (s *Serveur) apiPilote(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			code := http.StatusInternalServerError
-			if m := err.Error(); m == texteSansClaude || m == texteLivreRienDeNeuf { // a refusal the page explains, not a failure
+			if m := err.Error(); m == texteSansClaude || m == texteSansCle || m == texteLivreRienDeNeuf { // a refusal the page explains, not a failure
 				code = http.StatusConflict
 			}
 			s.erreur(w, code, err.Error())
@@ -623,6 +625,11 @@ func (s *Serveur) ajouterProjet(nom, brut, demande string, rejoindre bool) (Proj
 	s.mu.Unlock()
 	if err != nil {
 		return Projet{}, http.StatusInternalServerError, err
+	}
+	if v := clesDepart(s.kitCourant().Racine); v != "" && lireReglagesProjets()[p.Nom]["connexions"] == "" {
+		if _, err := definirReglageProjet(p.Nom, "connexions", v); err != nil {
+			fmt.Fprintln(os.Stderr, "keys of the project:", p.Nom+":", err)
+		}
 	}
 	s.apresChangementProjets()
 	return p, 0, nil
@@ -894,6 +901,9 @@ func (s *Serveur) demarrerPilote(p Projet) (string, error) {
 	// delivered, and nothing new since (livraison.go): the pilot would end at once
 	if projetLivre(p) && len(p.LireFileAttente()) == 0 && nouveauDepuisLivraison(p.Dossier).Vide() {
 		return "", errors.New(texteLivreRienDeNeuf)
+	}
+	if sansCle(s.kitCourant().Racine, p.Dossier) {
+		return "", errors.New(texteSansCle)
 	}
 	if estRoot() && os.Getenv("CLAUDE_BIN") == "" { // (a stand-in Claude for the tests and the bench may run as root)
 		return "", errors.New(texteRoot)

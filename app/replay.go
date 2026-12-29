@@ -224,6 +224,10 @@ func (s *Serveur) apiActiviteCiel(w http.ResponseWriter, r *http.Request) {
 			a = append(a, activiteJournal(j)...)
 		}
 	}
+	ia := "" // the lead's AI service: the page names Claude only when it is Claude
+	if e, ok := p.LireEtat(); ok {
+		ia = e.IA
+	}
 	pcs := []PCCiel{}
 	pcsMu.Lock()
 	c := pcsCache[p.Nom]
@@ -236,7 +240,7 @@ func (s *Serveur) apiActiviteCiel(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.ecrireJSON(w, map[string]any{"actif": actif, "a": a, "pcs": pcs})
+	s.ecrireJSON(w, map[string]any{"actif": actif, "ia": ia, "a": a, "pcs": pcs})
 }
 
 // fichiersJalonCiel: the files a milestone's "Files:" names ("src/a.ts (new)" → "src/a.ts").

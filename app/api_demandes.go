@@ -224,6 +224,9 @@ func (s *Serveur) apiRemarque(w http.ResponseWriter, r *http.Request) {
 // texteSansClaude: Start without a connection to Claude (no .env in the tool folder).
 const texteSansClaude = "Claude is not connected yet: connect it in Settings › AI, then start the pilot."
 
+// texteSansCle: Start on a project with no key of its own (cles_projet.go).
+const texteSansCle = "This project has no key to work with: choose at least one in Manage › Keys of this project, then start the pilot."
+
 // texteLivreRienDeNeuf: Start on a delivered project to which nothing was added.
 const texteLivreRienDeNeuf = "This project is delivered and nothing new came since: add a request to the queue or a note, then start it again."
 

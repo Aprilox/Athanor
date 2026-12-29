@@ -339,7 +339,7 @@ func (p *pilote) progClaude(fWin string) []string {
 
 func (p *pilote) envClaude() []string {
 	c := p.connexionActuelle()
-	c.Chef = p.modeleCycle
+	c.Chef = p.modeleChef(c)
 	return p.envClaudeSur(c)
 }
 
@@ -2284,7 +2284,10 @@ func lancerPilote(args []string) int {
 		return n
 	}
 
-	reporterBudgetAPI(kit) // connexions.go
+	reporterBudgetAPI(kit)                         // connexions.go
+	if err := migrerClesProjets(kit); err != nil { // cles_projet.go
+		fmt.Fprintln(os.Stderr, "keys of the projects:", err)
+	}
 	p := &pilote{
 		empreinteReglages:        empreinteLue,
 		origineConn:              origineConn,
@@ -2983,8 +2986,8 @@ func lancerPilote(args []string) int {
 		}
 
 		avecModele := ""
-		if p.modeleCycle != "" {
-			avecModele = " with " + p.modeleCycle
+		if c := p.connexionActuelle(); c.modeleReel(p.kit, p.modeleChef(c)) != "" {
+			avecModele = " with " + c.modeleReel(p.kit, p.modeleChef(c))
 		}
 		noteCadrage := ""
 		if cadrage {
@@ -3032,7 +3035,7 @@ func lancerPilote(args []string) int {
 			p.relayContextK = seuilRelaisAuto(filepath.Join(p.prive, "stats.tsv"))
 		}
 		cxSeuil := p.connexionActuelle()
-		cxSeuil.Chef = p.modeleCycle
+		cxSeuil.Chef = p.modeleChef(cxSeuil)
 		p.relayContextK = seuilRelaisConnexion(p.relayContextK, cxSeuil) // a small AI's window (Ollama: 64K), its model's
 		p.relaisMaxK = 0
 		if p.relaisAuto {
@@ -3302,7 +3305,7 @@ func lancerPilote(args []string) int {
 			cArgs = append(cArgs, "--append-system-prompt", strings.TrimRight(string(texteConsignes), "\r\n"))
 			cx := p.connexionActuelle() // an AI service: the models given for it, a web search of its own (ia_connexion.go)
 			if p.agentsParJSON {
-				cArgs = append(cArgs, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON))
+				cArgs = append(cArgs, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON, p.subagentModel))
 			}
 			if fichierRegulierPilote(filepath.Join(p.prive, "mcp.json")) {
 				cArgs = append(cArgs, "--mcp-config", filepath.Join(p.prive, "mcp.json"))
@@ -3313,8 +3316,8 @@ func lancerPilote(args []string) int {
 			for _, dp := range p.pluginsDirs {
 				cArgs = append(cArgs, "--plugin-dir", dp)
 			}
-			if p.modeleCycle != "" {
-				cArgs = append(cArgs, "--model", modelePourConnexion(p.kit, cx, p.modeleCycle))
+			if m := p.modeleChef(cx); m != "" {
+				cArgs = append(cArgs, "--model", modelePourConnexion(p.kit, cx, m))
 			}
 			if p.fallbackModel != "" && p.modeleCycle != p.fallbackModel {
 				cArgs = append(cArgs, "--fallback-model", modelePourConnexion(p.kit, cx, p.fallbackModel))

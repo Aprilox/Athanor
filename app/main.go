@@ -78,7 +78,10 @@ func main() {
 	if config.Kit == "" {
 		config.Kit = devinerKit()
 	}
-	reporterBudgetAPI(config.Kit) // connexions.go
+	reporterBudgetAPI(config.Kit)                         // connexions.go
+	if err := migrerClesProjets(config.Kit); err != nil { // cles_projet.go
+		fmt.Fprintln(os.Stderr, "keys of the projects:", err)
+	}
 	s := nouveauServeur(config)
 	s.cleAcces = aleatoire(24)  // only the windows Athanor opens can use the interface (acces.go)
 	s.reprendreChatsEnAttente() // before the pilots restarted by themselves: a change waited for one of them

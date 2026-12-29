@@ -112,7 +112,7 @@ func (p *pilote) idsOuvriersProjet() ([]string, []ConnexionClaude) {
 	if nom == "" {
 		return nil, tous
 	}
-	return idsOuvriers(tous, connexionsPermises(tous, connexionsDuProjet(p.projet)), reglagePropre(cf, nom, "ouvriers")), tous
+	return idsOuvriers(tous, connexionsPermises(tous, clesProjet(p.projet)), reglagePropre(cf, nom, "ouvriers")), tous
 }
 
 // connexionsSuivies: the connections this pilot may use, whose quota it follows: the project's, and its workers' in the

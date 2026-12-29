@@ -58,7 +58,7 @@ function rendreJalon(j, etatJalon, compact) {
       ${j.acceptation ? `<div><span class="muet">${t("Acceptance")}</span> ${md(j.acceptation)}</div>` : ""}
       ${j.notes && j.notes.length ? `<ul class="jalon-notes">${j.notes.map((n) => `<li>${md(n)}</li>`).join("")}</ul>` : ""}
       ${j.id ? `<div class="ligne jalon-actions">
-        ${peutEditer ? `<button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="monter" title="${h(t("Move up"))}">${ic("haut")}</button><button class="btn btn-petit" data-jalon="${h(j.id)}" data-jalon-action="descendre" title="${h(t("Move down"))}">${ic("descendre")}</button><button class="btn btn-petit btn-danger" data-jalon="${h(j.id)}" data-jalon-action="retirer">${t("Remove from the plan")}</button>` : `${j.fait ? `<button type="button" class="btn btn-petit" data-jalons="${h(j.id)}">${t("See its proofs")}</button>` : ""}<span class="muet petit">${j.fait ? t("Done: it stays in the plan.") : t("Being built: stop after the cycle to change it.")}</span>`}
+        ${peutEditer ? `${boutonsOrdre(`data-jalon="${h(j.id)}" data-jalon-action="monter"`, `data-jalon="${h(j.id)}" data-jalon-action="descendre"`)}<button class="btn btn-petit btn-danger" data-jalon="${h(j.id)}" data-jalon-action="retirer">${t("Remove from the plan")}</button>` : `${j.fait ? `<button type="button" class="btn btn-petit" data-jalons="${h(j.id)}">${t("See its proofs")}</button>` : ""}<span class="muet petit">${j.fait ? t("Done: it stays in the plan.") : t("Being built: stop after the cycle to change it.")}</span>`}
       </div>` : ""}
     </div>` : "";
   // said without a click: a plan that stops at one line a stage looks unfinished otherwise (not on the compact list, one line each)
@@ -510,13 +510,19 @@ async function demarrerPilote(b, projet = etat.projet) {
   etat.demarrage[projet] = Date.now() + 25000;
   const r = await api("pilote/demarrer", "POST", undefined, projet).catch((e) => e);
   if (!(r instanceof Error)) { const m = messageDe(r); if (m) toast(m, "ok"); }
-  else { delete etat.demarrage[projet]; if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.message !== t("Locked")) toast(r.message, "erreur"); }
+  else { delete etat.demarrage[projet]; if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.data?.erreur_key === SANS_CLE) proposerCles(r.message, projet); else if (r.message !== t("Locked")) toast(r.message, "erreur"); }
   setTimeout(rafraichir, 800);
 }
 // the pilot cannot start without a connection to Claude (api_projets.go): say why, with the way to fix it
 const SANS_CLAUDE = "Claude is not connected yet: connect it in Settings › AI, then start the pilot.";
 async function proposerClaude(message) {
   if (await choisir(message, [{ id: "", texte: t("Cancel") }, { id: "claude", texte: t("Open Settings › AI"), primaire: true }]) === "claude") location.hash = "#claude";
+}
+
+// the project has no key of its own (cles_projet.go): the way to choose one
+const SANS_CLE = "This project has no key to work with: choose at least one in Manage › Keys of this project, then start the pilot.";
+async function proposerCles(message, projet) {
+  if (await choisir(message, [{ id: "", texte: t("Cancel") }, { id: "cles", texte: t("Choose its keys"), primaire: true }]) === "cles") { etat.projet = projet; location.hash = "#projet@gerer-cles"; }
 }
 
 // ----------------------------------------------------------------------------- confirmation dialog
@@ -836,7 +842,7 @@ const avecRaison = (e, ...suite) => [e.raison ? texteMessage(e.raison) : "", ...
 // 3.4.0: the header's line also says the key in use and how far the plan is
 const cleEnService = (v) => ((v.quotas_connexions || []).find((c) => c.utilisee) || {}).nom || "";
 // a limit of the owner's that stopped the pilot (arreterSurLimite, pourquoi_pilote.go): its name, and where it is changed
-const LIMITES_ARRET = { quota: ["Stopped: your quota limit is reached", "#projet@gerer-limites"], duree: ["Stopped: your work time limit is reached", "#projet@md-duree-max"],
+const LIMITES_ARRET = { quota: ["Stopped: your quota limit is reached", "#projet@gerer-cles"], duree: ["Stopped: your work time limit is reached", "#projet@md-duree-max"],
   depense: ["Stopped: your spending limit is reached", "#suivi@depense-arret"] };
 const titreLimite = (l) => t((LIMITES_ARRET[l] || LIMITES_ARRET.quota)[0]);
 // said at once after Start, never the stop before it
@@ -872,7 +878,7 @@ function phraseEtatSeule(v) {
   switch (e.phase) {
     // the pilot has just stopped (its last heartbeat is still recent): same wording as a stopped pilot
     case "arrete": return arrete();
-    case "travail": return { classe: "travaille", titre: e.ouvriers ? (e.ouvriers.trim().split(/\s+/).length === 1 ? t("One worker in parallel: {0}", [e.ouvriers.trim()]) : t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")])) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t("Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t("Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v.projet), e.template, v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
+    case "travail": return { classe: "travaille", titre: e.ouvriers ? (e.ouvriers.trim().split(/\s+/).length === 1 ? t("One worker in parallel: {0}", [e.ouvriers.trim()]) : t("{0} workers in parallel: {1}", [e.ouvriers.split(/\s+/).length, e.ouvriers.split(/\s+/).join(", ")])) : /^Merging/.test(e.etat || "") ? t("The lead merges the workers' branches") : e.jalon_en_cours ? t(e.ia ? "The project lead is working on {0}" : "Claude is working on {0}", [titreJalon(e.jalon_en_cours)]) : t(e.ia ? "The project lead is working" : "Claude is working"), sous: [e.debut_cycle && t("for {0}", [depuis(e.debut_cycle)]), t("cycle {0}", [e.cycle]), cleEnService(v), avancementPlan(v.projet), e.template && e.template.split("/").pop(), v.eco && t("eco mode"), v.rapide && t("fast mode"), v.contexte && t("context {0} tokens", [fmtTokens(v.contexte)])].filter(Boolean).join(" · ") };
     // the seconds of preparation before its first cycle (its tools, the connection): it is starting, not stopped
     case "demarrage": return { classe: "travaille", titre: t("Starting"), sous: t("Athanor prepares the cycle: Claude's tools, the connection, the plan.") };
     case "quota": return { classe: "quota", titre: t("Usage limit reached, Claude is waiting"), sous: avecRaison(e, t("Resumes {0} · cycle {1}", [e.reprise_prevue || t("as soon as possible"), e.cycle])) };
@@ -1085,6 +1091,7 @@ function besoinProjet(x) {
     case "attente_vous": return { texte: t("Claude is waiting for you"), page: "pourvous" };
     case "connexion": return { texte: t("Connection problem"), page: "suivi" };
     case "budget": return { texte: t("API budget or credit used up, Claude is waiting"), page: "suivi" };
+    case "sans_cle": return { texte: t("This project has no key left: choose one"), page: "projet@gerer-cles" };
     case "imprevu": return { texte: t("The pilot stopped unexpectedly"), page: "suivi" };
   }
   return null;
@@ -1092,7 +1099,7 @@ function besoinProjet(x) {
 function phraseProjet(x) {
   if (x.imprevu) return t("The pilot stopped unexpectedly");
   if (!x.actif) return x.phase === "termine" ? t("Project finished") : x.limite ? titreLimite(x.limite) : t(TITRES_ARRET[x.arret] || "Pilot stopped");
-  const base = { demarrage: t("Starting"), travail: t("Claude is working"), quota: t("Usage limit reached, Claude is waiting"), budget: t("API budget or credit used up, Claude is waiting"), attente_vous: t("Claude is waiting for you"), entre_cycles: t("Between two cycles"), attente: x.raison ? t("Waiting") : "", erreur: t("Error, retry scheduled"), connexion: t("Connection problem") }[x.phase] || t("Pilot started");
+  const base = { demarrage: t("Starting"), travail: t(x.ia ? "The project lead is working" : "Claude is working"), quota: t("Usage limit reached, Claude is waiting"), budget: t("API budget or credit used up, Claude is waiting"), attente_vous: t("Claude is waiting for you"), entre_cycles: t("Between two cycles"), attente: x.raison ? t("Waiting") : "", erreur: t("Error, retry scheduled"), connexion: t("Connection problem") }[x.phase] || t("Pilot started");
   return [base, x.raison ? texteMessage(x.raison) : "", x.reprise ? t("Resumes {0}", [x.reprise]) : ""].filter(Boolean).join(" · ");
 }
 const projetsVisibles = (v) => (v.projets || []).filter((x) => !x.archive);
@@ -2063,7 +2070,7 @@ function niveauDe(v) {
   return ["opus", "sonnet", "haiku"].includes(x) ? x : x === "fable" ? "opus" : x.startsWith("claude-") ? ["haiku", "sonnet"].find((n) => x.includes(n)) || "opus" : "";
 }
 // the real model a project's setting gives on an AI, for the line under it; "" when its name already says it
-const cxDeIA = (ia) => (etat.rp.connexions || []).find((x) => x.id === clesIA(ia)[0]);
+const cxDeIA = (ia) => [...connexionsDuProjetRp(), ...(etat.rp.connexions || [])].find((x) => iaDe(x) === ia);
 function modeleReel(m, cle, ia, c = cxDeIA(ia)) {
   const valeur = (c) => (m.modeles || {})[c] || modeleGlobal(m, c);
   let v = valeur(cle);
@@ -2341,8 +2348,8 @@ pages.chat = async () => {
   const [d, mod] = await Promise.all([api("chat"), chat.modeles ? Promise.resolve({ modeles: chat.modeles }) : api("modeles").catch(() => ({ modeles: [] })), lireRp().catch(() => { etat.rp = null; })]);
   chat.modeles = mod.modeles || [];
   chat.signature = ""; chat.piloteActif = !!d.pilote_actif;
-  // the AIs to choose from: the project's, its lead's first, then the others on in Settings; none chosen: the lead's
-  chat.ias = etat.rp ? iasDe([...connexionsDuProjetRp(), ...(etat.rp.connexions || []).filter((c) => c.actif)]) : [];
+  // the AIs to choose from: the project's, its lead's first, then the others in Settings; none chosen: the lead's
+  chat.ias = etat.rp ? iasDe([...connexionsDuProjetRp(), ...(etat.rp.connexions || [])]) : [];
   try { chat.iaChoisie = localStorage.getItem("chatIA:" + etat.projet) || ""; } catch (e) { chat.iaChoisie = ""; }
   if (!chat.ias.includes(chat.iaChoisie)) chat.iaChoisie = "";
   chat.ia = chat.iaChoisie || chat.ias[0] || "claude"; mc = chat;
@@ -2376,9 +2383,9 @@ pages.chat = async () => {
   </div>`;
 };
 
-async function action_quota(fenetre, seuil, quoi, connexion) {
+async function action_quota(fenetre, seuil, connexion) { // this project's own limit, as in Manage
   document.activeElement.blur();
-  const r = await action(api("quota/arret", "POST", { fenetre, seuil, action: quoi, connexion: connexion || "" }));
+  const r = await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", { cle: "quota_" + fenetre + (connexion ? "@" + connexion : ""), valeur: seuil === "0" ? "0" : seuil + ":bascule" }));
   if (r) { await rafraichir(); rendrePage(); }
 }
 
@@ -2424,20 +2431,14 @@ function nomFenetre(n) {
   if (m) return t("This week, {0}", [m[1].replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())]);
   return n.replace(/_/g, " ");
 }
-// automatic stop of a window: the rule key ("modele" = every model's own week) and its two lists
-const SEUILS_QUOTA = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 85, 90, 95, 100];
+// a window's limit: the rule key ("modele" = every model's own week), and what a rule does at it (a choice of before 5.3.0)
 const ACTIONS_QUOTA = () => [["apres", t("stop after the cycle")], ["maintenant", t("stop now")], ["pause", t("pause until the reset")], ["bascule", t("switch to the next connection")]];
 function regleFenetre(n) { return n === "five_hour" || n === "seven_day" ? n : "modele"; }
-// cx: the connection whose limits these are (Settings' own), "" for every connection's
-// the smart quota's Always go on (quota_intelligent.go, continuIntelligent): the percent alone, the next key at it
+// cx: the connection whose limits these are, for this project; at its percent the next key takes over
 function arretAuto(nom, regles, cx) {
-  const cle = regleFenetre(nom), r = (regles || {})[cle] || { seuil: 0, action: "apres" }, continu = (etat.vue || {}).quota_continu;
-  const seuils = [0, ...SEUILS_QUOTA.filter((s) => !continu || s < 100)], actions = ACTIONS_QUOTA(), choisi = continu && r.seuil >= 100 ? 0 : r.seuil;
-  if (choisi && !seuils.includes(choisi)) seuils.push(choisi);
-  const libelle = (s) => continu ? (s || 100) + " %" : s ? t("at {0} %", [s]) : t("off");
-  return `<div class="quota-arret petit" data-quota-cx="${h(cx || "")}"><span class="muet">${continu ? t("Up to") : t("Auto stop")}</span>
-    <select data-quota-seuil="${cle}">${seuils.sort((a, b) => a - b).map((s) => `<option value="${s}" ${choisi === s ? "selected" : ""}>${libelle(s)}</option>`).join("")}</select>
-    ${r.seuil && !continu ? `<select data-quota-action="${cle}">${actions.map(([v, l]) => `<option value="${v}" ${r.action === v ? "selected" : ""}>${h(l)}</option>`).join("")}</select>` : ""}</div>`;
+  const cle = regleFenetre(nom), r = (regles || {})[cle] || { seuil: 0 }, seuils = [...new Set([0, ...SEUILS_CLE, ...(r.seuil ? [r.seuil] : [])])].sort((a, b) => a - b);
+  return `<div class="quota-arret petit"><span class="muet">${t("Limit")}</span>
+    <select data-quota-seuil="${cle}" data-quota-cx="${h(cx || "")}" aria-label="${h(t("{0}: {1}", [nomFenetre(nom), t("Limit")]))}">${seuils.map((s) => `<option value="${s}" ${r.seuil === s ? "selected" : ""}>${h(s ? texteLimite({ seuil: s, action: s === r.seuil ? r.action : "" }, t("No limit")) : t("No limit"))}</option>`).join("")}</select></div>`;
 }
 // the smart quota's forecast (quota_intelligent.go): at the window's pace so far (its share used since it opened), when
 // it would be full; nothing in its first 15 minutes (too soon to tell)
@@ -2829,7 +2830,7 @@ document.addEventListener("click", async (ev) => {
   else {
     const r = await api("pilote/" + b.dataset.telPilote, "POST", undefined, nom).catch((e) => e);
     if (!(r instanceof Error)) { const m = messageDe(r); if (m) toast(m, "ok"); }
-    else if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.message !== t("Locked")) toast(r.message, "erreur");
+    else if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.data?.erreur_key === SANS_CLE) proposerCles(r.message, nom); else if (r.message !== t("Locked")) toast(r.message, "erreur");
   }
   etat.hubLu = 0; setTimeout(() => { if (etat.page === "telephone") rendrePage(); }, 800);
 });
@@ -3327,7 +3328,7 @@ async function lireModelesHub() {
   if (Date.now() - hubIA.lu < 60000) return;
   const [mod, cx, m] = await Promise.all([api("modeles").catch(() => ({})), api("connexions").catch(() => ({})), api("mode").catch(() => ({}))]);
   chat.modeles = mod.modeles || chat.modeles || []; hubIA.connexions = cx.liste || []; hubIA.dernier = (m || {}).modele_dernier || ""; hubIA.lu = Date.now();
-  hubIA.ias = iasDe(hubIA.connexions.filter((c) => c.actif));
+  hubIA.ias = iasDe([...hubIA.connexions].sort((a, b) => b.actif - a.actif)); // Athanor's own key first
   try { hubIA.iaChoisie = localStorage.getItem("hubIA") || ""; } catch (e) { hubIA.iaChoisie = ""; }
   if (!hubIA.ias.includes(hubIA.iaChoisie)) hubIA.iaChoisie = "";
   hubIA.ia = hubIA.iaChoisie || hubIA.ias[0] || "claude";
@@ -3876,8 +3877,8 @@ const GUIDE = [
       ["The Deployment tab", "*Studio › Deployment*, one per project: the server (among those of *Servers*), the address where the project will answer (empty if it has none yet), the APIs of the vault it needs (Cloudflare, for instance), a plan in your own words (“nginx on a port, an uptime script, a certificate, the domain”) and when to deploy. It can be changed whatever the project is doing, from the computer; a paired phone reads it. If the site is a real one, say so in the plan: the agent is told to be careful.", "#deploiement", "Deployment"],
       ["When to deploy", "*At delivery*, the default: when the project is delivered. *After each milestone*: each time the pilot ticks a milestone, the project's last commit goes online and is checked. Requests added after the delivery reopen the project; once they are done it is delivered again, and that delivery is deployed. A project without a server is never deployed, and nothing complains about it."],
       ["Prepared early", "As soon as the project's plan has a milestone, a Servers task prepares the server from your plan (packages, web server, user, folder, certificate, firewall, DNS) while Studio builds. The first deployment is a Servers task too; until it is done the tab says *First deployment in progress*, never a red failure, and *Prepare now* launches it without waiting. The deployments after it reuse its method, with no agent."],
-      ["Permissions", "The permission mode says what the project's server tasks may do without asking: *Manual* asks your agreement for each plan of changes, *Auto* only before a dangerous or unknown command, *Accept changes* applies its plans and asks only before a dangerous step, *Ignore permissions* asks nothing (it is chosen in Athanor's window, with its password retyped). The tab shows the mode; it is chosen in *Manage › This project's settings*, and *Settings › Permissions* sets the default."],
-      ["This project's settings", "In *Manage*, the folded section *This project's settings*: the agents' models, the working mode, the stop on quota and the permission mode. Each follows *Settings* by default (*As in Settings (…)* names the current value); a value chosen here applies to this project only, from its next cycle, and each change goes to the audit log."],
+      ["Permissions", "The permission mode says what the project's server tasks may do without asking: *Manual* asks your agreement for each plan of changes, *Auto* only before a dangerous or unknown command, *Accept changes* applies its plans and asks only before a dangerous step, *Ignore permissions* asks nothing (it is chosen in Athanor's window, with its password retyped). The tab shows the mode; it is chosen in *Manage*, and *Settings › Permissions* sets the default."],
+      ["This project's settings", "In *Manage*, one card per subject: the keys the project may use, in their order and with their limits, who works (when it has several AIs) and the agents' models, the working mode and the permission mode. Each follows *Settings* by default (*As in Settings (…)* names the current value); a value chosen here applies to this project only, from its next cycle, and each change goes to the audit log."],
       ["A task for the project", "On the sheet of its server, *Tasks*: choose it under *For the project*, then say what should be done (“Point app.example.com at this server over HTTPS”). The agent may then read and change the DNS records, the HTTPS mode and the protection of the address of the project's site, and of that name only: another name or another zone is refused. Each change goes through a plan, as the project's permissions say.", "#serveurs", "Servers"],
       ["Projects from before 3.0", "A project that was set up with several sites keeps them: the tab shows and changes one, and *Other sites of this project* lists the others by their address, each with *Make it the deployment*. An older project's production site still asks you before each deployment (“Deploy example.com?”), and a project that deployed only on request keeps *Only when I ask*. Nothing is rewritten, and no password is asked again."],
     ],
@@ -4005,61 +4006,11 @@ document.addEventListener("click", (ev) => {
 // --- M291: "This project's settings" (Manage): the settings of reglages_projets.go, and the working mode (/api/mode).
 // One control for all of them: its first entry is "Default (<the value of Settings>)", the others the project's own.
 // (the project's own models are in its Working mode, the Models block)
-const nomReglageProjet = (cle) => cle.startsWith("quota_") ? t("{0}: {1}", [t("Auto stop"), cle === "quota_modele" ? t("This week, each model") : nomFenetre(cle.slice(6))])
-  : cle === "connexions" ? t("AI connections") : cle === "intelligent" ? t("Smart quota") : cle === "continu" ? t("Always go on") : cle === "intelligent_cles" ? t("Smart quota: keys concerned") : cle === "leger" ? t("Lighter model when the quota is tight") : t("Permissions");
-function libelleReglageProjet(cle, v) {
-  if (cle === "permission") return titrePermission(v);
-  if (cle === "intelligent" || cle === "continu") return v === "1" ? t("enabled") : t("disabled");
-  if (cle === "leger") return v === "0" ? t("off") : t("under {0} % left", [v]);
-  const [seuil, a] = v.split(":");
-  return a ? t("{0}: {1}", [t("at {0} %", [seuil]), (ACTIONS_QUOTA().find(([x]) => x === a) || [a, a])[1]]) : t("off");
-}
-function choixReglageProjet(r) {
-  const id = "rp-" + r.cle, defaut = t("As in Settings ({0})", [libelleReglageProjet(r.cle, r.defaut)]);
-  if (r.cle === "permission") return selecteurPermissions(id, r.propre, { defaut, distant: (etat.vue || {}).distant });
-  if (r.cle === "connexions") { // as connexionsPermises: the ones ticked, in the project's order, even off in Settings; none ticked: the ones on
-    const tous = etat.rp.connexions || [], choisis = (r.propre ? r.propre.split(",") : []).filter((x, i, a) => tous.some((c) => c.id === x) && a.indexOf(x) === i);
-    if (!tous.length || (tous.length === 1 && tous[0].actif)) return `<p class="muet petit m0" id="${id}">${t("One connection: add others in Settings › AI to choose them here.")}</p>`;
-    // the ticked ones first, in their order: a change saves the ticked ones in the page's order (changerReglageProjet)
-    const l = [...choisis.map((x) => tous.find((c) => c.id === x)), ...tous.filter((c) => !choisis.includes(c.id))];
-    const fleche = (sens, off) => `<button type="button" class="btn btn-petit" data-rp-ordre="${sens}" ${off ? "disabled" : ""} title="${h(t(sens === "haut" ? "Move up" : "Move down"))}" aria-label="${h(t(sens === "haut" ? "Move up" : "Move down"))}">${ic(sens === "haut" ? "haut" : "descendre")}</button>`;
-    let n = 0;
-    return `<div class="m0" id="${id}">${l.map((c, i) => { const coche = choisis.includes(c.id), rang = (choisis.length ? coche : c.actif) ? ++n : 0;
-      // the arrows first, so that they stay in place whatever the name's length; an unticked line keeps their room
-      const fleches = choisis.length < 2 ? "" : coche ? `<span>${fleche("haut", i === 0)} ${fleche("bas", i === choisis.length - 1)}</span>` : `<span style="visibility:hidden" aria-hidden="true">${fleche("haut", true)} ${fleche("bas", true)}</span>`;
-      return `<div class="ligne m0 rp-cx">${fleches}<label class="interrupteur m0"><input type="checkbox" data-rp-connexion="${h(c.id)}" ${coche ? "checked" : ""}> <span>${rang ? `<b>${rang}.</b> ` : ""}${h(nomConnexion(c))}${c.actif ? "" : ` <span class="muet">(${t("disabled")})</span>`}</span></label></div>`; }).join("")}</div>
-      <p class="muet petit m0">${t("The numbers: the order this project uses its connections in (the next one takes over at a quota limit that switches). Ticked: only those, in the order of the arrows, even ones disabled in Settings › AI. None ticked: the ones enabled there, in its order.")}</p>`;
-  }
-  if (r.cle === "intelligent" || r.cle === "continu" || r.cle === "leger") return `<select id="${id}">${["", ...(r.cle === "leger" ? ["0", "10", "15", "20", "25", "30"] : ["1", "0"])].map((v) => `<option value="${v}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
-  if (r.cle === "intelligent_cles") { // ticked: this project's own; none: Settings' (its keys among the ones this project uses)
-    const l = connexionsDuProjetRp().filter((c) => c.type !== "ia"), choisis = r.propre ? r.propre.split(",") : [], nom = nomConnexion;
-    const reglages = l.filter((c) => ((etat.rp.intelligent || {}).cles || {})[c.id]).map(nom).join(", ") || t("none");
-    return `<div class="m0" id="${id}">${l.map((c) => `<div class="ligne m0"><label class="interrupteur m0"><input type="checkbox" data-rp-qi="${h(c.id)}" ${choisis.includes(c.id) ? "checked" : ""}> <span>${h(nom(c))}</span></label></div>`).join("")}</div>
-      <p class="muet petit m0">${h(t("None ticked: as in Settings › AI ({0}).", [reglages]))}</p>`;
-  }
-  const valeurs = ["0", ...SEUILS_QUOTA.flatMap((s) => ACTIONS_QUOTA().map(([a]) => s + ":" + a))];
-  if (r.propre && !valeurs.includes(r.propre)) valeurs.push(r.propre);
-  return `<select id="${id}">${["", ...valeurs].map((v) => `<option value="${h(v)}"${r.propre === v ? " selected" : ""}>${h(v ? libelleReglageProjet(r.cle, v) : defaut)}</option>`).join("")}</select>`;
-}
-// the connections this project uses (connexionsPermises): the ones it ticked, in its order, else the ones on
-function connexionsDuProjetRp() {
-  const tous = etat.rp.connexions || [], r = etat.rp.reglages.find((x) => x.cle === "connexions");
-  const choisis = (r && r.propre ? r.propre.split(",") : []).map((id) => tous.find((c) => c.id === id)).filter(Boolean);
-  return choisis.length ? choisis : tous.filter((c) => c.actif);
-}
-// the smart quota's keys, Always go on and lighter model only while it is on for this project
-const intelligentProjet = (l) => (l.find((r) => r.cle === "intelligent") || {}).valeur === "1";
-// Manage's quota limits; under the smart quota's Always go on none here: each key's percent on Overview's quota cards
-const limitesProjet = () => intelligentProjet(etat.rp.reglages) && (etat.rp.reglages.find((r) => r.cle === "continu") || {}).valeur === "1"
-  ? `<p class="muet petit">${t("Always go on is on for this project (above): each key's percent is chosen on its quota card in Overview, and at it the next key takes over.")} <a href="#suivi">${t("Overview")}</a></p>`
-  : `<p class="muet petit">${t("Each subscription's limits for this project: each one follows Settings › AI unless you choose here.")}</p>${cartesLimites(etat.rp.limites, etat.rp.neuf ? "+" : etat.projet)}`;
-const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${h(nomReglageProjet(r.cle))}</label>
-  <div>${choixReglageProjet(r)}${r.cle === "permission" ? `<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p>` : ""}</div></div>`;
-// 3.4.0: the connections and the smart quota in their card, the permission in its own
-const lignesReglagesProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle !== "permission" && r.cle !== "ouvriers" && !r.cle.startsWith("quota_") && (!["intelligent_cles", "continu", "leger"].includes(r.cle) || intelligentProjet(l))).map(ligneReglageProjet).join("");
+const ligneReglageProjet = (r) => `<div class="reglage"><label for="rp-${r.cle}" class="nom-reglage">${t("Permissions")}</label>
+  <div>${selecteurPermissions("rp-" + r.cle, r.propre, { defaut: t("As in Settings ({0})", [titrePermission(r.defaut)]), distant: (etat.vue || {}).distant })}<div class="petit mt-1" id="rp-permission-aide">${aidePermission(r.valeur, PERMISSIONS_PROJET())}</div><p class="muet petit m0 mt-1">${t("It covers this project's pilot and its deployment on the servers. When it deploys is in the Deployment tab; your own assistant in a server's terminal has its own permission, chosen there.")} <a href="#deploiement">${t("Deployment")}</a></p></div></div>`;
 const lignePermissionProjet = (l = etat.rp.reglages) => l.filter((r) => r.cle === "permission").map(ligneReglageProjet).join("");
-// this project's settings, one card each (3.4.0): its working mode, its connections, its quota limits, its Settings ›
-// Claude and its permission
+// this project's settings, one card each (3.4.0): its working mode, its keys, who works, its Settings › Pilots and its
+// permission
 async function lireRp() {
   const [r, m, cx] = await Promise.all([api("projets/" + encodeURIComponent(etat.projet) + "/reglages"), api("mode").catch(() => null), api("connexions").catch(() => ({}))]);
   etat.rp = { mode: m, reglages: r.reglages || [], connexions: cx.liste || [], env: r.env || [], limites: r.limites || [], intelligent: cx.intelligent || {} };
@@ -4073,22 +4024,18 @@ async function cartesReglagesProjet() {
 function cartesRp() {
   const env = rendreEnvProjet(etat.rp.env);
   return {
-    connexions: `<section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${t("Who works?")}</h2><div id="rp-roles">${rolesProjet()}</div>
-      <details class="plus-options mt-1" id="rp-fins"><summary>${t("Fine settings")} <span class="muet petit" id="rp-fins-n">${nbFins()}</span></summary>
-        <div id="rp-liste">${lignesReglagesProjet()}</div>
-        <div id="gerer-limites"><h3>${t("Quota limits")}</h3><div id="rp-limites">${limitesProjet()}</div></div>
-        ${modeRp() ? `<div class="modeles-projet"><h3>${t("Other models")}</h3><div id="rp-modeles">${grilleModeles(modeRp(), MODELES_FINS, rolesActuels().chef)}</div></div>` : ""}
-        ${env ? `<div id="gerer-claude">${env}</div>` : ""}
-      </details></section>`,
+    connexions: `<section class="bloc" id="gerer-cles" aria-labelledby="rp-t-cles"><h2 id="rp-t-cles">${t("Keys of this project")}</h2><div id="rp-cles">${clesProjetHtml()}</div></section>
+      <section class="bloc" id="rp" aria-labelledby="rp-titre"><h2 id="rp-titre">${h(titreRoles())}</h2><div id="rp-roles">${rolesProjet()}</div></section>
+      ${env ? `<section class="bloc" id="gerer-claude">${env}</section>` : ""}`,
     permission: `<section class="bloc" id="gerer-permission"><h2>${t("Permissions")}</h2><div id="rp-perm-zone">${lignePermissionProjet()}</div></section>`,
   };
 }
-// what the project replaces of Settings › AI (reglages_projets.go, env:KEY): empty is Settings' value; a running
+// what the project replaces of Settings › Pilots (reglages_projets.go, env:KEY): empty is Settings' value; a running
 // pilot restarts with a change at the end of its cycle
 function rendreEnvProjet(l) {
   if (!l.length) return "";
   const n = l.filter((x) => x.propre).length;
-  return `<details class="plus-options mt-1" id="rp-env"><summary>${t("Settings › Pilots for this project")}${n ? ` <span class="muet petit">${t("{0} replaced", [n])}</span>` : ""}</summary>
+  return `<details class="plus-options" id="rp-env"><summary>${t("Technical settings of the pilot")}${n ? ` <span class="muet petit">${t("{0} replaced", [n])}</span>` : ""}</summary>
     <p class="muet petit">${t("Empty: as in Settings › Pilots. A value here applies to this project only; its running pilot restarts with it at the end of its cycle.")}</p>
     ${l.map((x) => { const nom = (REGLAGES[x.cle] || [])[1]; return `<div class="reglage"><label for="rpe-${h(x.cle)}" class="nom-reglage">${nom ? h(t(nom)) + " " : ""}<code class="cle-env">${h(x.cle)}</code></label>
       <div><input type="text" id="rpe-${h(x.cle)}" data-rp-env="${h(x.cle)}" value="${h(x.propre)}" placeholder="${h(t("As in Settings ({0})", [x.defaut || t("empty")]))}"></div></div>`; }).join("")}</details>`;
@@ -4098,121 +4045,218 @@ async function changerEnvProjet(i) {
   const r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps));
   if (r) { i.defaultValue = i.value = i.value.trim(); etat.rp.env = r.env || etat.rp.env; } else i.value = i.defaultValue;
 }
-// a ticked connection moved up or down: its line moved, then saved as a tick is (the ticked ones in the page's order)
-document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-rp-ordre]"), l = b && b.closest(".rp-cx"), autre = l && (b.dataset.rpOrdre === "haut" ? l.previousElementSibling : l.nextElementSibling);
-  if (!autre) return;
-  if (b.dataset.rpOrdre === "haut") autre.before(l); else autre.after(l);
-  changerReglageProjet(l.querySelector("[data-rp-connexion]"));
-});
-async function changerReglageProjet(sel) {
-  const cx = sel.dataset.rpConnexion !== undefined, qi = sel.dataset.rpQi !== undefined, cle = cx ? "connexions" : qi ? "intelligent_cles" : sel.id.slice(3), z = $("#rp-liste");
-  const valeur = cx || qi ? [...z.querySelectorAll(cx ? "[data-rp-connexion]:checked" : "[data-rp-qi]:checked")].map((x) => x.dataset.rpConnexion || x.dataset.rpQi).join(",") : sel.value;
-  const p = cle === "permission" && valeur === "ignorer" ? await confirmerIgnorer(t("This project will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild.")) : {};
-  const corps = { cle, valeur, confirmer: valeur === "ignorer", ...p };
-  const r = p && (etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps)));
-  if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
-  garderFocus(z, () => { z.innerHTML = lignesReglagesProjet(); }); // refused or cancelled: the value before comes back
-  const zp = $("#rp-perm-zone"); if (zp) garderFocus(zp, () => { zp.innerHTML = lignePermissionProjet(); });
-  majRoles();
+async function changerReglageProjet(sel) { // the permission: the only setting left in a list of its own
+  const valeur = sel.value;
+  const p = valeur === "ignorer" ? await confirmerIgnorer(t("This project will act on its servers without asking you, dangerous commands and production deployments included. Choose it only for servers you can rebuild.")) : {};
+  if (p) await enregistrerRp("permission", valeur, { confirmer: valeur === "ignorer", ...p });
+  const zp = $("#rp-perm-zone"); if (zp) garderFocus(zp, () => { zp.innerHTML = lignePermissionProjet(); }); // refused or cancelled: the value before comes back
 }
-// --- Who works? (ia_roles.go): the project's AIs by role. An AI is Claude (its subscriptions and keys) or a service: the
-// person chooses one, never a key; the keys themselves are in the fine settings. Written as the settings they always
-// were: connexions (the lead's AI, then the relay's), ouvriers, and the models MODEL and WORKER_MODEL.
-const MODELES_FINS = CLES_MODELES_PROJET.filter((c) => c !== "MODEL" && c !== "WORKER_MODEL");
 const modeRp = () => etat.rp.mission ? modeNm() : etat.rp.neuf ? etat.npMode : etat.rp.mode;
-const projetRp = () => etat.rp.mission ? "+" + (nm.f.multi ? nm.f.groupe.onglet : "") + "m" : etat.rp.neuf ? "+" : etat.projet; // whose roles are being chosen (etat.rpChoix)
-const propreRp = (cle) => (etat.rp.reglages.find((r) => r.cle === cle) || {}).propre || "";
+const reglageRp = (cle) => (etat.rp.reglages.find((r) => r.cle === cle) || {}).valeur || "";
 const iaDe = (c) => c.type === "ia" ? c.service.id : "claude";
 const nomIA = (ia, l) => { const c = (l || (etat.rp || {}).connexions || []).find((x) => iaDe(x) === ia); return ia === "claude" ? "Claude" : (c && c.service.nom) || ia; };
 const iasDe = (l) => [...new Set(l.map(iaDe))];
-// the ids of an AI's keys: the ones the project uses, else those on in Settings, else all of them
-function clesIA(ia) {
-  const de = (l) => l.filter((c) => iaDe(c) === ia).map((c) => c.id), tous = etat.rp.connexions || [];
-  return [de(connexionsDuProjetRp()), de(tous.filter((c) => c.actif)), de(tous)].find((l) => l.length) || [];
-}
-// the cheapest AI for the workers, by its main model's price: not one of this computer (Ollama), and cheaper than the lead's
-// when that one has a price; "" none
-function iaEconome() {
-  const l = (etat.rp.connexions || []).filter((c) => c.actif), chef = l[0];
-  const c = l.filter((x) => x.type === "ia" && x.prix != null && !x.service.self_hosted && !x.panne && iaDe(x) !== iaDe(chef) && (chef.prix == null || x.prix < chef.prix)).sort((a, b) => a.prix - b.prix)[0];
-  return c ? iaDe(c) : "";
-}
-function rolesActuels() {
-  const m = modeRp() || {}, l = connexionsDuProjetRp(), ias = iasDe(l), ouvriers = propreRp("ouvriers"), eco = iaEconome();
-  const chef = ias[0] || "claude", connue = iasDe(etat.rp.connexions || []).includes(ouvriers);
-  const propres = propreRp("connexions") || (m.modeles || {}).MODEL || (m.modeles || {}).WORKER_MODEL;
-  const facon = etat.rpChoix === projetRp() ? "choix" : m.parallele && ouvriers && connue ? (ouvriers === eco && !propres ? "eco" : "choix") : propres ? "choix" : "auto";
-  return { chef, relais: ias.slice(1), ouvriers: connue ? ouvriers : "", eco, facon, parallele: !!m.parallele };
-}
-function rolesProjet() {
-  const r = rolesActuels(), m = modeRp() || {}, toutes = iasDe(etat.rp.connexions || []), plusieurs = toutes.length > 1, choix = r.facon === "choix";
-  const facons = [["auto", t("Automatic"), t("As in Settings: nothing to choose.")],
-    ...(plusieurs ? [["eco", t("Economical"), !r.parallele ? t("Needs the parallel mode (Working mode).") : r.eco ? t("{0} builds, {1} keeps the lead.", [nomIA(r.eco), nomIA(iaDe((etat.rp.connexions || []).find((c) => c.actif) || etat.rp.connexions[0]))]) : t("No cheaper AI connected.")]] : []),
-    ["choix", t("I choose"), plusieurs ? t("An AI and a level for each role.") : t("A level for each role.")]];
-  const options = (l, v) => l.map(([x, n]) => `<option value="${h(x)}"${x === v ? " selected" : ""}>${h(n)}</option>`).join("");
-  const liste = (id, nom, l, v) => `<select id="rp-role-${id}" data-rp-role="${id}" aria-label="${h(nom)}">${options(l, v)}</select>`;
-  const niveau = (cle, nom, ia) => {
-    const propre = (m.modeles || {})[cle] || "", defaut = nomModeleGlobal(m, cle, ia), reel = ligneModeleReel(m, cle, ia);
-    if (!choix) return `${h(propre ? nomNiveauModele(propre, ia) : defaut)}${reel}`;
-    return `<select id="rp-niveau-${cle}" data-modele-projet="${cle}" aria-label="${h(t("{0}: level", [nom]))}">${options([["", t("{0} (Settings)", [defaut])], ...valeursModele(m, propre, ia).map((v) => [v, nomNiveauModele(v, ia)])], propre)}</select>${reel}`;
-  };
-  const ligne = (nom, ia, reste) => `<div class="role"><b>${h(nom)}</b><span>${ia}</span><span>${reste}</span></div>`;
-  const noms = (l) => l.map(nomIA).join(", "), tous = toutes.filter((x) => x !== r.chef), relais = r.relais.join(",");
-  const relaisPossibles = [["", t("None: wait for its quota")], ...tous.map((x) => [x, nomIA(x)])];
-  if (tous.length > 1) relaisPossibles.push([[...new Set([...r.relais, ...tous])].join(","), t("All the others: {0}", [noms([...new Set([...r.relais, ...tous])])])]);
-  if (!relaisPossibles.some(([v]) => v === relais)) relaisPossibles.push([relais, noms(r.relais)]);
-  const aussi = t("Same as the lead"), qui = r.ouvriers || r.chef;
-  // as the pilot does it (idsOuvriers): the lead's relays; the workers' are the others, then the lead's AI
-  const secours = r.relais.find((x) => x !== qui) || r.chef;
-  const suite = [r.relais.length ? t("If {0} stops (quota, credit, key refused), {1} takes over at once.", [nomIA(r.chef), nomIA(r.relais[0])]) : t("At its limit, {0} waits.", [nomIA(r.chef)]),
-    ...(r.parallele && qui !== r.chef ? [t("If {0} stops, {1} builds in its place.", [nomIA(qui), nomIA(secours)])] : [])].join(" ");
-  return `<div class="facons" role="radiogroup" aria-label="${h(t("Who works?"))}">${facons.map(([id, nom, aide]) => `<label class="facon${r.facon === id ? " actif" : ""}"><input type="radio" name="rp-facon" id="rp-facon-${id}" data-rp-facon="${id}" ${r.facon === id ? "checked" : ""} ${id === "eco" && r.facon !== "eco" && (!r.parallele || !r.eco) ? "disabled" : ""}><span><b>${h(nom)}</b><span class="muet petit">${h(aide)}</span></span></label>`).join("")}</div>
-    <div class="roles">${ligne(t("Lead"), choix && plusieurs ? liste("chef", t("Lead"), toutes.map((x) => [x, nomIA(x)]), r.chef) : h(nomIA(r.chef)), niveau("MODEL", t("Lead"), r.chef))}
-    ${r.parallele ? ligne(t("Workers"), choix && plusieurs ? liste("ouvriers", t("Workers"), [["", aussi], ...tous.map((x) => [x, nomIA(x)])], r.ouvriers === r.chef ? "" : r.ouvriers) : h(nomIA(qui)), niveau("WORKER_MODEL", t("Workers"), qui)) : ""}
-    ${plusieurs ? ligne(t("Takes over"), choix ? liste("relais", t("Takes over"), relaisPossibles, relais) : h(noms(r.relais) || t("none")), "") : ""}</div>
-    ${plusieurs ? `<p class="muet petit m0">${h(r.parallele && qui !== r.chef ? t("{0} plans and verifies, {1} builds the milestones.", [nomIA(r.chef), nomIA(qui)]) : t("{0} does everything.", [nomIA(r.chef)]))} ${h(suite)}${r.parallele ? "" : " " + h(t("In the parallel mode, the workers can have an AI of their own."))}</p>` : ""}`;
-}
-// how many fine settings the project has of its own
-function nbFins() {
-  const m = modeRp() || {}, n = etat.rp.reglages.filter((r) => ["intelligent", "continu", "leger", "intelligent_cles"].includes(r.cle) && r.propre).length
-    + (etat.rp.limites || []).reduce((s, c) => s + Object.keys(c.propre || {}).length, 0) + MODELES_FINS.filter((c) => (m.modeles || {})[c]).length + (etat.rp.env || []).filter((x) => x.propre).length;
-  return n ? h(t("{0} replaced", [n])) : "";
-}
-function majRoles() {
-  if (!etat.rp || !$("#rp-roles")) return;
-  const zone = (id, html) => { const z = $("#" + id); if (z) garderFocus(z, () => { z.innerHTML = html; }); };
-  zone("rp-roles", rolesProjet()); zone("rp-liste", lignesReglagesProjet()); zone("rp-limites", limitesProjet());
-  if (modeRp()) zone("rp-modeles", grilleModeles(modeRp(), MODELES_FINS, rolesActuels().chef));
-  $("#rp-fins-n").innerHTML = nbFins();
-}
-async function enregistrerRole(cle, valeur) {
-  if (propreRp(cle) === valeur) return true;
-  const corps = { cle, valeur }, r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps));
+async function enregistrerRp(cle, valeur, plus) {
+  const corps = { cle, valeur, ...plus }, r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(etat.projet) + "/reglages", "POST", corps));
   if (r) { etat.rp.reglages = r.reglages; etat.rp.limites = r.limites || etat.rp.limites; }
   return !!r;
 }
-async function changerRole(i) {
-  const { rpFacon: facon, rpRole: role } = i.dataset;
-  if (facon) {
-    etat.rpChoix = facon === "choix" ? projetRp() : "";
-    if (facon !== "choix" && await enregistrerRole("connexions", "") && await enregistrerRole("ouvriers", facon === "eco" ? iaEconome() : "")) {
-      const propres = (modeRp() || {}).modeles || {};
-      if (propres.MODEL || propres.WORKER_MODEL) await changerMode({ modeles: { MODEL: "", WORKER_MODEL: "" } }, i);
-    }
-  } else {
-    etat.rpChoix = projetRp();
-    const r = rolesActuels(), ids = (chef, relais) => [chef, ...relais.filter((x) => x && x !== chef)].flatMap(clesIA).join(",");
-    if (role === "ouvriers") await enregistrerRole("ouvriers", i.value);
-    if (role === "relais") await enregistrerRole("connexions", ids(r.chef, i.value.split(",")));
-    // another lead: the one before takes over first, no AI leaves the project unasked; the other relays stay
-    if (role === "chef" && await enregistrerRole("connexions", ids(i.value, [r.chef, ...r.relais])) && r.ouvriers === i.value) await enregistrerRole("ouvriers", "");
+function majRoles() {
+  if (!etat.rp || !$("#rp-roles")) return;
+  const zone = (id, html) => garderFocus($("#" + id), () => { $("#" + id).innerHTML = html; });
+  zone("rp-cles", clesProjetHtml()); zone("rp-roles", rolesProjet()); $("#rp-titre").textContent = titreRoles();
+  const np = $("#np-sans-cle"); if (np) np.hidden = !!connexionsDuProjetRp().length;
+}
+// --- Keys of this project (5.3.0, cles_projet.go): the ones it ticked, in its own order, with their limits for it. It
+// never uses another one. A project of before that never chose: the ones on in Settings; a new one: the only key there is.
+function connexionsDuProjetRp() {
+  const tous = etat.rp.connexions || [], choix = (etat.rp.reglages.find((r) => r.cle === "connexions") || {}).propre || "";
+  if (!choix) return etat.rp.neuf ? (tous.length === 1 ? tous : []) : tous.filter((c) => c.actif);
+  return choix.split(",").map((id) => tous.find((c) => c.id === id)).filter(Boolean);
+}
+const enregistrerCles = (l) => enregistrerRp("connexions", l.map((c) => c.id).join(",") || "none");
+// one block with two thin chevrons: the order of a list, the same everywhere
+const CHEVRON = { haut: "M3.5 10 8 5.5l4.5 4.5", bas: "M3.5 6 8 10.5 12.5 6" };
+const boutonsOrdre = (haut, bas, qui = "") => `<span class="ordre">${[["haut", haut, t("Move up")], ["bas", bas, t("Move down")]].map(([sens, attr, nom]) => `<button type="button" ${attr || "disabled"} title="${h(nom)}" aria-label="${h(qui ? nom + " " + qui : nom)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${CHEVRON[sens]}"/></svg></button>`).join("")}</span>`;
+// a key's limits (each window of a subscription's quota), folded under its line: Settings' own, or this project's
+const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
+const modelesSemaine = (c) => ((c.quota || {}).fenetres || []).map((f) => (f.nom.match(/^seven_day_(.+)$/) || [])[1]).filter(Boolean).map((m) => m.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase())).join(", ");
+const nomLimite = (f, c, court) => f === "five_hour" ? t("5 h") : f === "seven_day" ? (court ? t("week") : t("Week, all models")) : court ? modelesSemaine(c) || t("each model") : t("Week, {0}", [modelesSemaine(c) || t("each model")]);
+// a rule as read: at its percent the next key takes over; what a rule of before 5.3.0 did instead is said
+const suiteRegle = (r) => r.action && r.action !== "bascule" ? ` (${(ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1]})` : "";
+const texteLimite = (r, sans) => !r || !r.seuil ? sans : (r.seuil >= 100 ? sans : r.seuil + " %") + suiteRegle(r);
+const SEUILS_CLE = [50, 60, 70, 80, 90, 95];
+function limitesCle(c, carte, projet) {
+  const propre = projet ? carte.propre || {} : {}, defaut = carte.defaut || {}, regles = projet ? { ...defaut } : carte.regles || {};
+  for (const [f, v] of Object.entries(propre)) { const [n, a] = v.split(":"); if (Number(n)) regles[f] = { seuil: Number(n), action: a }; else delete regles[f]; } // a new project's: not saved yet
+  const l = FENETRES_LIMITES.filter((f) => f !== "modele" || modelesSemaine(c) || regles.modele), sans = t("no limit");
+  const resume = l.every((f) => texteLimite(regles[f], sans) === sans) ? t("none set") : l.map((f) => nomLimite(f, c, true) + " " + texteLimite(regles[f], sans)).join(" · ");
+  const liste = (f) => {
+    const brut = projet ? propre[f] || "" : regles[f] ? regles[f].seuil + ":" + regles[f].action : "0";
+    const v = [...(projet ? [["", t("As the key ({0})", [texteLimite(defaut[f], sans)])]] : []), ["0", t("No limit")], ...SEUILS_CLE.map((n) => [n + ":bascule", n + " %"])];
+    if (!v.some(([x]) => x === brut)) { const [n, a] = brut.split(":"); v.push([brut, texteLimite({ seuil: Number(n), action: a }, t("No limit"))]); }
+    return `<label>${h(nomLimite(f, c))}<select data-limite="${f}" data-limite-cle="${h(c.id)}"${projet ? " data-limite-projet" : ""}>${v.map(([x, n]) => `<option value="${h(x)}"${x === brut ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>`;
+  };
+  return `<details class="cle-limites" data-limites-de="${h(c.id)}"${etat.limitesOuvertes === c.id ? " open" : ""}><summary><span>${t("Limits")} <b>${h(resume)}</b>${Object.keys(propre).length ? ` <i>${t("own to this project")}</i>` : ""}</span></summary>
+    <div class="cle-fenetres">${l.map(liste).join("")}</div><p class="muet petit m0">${t("At this limit, the next key takes over; with every key full, the pilot waits.")}</p></details>`;
+}
+document.addEventListener("toggle", (ev) => { // one open at a time; what is open stays so when the page is drawn again
+  const d = ev.target;
+  if (d.id === "rp-autres") etat.rpAutres = d.open;
+  if (!d.dataset || d.dataset.limitesDe === undefined) return;
+  if (d.open) { etat.limitesOuvertes = d.dataset.limitesDe; document.querySelectorAll(".cle-limites[open]").forEach((x) => { if (x !== d) x.open = false; }); }
+  else if (etat.limitesOuvertes === d.dataset.limitesDe) etat.limitesOuvertes = "";
+}, true);
+async function changerLimite(i) {
+  const f = i.dataset.limite, id = i.dataset.limiteCle, [seuil, quoi] = i.value.split(":");
+  if (i.dataset.limiteProjet !== undefined) { await enregistrerRp("quota_" + f + (id ? "@" + id : ""), i.value || "defaut"); return majRoles(); }
+  i.disabled = true;
+  const r = await action(api("quota/arret", "POST", { fenetre: f, seuil: Number(seuil), action: quoi || "bascule", connexion: id }));
+  i.disabled = false;
+  if (r) { await rafraichir(); rendrePage(); }
+}
+// the subscriptions under the smart quota take their turn by themselves: no arrows
+const abonnement = (c) => c.type === "subscription";
+const malinRp = (l) => reglageRp("intelligent") === "1" && l.filter(abonnement).length > 1;
+const ordreAuto = (l, c) => malinRp(l) && abonnement(c) && (!reglageRp("intelligent_cles") || reglageRp("intelligent_cles").split(",").includes(c.id));
+// the place a key goes to with an arrow (-1: none): within its own AI when the AIs have roles
+function voisineCle(l, i, sens) {
+  const parIA = rolesActuels().facon !== "suite";
+  for (let j = i + sens; j >= 0 && j < l.length; j += sens) {
+    if (ordreAuto(l, l[j])) return -1;
+    if (!parIA || iaDe(l[j]) === iaDe(l[i])) return j;
   }
+  return -1;
+}
+function detailCle(c) {
+  const q = ((c.quota || {}).fenetres || []).filter((f) => f.utilisation != null).map((f) => `${f.nom === "five_hour" ? t("5 h") : f.nom === "seven_day" ? t("week") : modelesSemaine({ quota: { fenetres: [f] } })} : ${Math.round((f.reinit && f.reinit < Date.now() / 1000 ? 0 : f.utilisation) * 100)} %`);
+  if (abonnement(c)) return q.length ? q.join(" · ") : t("Claude subscription");
+  return [t("Paid per use"), c.type === "ia" ? modelesConnexion(c).sonnet : t("Claude API key"), c.budget ? t("budget {0} $", [c.budget]) : ""].filter(Boolean).join(" · ");
+}
+function clesProjetHtml() {
+  const tous = etat.rp.connexions || [], l = connexionsDuProjetRp(), reste = tous.filter((c) => !l.includes(c)), parIA = rolesActuels().facon !== "suite", ias = iasDe(l), abos = l.filter(abonnement).length;
+  if (!tous.length) return `<p class="muet petit m0">${t("No key yet: add one in Settings › AI, then choose it here.")} <a href="#claude">${t("Settings › AI")}</a></p>`;
+  const ligne = (c) => {
+    const i = l.indexOf(c), auto = i >= 0 && ordreAuto(l, c), haut = i < 0 || auto ? -1 : voisineCle(l, i, -1), bas = i < 0 || auto ? -1 : voisineCle(l, i, 1);
+    const rang = parIA ? l.slice(0, i + 1).filter((x) => iaDe(x) === iaDe(c)).length : i + 1, carte = (etat.rp.limites || []).find((x) => x.id === c.id);
+    return `<div class="cle-projet"><input type="checkbox" id="rp-cle-${h(c.id)}" data-rp-cle="${h(c.id)}" ${i >= 0 ? "checked" : ""}>
+      <label for="rp-cle-${h(c.id)}">${i >= 0 && !auto ? `<span class="cle-rang">${rang}.</span> ` : ""}<b>${h(nomConnexion(c))}</b><small>${h(detailCle(c))}</small></label>
+      ${auto ? `<span class="muet petit">${t("automatic order")}</span>` : haut >= 0 || bas >= 0 ? boutonsOrdre(haut >= 0 && `data-rp-ordre="${i},${haut}"`, bas >= 0 && `data-rp-ordre="${i},${bas}"`, nomConnexion(c)) : "<span></span>"}
+      ${i >= 0 && abonnement(c) && carte ? limitesCle(c, carte, true) : ""}</div>`;
+  };
+  const reglage = (nom, aide, champ) => `<div class="reglage"><div><div class="nom-reglage">${h(nom)}</div><div class="aide">${h(aide)}</div></div><div>${champ}</div></div>`;
+  const cles = reglageRp("intelligent_cles"), leger = reglageRp("leger") || "0";
+  return `<p class="muet petit">${!l.length ? t("No key is chosen in advance: tick the ones this project can use.") : parIA ? t("Grouped by AI: a full key leaves its place to the next one of the same AI.") : t("A full key leaves its place to the next one of the list.")}</p>
+    ${!l.length && !etat.rp.neuf ? `<p class="attention petit" role="alert">${t("This project has no key: its pilot cannot work until you choose one.")}</p>` : ""}
+    ${parIA ? ias.map((ia) => `<h3 class="cle-ia">${h(nomIA(ia))}</h3>${l.filter((c) => iaDe(c) === ia).map(ligne).join("")}`).join("") : l.map(ligne).join("")}
+    ${l.length && reste.length ? `<details class="cles-autres" id="rp-autres"${etat.rpAutres ? " open" : ""}><summary>${h(tn(reste.length, "Add another key (1 available)", "Add another key ({0} available)", [reste.length]))}</summary>${reste.map(ligne).join("")}</details>` : reste.map(ligne).join("")}
+    ${abos > 1 ? reglage(t("Smart quota"), t("Uses first the subscription whose week starts again the earliest. The paid keys come after."), `<label class="interrupteur m0"><input type="checkbox" id="rp-intelligent" data-rp-malin ${reglageRp("intelligent") === "1" ? "checked" : ""} aria-label="${h(t("Smart quota"))}"> <span>${reglageRp("intelligent") === "1" ? t("enabled") : t("disabled")}</span></label>`) : ""}
+    ${abos > 1 && cles && reglageRp("intelligent") === "1" ? `<p class="petit m0">${h(t("Chosen before: the smart quota plays only with {0}.", [cles.split(",").map((id) => tous.find((c) => c.id === id)).filter(Boolean).map(nomConnexion).join(", ")]))} <button type="button" class="btn btn-petit" data-rp-toutes>${t("Play with every ticked subscription")}</button></p>` : ""}
+    ${abos ? reglage(t("Lighter model"), t("When little quota is left on every Claude subscription of this project."), `<select id="rp-leger" data-rp-leger aria-label="${h(t("Lighter model"))}">${[...new Set(["0", "10", "15", "20", "25", "30", leger])].map((v) => `<option value="${v}"${v === leger ? " selected" : ""}>${h(v === "0" ? t("never") : t("under {0} % left", [v]))}</option>`).join("")}</select>`) : ""}`;
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-rp-ordre], [data-rp-toutes], [data-rp-ia], [data-rp-parallele]"); if (!b) return;
+  if (b.dataset.rpOrdre) { const l = [...connexionsDuProjetRp()], [i, j] = b.dataset.rpOrdre.split(",").map(Number); [l[i], l[j]] = [l[j], l[i]]; await enregistrerCles(l); }
+  else if (b.dataset.rpToutes !== undefined) await enregistrerRp("intelligent_cles", "");
+  else if (b.dataset.rpParallele !== undefined) return changerMode({ parallele: true });
+  else etat.rpIA = etat.rpIA === b.dataset.rpIa ? "" : b.dataset.rpIa;
+  majRoles();
+});
+// a key ticked (at the end; a subscription after the last one, under the smart quota) or unticked; the roles of an AI that left go with it
+async function changerCle(i) {
+  const tous = etat.rp.connexions || [], c = tous.find((x) => x.id === i.dataset.rpCle), l = connexionsDuProjetRp().filter((x) => x !== c);
+  if (i.checked) l.splice(abonnement(c) && malinRp(l) ? l.findLastIndex(abonnement) + 1 : l.length, 0, c);
+  await enregistrerCles(l); await rolesPossibles();
+  majRoles();
+}
+async function rolesPossibles() {
+  const ias = iasDe(connexionsDuProjetRp()), ouvriers = reglageRp("ouvriers"), releve = reglageRp("releve");
+  if (ouvriers && !ias.includes(ouvriers)) await enregistrerRp("ouvriers", "");
+  if (releve && (ias.length < 2 || releve !== "wait" && !ias.includes(releve))) await enregistrerRp("releve", "");
+}
+// --- Who works? (ia_roles.go): with two AIs or more, one key after the other, or an AI per role; then the models of each AI
+// by role. The lead's AI is the one of the first key. Settings: "releve" (what the lead does when its AI is full: "" the
+// next key whatever its AI, "wait", or an AI), "ouvriers" (the workers' AI, "" the lead's).
+const ROLES_IA = () => [["MODEL", t("Lead")], ["WORKER_MODEL", t("Workers")], ["SUBAGENT_MODEL", t("Sub-agents")]];
+const MODELES_AUTRES = CLES_MODELES_PROJET.filter((c) => !["MODEL", "WORKER_MODEL", "SUBAGENT_MODEL"].includes(c));
+const titreRoles = () => iasDe(connexionsDuProjetRp()).length > 1 ? t("Who works?") : t("Models");
+function rolesActuels() {
+  const ias = iasDe(connexionsDuProjetRp()), chef = ias[0] || "claude", releve = reglageRp("releve"), ouvriers = ias.includes(reglageRp("ouvriers")) ? reglageRp("ouvriers") : "";
+  const dirige = ias.includes("claude") ? "claude" : chef; // Claude leads, when the project has it
+  const facon = ias.length < 2 || !releve && !ouvriers ? "suite" : releve === "wait" && chef === dirige && ouvriers && ouvriers !== chef ? "duo" : "choix";
+  return { ias, chef, releve, ouvriers, dirige, construit: ouvriers && ouvriers !== dirige ? ouvriers : ias.find((x) => x !== dirige), facon, parallele: !!(modeRp() || {}).parallele };
+}
+// the model of a role on an AI: Claude's own setting; a service's level for this role in this project, else the setting's level
+function modeleRole(ia, role) {
+  const m = modeRp() || {}, propre = ia === "claude" ? (m.modeles || {})[role] || "" : reglageRp(`modele:${role}@${ia}`);
+  const v = propre || (m.modeles || {})[role] || modeleGlobal(m, role);
+  if (!propre && v.toLowerCase() === "auto") return t("chosen by the lead");
+  if (ia !== "claude") return (cxDeIA(ia) && modelesConnexion(cxDeIA(ia))[niveauDe(v || modeleGlobal(m, "MODEL")) || "sonnet"] || "").replace(/^.*\//, "");
+  return v ? nomNiveauModele(v, ia) : nomModeleGlobal(m, role, ia);
+}
+function nomComplet(ia, role) {
+  const m = modeRp() || {}, v = (m.modeles || {})[role] || modeleGlobal(m, role) || (m.modeles || {}).MODEL || modeleGlobal(m, "MODEL");
+  return ia !== "claude" ? nomIA(ia) + " · " + modeleRole(ia, role) : v ? "Claude " + nomNiveauModele(v, ia).replace(/^claude-?/i, "") : "Claude";
+}
+function modelesParIA(ia) {
+  const m = modeRp() || {}, ouvert = etat.rpIA === ia, c = cxDeIA(ia);
+  const champ = ([role, nom]) => {
+    if (ia === "claude") {
+      const propre = (m.modeles || {})[role] || "", v = [...new Set([...valeursModele(m, propre === "auto" ? "" : propre, ia), ...(role === "SUBAGENT_MODEL" ? ["auto"] : [])])];
+      return `<label>${h(nom)}<select id="rp-m-${role}" data-modele-projet="${role}"><option value="">${h(t("Like Settings ({0})", [nomModeleGlobal(m, role, ia)]))}</option>${v.map((x) => `<option value="${h(x)}"${x === propre ? " selected" : ""}>${h(x === "auto" ? t("chosen by the lead") : nomNiveauModele(x, ia))}</option>`).join("")}</select></label>`;
+    }
+    const propre = reglageRp(`modele:${role}@${ia}`);
+    return `<label>${h(nom)}<select id="rp-m-${role}-${h(ia)}" data-rp-modele="${role}@${h(ia)}"><option value="">${h(t("Like Settings"))}</option>${NIVEAUX_IA().map(([n, lib]) => `<option value="${n}"${n === propre ? " selected" : ""}>${h(lib + (c ? " : " + modelesConnexion(c)[n] : ""))}</option>`).join("")}</select></label>`;
+  };
+  return `<div class="ia-modeles"><div class="ligne m0"><div class="croit"><b>${h(nomIA(ia))}</b><small class="muet">${ROLES_IA().map(([role, nom]) => h(nom + " : " + modeleRole(ia, role))).join(" · ")}</small></div>
+    <button type="button" class="btn btn-petit" id="rp-ia-${h(ia)}" data-rp-ia="${h(ia)}" aria-expanded="${ouvert}">${ouvert ? t("Close") : t("Edit")}</button></div>${ouvert ? `<div class="ia-champs">${ROLES_IA().map(champ).join("")}</div>` : ""}</div>`;
+}
+function rolesProjet() {
+  const r = rolesActuels(), m = modeRp(), l = connexionsDuProjetRp();
+  if (!l.length || !m) return `<p class="muet petit m0">${t("Tick a key first.")}</p>`;
+  const plusieurs = r.ias.length > 1, ia1 = nomIA(r.dirige), ia2 = plusieurs ? nomIA(r.construit) : "", liste = (id, nom, aide, choix, v) => `<div class="reglage"><div><div class="nom-reglage">${h(nom)}</div><div class="aide">${h(aide)}</div></div><div><select id="rp-role-${id}" data-rp-role="${id}" aria-label="${h(nom)}">${choix.map(([x, n]) => `<option value="${h(x)}"${x === v ? " selected" : ""}>${h(n)}</option>`).join("")}</select></div></div>`;
+  const facons = [["suite", t("One key after the other"), t("In the order of your list, whatever the AI.")], ["duo", t("{0} leads, {1} builds", [ia1, ia2]), t("{0} plans and verifies, {1} writes the code. In the parallel mode.", [ia1, ia2])], ["choix", t("I choose"), t("The AI of each role, and who takes over.")]];
+  const qui = r.parallele && r.ouvriers || r.chef, autres = r.ias.filter((x) => x !== r.chef);
+  // the settings of before 5.3.0 with roles kept "the next key, whatever its AI": offered while it is the one in use
+  const releves = [["wait", t("Wait")], ...autres.map((x) => [x, t("Go on with {0}", [nomIA(x)])]), ...(r.releve ? [] : [["", t("Go on with the next key of the list")]])];
+  const suite = r.facon === "suite" ? t("When a key is full, the next one of the list goes on with its own models. With every key full, the pilot waits.")
+    : [r.releve === "wait" ? t("If {0} is full, the pilot waits for it.", [nomIA(r.chef)]) : r.releve ? t("If {0} is full, {1} takes its place.", [nomIA(r.chef), nomIA(r.releve)]) : t("If {0} is full, the next key of the list takes its place.", [nomIA(r.chef)]),
+      ...(qui !== r.chef ? [t("If {0} is full, {1} builds in its place.", [nomIA(qui), nomIA(r.ias.find((x) => x !== qui && x !== r.chef) || r.chef)])] : [])].join(" ");
+  const parallele = !r.parallele ? `<p class="petit ${r.facon === "suite" ? "muet" : "attention"}">${t("Two AIs at work together need the parallel mode.")} <button type="button" class="btn btn-petit" data-rp-parallele>${t("Turn it on")}</button></p>` : "";
+  return `${plusieurs ? `<div class="facons" role="radiogroup" aria-label="${h(t("Who works?"))}">${facons.map(([id, nom, aide]) => `<label class="facon${r.facon === id ? " actif" : ""}"><input type="radio" name="rp-facon" id="rp-facon-${id}" data-rp-facon="${id}" ${r.facon === id ? "checked" : ""} ${id === "duo" && r.facon !== "duo" && !r.parallele ? "disabled" : ""}><span><b>${h(nom)}</b><span class="muet petit">${h(aide)}</span></span></label>`).join("")}</div>${parallele}
+    ${r.facon === "choix" ? liste("chef", t("Lead"), t("Plans and verifies."), r.ias.map((x) => [x, nomIA(x)]), r.chef)
+      + (r.parallele ? liste("ouvriers", t("Workers"), t("Build the milestones, in the parallel mode."), [["", t("Same AI as the lead")], ...autres.map((x) => [x, nomIA(x)])], r.ouvriers === r.chef ? "" : r.ouvriers) : "")
+      + liste("releve", t("If {0} is full", [nomIA(r.chef)]), t("All its keys are at their limit."), releves, r.releve) : ""}
+    <h3>${t("Models")}</h3>` : ""}${r.ias.map(modelesParIA).join("")}
+    ${plusieurs ? `<p class="qui-phrase">${qui === r.chef ? h(t("{0} does everything.", [nomComplet(r.chef, "MODEL")])) : h(t("{0} plans and verifies, {1} builds.", [nomComplet(r.chef, "MODEL"), nomComplet(qui, "WORKER_MODEL")]))} ${h(suite)}</p>` : ""}
+    <div class="modeles-projet"><h3>${t("Other roles")}</h3><div id="rp-modeles">${grilleModeles(m, MODELES_AUTRES, r.chef)}</div></div>`;
+}
+// the keys of the AI ia first: it leads
+const dirigerPar = (ia) => { const l = connexionsDuProjetRp(); return enregistrerCles([...l.filter((c) => iaDe(c) === ia), ...l.filter((c) => iaDe(c) !== ia)]); };
+async function changerRole(i) {
+  const { rpFacon: facon, rpRole: role } = i.dataset, r = rolesActuels();
+  if (facon === "suite") { await enregistrerRp("releve", ""); await enregistrerRp("ouvriers", ""); }
+  else if (facon === "duo") { if (r.chef !== r.dirige) await dirigerPar(r.dirige); await enregistrerRp("ouvriers", r.construit); await enregistrerRp("releve", "wait"); }
+  else if (facon) await enregistrerRp("releve", r.ias.find((x) => x !== r.chef)); // by default another AI takes over, as one key after the other
+  else if (role === "chef") {
+    await dirigerPar(i.value);
+    if (reglageRp("ouvriers") === i.value) await enregistrerRp("ouvriers", "");
+    if (reglageRp("releve") === i.value) await enregistrerRp("releve", r.chef);
+  } else await enregistrerRp(role, i.value);
+  majRoles();
+}
+async function changerRp(i) {
+  if (i.dataset.rpCle !== undefined) return changerCle(i);
+  if (i.dataset.rpMalin !== undefined) {
+    const l = connexionsDuProjetRp();
+    if (await enregistrerRp("intelligent", i.checked ? "1" : "") && i.checked && rolesActuels().facon === "suite") await enregistrerCles([...l.filter(abonnement), ...l.filter((c) => !abonnement(c))]);
+  } else if (i.dataset.rpLeger !== undefined) await enregistrerRp("leger", i.value === "0" ? "" : i.value);
+  else await enregistrerRp("modele:" + i.dataset.rpModele, i.value);
   majRoles();
 }
 
 // Manage's cards, in its summary's order (and in Ctrl K)
-const CARTES_GERER = [["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"],
+const CARTES_GERER = [["gerer-cles", "Keys of this project"], ["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"],
   ["gh-bloc", "GitHub"], ["gerer-nom", "Name"], ["gerer-dossier", "Folder"], ["gerer-jalons", "Milestones"], ["gerer-archiver", "Archive"], ["gerer-supprimer", "Delete"]];
 pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
@@ -4223,10 +4267,10 @@ pages.projet = async () => {
   setTimeout(() => majGitHub(), 0); // the GitHub block asks WSL: the last state known first, then updated
   const c = await cartesReglagesProjet();
   // 3.4.0: like Settings, a summary on the left (one click brings a card into view), the cards in two columns
-  const sommaire = CARTES_GERER.filter(([id]) => id !== "gerer-mode" || c.mode).map(([id, nom]) => `<button type="button" data-aller="${id}">${h(t(nom))}</button>`).join("");
+  const sommaire = CARTES_GERER.filter(([id]) => id !== "gerer-mode" || c.mode).map(([id, nom]) => `<button type="button" data-aller="${id}">${h(id === "rp" ? titreRoles() : t(nom))}</button>`).join("");
   return `<div class="reglages-page"><nav class="reglages-sommaire" aria-label="${h(t("Manage"))}">${sommaire}</nav>
   <div class="gestion gestion-colonnes">
-  <p class="muet petit m0 gestion-large">${t("Each setting follows Settings by default. A value chosen here applies to this project only, from its next cycle.")}</p>
+  <p class="muet petit m0 gestion-large">${t("What is chosen here applies to this project only, from its next cycle.")}</p>
   ${p.occupe ? `<div class="bloc gestion-large"><p class="attention m0">${marqueOccupe(p.occupe)} ${t("The project's other actions come back once it is done.")}</p></div>`
     : p.actif ? `<div class="bloc gestion-large"><p class="attention">${t("The pilot is running: stop it to rename, move, archive or delete the project.")}</p></div>` : ""}
   <div class="gestion-col">
@@ -4600,7 +4644,7 @@ function brouillonReglage(corps) {
   const propre = (cle) => (mission ? d[cle] : (d[cle] || {}).valeur) || "", vue = (x, cle) => ({ ...x, propre: propre(cle), valeur: propre(cle) || x.defaut });
   etat.rp.reglages = b.reglages.map((x) => vue(x, x.cle));
   etat.rp.env = b.env.map((x) => vue(x, "env:" + x.cle));
-  // the cards of the subscriptions it will use (connexionsPermises); no list of connections: the one card
+  // the cards of the subscriptions it will use; no list of connections: the one card
   const cartes = b.limites.length && !b.limites[0].id ? b.limites : connexionsDuProjetRp().map((c) => b.limites.find((x) => x.id === c.id)).filter(Boolean);
   etat.rp.limites = cartes.map((c) => ({ ...c, propre: Object.fromEntries(FENETRES_LIMITES.map((f) => [f, propre("quota_" + f + (c.id ? "@" + c.id : ""))]).filter(([, v]) => v)) }));
   return etat.rp;
@@ -4618,6 +4662,7 @@ const pageNouveau = () => `${ongletsNouveau()}<div class="${etat.npRejoindre || 
       ${barreAmeliorer("np-demande")}
       ${zonePieces("np")}
       <div class="champ gh-nouveau"><span>GitHub</span>${choixGitHub("np", nomDepot(""))}</div>
+      <p class="attention petit" id="np-sans-cle"${!etat.rp || !(etat.rp.connexions || []).length || connexionsDuProjetRp().length ? " hidden" : ""}>${t("Tick at least one key: the project cannot start without one.")}</p>
       <button class="btn btn-primaire" id="np-creer">${t("Create the project")}</button>
     </div>${etat.npMode ? `<section class="bloc np-reglages" aria-labelledby="np-t-reglages"><h2 class="m0" id="np-t-reglages">${t("Project settings")}</h2>
       <p class="muet petit m0">${t("This project's settings: you can change them later in Manage.")}</p>${cartesNeuf()}</section>` : ""}`}
@@ -4626,7 +4671,7 @@ const pageNouveau = () => `${ongletsNouveau()}<div class="${etat.npRejoindre || 
 // shows its card in place, what is typed in the form stays)
 function cartesNeuf() {
   const c = etat.rp && etat.rp.neuf ? cartesRp() : {};
-  const l = [["gerer-mode", `<div id="np-mode">${blocMode(etat.npMode)}</div>`], ["rp", c.connexions], ["gerer-permission", c.permission]].filter(([, x]) => x);
+  const l = [["gerer-cles", c.connexions], ["gerer-mode", `<div id="np-mode">${blocMode(etat.npMode)}</div>`], ["gerer-permission", c.permission]].filter(([, x]) => x);
   const actif = l.some(([id]) => id === etat.npOnglet) ? etat.npOnglet : l[0][0], choisi = (id) => id === actif;
   return `${l.length > 1 ? `<div class="onglets np-onglets" role="tablist">${l.map(([id]) => `<button type="button" role="tab" id="np-o-${id}" aria-controls="np-p-${id}" aria-selected="${choisi(id)}" class="${choisi(id) ? "actif" : ""}" data-np-onglet="${id}">${h(t(CARTES_GERER.find(([x]) => x === id)[1]))}</button>`).join("")}</div>` : ""}
     ${l.map(([id, x]) => `<div role="tabpanel" id="np-p-${id}" aria-labelledby="np-o-${id}" data-np-carte="${id}"${choisi(id) ? "" : " hidden"}>${x}</div>`).join("")}`;
@@ -4718,6 +4763,7 @@ const ROLES = {
 function modeleLisible(m) {
   if (!m) return "";
   if (String(m).toLowerCase() === "auto") return t("chosen by the lead");
+  if (String(m).includes("/")) return String(m).split("/").pop(); // a service's own name (OpenRouter): as it writes it
   const n = String(m).replace(/^claude-/, "").replace(/\[.*\]$/, "").replace(/-\d{8}$/, "");
   const [nom, ...v] = n.split("-");
   return nom.charAt(0).toUpperCase() + nom.slice(1) + (v.length ? " " + v.join(".") : "");
@@ -5714,7 +5760,7 @@ pages.demandes = async () => {
           ${plan.length ? `<ul class="plan jalons-mini">${listePlan(plan, true)}</ul>` : ""}
           </div></div>` : `<div class="vide">${t("No current request. Write the first one on the left: it becomes the project's request.")}</div>`}
         ${d.attente.map((a, i) => `<div class="carte-demande" data-fichier="${h(a.fichier)}"><div class="num">${i + 1}</div><div class="corps"><div class="titre">${h(a.apercu || a.nom)}</div><div class="meta">${t("queued")}</div></div>
-          <div class="tools"><button class="btn btn-petit" data-monter title="${h(t("Move up"))}" ${i === 0 ? "disabled" : ""}>${ic("haut")}</button><button class="btn btn-petit" data-descendre title="${h(t("Move down"))}" ${i === d.attente.length - 1 ? "disabled" : ""}>${ic("descendre")}</button><button class="btn btn-petit btn-danger" data-retirer title="${h(t("Remove"))}">${ic("croix")}</button></div></div>`).join("")}
+          <div class="tools">${boutonsOrdre(i > 0 && "data-monter", i < d.attente.length - 1 && "data-descendre")}<button class="btn btn-petit btn-danger" data-retirer title="${h(t("Remove"))}">${ic("croix")}</button></div></div>`).join("")}
       </div></div>
     </div>
   </div>`;
@@ -6421,45 +6467,49 @@ function panneConnexion(c) {
   const quoi = c.panne.raison === "empty" ? t("No credit left on this key") : t("The service refused this key");
   return `<span class="echec petit cx-panne-texte"><b>${quoi}</b> (${h(dateLisible(new Date(c.panne.quand * 1000).toISOString()))}): ${h(c.panne.message || "")}. ${t("The project's next connection takes over; this one is tried again at each cycle.")}</span>`;
 }
-function rendreConnexions(liste, fiches) {
+function rendreConnexions(liste, fiches, limites) {
   const types = TYPES_CONNEXION();
   const genre = (c) => c.type === "ia" && c.service ? `${h(c.service.nom)} <span class="muet">${h(c.service.hote || "")}</span>${c.service.locale ? ` · ${t("your own file")}` : ""}` : h(types[c.type]);
-  // a card per connection, in their order of priority: its name, what it is and its key, its switch; its models (an
-  // AI service) or its quota (a subscription) or its budget; then its buttons, the last Test's answer above them
-  const ligne = (c, i) => {
+  // a card per key: its name, what it is, the projects that use it; its models (an AI service), its quota and its limits
+  // (a subscription) or its budget; then its buttons, the last Test's answer above them
+  const ligne = (c) => {
     const m = c.type === "ia" && c.service ? modelesConnexion(c) : null, k = m ? contextesConnexion(c) : {}, test = (etat.cxTests || {})[c.id];
-    return `<li class="cx-ligne${c.actif ? "" : " cx-off"}${c.utilisee ? " cx-utilisee" : ""}${c.panne || (c.service && c.service.probleme) ? " cx-panne" : ""}">
+    return `<li class="cx-ligne${c.utilisee ? " cx-utilisee" : ""}${c.panne || (c.service && c.service.probleme) ? " cx-panne" : ""}">
     <div class="cx-tete">
-      <span class="cx-rang" title="${h(t("Priority {0}", [i + 1]))}" aria-label="${h(t("Priority {0}", [i + 1]))}">${i + 1}</span>
       <input type="text" class="cx-nom" data-cx-nom="${h(c.id)}" value="${h(c.nom)}" placeholder="${h(nomConnexion({ ...c, nom: "" }))}" aria-label="${h(t("Name"))}" maxlength="60">
       <span class="cx-genre muet petit">${genre(c)}${c.apercu ? ` · <code>${h(c.apercu)}</code>` : ""}${c.sans_cle ? ` · ${t("no key")}` : ""}${c.fichier ? ` · ${t("set outside this list (configure, the terminal)")}` : ""}</span>
       ${c.utilisee ? `<span class="badge ok cx-badge">${t("in use")}</span>` : ""}
-      <span class="espace"></span>
-      <label class="interrupteur m0"><input type="checkbox" data-cx-actif="${h(c.id)}" ${c.actif ? "checked" : ""}> <span>${c.actif ? t("enabled") : t("disabled")}</span></label>
     </div>
     ${m ? `<div class="cx-rangee cx-niveaux petit">${NIVEAUX_IA().map(([n, l]) => `<span><span class="muet">${h(l)}</span> <code>${h(m[n] || "—")}</code>${k[n] ? ` <span class="muet" title="${h(t("Max context"))}">· ${fmtTokens(k[n])}</span>` : ""}</span>`).join("")}</div>` : ""}
-    ${c.type === "subscription" ? `<div class="cx-rangee">${quotaConnexion(c)}</div>` : `<div class="cx-rangee">${limiteConnexion(c)}</div>`}
+    <div class="cx-rangee">${c.type === "subscription" ? quotaConnexion(c) : limiteConnexion(c)}</div>
+    <div class="cx-rangee petit muet">${h((c.projets || []).length ? t("Used by: {0}", [c.projets.join(", ")]) : t("Used by no project yet"))}</div>
+    ${c.type === "subscription" ? limitesCle(c, (limites || []).find((x) => x.id === c.id) || {}) : ""}
+    ${etat.cxProjets === c.id ? donnerCle(c) : ""}
     ${c.jusqua ? `<div class="cx-rangee"><span class="attention petit">${t("At its limit until {0}", [h(dateLisible(new Date(c.jusqua * 1000).toISOString()))])}${c.raison ? ` (${h(c.raison)})` : ""}</span><button type="button" class="btn btn-petit" data-cx="liberer" data-id="${h(c.id)}">${t("Use it again now")}</button></div>` : ""}
     ${panneConnexion(c)}
     ${c.type === "ia" && etat.cxModeles === c.id ? editeurModeles(c) : ""}
     ${etat.cxCle === c.id ? editeurCle(c) : ""}
     ${test ? `<div class="cx-resultat petit ${test.ok ? "ok" : "echec"}" role="status">${texteTestIA(test)}</div>` : ""}
     <div class="cx-actions">
-      <button type="button" class="btn btn-petit" data-cx="monter" data-id="${h(c.id)}" ${i === 0 ? "disabled" : ""} title="${h(t("Move up"))}" aria-label="${h(t("Move up"))}">${ic("haut")}</button>
-      <button type="button" class="btn btn-petit" data-cx="descendre" data-id="${h(c.id)}" ${i === liste.length - 1 ? "disabled" : ""} title="${h(t("Move down"))}" aria-label="${h(t("Move down"))}">${ic("descendre")}</button>
       <span class="espace"></span>
       ${c.type === "ia" ? `<button type="button" class="btn btn-petit${etat.cxModeles === c.id ? " actif" : ""}" data-cx="modeles" data-id="${h(c.id)}" aria-expanded="${etat.cxModeles === c.id}" title="${h(t("This key's model for each level: the most capable, the main one and the fast one."))}">${t("Models")}</button>
       <button type="button" class="btn btn-petit" data-cx="tester" data-id="${h(c.id)}" title="${h(t("A tiny request to each of this key's models."))}">${t("Test")}</button>` : ""}
       <button type="button" class="btn btn-petit${etat.cxCle === c.id ? " actif" : ""}" data-cx="cle" data-id="${h(c.id)}" aria-expanded="${etat.cxCle === c.id}">${t("Change the key")}</button>
-      <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}">${t("Remove")}</button>
+      <button type="button" class="btn btn-petit btn-danger" data-cx="supprimer" data-id="${h(c.id)}" data-projets="${h((c.projets || []).join(", "))}">${t("Remove")}</button>
     </div>
     ${c.secret ? `<div class="bloc-commande cx-voir"><pre><code>${h(c.secret)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div>` : ""}</li>`;
   };
-  return `<div class="cx-info petit">${t("Claude Code stays the base: it is what talks to the AI and does the work (its tools, MCP servers, skills and sub-agents), whatever the AI. The connection in use decides which AI answers it and with which models: Claude, with a subscription or a Claude API key, or another AI service (DeepSeek, GPT, Gemini…) with its own models. The models chosen for the pilot and the projects are levels (opus, sonnet, haiku): each connection gives its own model for each, with its Models button.")}</div>
-  <p class="muet petit">${t("The first connection on is used, by every project that ticks none in Manage; a project that ticks its own uses them, even disabled here. With the quota limit “switch to the next connection”, the next one takes over at its limit, and the first comes back after its reset.")}</p>
+  return `<p class="muet petit">${t("Claude Code does the work with the key's AI: Claude, or another service with its own models. A key added here is used nowhere by itself: each project chooses its own, in Manage.")}</p>
   ${liste.some((c) => c.type === "subscription") ? `<div class="ligne m0"><span class="espace"></span><button type="button" class="btn btn-petit" data-cx="quotas" title="${h(t("A tiny Haiku session on each subscription gives its quota now."))}">${ic("actualiser")} ${t("Refresh the quotas")}</button></div>` : ""}
-  ${liste.length ? `<ol class="cx-liste">${liste.map(ligne).join("")}</ol>` : `<p class="muet petit">${t("No connection yet: Claude Code's own sign-in is used, if any.")}</p>`}
+  ${liste.length ? `<ul class="cx-liste">${liste.map(ligne).join("")}</ul>` : `<p class="muet petit">${t("No connection yet: Claude Code's own sign-in is used, if any.")}</p>`}
   ${formNouvelleConnexion(types, fiches || [])}`;
+}
+// a key just added: the projects that use it, none ticked in advance (added after their own keys)
+function donnerCle(c) {
+  const l = projetsVisibles(etat.vue || {}).map((p) => p.nom).filter((n) => !(c.projets || []).includes(n));
+  return `<fieldset class="cx-projets"><legend>${t("In which projects?")}</legend><p class="muet petit m0">${t("It is added after their own keys. You can change it in each project.")}</p>
+    <div class="ligne m0">${l.map((n) => `<label class="case m0"><input type="checkbox" name="cx-projet" value="${h(n)}"> <span>${h(n)}</span></label>`).join("")}</div>
+    <div class="ligne m0"><button type="button" class="btn btn-petit" data-cx="projets-tous">${t("All")}</button><button type="button" class="btn btn-petit btn-primaire" data-cx="projets-donner" data-id="${h(c.id)}">${t("Save")}</button><button type="button" class="btn btn-petit" data-cx="projets-fermer">${t("Not now")}</button></div></fieldset>`;
 }
 // Change the key: a panel across its card, the new token or key saved by Save or Enter; Cancel or Escape closes it
 function editeurCle(c) {
@@ -6635,100 +6685,43 @@ function quotaConnexion(c) {
 // an API key's own budget (a subscription's limits are its card's, below the list)
 function limiteConnexion(c) {
   if (c.type === "subscription") return "";
-  return `<input type="text" inputmode="decimal" class="cx-budget" data-cx-budget="${h(c.id)}" value="${c.budget || ""}" placeholder="${h(t("Budget of this key ($)"))}" aria-label="${h(t("Budget of this key ($)"))}">
+  return `<label class="petit" for="cxb-${h(c.id)}">${t("Budget of this key ($)")}</label><input type="text" inputmode="decimal" class="cx-budget" id="cxb-${h(c.id)}" data-cx-budget="${h(c.id)}" value="${c.budget || ""}">
     <span class="muet petit">${t("{0} $ spent", [(c.depense || 0).toFixed(2)])}</span>${c.depense ? `<button type="button" class="btn btn-petit" data-cx="zero" data-id="${h(c.id)}">${t("Count again from now")}</button>` : ""}`;
 }
-// Quota limits, one card per subscription on (connexions.go, limitesConnexions): for each window a percent and what the
-// pilot does at it, or no limit (the whole quota) and what it does when Claude refuses: an action, stored at 100 %, or
-// automatic, no rule (the next connection that has some left, else the wait for the reset: actionQuotaPlein).
-// Settings › AI: Settings' own; a project's settings (projet): its own over them.
-const FENETRES_LIMITES = ["five_hour", "seven_day", "modele"];
-const nomLimite = (f) => f === "modele" ? t("This week, each model") : nomFenetre(f);
-const ACTION_AUTO = () => t("automatic: next connection or wait");
-const texteRegle = (r) => `${r && r.seuil && r.seuil < 100 ? t("at {0} %", [r.seuil]) : t("No limit (the whole quota)")} → ${r && r.seuil ? (ACTIONS_QUOTA().find(([a]) => a === r.action) || [r.action, r.action])[1] : ACTION_AUTO()}`;
-// continu: the smart quota's Always go on, a percent alone (the next key at it)
-function cartesLimites(cartes, projet, continu) {
-  if (!(cartes || []).length) return `<p class="muet petit">${t("No subscription on: these limits are a subscription's (an API key has its budget).")}</p>`;
-  return cartes.map((c) => `<div class="carte-limites" data-cx-limites="${h(c.id)}"${projet ? ` data-projet="${h(projet)}"` : ""}${continu ? " data-continu" : ""}><h3>${h(c.nom || (c.id ? TYPES_CONNEXION().subscription : t("Your connection to Claude")))}</h3>
-    ${FENETRES_LIMITES.map((f) => ligneLimite(c, f, projet, continu)).join("")}</div>`).join("");
-}
-function ligneLimite(c, f, projet, continu) {
-  const r = (c.regles || {})[f], propre = projet ? (c.propre || {})[f] || "" : "";
-  const pourcents = SEUILS_QUOTA.filter((s) => s < 100).map((s) => [String(s), t("at {0} %", [s])]), sans = ["0", t("No limit (the whole quota)")];
-  let valeur = projet ? propre.split(":")[0] : r ? String(r.seuil) : "0";
-  let action = (projet ? propre.split(":")[1] : "") || (r && r.action) || "apres";
-  if (valeur === "100") valeur = "0"; // no limit with an action
-  else if (valeur === "0") action = ""; // no limit, automatic
-  const choix = projet ? [["", t("As in Settings")], sans, ...pourcents] : [sans, ...pourcents]; // short: a select is as wide as its longest choice
-  if (!choix.some(([v]) => v === valeur)) choix.push([valeur, t("at {0} %", [valeur])]);
-  const nom = nomLimite(f), actions = valeur === "0" ? [["", ACTION_AUTO()], ...ACTIONS_QUOTA()] : ACTIONS_QUOTA();
-  // Settings' value, next to "As in Settings" (out of the select: it made every one of them wide)
-  const suite = continu ? (valeur !== "0" ? `<span class="muet petit">→ ${h(t("switch to the next connection"))}</span>` : "")
-    : valeur ? `<span class="muet" aria-hidden="true">→</span><select data-limite-action aria-label="${h(nom)}">${actions.map(([v, l]) => `<option value="${v}" ${v === action ? "selected" : ""}>${h(l)}</option>`).join("")}</select>`
-    : projet ? `<span class="muet petit">${h(texteRegle((c.defaut || {})[f]))}</span>` : "";
-  return `<div class="limite" data-fenetre="${f}"><span class="nom-limite">${h(nom)}</span>
-    <select data-limite-seuil aria-label="${h(t("{0}: {1}", [nom, t("Auto stop")]))}">${choix.map(([v, l]) => `<option value="${h(v)}" ${v === valeur ? "selected" : ""}>${h(l)}</option>`).join("")}</select>
-    <span class="suite-limite">${suite}</span></div>`;
-}
-function blocLimites(cartes, q) {
-  const continu = q && q.actif && q.continu;
-  return `<h3 class="mt-2">${t("Quota limits")}</h3><p class="muet petit">${continu ? t("Always go on is on (Smart quota, below): at a key's percent the next key takes over until that window starts again. The same percents are on Overview's quota cards.") : t("Each subscription on has its own limits, for every project unless it chooses its own in Manage. At a percent of a window, the pilot stops, pauses or switches to the next connection. Without a limit it uses the whole quota, then does what you choose (automatic: the next connection that has some left, or the wait for the reset).")}</p>
-  ${cartesLimites(cartes, "", continu)}`;
-}
-// Settings › AI › Smart quota (quota_intelligent.go): the switch, the keys that play it, its options; each change saved
-// at once, the pilots take it at their next cycle
-function blocIntelligent(q, liste) {
+// Settings › AI › Quota follow-up (quota_intelligent.go): what is the same for every project; each change saved at once
+function blocSuiviQuota(q) {
   if (!q) return "";
-  const types = TYPES_CONNEXION(), cles = q.cles || {};
-  const inter = (cle, nom) => `<label class="interrupteur m0"><input type="checkbox" data-qi="${cle}" ${q[cle] ? "checked" : ""} aria-label="${h(nom)}"> <span>${q[cle] ? t("enabled") : t("disabled")}</span></label>`;
-  const choix = (cle, valeurs, nom, libelle) => `<select data-qi="${cle}" aria-label="${h(libelle)}">${valeurs.map((v) => `<option value="${v}" ${(q[cle] ?? "") === v ? "selected" : ""}>${h(nom(v))}</option>`).join("")}</select>`;
   const reglage = (nom, aide, champ) => `<div class="reglage"><div><div class="nom-reglage">${h(nom)}</div><div class="aide">${h(aide)}</div></div><div>${champ}</div></div>`;
-  liste = liste.filter((c) => c.type !== "ia"); // Claude's keys only: another AI has no weekly quota
-  return `<h3 class="mt-2">${t("Smart quota")}</h3>
-  <p class="muet petit">${t("Uses first the subscription whose weekly quota starts again the earliest, since what it has left would be lost, instead of the list's order (the list's order between equals). A project can choose otherwise in Manage.")}</p>
-  ${reglage(t("Smart quota"), t("For every project, unless it chooses otherwise in Manage."), inter("actif", t("Smart quota")))}
-  ${reglage(t("Always go on"), t("The pilot never stops for the quota: a key at its percent is left until that window starts again and the next one takes over; with every key at its percent, it waits for the first one back. You only choose each key's percent, on its quota card in Overview; the projects' own limits in Manage are then not used. A project can choose otherwise in Manage."), inter("continu", t("Always go on")))}
-  ${liste.length ? reglage(t("Keys concerned"), t("The ticked ones are used in the smart order; the others come after them, in the list's order."),
-    `<div class="qi-cles">${liste.map((c) => `<label class="interrupteur m0"><input type="checkbox" data-qi-cle="${h(c.id)}" ${cles[c.id] ? "checked" : ""}> <span>${h(nomConnexion(c))}${c.type !== "subscription" ? ` <span class="muet petit">${t("paid per use: left out unless ticked")}</span>` : ""}</span></label>`).join("")}</div>`) : ""}
-  ${reglage(t("Forecast when it is full"), t("On the quota cards: at the pace of the window so far, when it would be full."), inter("prevision", t("Forecast when it is full")))}
-  ${reglage(t("Lighter model when the quota is tight"), t("Off unless you choose a threshold. When every key concerned has less than this left, the cycles run with the lighter model below until there is more. A project can choose its own threshold in Manage."),
-    choix("leger", [0, 10, 15, 20, 25, 30], (v) => v ? t("under {0} % left", [v]) : t("off"), t("Lighter model when the quota is tight")))}
-  ${reglage(t("Lighter model"), t("The model of those cycles; never one heavier than the project's own."),
-    choix("leger_modele", ["", "sonnet", "haiku"], (v) => v === "sonnet" ? "Sonnet" : v === "haiku" ? "Haiku" : t("The project's fallback, else Sonnet"), t("Lighter model")))}
-  ${reglage(t("Quick check of the quota"), t("A tiny session on each key concerned whose quota is older than this, before a cycle. Only when a running project uses the smart quota: when none does, no check."),
-    choix("sonde_min", [15, 30, 60, 120, 0], (v) => !v ? t("off") : v < 60 ? t("every {0} min", [v]) : t("every {0} h", [v / 60]), t("Quick check of the quota")))}`;
+  const choix = (cle, valeurs, nom, libelle) => `<select data-qi="${cle}" aria-label="${h(libelle)}">${valeurs.map((v) => `<option value="${v}" ${(q[cle] ?? "") === v ? "selected" : ""}>${h(nom(v))}</option>`).join("")}</select>`;
+  return `<h3 class="mt-2">${t("Quota follow-up")}</h3>
+  ${reglage(t("Forecast when it is full"), t("On the quota cards: at the pace of the window so far, when it would be full."), `<label class="interrupteur m0"><input type="checkbox" data-qi="prevision" ${q.prevision ? "checked" : ""} aria-label="${h(t("Forecast when it is full"))}"> <span>${q.prevision ? t("enabled") : t("disabled")}</span></label>`)}
+  ${reglage(t("Quick check of the quota"), t("A tiny session on each subscription whose quota is older than this, before a cycle. Only for the projects that use the smart quota."),
+    choix("sonde_min", [15, 30, 60, 120, 0], (v) => !v ? t("off") : v < 60 ? t("every {0} min", [v]) : t("every {0} h", [v / 60]), t("Quick check of the quota")))}
+  ${reglage(t("Lighter model"), t("The one a project takes when its quota is tight, when it asks for it (Manage); never one heavier than its own."),
+    choix("leger_modele", ["", "sonnet", "haiku"], (v) => v === "sonnet" ? "Sonnet" : v === "haiku" ? "Haiku" : t("The project's fallback, else Sonnet"), t("Lighter model")))}`;
+}
+// the key Athanor uses for itself
+function blocHorsProjet(liste) {
+  if (liste.length < 2) return "";
+  return `<div class="reglage mt-2"><div><div class="nom-reglage">${t("Athanor's key outside the projects")}</div><div class="aide">${t("For Chat on Home and the small tasks, like Improve.")}</div></div>
+    <div><select data-cx-hors aria-label="${h(t("Athanor's key outside the projects"))}">${liste.map((c) => `<option value="${h(c.id)}"${c === liste.find((x) => x.actif) ? " selected" : ""}>${h(nomConnexion(c))}</option>`).join("")}</select></div></div>`;
 }
 async function changerIntelligent(i) {
-  const corps = i.dataset.qiCle ? { cle: i.dataset.qiCle, joue: i.checked } : { [i.dataset.qi]: i.type === "checkbox" ? i.checked : i.dataset.qi === "leger_modele" ? i.value : Number(i.value) };
   i.disabled = true;
-  const r = await action(api("quota/intelligent", "POST", corps));
+  const r = await action(api("quota/intelligent", "POST", { [i.dataset.qi]: i.type === "checkbox" ? i.checked : i.dataset.qi === "leger_modele" ? i.value : Number(i.value) }));
   i.disabled = false;
   if (r) rendrePage(); else if (i.type === "checkbox") i.checked = !i.checked;
-}
-async function changerLimite(i) {
-  const carte = i.closest("[data-cx-limites]"), ligne = i.closest("[data-fenetre]"), f = ligne.dataset.fenetre, id = carte.dataset.cxLimites;
-  const a = ligne.querySelector("[data-limite-action]"), auto = !a || !a.value;
-  let seuil = ligne.querySelector("[data-limite-seuil]").value;
-  if (seuil === "0" && !auto) seuil = "100"; // no limit with an action: at the quota full
-  const quoi = auto ? (carte.dataset.continu !== undefined ? "bascule" : "apres") : a.value;
-  i.disabled = true;
-  if (carte.dataset.projet) { // a project's own: "" back to Settings', "0" no limit (automatic), "N:action"
-    const corps = { cle: "quota_" + f + (id ? "@" + id : ""), valeur: seuil === "" ? "defaut" : seuil === "0" ? "0" : seuil + ":" + quoi };
-    const r = etat.rp.neuf ? brouillonReglage(corps) : await action(api("projets/" + encodeURIComponent(carte.dataset.projet) + "/reglages", "POST", corps));
-    if (r) etat.rp.limites = r.limites || etat.rp.limites;
-    const z = $("#rp-limites"); if (z) garderFocus(z, () => { z.innerHTML = limitesProjet(); });
-    return;
-  }
-  const r = await action(api("quota/arret", "POST", { fenetre: f, seuil: Number(seuil), action: quoi, connexion: id }));
-  i.disabled = false;
-  if (r) { await rafraichir(); rendrePage(); }
 }
 async function changerConnexion(corps, el) {
   if (etat.cxTests && (corps.modeles || corps.secret || corps.action === "supprimer")) delete etat.cxTests[corps.id];
   if (el) el.disabled = true;
   const r = await action(api("connexions", "POST", corps));
   if (el) el.disabled = false;
-  if (r) rendrePage(); else if (el && el.type === "checkbox") el.checked = !el.checked;
+  if (!r) return;
+  if (corps.action === "ajouter" && projetsVisibles(etat.vue || {}).length) etat.cxProjets = r.id; // in which projects?
+  const vides = r.sans_cle || [], autres = (r.touches || []).filter((n) => !vides.includes(n)); // one toast at a time: all in one
+  if (vides.length + autres.length) toast([vides.length && t("{0} has no key left: it waits for you to choose one.", [vides.join(", ")]), autres.length && t("{0} no longer has this key: it goes on with its other keys.", [autres.join(", ")])].filter(Boolean).join(" "), vides.length ? "erreur" : "ok", 12000);
+  rendrePage();
 }
 $("#page").addEventListener("change", (ev) => {
   if (ev.target.id === "cx-nouveau-fiche") majFormIA();
@@ -6761,6 +6754,12 @@ $("#page").addEventListener("click", async (ev) => {
       fiche = r.fiche;
     }
     return changerConnexion({ action: a, nom, type, secret, fiche, ...(type === "ia" ? { modeles: servicePerso().modeles, contextes } : {}) }, b);
+  }
+  if (a === "projets-tous") return b.closest("fieldset").querySelectorAll("input").forEach((x) => { x.checked = true; });
+  if (a === "projets-fermer" || a === "projets-donner") {
+    const projets = a === "projets-donner" ? [...b.closest("fieldset").querySelectorAll("input:checked")].map((x) => x.value) : [];
+    etat.cxProjets = "";
+    return projets.length ? changerConnexion({ action: "projets", id: b.dataset.id, projets }, b) : rendrePage();
   }
   if (a === "modeles" || a === "modeles-fermer") { // a key's models (connexions.go, its modeles)
     etat.cxModeles = a === "modeles" && etat.cxModeles !== b.dataset.id ? b.dataset.id : null;
@@ -6824,7 +6823,7 @@ $("#page").addEventListener("click", async (ev) => {
     if (r) rendrePage();
     return;
   }
-  if (a === "supprimer" && !await confirmer(t("Remove this connection? Its token or key is deleted from Athanor."), { ok: t("Remove"), danger: true })) return;
+  if (a === "supprimer" && !await confirmer([t("Remove this connection? Its token or key is deleted from Athanor."), b.dataset.projets && t("Used by: {0}", [b.dataset.projets])].filter(Boolean).join(" "), { ok: t("Remove"), danger: true })) return;
   changerConnexion({ action: a, id: b.dataset.id }, b);
 });
 
@@ -6832,7 +6831,7 @@ $("#page").addEventListener("click", async (ev) => {
 function majModelesReels() {
   const g = {}, ias = new Map();
   document.querySelectorAll("[data-cle]").forEach((i) => { if (CLES_MODELES_PROJET.includes(i.dataset.cle)) g[i.dataset.cle] = i.value.trim(); });
-  for (const c of etat.connexionsIA || []) if (c.actif && !ias.has(iaDe(c))) ias.set(iaDe(c), c);
+  for (const c of etat.connexionsIA || []) if (!ias.has(iaDe(c))) ias.set(iaDe(c), c);
   const m = { modeles_globaux: g, modeles_proposes: etat.modelesIA };
   document.querySelectorAll("[data-modeles-reels]").forEach((z) => {
     const cle = z.dataset.modelesReels, v = g[cle] || "";
@@ -6867,11 +6866,11 @@ function champReglage(l, modeles) {
 const CATEGORIES_REGLAGES = [
   { id: "general", nom: "General", cartes: [["apparence", "Appearance"], ["demarrage", "Startup"], ["version", "Version"], ["raccourci", "Shortcut"]],
     colonnes: [["apparence"], ["demarrage", "version", "raccourci"]], ids: ["bloc-version", "bloc-raccourci"] },
-  { id: "claude", nom: "AI", intro: "The models chosen here are levels (opus the most capable, sonnet the main one, haiku the fast one), the default of every project whatever the AI: each connection gives its own model for each level (AI connections › Models). A project can have its own in Manage › This project's settings.",
+  { id: "claude", nom: "AI", intro: "The models chosen here are levels (opus the most capable, sonnet the main one, haiku the fast one), the default of every project whatever the AI: each connection gives its own model for each level (AI connections › Models). A project can have its own in Manage.",
     cartes: [["connexion", "AI connections"], ["modeles", "Models"]], colonnes: [["connexion", "modeles"]], ids: [] },
-  { id: "pilotes", nom: "Pilots", intro: "How every pilot works, whatever its AI. A project can have its own values in Manage › This project's settings.",
+  { id: "pilotes", nom: "Pilots", intro: "How every pilot works, whatever its AI. A project can have its own values in Manage.",
     cartes: [["marche", "How the pilot works"], ["avance", "Advanced"]], colonnes: [["marche", "avance"]], ids: [] },
-  { id: "securite", nom: "Security", intro: "The permission mode chosen here is the default of every project: a project can have its own in Manage › This project's settings.",
+  { id: "securite", nom: "Security", intro: "The permission mode chosen here is the default of every project: a project can have its own in Manage.",
     cartes: [["verrou", "Lock"], ["permissions", "Permissions"]], colonnes: [["verrou"], ["permissions"]], ids: ["bloc-verrou", "bloc-permissions"] },
   { id: "ordinateur", nom: "This computer", cartes: [["mode", "Execution mode"], ["bureau", "“Claude” desktop"], ["veille", "Sleep"], ["dossier", "Athanor's folder"]],
     colonnes: [["mode", "dossier"], ["bureau", "veille"]], ids: ["bloc-mode"] },
@@ -6931,7 +6930,7 @@ async function cartesClaude() {
   }
   // the token, the key and their choice are the list's (Connections, below): .env gets its first one on
   const lignes = env.filter((l) => !["CLAUDE_AUTH", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "COMMIT_MILESTONE"].includes(l.cle)); // COMMIT_MILESTONE: Integrations › GitHub
-  const mode = connexions.some((c) => c.type === "api" && c.actif) ? "api" : "subscription"; // the API budget, shown with an API key on
+  const mode = connexions.some((c) => c.type === "api") ? "api" : "subscription"; // the API budget, shown with an API key
   const ligne = (l) => {
     const nom = (REGLAGES[l.cle] || [])[1];
     const m = MODE_CONNEXION[l.cle];
@@ -6942,7 +6941,7 @@ async function cartesClaude() {
   const avertAPI = `<div class="avert-connexion petit" data-connexion="api" ${mode !== "api" ? "hidden" : ""}><b>${t("With an API key")}</b> ${t("the plugins and connectors of your claude.ai account (Gmail, Drive… added in the Claude app) do not work. The Skills, the MCP servers and every extension of Athanor work the same. Each run of Claude is billed to the API account: Overview shows the spend, and the pilot waits once the budget is spent.")}</div>`;
   const actif = etat.vue && etat.vue.actif;
   const avance = groupe("avance");
-  const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions, etat.fichesIA) + blocLimites(cx.limites, cx.intelligent) + blocIntelligent(cx.intelligent, connexions) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
+  const bloc = (g, titre) => { const l = groupe(g); return l.length || g === "connexion" ? `<div class="bloc"><h2>${t(titre)}</h2>${g === "connexion" ? rendreConnexions(connexions, etat.fichesIA, cx.limites) + blocHorsProjet(connexions) + blocSuiviQuota(cx.intelligent) : ""}${l.map(ligne).join("")}${g === "connexion" ? avertAPI : ""}</div>` : ""; };
   const boutons = `<button class="btn btn-primaire" data-rg-env="enregistrer">${t("Save")}</button>
       ${actif ? `<button class="btn" data-rg-env="redemarrer" title="${h(t("Saves, lets the current milestone finish, then restarts the pilot with the new settings."))}">${t("Save and restart after cycle")}</button>` : ""}`;
   const veille = groupe("veille");
@@ -8954,6 +8953,8 @@ const MISSION_VIDE = () => ({ texte: "", plan: "", projet: "", dossier: "", sans
 const GROUPE_VIDE = () => ({ nom: "", dossier: "", projets: [PROJET_VIDE(), PROJET_VIDE()], chefs: 2, autonome: false, modes: null, reglages: {}, sans_pousse: false, atelier: false, versions: "", onglet: "" });
 const PROJET_VIDE = (github = "", depot = "") => ({ nom: "", voulu: "", github, depot, sans_pousse: false, atelier: false, versions: "", modes: null, reglages: {} });
 // the working mode the form shows: Settings' defaults under what is chosen
+// a new project whose settings r tick no key, when there are several to choose from
+const sansCleNm = (r) => { const v = (r || {}).connexions; return ((etat.rp || {}).connexions || []).length > 1 && (!v || v === "none"); };
 const modeNm = () => ({ cadrage_global: 25, duree_max_global: 0, duree_max: -1, ...etat.modeDefaut, parallele_max: 3, ...cibleReglagesNm().modes });
 const cibleReglagesNm = () => { const f = nm.f, g = f.groupe; return !f.multi ? f : g.onglet === "" ? g : g.projets[g.onglet] || g; };
 function nouvelleMission(pre) {
@@ -9149,6 +9150,7 @@ document.addEventListener("submit", async (ev) => {
   const f = lireFormMission(), err = $("#nm-erreur"), b = $("#nm-lancer");
   if (f.multi) return lancerGroupeUI(f, err, ev.submitter || b, !!ev.submitter && ev.submitter.dataset.nmGarder !== undefined);
   if (f.sans_projet && !f.gestion) { err.textContent = t("Tick what the mission uses."); err.hidden = false; return; }
+  if ($("#nm-mode") && sansCleNm(f.reglages)) { err.textContent = t("Tick at least one key: the project cannot start without one."); err.hidden = false; voirCarte($("#gerer-cles")); return; }
   if (!f.sans_projet && !f.projet.trim() && !f.id) { f.projet = nomMissionPropose(f.texte); $("#nm-nom").value = f.projet; }
   const sansRole = f.gestion && !f.sans_projet && f.autres.find((id) => !(f.roles[id] || "").trim());
   if (sansRole) { err.textContent = t("Say what each server with another role does."); err.hidden = false; $("#nm-fait-" + CSS.escape(sansRole))?.focus(); return; }
@@ -9240,7 +9242,8 @@ async function lancerGroupeUI(f, err, b, garder) { // garder: written, its cut n
   if (!f.texte.trim()) return dire(t("Write what it must do."), "#nm-texte");
   const projets = f.id && !coupeOuverte(g) ? [] : g.projets.filter((p) => p.nom.trim() || p.voulu.trim()), sansNom = projets.findIndex((p) => !p.nom.trim());
   if (sansNom >= 0) return dire(t("Give each project a name."), "#nm-gp-nom-" + g.projets.indexOf(projets[sansNom]));
-  const { onglet, ...groupe } = g;
+  const { onglet, ...groupe } = g, dejaLa = projetsVisibles(etat.vue || {}).map((p) => p.nom.toLowerCase()), crees = projets.filter((p) => !dejaLa.includes(p.nom.trim().toLowerCase()));
+  if ((!f.id || coupeOuverte(g)) && ((crees.length ? crees.some((p) => !p.modes) : !projets.length) && sansCleNm(g.reglages) || crees.some((p) => p.modes && sansCleNm(p.reglages)))) return dire(t("Tick at least one key: the project cannot start without one."), "#gerer-cles input");
   b.disabled = true; err.hidden = true;
   const corps = { texte: f.texte, groupe: { nom: groupe.nom, dossier: groupe.dossier, chefs: groupe.chefs, autonome: groupe.autonome, modes: groupe.modes, reglages: groupe.reglages, sans_pousse: !!groupe.sans_pousse, atelier: !!groupe.atelier, versions: groupe.versions || "", arret: garder ? "pause" : "", projets: projets.map(ligneGroupe) } };
   const r = await api(f.id ? "missions/" + encodeURIComponent(f.id) : "missions", "POST", { ...corps, ...(f.index !== undefined ? { index: f.index } : {}) }).catch((e) => { const d = e.data || {}; dire(d.args ? t(d.erreur_key, d.args.map((x) => t(x))) : e.message, "#nm-lancer"); return null; });
@@ -11734,17 +11737,12 @@ $("#page").addEventListener("change", (ev) => {
   const i = ev.target;
   if (i.id === "chat-modif") { chat.modif = i.checked; const m = $("#chat-mode"); if (m) m.innerHTML = modeChat(); montrerCapacites("ct"); }
   if (i.id === "chat-internet") { chat.internet = i.checked; try { localStorage.setItem("chatInternet", i.checked ? "1" : "0"); } catch (e) { /* this device only */ } const m = $("#chat-mode"); if (m) m.innerHTML = modeChat(); montrerCapacites("ct"); }
-  if (i.dataset.quotaSeuil || i.dataset.quotaAction) {
-    const cle = i.dataset.quotaSeuil || i.dataset.quotaAction, bloc = i.closest(".quota-arret");
-    const seuil = Number((bloc.querySelector("[data-quota-seuil]") || {}).value || 0);
-    const choix = bloc.querySelector("[data-quota-action]");
-    const quoi = choix ? choix.value : (etat.vue || {}).quota_continu ? "bascule" : ((etat.vue && etat.vue.quota_arret || {})[cle] || {}).action || "apres";
-    action_quota(cle, seuil, quoi, bloc.dataset.quotaCx);
-  }
-  if (i.dataset.cxActif) changerConnexion({ action: "modifier", id: i.dataset.cxActif, actif: i.checked }, i);
+  if (i.dataset.quotaSeuil) action_quota(i.dataset.quotaSeuil, i.value, i.dataset.quotaCx);
+  if (i.dataset.cxHors !== undefined) changerConnexion({ action: "hors_projet", id: i.value }, i);
   if (i.dataset.cxNom) changerConnexion({ action: "modifier", id: i.dataset.cxNom, nom: i.value });
-  if (i.matches("[data-limite-seuil], [data-limite-action]")) return changerLimite(i);
-  if (i.dataset.qi || i.dataset.qiCle) return changerIntelligent(i);
+  if (i.dataset.limite) return changerLimite(i);
+  if (i.dataset.qi) return changerIntelligent(i);
+  if ([i.dataset.rpCle, i.dataset.rpMalin, i.dataset.rpLeger, i.dataset.rpModele].some((x) => x !== undefined)) return changerRp(i);
   if (i.dataset.cxBudget) {
     const v = i.value.trim() === "" ? 0 : Number(i.value.replace(",", ".").replace(/[$\s]/g, ""));
     if (v >= 0) changerConnexion({ action: "modifier", id: i.dataset.cxBudget, budget: v }, i);
@@ -11757,7 +11755,7 @@ $("#page").addEventListener("change", (ev) => {
   if (i.type === "checkbox" && i.dataset.cle) i.nextElementSibling.textContent = i.checked ? t("enabled") : t("disabled");
   if (etat.page === "reglages" && i.hasAttribute("data-option")) enregistrerOptions();
   if (etat.page === "reglages" && /^perm-(assistant|missions)$/.test(i.id)) changerPermissionsUsage(i);
-  if (i.closest("#rp-liste, #rp-perm-zone")) changerReglageProjet(i);
+  if (i.closest("#rp-perm-zone")) changerReglageProjet(i);
   if (i.id === "op-verrou-auto") verrouAuto(i);
   if (i.id === "op-page-demarrage") try { localStorage.setItem("athanor.pageDemarrage", i.value); } catch (e) { /* this device only */ }
   if (i.id === "op-sans-rappels") rappelsNatif(i.checked).then((ok) => { if (!ok) i.checked = !i.checked; });
@@ -11861,7 +11859,7 @@ async function exigerNouveauMdp(ancien) {
 }
 function afficherVerrou() {
   const v = $("#verrou"); v.hidden = !etat.verrouille; v.classList.remove("ouvre");
-  if (etat.verrouille) { const e = (etat.vue && etat.vue.etat) || {}; $("#verrou-etat").classList.toggle("travail", !!(etat.vue && (etat.vue.actif || etat.vue.tache_active))); $("#verrou-etat").textContent = etat.vue && etat.vue.actif ? t("Claude keeps working{0}.", [e.cycle ? " (" + t("cycle {0}", [e.cycle]) + ")" : ""]) : etat.vue && etat.vue.tache_active ? t("A server task keeps working.") : t("The pilot is stopped."); setTimeout(() => $("#verrou-mdp").focus(), 50); }
+  if (etat.verrouille) { const e = (etat.vue && etat.vue.etat) || {}; $("#verrou-etat").classList.toggle("travail", !!(etat.vue && (etat.vue.actif || etat.vue.tache_active))); $("#verrou-etat").textContent = etat.vue && etat.vue.actif ? t("The project lead keeps working{0}.", [e.cycle ? " (" + t("cycle {0}", [e.cycle]) + ")" : ""]) : etat.vue && etat.vue.tache_active ? t("A server task keeps working.") : t("The pilot is stopped."); setTimeout(() => $("#verrou-mdp").focus(), 50); }
 }
 // phone: the on-screen keyboard never hides the password field (without visualViewport the lock screen simply scrolls)
 if (window.visualViewport) visualViewport.addEventListener("resize", () => {

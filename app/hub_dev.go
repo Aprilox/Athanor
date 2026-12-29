@@ -123,6 +123,8 @@ func attenteDev(pv ProjetVue) *AttenteElement {
 		return &AttenteElement{Raison: "Connection problem", Page: "#suivi"}
 	case "budget":
 		return &AttenteElement{Raison: "API budget or credit used up, Claude is waiting", Page: "#suivi"}
+	case "sans_cle":
+		return &AttenteElement{Raison: "This project has no key left: choose one", Page: "#projet@gerer-cles"}
 	case "imprevu": // a new stop is a new alert (its last line)
 		return &AttenteElement{Raison: "The pilot stopped unexpectedly: Start picks it up where it stopped.", Page: "#suivi", Cle: "imprevu:" + pv.DerniereLigne}
 	}
@@ -202,6 +204,9 @@ func besoinProjet(pv ProjetVue) string {
 	}
 	if pv.Actif && (pv.Phase == "attente_vous" || pv.Phase == "connexion" || pv.Phase == "budget") {
 		return pv.Phase
+	}
+	if pv.sansCle && pv.Phase != "termine" {
+		return "sans_cle"
 	}
 	if pv.Imprevu {
 		return "imprevu"

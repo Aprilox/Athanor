@@ -390,10 +390,8 @@ func (p *pilote) statut(etat string) {
 	if out, err := gitSortie(p.projet, "log", "-1", "--pretty=%h %s"); err == nil {
 		commit = couperCaracteres(strings.TrimSpace(out), 160)
 	}
-	modele := p.modeleCycle
-	if modele == "" {
-		modele = p.model
-	}
+	cx := p.connexionActuelle()
+	modele := cx.modeleReel(p.kit, p.modeleChef(cx))
 	var o objetJSON
 	o.mettre("maj", now.Format("2006-01-02T15:04:05"))
 	o.mettre("pid", os.Getpid())
@@ -401,6 +399,9 @@ func (p *pilote) statut(etat string) {
 	o.mettre("etat", etat)
 	o.mettre("cycle", p.cycle)
 	o.mettre("template", modele)
+	if cx.ia() {
+		o.mettre("ia", cx.nomService())
+	}
 	o.mettre("journal", p.fichierLog)
 	o.mettre("jalon_en_cours", jalon)
 	o.mettre("dernier_commit", commit)
@@ -603,6 +604,10 @@ func (p *pilote) enregistrerStats(f, etat, etiquette, depot string, c connexionC
 	}
 	commit = strings.TrimSpace(commit)
 	modele := p.modeleCycle
+	if !strings.HasPrefix(depot, "ref:") { // (a worker's: its own already)
+		modele = p.modeleChef(c)
+	}
+	modele = c.modeleReel(p.kit, modele)
 	if modele == "" {
 		modele = "defaut"
 	}

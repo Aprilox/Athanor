@@ -82,7 +82,19 @@ func TestModelesIA(t *testing.T) {
 			t.Errorf("%s on %s: %q, want %q", x.m, x.c.Mode, g, x.veut)
 		}
 	}
-	a := agentsPourConnexion(kit, ia, `{"scout":{"description":"d","prompt":"p","model":"claude-haiku-5-5"}}`)
+	// what the page shows: the service's model that works, never Claude's name of the setting
+	for _, x := range []struct {
+		c       connexionClaude
+		m, veut string
+	}{
+		{ia, "claude-opus-5-6", "gros"}, {ia, "", "moyen"}, {ia, "default", "moyen"}, {ia, "autre", "autre"}, {ia, "tape-a-la-main", "tape-a-la-main"},
+		{claude, "claude-opus-5-6", "claude-opus-5-6"}, {claude, "", ""},
+	} {
+		if g := x.c.modeleReel(kit, x.m); g != x.veut {
+			t.Errorf("%q shown on %s: %q, want %q", x.m, x.c.Mode, g, x.veut)
+		}
+	}
+	a := agentsPourConnexion(kit, ia, `{"scout":{"description":"d","prompt":"p","model":"claude-haiku-5-5"}}`, "")
 	if !strings.Contains(a, `"model":"haiku"`) {
 		t.Errorf("agents: %s", a)
 	}
@@ -554,3 +566,21 @@ func TestSessionOpenCode(t *testing.T) {
 type transportTest func(*http.Request) (*http.Response, error)
 
 func (f transportTest) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The pilot's state names the AI that works: the page says "Claude" only when it is Claude (DeepSeek shown as claude-opus).
+func TestStatutNommeIA(t *testing.T) {
+	d := t.TempDir()
+	p := &pilote{kit: d, projet: d, etat: d, prive: d, modeleCycle: "claude-opus-5-6"}
+	lire := func() (e Etat) {
+		p.statut("Claude is working (cycle 1)")
+		lireJSONFichier(filepath.Join(d, "STATE.json"), &e)
+		return e
+	}
+	if e := lire(); e.IA != "" || e.Modele != "claude-opus-5-6" {
+		t.Errorf("Claude: %q, %q", e.IA, e.Modele)
+	}
+	p.connexion = connexionClaude{Mode: modeConnexionIA, Cle: "k", IA: ficheTest("anthropic", "https://ia.example")}
+	if e := lire(); e.IA != p.connexion.nomService() || e.Modele != "gros" {
+		t.Errorf("AI service: %q, %q", e.IA, e.Modele)
+	}
+}

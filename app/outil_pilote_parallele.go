@@ -140,6 +140,7 @@ func copierSansLiens(src, dst string) {
 // lancerOuvrier: parallele_lancer_ouvrier: the worker's worktree, its workshop, settings, MCP servers and
 // instructions, then its Claude session on the connection cx (its stream straight into its log).
 func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string, cx connexionClaude) (*ouvrier, bool) {
+	modele = cx.duRole("WORKER_MODEL", modele)
 	trav := filepath.Join(p.etat, "work", ident)
 	if gitP(p.projet, nil, "worktree", "remove", "--force", trav).Run() != nil {
 		_ = os.RemoveAll(trav)
@@ -253,7 +254,7 @@ func (p *pilote) lancerOuvrier(ident, ligne, journal, modele string, cx connexio
 	a = append(a, "--append-system-prompt", strings.TrimRight(lireTexteBrut(fConsignes), "\r\n"))
 	// an AI service: the models given for it, a web search of its own (ia_connexion.go)
 	if agents != "" {
-		a = append(a, "--agents", agentsPourConnexion(p.kit, cx, agents))
+		a = append(a, "--agents", agentsPourConnexion(p.kit, cx, agents, p.subagentModel))
 	}
 	if fichierRegulierPilote(fMCP) {
 		a = append(a, "--mcp-config", fMCP)
@@ -400,8 +401,8 @@ func (p *pilote) terminerOuvrier(o *ouvrier, prefixe, modeleOuvrier string) stri
 		}
 	}
 	ancien := p.modeleCycle
-	if modeleOuvrier != "" {
-		p.modeleCycle = modeleOuvrier
+	if m := o.cx.duRole("WORKER_MODEL", modeleOuvrier); m != "" {
+		p.modeleCycle = m
 	}
 	p.enregistrerStats(journal, etat, fmt.Sprintf("%d·%s", p.cycle, ident), "ref:auto/"+ident, o.cx)
 	p.modeleCycle = ancien
@@ -458,7 +459,7 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	}
 	chef := p.connexionActuelle()
 	cxOuvriers := p.connexionOuvriers() // their own AI, when the project gives them one (ia_roles.go)
-	cxOuvriers.Chef = modeleOuvrier
+	cxOuvriers.Chef = cxOuvriers.duRole("WORKER_MODEL", modeleOuvrier)
 	quotaVu := false
 	var quotaChef []string // the workers the lead's own quota stopped
 	pannes := map[string]int{}
@@ -762,7 +763,7 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 			ailleurs := o.cx.ID != chef.ID
 			if ailleurs && issue == "echoue" && p.panneOuvrier(ident, o.cx, journal) {
 				cxOuvriers = p.connexionOuvriers()
-				cxOuvriers.Chef = modeleOuvrier
+				cxOuvriers.Chef = cxOuvriers.duRole("WORKER_MODEL", modeleOuvrier)
 				if pannes[ident]++; pannes[ident] <= 3 {
 					traites = slices.DeleteFunc(traites, func(x string) bool { return x == ident })
 					p.log(fmt.Sprintf("The workers go on with the %s.", cxOuvriers.nom()))
@@ -814,10 +815,11 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	}
 	// every worker merged cleanly: the verification only runs the checks and ticks the plan, execution
 	// work for the workers' model; a conflict or a failure needs the lead's judgement, on its own model
-	verif := template
-	if len(aFusionner) == 0 && len(echoues) == 0 && modeleOuvrier != "" && modeleOuvrier != template {
-		verif = modeleOuvrier
-		p.log(fmt.Sprintf("Workers finished: merged %s, all cleanly. The verification runs with %s.", joindre(fusionnes), verif))
+	cxVerif := p.connexionActuelle()
+	verif := p.modeleChef(cxVerif)
+	if m := cxVerif.duRole("WORKER_MODEL", modeleOuvrier); len(aFusionner) == 0 && len(echoues) == 0 && m != "" && m != verif {
+		verif = m
+		p.log(fmt.Sprintf("Workers finished: merged %s, all cleanly. The verification runs with %s.", joindre(fusionnes), cxVerif.modeleReel(p.kit, verif)))
 	} else {
 		ou := func(l []string) string {
 			if len(l) == 0 {
@@ -853,7 +855,7 @@ func (p *pilote) cycleParallele(prefixe, template string) int {
 	args = append(args, "--append-system-prompt", consignes)
 	cx := p.connexionActuelle()
 	if p.agentsParJSON {
-		args = append(args, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON))
+		args = append(args, "--agents", agentsPourConnexion(p.kit, cx, p.agentsJSON, p.subagentModel))
 	}
 	fMCPVerif := mcpSansHub(filepath.Join(p.prive, "mcp.json"))
 	if fMCPVerif != "" && fichierRegulierPilote(fMCPVerif) {

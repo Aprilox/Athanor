@@ -162,8 +162,8 @@ type ChoixConnexion struct {
 	Reprise   int64
 }
 
-// connexionsPermises: the connections a project uses: the ones it ticked in Manage, in its own order, even one off in
-// Settings (off there is "not for every project"); none ticked (nil, or only ids gone): the ones on, in Settings' order.
+// connexionsPermises: the connections a project uses: the ones it ticked, in its own order, none when they are all gone
+// (never one it did not choose, cles_projet.go); permises nil, outside the projects: the ones on, in Settings' order.
 func connexionsPermises(l []ConnexionClaude, permises []string) []ConnexionClaude {
 	var out []ConnexionClaude
 	for _, id := range permises {
@@ -171,7 +171,7 @@ func connexionsPermises(l []ConnexionClaude, permises []string) []ConnexionClaud
 			out = append(out, l[i])
 		}
 	}
-	if len(out) > 0 {
+	if permises != nil {
 		return out
 	}
 	for _, c := range l {
@@ -201,7 +201,7 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 			l = append(l, tous[i])
 		}
 	}
-	if len(l) == 0 { // every connection switched off: none, as asked
+	if len(l) == 0 { // no key chosen: none, as asked
 		base.Jeton, base.Cle = "", ""
 		return ChoixConnexion{Connexion: base}
 	}
@@ -214,7 +214,7 @@ func choisirConnexion(lignes []LigneEnv, kit string, origine map[string]string, 
 		x.ID, x.Nom, x.Mode, x.Jeton, x.Cle = c.ID, c.Nom, c.Type, "", ""
 		x.SeuilPropre, x.BudgetPropre, x.DepuisPropre = c.Seuil, c.Budget, c.BudgetDepuis
 		if c.Type == modeConnexionIA {
-			x.Cle, x.Fiche, x.IA = c.Secret, c.Fiche, ficheConnexion(kit, c)
+			x.Cle, x.Fiche, x.IA, x.Roles = c.Secret, c.Fiche, ficheConnexion(kit, c), modelesRoles(dossier, c.Fiche)
 		} else if c.Type == modeConnexionAPI {
 			x.Cle = c.Secret
 		} else {
@@ -252,22 +252,6 @@ func basculeDesRegles(r map[string]regleSeuil) bool {
 		}
 	}
 	return false
-}
-
-// connexionsDuProjet: the connections the project of this folder may use (its own setting), nil for all of them.
-func connexionsDuProjet(dossier string) []string {
-	if dossier == "" {
-		return nil // Settings'
-	}
-	cf := lireConfig()
-	nom := nomProjetDossier(cf, dossier)
-	if nom == "" {
-		return nil
-	}
-	if v := reglagePropre(cf, nom, "connexions"); v != "" {
-		return strings.Split(v, ",")
-	}
-	return nil
 }
 
 // marqueApplique: a connection's mark at its limit stops a run on it under these limits: Claude's refusal or a spent
@@ -430,7 +414,7 @@ func derniereFois(cycles map[string]string, id string) int64 {
 // Settings' choice, which may be one the project left out).
 func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) []QuotaConnexion {
 	kit := s.kitCourant().Racine
-	permises := connexionsPermises(connexionsEffectives(kit, nil), connexionsDuProjet(dossier))
+	permises := connexionsPermises(connexionsEffectives(kit, nil), clesProjet(dossier))
 	cycles := map[string]string{}
 	if dossier != "" {
 		lireJSONFichier(fichierConnexionsCycles(Projet{Dossier: dossier}.LogsDir()), &cycles)
@@ -442,7 +426,7 @@ func (s *Serveur) quotasConnexions(projets []Projet, dossier, enService string) 
 		}
 		q := QuotaConnexion{ID: c.ID, Nom: c.Nom, Utilisee: c.ID == enService, Jusqua: c.Jusqua}
 		if c.Type == modeConnexionAbonnement {
-			q.Regles = versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), "", c.ID, c.Seuil))
+			q.Regles = versRegles(reglesConnexion(fichierReglesQuota(s.kitCourant()), dossier, c.ID, c.Seuil))
 		} else {
 			q.Type, q.Depense, q.Budget, q.Dernier = c.Type, c.Depense, c.Budget, derniereFois(cycles, c.ID)
 		}
@@ -519,6 +503,7 @@ type ConnexionVue struct {
 	Modeles   map[string]string `json:"modeles,omitempty"`   // its own models, over its service's (Service.Modeles)
 	Contextes map[string]int    `json:"contextes,omitempty"` // its models' own context, over its service's (Service.Contextes)
 	SansCle   bool              `json:"sans_cle,omitempty"`  // a server of yours, added with no key
+	Projets   []string          `json:"projets,omitempty"`   // the projects that use it
 	Prix      *float64          `json:"prix,omitempty"`      // an AI service: dollars per million tokens of its main model (prixMoyen)
 }
 
@@ -532,7 +517,7 @@ func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 	projets := append([]Projet{}, s.config.Projets...)
 	s.mu.Unlock()
 	quotas, pannes := quotasParConnexion(kit, projets), lirePannes(kit)
-	l := []ConnexionVue{}
+	l, reglages := []ConnexionVue{}, lireReglagesProjets()
 	for _, c := range connexionsEffectivesLignes(lignes, kit, nil) {
 		v := ConnexionVue{ID: c.ID, Nom: c.Nom, Type: c.Type, Actif: c.Actif,
 			Fichier:  len(sauvee) > 0 && !slices.ContainsFunc(sauvee, func(x ConnexionClaude) bool { return x.ID == c.ID }),
@@ -543,6 +528,11 @@ func (s *Serveur) vueConnexions(montrer bool) []ConnexionVue {
 			v.Apercu = "…" + string([]rune(c.Secret)[n-4:])
 		}
 		v.Seuil, v.Budget = c.Seuil, c.Budget
+		for _, p := range projets {
+			if ids := reglages[p.Nom]["connexions"]; !p.Archive && (ids == "" && c.Actif || slices.Contains(strings.Split(ids, ","), c.ID)) {
+				v.Projets = append(v.Projets, p.Nom)
+			}
+		}
 		if c.Type == modeConnexionIA {
 			v.Depense = depenseConnexion(kit, c.ID, c.BudgetDepuis)
 			v.Prix = ficheConnexion(kit, c).prixMoyen()
@@ -605,7 +595,11 @@ func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
 	if len(lireListeConnexions(k.Racine)) == 0 {
 		cartes = append(cartes, LimitesConnexionVue{})
 	} else {
-		for _, c := range connexionsPermises(effectives, connexionsDuProjet(dossier)) { // as choisirConnexion
+		l := effectives // Settings: every key's
+		if dossier != "" {
+			l = connexionsPermises(effectives, clesProjet(dossier))
+		}
+		for _, c := range l {
 			if c.Type == modeConnexionAbonnement {
 				cartes = append(cartes, LimitesConnexionVue{ID: c.ID, Nom: c.Nom, Defaut: map[string]RegleQuota{}, Propre: map[string]string{}})
 			}
@@ -638,7 +632,8 @@ func (s *Serveur) limitesConnexions(projet string) []LimitesConnexionVue {
 }
 
 // apiConnexionsModifier: POST /api/connexions {action: ajouter (nom, type, secret) | modifier (id, nom?, actif?, secret?) |
-// supprimer | monter | descendre | liberer (id)}. The first write takes .env's connection (and its unused token or
+// supprimer | monter | descendre | liberer | hors_projet (id: the key Athanor uses outside the projects) | projets (id,
+// projets: given to them, after their own)}. The first write takes .env's connection (and its unused token or
 // key, switched off) into the list: nothing is lost. Then the first one on is copied into .env.
 func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) {
 	var c struct {
@@ -655,6 +650,7 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		Modeles *map[string]string `json:"modeles"`
 		// ia: the most context of each level's model, in tokens; 0 or the fiche's own is the fiche's
 		Contextes *map[string]int `json:"contextes"`
+		Projets   []string        `json:"projets"`
 	}
 	if lireCorps(r, &c) != nil {
 		s.erreur(w, http.StatusBadRequest, "Invalid request")
@@ -679,6 +675,11 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		s.erreur(w, http.StatusNotFound, "Unknown connection")
 		return
 	}
+	if err := figerCles(l); err != nil { // the projects that never chose keep the keys they run on
+		s.erreur(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var touches, vides []string
 	switch c.Action {
 	case "ajouter":
 		if c.Type != modeConnexionAbonnement && c.Type != modeConnexionAPI && c.Type != modeConnexionIA {
@@ -700,7 +701,8 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 			s.erreur(w, http.StatusBadRequest, "Invalid setting")
 			return
 		}
-		x := ConnexionClaude{ID: aleatoire(4), Type: c.Type, Secret: c.Secret, Actif: true}
+		// the first one serves Athanor outside the projects; the others serve the projects that tick them
+		x := ConnexionClaude{ID: aleatoire(4), Type: c.Type, Secret: c.Secret, Actif: !slices.ContainsFunc(l, func(y ConnexionClaude) bool { return y.Actif })}
 		if c.Type == modeConnexionIA {
 			x.Fiche = c.Fiche
 			if c.Modeles != nil {
@@ -713,7 +715,7 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		if c.Nom != nil {
 			x.Nom = *c.Nom
 		}
-		l = append(l, x)
+		l, c.ID = append(l, x), x.ID
 	case "modifier":
 		if c.Nom != nil {
 			l[i].Nom = *c.Nom
@@ -754,7 +756,27 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 		}
 	case "supprimer":
 		effacerPanne(kit, l[i].ID)
-		l = slices.Delete(l, i, i+1)
+		if l = slices.Delete(l, i, i+1); len(l) > 0 && !slices.ContainsFunc(l, func(y ConnexionClaude) bool { return y.Actif }) {
+			l[0].Actif = true // Athanor keeps a key of its own outside the projects
+		}
+		var err error
+		if touches, vides, err = oublierCle(c.ID); err != nil {
+			s.erreur(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	case "hors_projet":
+		for j := range l {
+			l[j].Actif = j == i
+		}
+	case "projets":
+		if slices.ContainsFunc(c.Projets, func(n string) bool { _, ok := s.projetNomme(n); return !ok }) {
+			s.erreur(w, http.StatusNotFound, "Unknown project")
+			return
+		}
+		if err := donnerCle(c.ID, c.Projets); err != nil {
+			s.erreur(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	case "monter", "descendre":
 		j := i - 1
 		if c.Action == "descendre" {
@@ -779,7 +801,8 @@ func (s *Serveur) apiConnexionsModifier(w http.ResponseWriter, r *http.Request) 
 	}
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "hub", Action: "connexion Claude: " + c.Action, Resultat: c.ID})
 	s.relancerPrincipaux()
-	s.ecrireJSON(w, map[string]any{"message_key": "Connections saved: the running pilots take them at once.", "args": []string{}, "liste": s.vueConnexions(false)})
+	s.notifierCleRetiree(touches, vides)
+	s.ecrireJSON(w, map[string]any{"message_key": "Connections saved: the running pilots take them at once.", "args": []string{}, "liste": s.vueConnexions(false), "id": c.ID, "touches": touches, "sans_cle": vides})
 }
 
 var connexionsMu sync.Mutex

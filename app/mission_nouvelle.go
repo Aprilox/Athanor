@@ -678,7 +678,7 @@ func (s *Serveur) apiAgirMission(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.As(err, &mi):
 			s.erreur(w, mi.code, mi.msg)
-		case errors.Is(err, errServeursNatif), errors.As(err, &em), err.Error() == texteSansClaude, err.Error() == texteLivreRienDeNeuf:
+		case errors.Is(err, errServeursNatif), errors.As(err, &em), err.Error() == texteSansClaude, err.Error() == texteSansCle, err.Error() == texteLivreRienDeNeuf:
 			s.erreur(w, http.StatusConflict, err.Error())
 		default:
 			s.erreur(w, http.StatusInternalServerError, err.Error())

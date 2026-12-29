@@ -329,7 +329,10 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 	case "arrete":
 		return arrete()
 	case "travail":
-		titre := t("Claude is working")
+		titre, surJalon := t("Claude is working"), "Claude is working on {0}"
+		if e.IA != "" {
+			titre, surJalon = t("The project lead is working"), "The project lead is working on {0}"
+		}
 		if o := strings.Fields(e.Ouvriers); len(o) == 1 {
 			titre = t("One worker in parallel: {0}", o[0])
 		} else if len(o) > 1 {
@@ -337,7 +340,7 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		} else if strings.HasPrefix(e.Etat, "Merging") {
 			titre = t("The lead merges the workers' branches")
 		} else if e.JalonEnCours != "" {
-			titre = t("Claude is working on {0}", titreJalonTUI(e.JalonEnCours, v.Plan))
+			titre = t(surJalon, titreJalonTUI(e.JalonEnCours, v.Plan))
 		}
 		var sous []string
 		if d := a.depuis(e.DebutCycle); d != "" {

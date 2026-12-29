@@ -1,6 +1,6 @@
 package main
 
-// The smart quota (3.3.5, Settings › AI, and each project's own in Manage): instead of the list's order, the
+// The smart quota (3.3.5; since 5.3.0 each project's own, in Manage): instead of the list's order, the
 // subscription whose week starts again the earliest is used first (what it has left would be lost at its reset), the
 // list's order between equals; the quota cards forecast when a window is full; a lighter model when every key it plays
 // with is nearly full; and a quick check of those keys' quota (a tiny session, as Refresh), only by the pilot of a
@@ -31,8 +31,10 @@ type QuotaIntelligent struct {
 	LegerChoisi bool   `json:"leger_choisi,omitempty"`
 	LegerModele string `json:"leger_modele,omitempty"`
 	SondeMin    int    `json:"sonde_min"` // the quick check, at most every N minutes for each key (0: never)
-	// Continu: Always go on (3.6.3), see continuIntelligent
-	Continu bool `json:"continu,omitempty"`
+	// before 5.3.0, for every project: Actif, Cles, Leger and Continu (Always go on) are each project's own since
+	// (migrerClesProjets, once: ParProjet)
+	Continu   bool `json:"continu,omitempty"`
+	ParProjet bool `json:"par_projet,omitempty"`
 }
 
 // modelesLegers: the lighter models Settings offers ("": the project's fallback, else Sonnet).
@@ -97,26 +99,6 @@ func intelligentActif(q QuotaIntelligent, dossier string) (actif bool, propres s
 		}
 	}
 	return actif, propres
-}
-
-// continuIntelligent: the smart quota's Always go on plays for the project of dossier ("": Settings'): switched on for
-// it (its own of Manage over Settings'), the smart quota on for it. Its limits are then each key's percents of Settings alone (Overview's quota
-// cards, never the project's own of Manage), and every one of them takes the next key: never a stop, nor a pause while
-// another key has some left (reglesConnexion).
-func continuIntelligent(kit, dossier string) bool {
-	q := lireQuotaIntelligent(kit)
-	continu := q.Continu
-	if dossier != "" {
-		cf := lireConfig()
-		if nom := nomProjetDossier(cf, dossier); nom != "" && reglagePropre(cf, nom, "continu") != "" {
-			continu = reglagePropre(cf, nom, "continu") == "1"
-		}
-	}
-	if !continu {
-		return false
-	}
-	actif, _ := intelligentActif(q, dossier)
-	return actif
 }
 
 // fenetreQuota: the window nom of a quota report (nil: not in it).
@@ -241,6 +223,11 @@ func (p *pilote) modeleLegerPilote() (string, int) {
 	}
 	l := connexionsPermises(connexionsEffectives(p.kit, p.origineConn), connexionsDuProjet(p.projet))
 	cles := clesIntelligentes(p.kit, p.projet, l)
+	if len(cles) == 0 { // without the smart quota: every subscription of the project
+		for _, c := range l {
+			cles[c.ID] = true
+		}
+	}
 	for _, c := range l {
 		if c.Type != modeConnexionAbonnement {
 			delete(cles, c.ID) // an API key has no quota to spare: it would hold the lighter model off for ever

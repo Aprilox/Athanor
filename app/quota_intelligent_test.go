@@ -229,48 +229,6 @@ func TestQuotaIntelligentReglages(t *testing.T) {
 			t.Fatalf("%s=%s: %d", c[0], c[1], code)
 		}
 	}
-
-	// Always go on: for autre (its smart quota on) Settings' limits alone, its own of Manage left aside, every one
-	// switching, Claude's refusal too; never for demo (its smart quota off) nor Settings' (off there)
-	regles := filepath.Join(kit, "logs", "quota-arret.json")
-	ecrireFichier(t, regles, `{"five_hour":{"seuil":70,"action":"apres"},"seven_day":{"seuil":100,"action":"maintenant"}}`, 0o644)
-	definir("autre", "quota_five_hour", "50:pause")
-	definir("demo", "quota_five_hour", "50:pause")
-	if q := intelligent(`{"continu":true}`, 200); !q.Continu {
-		t.Fatalf("Always go on saved: %+v", q)
-	}
-	ra, rd, rs := reglesConnexion(regles, autre.Dossier, "un", 0), reglesConnexion(regles, demo.Dossier, "un", 0), reglesConnexion(regles, "", "un", 0)
-	if ra["five_hour"] != (regleSeuil{70, "bascule"}) || ra["seven_day"] != (regleSeuil{100, "bascule"}) {
-		t.Fatalf("autre goes on: %v", ra)
-	}
-	if rd["five_hour"] != (regleSeuil{50, "pause"}) || rd["seven_day"].action != "maintenant" || rs["five_hour"].action != "apres" {
-		t.Fatalf("demo and Settings as before: %v %v", rd, rs)
-	}
-	if a := (&pilote{kit: kit, projet: autre.Dossier}).actionQuotaPlein("seven_day"); a != "bascule" {
-		t.Fatalf("autre at Claude's refusal: %q", a)
-	}
-	intelligent(`{"continu":false}`, 200)
-	if r := reglesConnexion(regles, autre.Dossier, "un", 0); r["five_hour"] != (regleSeuil{50, "pause"}) {
-		t.Fatalf("Always go on off: autre's own again: %v", r)
-	}
-	// 3.6.4: a project's own Always go on in Manage, over Settings'; never without its smart quota (demo)
-	definir("autre", "continu", "1")
-	definir("demo", "continu", "1")
-	if r := reglesConnexion(regles, autre.Dossier, "un", 0); r["five_hour"] != (regleSeuil{70, "bascule"}) || continuIntelligent(kit, demo.Dossier) {
-		t.Fatalf("on for autre alone: %v, demo %v", r, continuIntelligent(kit, demo.Dossier))
-	}
-	intelligent(`{"continu":true}`, 200)
-	definir("autre", "continu", "0")
-	if continuIntelligent(kit, autre.Dossier) || reglesConnexion(regles, autre.Dossier, "un", 0)["five_hour"] != (regleSeuil{50, "pause"}) {
-		t.Fatal("off for autre, on in Settings: autre's own limits")
-	}
-	definir("autre", "continu", "")
-	if !continuIntelligent(kit, autre.Dossier) || reglageProjet("autre", "continu") != "1" {
-		t.Fatalf("autre as in Settings: %q", reglageProjet("autre", "continu"))
-	}
-	if code, _ := appel("POST", "autre", "", map[string]any{"cle": "continu", "valeur": "2"}); code != 400 {
-		t.Fatalf("continu=2: %d", code)
-	}
 }
 
 // A fresh report frees a connection only where it was full.

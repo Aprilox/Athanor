@@ -25,10 +25,11 @@ import (
 // "<percent>:<action>" (a rule of quota.go), "0" for no automatic stop; connexions: the ids of Settings › AI ›
 // Connections it may use, in their order there ("": all of them, connexions.go); ouvriers: the AI of its parallel
 // workers, "claude" or a fiche ("": the lead's, ia_roles.go); intelligent: the smart quota on ("1")
-// or off ("0") for it, continu: its Always go on on ("1") or off ("0"), intelligent_cles: the ids that play it for it
-// ("": Settings', quota_intelligent.go), leger: its lighter model's threshold (a percent left, "0": off for it).
+// or off ("0", "") for it, intelligent_cles: the ids that play it for it ("": its subscriptions, quota_intelligent.go; a
+// choice of before 5.3.0), releve: the AI that takes over from the lead's when its keys are full, "wait" for none ("":
+// the next key of the list, whatever its AI, cles_projet.go), modele:ROLE@SERVICE: cleModeleIA, leger: its lighter model's threshold (a percent left, "0": off for it).
 // The project's own models are set in its Working mode (modeles_projet.go, 2.53.0), its one place.
-var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "ouvriers", "intelligent", "continu", "intelligent_cles", "leger", "permission"}
+var clesReglagesProjet = []string{"quota_five_hour", "quota_seven_day", "quota_modele", "connexions", "ouvriers", "releve", "intelligent", "intelligent_cles", "leger", "permission"}
 
 var reglagesProjetsMu sync.Mutex
 
@@ -60,15 +61,18 @@ func reglageValide(k Kit, cle, v string) bool {
 		return v == "0" || err == nil && n >= 1 && n <= 100 && actionsRegles[action] && v == fmt.Sprintf("%d:%s", n, action)
 	case cle == "permission":
 		return slices.Contains(modesAutorisation, v)
-	case cle == "ouvriers":
+	case cle == "ouvriers" || cle == "releve":
 		return reIDFiche.MatchString(v)
-	case cle == "intelligent" || cle == "continu":
+	case cle == "intelligent":
 		return v == "1" || v == "0"
 	case cle == "leger":
 		n, err := strconv.Atoi(v)
 		return err == nil && slices.Contains(seuilsLegers, n) && v == strconv.Itoa(n)
 	case cle == "connexions" || cle == "intelligent_cles":
 		return !slices.ContainsFunc(strings.Split(v, ","), func(id string) bool { return !reIDConnexion.MatchString(id) })
+	}
+	if _, _, ok := cleModeleIA(cle); ok {
+		return slices.Contains(niveauxIA, v)
 	}
 	if k, ok := cleEnvProjet(cle); ok {
 		return v != "" && len(v) <= 200 && !strings.ContainsAny(v, "\r\n") && valeurEnvValide(k, v)
@@ -131,7 +135,6 @@ func appliquerRegle(r map[string]regleSeuil, fenetre, v string) {
 // for Settings alone): the project's own for that connection, else the project's own for every connection, else
 // Settings' for that connection, else that connection's own limit (seuilPropre: switch at N %, any window, before
 // 3.2.3), else Settings' for every connection (fichierRegles, quota-arret.json). "No limit" at a level leaves none.
-// The smart quota's Always go on (continuIntelligent): Settings' alone, each one switching.
 func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[string]regleSeuil {
 	r := reglesSeuils(fichierRegles)
 	if seuilPropre > 0 {
@@ -143,12 +146,6 @@ func reglesConnexion(fichierRegles, dossier, id string, seuilPropre int) map[str
 		for f, x := range lireReglesConnexions(fichierRegles)[id] {
 			appliquerRegle(r, f, fmt.Sprintf("%d:%s", x.Seuil, x.Action))
 		}
-	}
-	if continuIntelligent(filepath.Dir(filepath.Dir(fichierRegles)), dossier) { // <kit>/logs/quota-arret.json
-		for f, x := range r {
-			r[f] = regleSeuil{x.seuil, "bascule"}
-		}
-		return r
 	}
 	if dossier == "" {
 		return r
@@ -250,11 +247,6 @@ func reglageGlobal(cf Config, cle string) string {
 			return "1"
 		}
 		return "0"
-	case cle == "continu":
-		if lireQuotaIntelligent(cf.Kit).Continu {
-			return "1"
-		}
-		return "0"
 	case cle == "leger":
 		return strconv.Itoa(lireQuotaIntelligent(cf.Kit).Leger)
 	case cle == "permission":
@@ -319,7 +311,7 @@ func definirReglageProjet(projet, cle, valeur string) (string, error) {
 	}
 	_, env := cleEnvProjet(cle)
 	fenetre, id, quota := cleQuotaProjet(cle)
-	if !slices.Contains(clesReglagesProjet, cle) && !env && !quota {
+	if !estCleReglageProjet(cle) && !env {
 		return "", erreurEntree("Unknown project setting")
 	}
 	if valeur != "" && !reglageValide(Kit{Racine: lireConfig().Kit}, cle, valeur) {
@@ -385,6 +377,18 @@ func vueReglagesProjet(projet string) []ReglageVue {
 	for _, cle := range clesReglagesProjet {
 		propre, defaut := reglagePropre(cf, projet, cle), reglageGlobal(cf, cle)
 		l = append(l, ReglageVue{Cle: cle, Valeur: cmp.Or(propre, defaut), Propre: propre, Defaut: defaut})
+	}
+	var ias []string
+	for _, c := range connexionsEffectives(cf.Kit, nil) { // its models on each AI service
+		if c.Type != modeConnexionIA || slices.Contains(ias, c.Fiche) {
+			continue
+		}
+		ias = append(ias, c.Fiche)
+		for _, role := range rolesModeleIA {
+			cle := "modele:" + role + "@" + c.Fiche
+			propre := reglagePropre(cf, projet, cle)
+			l = append(l, ReglageVue{Cle: cle, Valeur: propre, Propre: propre})
+		}
 	}
 	return l
 }

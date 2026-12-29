@@ -224,7 +224,7 @@ func TestLimitesParConnexion(t *testing.T) {
 }
 
 // TestLimitesConnexionsCocheesOff: a project's cards follow the pilot's choice (connexionsPermises): the connections ticked
-// in Manage, in the project's order, even off in Settings; none ticked, or only ids gone: the ones on.
+// in Manage, in the project's order, even off in Settings; never chosen: the ones on; only ids gone: none.
 func TestLimitesConnexionsCocheesOff(t *testing.T) {
 	s, appel := reglagesTest(t)
 	kit := s.config.Kit
@@ -234,7 +234,7 @@ func TestLimitesConnexionsCocheesOff(t *testing.T) {
 	if err := os.MkdirAll(demo.Atelier(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for v, attendu := range map[string]string{"": "un", "partie": "un", "deux": "deux", "trois,deux": "trois,deux", "deux,un,deux,trois": "deux,un,trois"} {
+	for v, attendu := range map[string]string{"": "un", "partie": "", "none": "", "deux": "deux", "trois,deux": "trois,deux", "deux,un,deux,trois": "deux,un,trois"} {
 		if code, r := appel("POST", "demo", "", map[string]any{"cle": "connexions", "valeur": v}); code != 200 {
 			t.Fatalf("%q: %d %v", v, code, r)
 		}
@@ -245,11 +245,12 @@ func TestLimitesConnexionsCocheesOff(t *testing.T) {
 		if strings.Join(ids, ",") != attendu {
 			t.Fatalf("ticked %q: cards %v, want %s", v, ids, attendu)
 		}
-		if c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, connexionsDuProjet(demo.Dossier), demo.Dossier, false, ""); c.Connexion.ID != ids[0] {
+		if c := choisirConnexion(LireEnv(filepath.Join(kit, ".env")), kit, nil, connexionsDuProjet(demo.Dossier), demo.Dossier, false, ""); len(ids) == 0 && c.Connexion.presente() || len(ids) > 0 && c.Connexion.ID != ids[0] {
 			t.Fatalf("ticked %q: the pilot on %q, the cards on %v", v, c.Connexion.ID, ids)
 		}
 	}
 	ecrireFichier(t, fichierConnexions(kit), `{"liste":[{"id":"un","type":"api","secret":"cle-un-0001","actif":true}]}`, 0o600)
+	appel("POST", "demo", "", map[string]any{"cle": "connexions", "valeur": ""})
 	if b, _ := json.Marshal(s.limitesConnexions("demo")); string(b) != "[]" {
 		t.Fatalf("no subscription on: %s, want [] (null keeps the page's cards of before)", b)
 	}

@@ -146,6 +146,10 @@ func lancerDemarrer(args []string) int {
 		fmt.Println("No .env: set the token in the app (Settings).")
 		return 1
 	}
+	if sansCle(kit, projet) {
+		fmt.Println(texteSansCle)
+		return 1
+	}
 	if stop := filepath.Join(projet, ".athanor", "STOP"); existeLanceur(stop) {
 		if os.Remove(stop) == nil {
 			fmt.Println("(previous end-of-cycle stop cancelled: the pilot restarts)")

@@ -417,15 +417,32 @@ func modelePourConnexion(kit string, c connexionClaude, m string) string {
 	return x
 }
 
-// agentsPourConnexion: the --agents JSON with each sub-agent's model given for the connection c.
-func agentsPourConnexion(kit string, c connexionClaude, js string) string {
+// modeleReel: the name of the model that works on the connection c for m, a setting that may name one of Claude's: on an
+// AI service, its own model of that level (what the page, the statistics and the log show); on Claude, m.
+func (c connexionClaude) modeleReel(kit, m string) string {
+	if !c.ia() || c.IA == nil {
+		return m
+	}
+	c.Chef = modelePourConnexion(kit, c, m)
+	if n := c.niveauSession(); n != "" && c.IA.modele(n) != "" {
+		return reSuffixeModele.ReplaceAllString(c.IA.modele(n), "")
+	}
+	return c.Chef // a name typed by hand that none of its levels has
+}
+
+// agentsPourConnexion: the --agents JSON with each sub-agent's model given for the connection c; one that follows the
+// project's sub-agent model (sous, or none written) takes the project's own on that AI (duRole).
+func agentsPourConnexion(kit string, c connexionClaude, js, sous string) string {
 	var agents map[string]map[string]any
 	if json.Unmarshal([]byte(js), &agents) != nil || len(agents) == 0 {
 		return js
 	}
 	change := false
 	for _, a := range agents {
-		if m, ok := a["model"].(string); ok {
+		m, ok := a["model"].(string)
+		if n := c.duRole("SUBAGENT_MODEL", ""); n != "" && (!ok || m == sous) {
+			a["model"], change = n, true
+		} else if ok {
 			if x := modelePourConnexion(kit, c, m); x != m {
 				a["model"], change = x, true
 			}

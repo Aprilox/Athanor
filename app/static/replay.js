@@ -558,7 +558,7 @@ const creerCiel = (() => {
       vif.le = Date.now();
       vif.demande = api("projets/" + encodeURIComponent(nom) + "/activite", "GET", undefined, nom).then((d) => {
         const now = performance.now(), pcs = new Set();
-        vif.actif = !!d.actif;
+        vif.actif = !!d.actif; vif.ia = d.ia;
         for (const x of d.pcs || []) { // the team's other computers at work: a ring on their milestone's files
           const q = "pc:" + x.nom;
           if (!vif.pts.has(q)) vif.pts.set(q, { x: root.tx, y: root.ty, tx: root.tx, ty: root.ty, pc: true, ne: now, t: now });
@@ -679,7 +679,7 @@ const creerCiel = (() => {
         if (info.f && files.get(info.f.p) === info.f) fichier = info.f.p.slice(o.chemin ? o.chemin.length + 1 : 0) + " · " + t("{0} lines", [nombre(info.f.lines)]);
       }
       else {
-        if (o === comet) { titre1 = t("Claude, the lead"); if (!vif.actif) sous = t("The pilot is not running: the point stays where the last commit worked."); }
+        if (o === comet) { titre1 = vif.ia ? t("The project lead") : t("Claude, the lead"); if (!vif.actif) sous = t("The pilot is not running: the point stays where the last commit worked."); }
         else if (o.pc) { titre1 = o.nom; sous = t("Another computer on this project, on its milestone's files"); }
         else if (o.sous) { titre1 = (t("Sub-agent ") + (o.nom || "")).trim(); sous = o.tache || ""; }
         else { titre1 = t("Worker ") + o.nom; sous = t("Builds milestone ") + o.nom; }

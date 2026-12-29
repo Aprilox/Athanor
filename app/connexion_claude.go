@@ -47,16 +47,17 @@ type connexionClaude struct {
 	SeuilPropre  int
 	BudgetPropre float64
 	DepuisPropre int64
-	Mode         string   // subscription, api, ia
-	Jeton        string   // the subscription's token
-	Cle          string   // the API key (an AI service's key too)
-	Fiche        string   // ia: the id of the service's fiche
-	IA           *FicheIA // ia: that fiche as read when the connection was chosen (its Probleme set when it cannot be used)
-	Budget       float64  // API mode: the most to spend, in dollars (0: no limit)
-	Depuis       int64    // API mode: the spend counted from (Unix seconds; 0: from the first one written)
-	Deja         float64  // API mode: what was spent already when the count started (Settings: Already spent)
-	Arret        float64  // API mode: the automatic stop, in dollars spent (0: none; Overview › API spend)
-	Chef         string   // ia: the model the session leads with, as the pilot gives it (its context: niveauSession)
+	Mode         string            // subscription, api, ia
+	Jeton        string            // the subscription's token
+	Cle          string            // the API key (an AI service's key too)
+	Fiche        string            // ia: the id of the service's fiche
+	Roles        map[string]string // ia: the levels this project gives its roles on that service (cles_projet.go)
+	IA           *FicheIA          // ia: that fiche as read when the connection was chosen (its Probleme set when it cannot be used)
+	Budget       float64           // API mode: the most to spend, in dollars (0: no limit)
+	Depuis       int64             // API mode: the spend counted from (Unix seconds; 0: from the first one written)
+	Deja         float64           // API mode: what was spent already when the count started (Settings: Already spent)
+	Arret        float64           // API mode: the automatic stop, in dollars spent (0: none; Overview › API spend)
+	Chef         string            // ia: the model the session leads with, as the pilot gives it (its context: niveauSession)
 }
 
 func (c connexionClaude) api() bool { return c.Mode == modeConnexionAPI }

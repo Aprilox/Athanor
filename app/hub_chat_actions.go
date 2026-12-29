@@ -677,7 +677,7 @@ func reglagesCarteErr(k Kit, a *ActionChat) error {
 		switch {
 		case v == "":
 			delete(a.Reglages, cle)
-		case !slices.Contains(clesReglagesProjet, cle) && !estQuotaProjet(cle):
+		case !estCleReglageProjet(cle):
 			return erreurEntree("Unknown project setting")
 		case !reglageValide(k, cle, v):
 			return erreurEntree("This value is not allowed for this project setting")
@@ -798,7 +798,7 @@ func (s *Serveur) creerProjetCarte(a ActionChat, qui string) (p Projet, cree boo
 	}
 	cles := slices.Clone(clesReglagesProjet)
 	for cle := range a.Reglages {
-		if strings.Contains(cle, "@") { // a limit of one connection
+		if strings.Contains(cle, "@") { // a limit of one connection, a service's model
 			cles = append(cles, cle)
 		}
 	}

@@ -269,9 +269,9 @@ func (s *Serveur) reglagesImportes(m *ModesCarte, r map[string]string) (*ModesCa
 	}
 	garde := map[string]string{}
 	for cle, v := range r {
-		_, id, quota := cleQuotaProjet(cle)
+		_, id, _ := cleQuotaProjet(cle)
 		switch {
-		case !quota && !slices.Contains(clesReglagesProjet, cle), cle == "permission", !reglageValide(k, cle, v), id != "" && !connue(id):
+		case !estCleReglageProjet(cle), cle == "permission", !reglageValide(k, cle, v), id != "" && !connue(id):
 		case (cle == "connexions" || cle == "intelligent_cles") && slices.ContainsFunc(strings.Split(v, ","), func(id string) bool { return !connue(id) }):
 		default:
 			garde[cle] = v

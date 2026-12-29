@@ -183,6 +183,7 @@ type Etat struct {
 	Etat              string `json:"etat"`
 	Cycle             int64  `json:"cycle"`
 	Modele            string `json:"template"`
+	IA                string `json:"ia,omitempty"` // the AI service the lead works with ("": Claude)
 	Journal           string `json:"journal"`
 	JalonEnCours      string `json:"jalon_en_cours"`
 	DernierCommit     string `json:"dernier_commit"`

@@ -724,21 +724,54 @@ details[open] summary { margin-bottom: 10px; }
 .modele-projet select { padding: 4px 8px; width: 100%; }
 .modele-projet select.actif { border-color: var(--accent); }
 /* Manage › Who works?: how the AIs are chosen, then one line a role */
-.facons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.facons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; }
 .facon { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .facon.actif { border-color: var(--accent); background: var(--panel-2); }
 .facon:has(input:disabled) { cursor: default; opacity: .65; }
 .facon:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .facon input { margin-top: 3px; flex: none; }
 .facon span > span { display: block; }
-.roles { margin: 12px 0; }
-.role { display: grid; grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
-.role:last-child { border-bottom: 0; }
-.role select { width: 100%; }
+/* the keys of a project (5.3.0): a line per key, its limits folded under it; the order in one block of two chevrons */
+.cle-projet { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line-2); }
+.cle-projet > input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.cle-projet > label { margin: 0; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.cle-projet > label small, .ia-modeles small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.cle-rang { font-weight: 700; color: var(--accent); }
+.cle-ia { margin: 14px 0 6px; font-size: 13px; color: var(--accent); }
+.ordre { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel-2); flex: none; }
+.ordre button { all: unset; box-sizing: border-box; width: 34px; height: 30px; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.ordre button + button { border-left: 1px solid var(--line); }
+.ordre button:hover:not(:disabled) { background: var(--accent-halo); color: var(--accent); }
+.ordre button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ordre button:disabled { color: var(--faible); opacity: .35; cursor: default; }
+.ordre svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cle-limites { font-size: 13px; min-width: 0; }
+.cle-projet > .cle-limites { grid-column: 2 / -1; }
+.cle-limites > summary { list-style: none; display: flex; gap: 8px; align-items: center; width: fit-content; max-width: 100%; box-sizing: border-box; padding: 6px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.cle-limites > summary::-webkit-details-marker, .cles-autres > summary::-webkit-details-marker { display: none; }
+.cle-limites > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -4px 2px 0 4px; }
+.cle-limites[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.cle-limites > summary:hover, .cle-limites[open] > summary { border-color: var(--accent); }
+.cle-limites summary i { font-style: normal; font-size: 12px; color: var(--accent); }
+.cle-fenetres, .ia-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin: 8px 0; max-width: 620px; }
+.cle-fenetres label, .ia-champs label { display: grid; gap: 3px; margin: 0; color: var(--muted); font-size: 13px; }
+.cle-fenetres select, .ia-champs select { width: 100%; min-width: 0; }
+.cles-autres { margin: 8px 0 14px; }
+.cles-autres > summary { list-style: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border: 1px dashed var(--accent); border-radius: 8px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.cles-autres > summary::before { content: "+"; font-size: 18px; line-height: 1; }
+.cles-autres[open] > summary::before { content: "\2212"; }
+.cles-autres > summary:hover, .cles-autres[open] > summary { background: var(--accent-halo); }
+.ia-modeles { padding: 10px 0; }
+.ia-modeles + .ia-modeles { border-top: 1px solid var(--line-2); }
+.qui-phrase { margin: 12px 0 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-halo); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+.cx-projets { margin: 0; border: 1px solid var(--accent); border-radius: 8px; padding: 8px 12px 10px; display: grid; gap: 8px; min-width: 0; }
+.cx-projets legend { padding: 0 6px; font-weight: 600; }
+#rp-roles > h3 { margin: 16px 0 0; }
+#rp-cles > .reglage { grid-template-columns: minmax(0, 1fr) auto; }
 .modele-reel { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .option-modele { text-align: left; }
 .option-chat .modele-reel { font-size: 11px; }
-@media (max-width: 560px) { .facons { grid-auto-flow: row; } .role { grid-template-columns: 80px minmax(0, 1fr); } .role > span:last-child:not(:empty) { grid-column: 2; } }
+@media (max-width: 560px) { .cle-projet > .cle-limites { grid-column: 1 / -1; } .ordre button { width: 42px; height: 40px; } }
 .plan li.etape:not(.coche) .jalon-ico { color: var(--accent); }
 .plan .jalon-corps { min-width: 0; flex: 1; }
 /* a note along the way, waiting on the plan (remarques.go) */
@@ -796,27 +829,12 @@ details[open] summary { margin-bottom: 10px; }
 .quota-ordre { margin: -2px 0 6px; }
 .quota-ordre .badge.ok { color: var(--ok); border-color: var(--ok); }
 .quota-prevision { margin-top: 2px; }
-.qi-cles { display: grid; gap: 6px; }
-/* Settings › AI › AI connections: one card per connection, in their order of priority */
+/* Settings › AI › AI connections: one card per key */
 .cx-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
-/* Quota limits: one card per subscription on (Settings › Claude, a project's settings), a line per window */
-.carte-limites { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; container-type: inline-size; }
-.carte-limites + .carte-limites { margin-top: 10px; }
-.carte-limites h3 { margin: 0 0 6px; font-size: 13.5px; }
-/* name | percent | action (or Settings' value): the same columns on every line, whatever the names' length */
-.carte-limites .limite { display: grid; grid-template-columns: minmax(0, 15em) max-content minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; }
-.carte-limites .suite-limite { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.carte-limites select { max-width: 100%; min-width: 0; }
-/* the card's own width (Manage's column is narrow on a wide screen): what follows the select goes under it */
-@container (max-width: 700px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr) max-content; } .carte-limites .suite-limite { grid-column: 1 / -1; } }
-@container (max-width: 340px) { .carte-limites .limite { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
-/* a card: its name and switch; what it is; its models or its quota/budget; its buttons under a line */
+/* a card: its name; what it is; its models or its quota/budget; its buttons under a line */
 .cx-ligne { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; container-type: inline-size; }
 .cx-ligne.cx-utilisee { border-color: var(--accent); }
-.cx-ligne.cx-off { opacity: .65; }
 .cx-tete, .cx-rangee, .cx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.cx-rang { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); }
-.cx-utilisee .cx-rang { background: var(--accent); color: var(--bg); }
 /* a computer: the name, then what the key is in the space before its switch; a phone: what it is on the line under */
 .cx-ligne .cx-nom { flex: 0 1 16em; min-width: 0; font-weight: 600; }
 .cx-genre { min-width: 0; overflow-wrap: anywhere; }
@@ -1004,7 +1022,6 @@ textarea.en-attente { opacity: .55; }
 .avert-connexion { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--attention); background: color-mix(in srgb, var(--attention) 10%, transparent); border-radius: 6px; line-height: 1.5; }
 .avert-connexion b { color: var(--attention); }
 /* 3.7.0: Claude Code the engine, the AI chosen by the connection (Settings › AI › AI connections) */
-.cx-info { margin: 0 0 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 6px; line-height: 1.5; }
 .reglage .cle { font-family: var(--mono); font-size: 13px; font-weight: 600; }
 .reglage .aide { color: var(--muted); font-size: 12.5px; }
 .reglage .nom-reglage { font-weight: 600; }
@@ -1496,7 +1513,7 @@ ol.guide-access li { margin: 5px 0; }
 .np-onglets button { padding: 7px 9px; font-size: 13.5px; }
 /* :root:root: above 4.0.2's and Glass's card in a card, which tinted this padless card */
 :root:root .np-reglages [data-np-carte] .bloc { border: 0; padding: 0; background: none; box-shadow: none; margin: 0; }
-.np-reglages [data-np-carte] .bloc > h2, .np-reglages [data-np-carte] .mode-grille > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.np-reglages [data-np-carte] .bloc:not(#rp) > h2, .np-reglages [data-np-carte] .mode-grille > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .np-reglages .mode-grille, .gestion-col .mode-grille { grid-template-columns: 1fr; gap: 12px; }
 .np-reglages .mode-grille .mode-suite, .gestion-col .mode-grille .mode-suite { grid-column: 1; }
 #np-plus { margin: 0 0 14px; }
@@ -2170,8 +2187,6 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .nm-col textarea { width: 100%; }
 /* the projects' settings: the whole width, their long lists side by side when there is room */
 :root:root .nm-large .bloc { border: 0; padding: 0; background: none; box-shadow: none; margin: 0; }
-.nm-large #rp-liste, .nm-large #rp-limites { columns: 2 380px; column-gap: 32px; }
-.nm-large #rp-liste > *, .nm-large #rp-limites > * { break-inside: avoid; }
 .nm-liste { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .nm-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .nm-choix > label { flex: 1 1 14em; min-width: 0; }

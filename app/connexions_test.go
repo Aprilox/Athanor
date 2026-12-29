@@ -41,9 +41,10 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 
 	poster(map[string]any{"action": "ajouter", "nom": "Max 2", "type": "subscription", "secret": "jeton-abonnement-2"})
 	l := lireListeConnexions(kit)
-	if len(l) != 3 || l[0].Secret != "jeton-abonnement-1" || !l[0].Actif || l[1].Secret != "sk-cle-api-0001" || l[1].Actif || l[2].Nom != "Max 2" || !l[2].Actif {
-		t.Fatalf(".env's connection first, its unused key off, the new one last: %+v", l)
+	if len(l) != 3 || l[0].Secret != "jeton-abonnement-1" || !l[0].Actif || l[1].Secret != "sk-cle-api-0001" || l[1].Actif || l[2].Nom != "Max 2" || l[2].Actif {
+		t.Fatalf(".env's connection first, its unused key off, the new one last, for the projects that tick it: %+v", l)
 	}
+	poster(map[string]any{"action": "modifier", "id": l[2].ID, "actif": true})
 	if st, err := os.Stat(fichierConnexions(kit)); err != nil || (st.Mode().Perm()&0o077 != 0 && !estWindows) {
 		t.Fatalf("the list's file: %v %v", st, err)
 	}
@@ -63,13 +64,13 @@ func TestConnexionsListeEtBascule(t *testing.T) {
 	if c := choisir(nil, true, l[2].ID); !c.ALimite || c.Connexion.ID != l[2].ID || c.Reprise != tot {
 		t.Fatalf("all at their limit: %+v", c)
 	}
-	// the project's own choice; ids gone are all of them
+	// the project's own choice; ids gone are none
 	marquerConnexion(kit, l[0].ID, 0, 0, "", "")
 	marquerConnexion(kit, l[2].ID, 0, 0, "", "")
 	if c := choisir([]string{l[2].ID}, true, ""); c.Connexion.ID != l[2].ID {
 		t.Fatalf("the project's choice: %+v", c)
 	}
-	if c := choisir([]string{"partie"}, true, ""); c.Connexion.ID != l[0].ID {
+	if c := choisir([]string{"partie"}, true, ""); c.Connexion.presente() {
 		t.Fatalf("a choice gone: %+v", c)
 	}
 

@@ -210,11 +210,11 @@ func (s *Serveur) agirDepuisNotification(appareil string, c cibleAction, action 
 // raisonToutesPleines: the pilot's reason while every connection of its project is full (outil_pilote.go).
 const raisonToutesPleines = "Every connection of this project is at its limit."
 
-// clesApiHorsListe: the API keys a project does not use now (off in Settings, or not ticked in its Manage).
+// clesApiHorsListe: the API keys a project does not use now (not ticked in its Manage).
 func (s *Serveur) clesApiHorsListe(dossier string) []ConnexionClaude {
 	kit := s.kitCourant().Racine
 	tous := connexionsEffectivesLignes(LireEnv(filepath.Join(kit, ".env")), kit, nil)
-	l := connexionsPermises(tous, connexionsDuProjet(dossier))
+	l := connexionsPermises(tous, clesProjet(dossier))
 	var out []ConnexionClaude
 	for _, c := range tous {
 		if c.Type == modeConnexionAPI && !slices.ContainsFunc(l, func(x ConnexionClaude) bool { return x.ID == c.ID }) {
