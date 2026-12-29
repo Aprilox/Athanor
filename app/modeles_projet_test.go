@@ -98,7 +98,7 @@ func TestModelesParProjet(t *testing.T) {
 
 	// every text of the block is translated
 	i18n := lireI18nEssai(t)
-	for _, x := range []string{"Who works?", "Other models", "Like Settings ({0})",
+	for _, x := range []string{"Who works?", "Other roles", "Like Settings ({0})",
 		"no fallback", "same as the sub-agents", "same as the lead", "Models saved for this project: a running pilot uses them from its next cycle.",
 		"Unknown model name: letters, digits and . _ - : / @ [ ] only."} {
 		cle, _ := json.Marshal(x)
