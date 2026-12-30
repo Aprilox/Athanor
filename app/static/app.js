@@ -270,7 +270,7 @@ function choisir(message, boutons, options = {}) {
   const fond = $("#choix");
   if (options.html) $("#choix-texte").innerHTML = message; else $("#choix-texte").textContent = message;
   $("#choix-titre").textContent = options.titre || ""; $("#choix-titre").hidden = !options.titre;
-  fond.classList.toggle("dialogue-large", !!options.large);
+  fond.classList.toggle("dialogue-large", !!options.large); fond.classList.toggle("dialogue-info", !!options.info);
   const kase = $("#choix-case"); kase.hidden = !options.case; kase.querySelector("input").checked = false; kase.querySelector("span").textContent = options.case || "";
   $("#choix-boutons").innerHTML = boutons.map((b) => `<button type="button" class="btn ${b.primaire ? "btn-primaire" : b.danger ? "btn-danger" : ""}" data-choix="${h(b.id)}">${h(b.texte)}</button>`).join("");
   const avant = document.activeElement;
@@ -292,6 +292,19 @@ function choisir(message, boutons, options = {}) {
 const optionJalonsGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-jalons-commits" ${c.jalons_commits ? "checked" : ""}> <span>${t("The milestone in commit messages")}</span></label>
     <p class="muet petit m0">${t("Off: the commits, and the GitHub Actions runs named after them, say what changed, without the milestone's number (M3:). On: each commit starts with its milestone. A running pilot takes it at the end of its cycle.")}</p>`;
 document.addEventListener("change", async (ev) => {
+// every "i" (a mode, a setting, the chat, a group's part): short points with room between them, never one block of
+// text. points: HTML, "Its title: its text" (the words before the first colon become the title), or { titre } for a
+// section. pied: a last line, muted.
+function fenetreInfo(titre, points, { large, pied } = {}) {
+  const ligne = (x) => {
+    if (x.titre) return `<li class="info-section">${x.titre}</li>`;
+    const m = /^((?:[^<:.;&]|&[#\w]+;){2,46}?)\s?:\s+(?=\S)/.exec(x);
+    return m ? `<li><b>${m[1]}</b><span>${x.slice(m[0].length)}</span></li>` : `<li><span>${x}</span></li>`;
+  };
+  const html = `<ul class="info-liste">${points.map(ligne).join("")}</ul>${pied ? `<small class="info-pied">${pied}</small>` : ""}`;
+  return choisir(html, [{ id: "ok", texte: t("OK"), primaire: true }], { titre, large, html: true, info: true });
+}
+
   const i = ev.target; if (i.id !== "gh-jalons-commits") return;
   if (!(await action(api("env", "POST", { COMMIT_MILESTONE: i.checked ? "1" : "0" })))) i.checked = !i.checked;
   else if (etat.ghConnexion) etat.ghConnexion.jalons_commits = i.checked;
@@ -1997,16 +2010,17 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && etat.v
 // box and the work time limit. The same block serves Manage and New project (there on etat.npMode, sent once
 // the project exists).
 // the "i" of a mode: what it does (the line beside its switch stays short)
-const NOMS_MODES = { GENRE: "Development or automation", PARALLEL: "Parallel mode", ECO: "Eco mode", FAST: "Fast mode" };
+const NOMS_MODES = { GENRE: "Development or automation", HYBRID: "Hybrid mode", PARALLEL: "Parallel mode", ECO: "Eco mode", FAST: "Fast mode" };
 const DETAILS_MODES = {
-  GENRE: ["Development (the usual): Claude builds a game, a site, an application or a tool, or changes one, milestone by milestone, and fixes what it finds on the way or at the end.", "Automation: Claude carries out tasks on what already exists (use a site as its customers and its team would, test it, analyse, fill in or move data, run a routine…) and writes everything that is wrong in a report. It fixes nothing: no code, no configuration, no data changed to repair, unless your request asks for that change.", "The report is what you get: the one your request names, or REPORT.md at the root of the project, completed after every task. Each task ends with a commit of the report.", "With the fast mode: the final verification fixes nothing either, it completes the report. The eco and parallel modes work as usual.", "To put everything back as it was at the end (test accounts, orders, data), say so in your request: Claude saves what it will change before the first task and restores it at the end. Applies from the next cycle."],
-  PARALLEL: ["The lead writes a fine-grained plan with dependencies. Workers build independent milestones at the same time, each in its own git working copy; the pilot merges each one as soon as it finishes and starts the next.", "Much faster on a project that splits well; it uses more quota (one session per worker). It starts with 2 workers and adds one each time a worker delivers, up to the maximum you choose.", "With the eco mode, every worker reads and prints less. With the fast mode, only quick checks follow the merges. Applies from the next cycle."],
-  ECO: ["Every lever but the model and the effort is set for the quota: the lead does the work itself instead of handing it to sub-agents (they use most of the quota), at most 4 images per cycle, shorter command outputs.", "The critic and the tester run once, at the delivery. Slower to polish, much lighter on the quota.", "With the parallel mode, the workers follow the same rules. Applies from the next cycle."],
-  FAST: ["Speed first: at each milestone, Claude runs only the quick check on what it just built, then moves on. No full check, no tester and no critic on the way.", "While the project is being built, it may be buggy, unpolished or badly finished: the defects seen on the way are noted, and fixed at once only when they block what comes next.", "At the end of the project, everything is verified again and fixed: the full check, the tester and the critic on the whole project, then every defect found, until nothing is left. The delivery is as finished as without this mode.", "The last milestone is therefore longer: it carries the verification of the whole project. The pilot refuses a delivery made without it.", "With automation (Development or automation, above), nothing is fixed: the final verification completes the report.", "Switched off on the way: what was built in the fast mode is verified as a whole first. Applies from the next cycle."],
+  GENRE: ["Development: Claude builds or changes a project, milestone by milestone, and fixes what it finds.", "Automation: Claude carries out tasks on what already exists and writes what is wrong in a report. It fixes nothing, unless your request asks for it.", "The report: the one your request names, or REPORT.md at the root of the project.", "To put everything back at the end: say so in your request. Claude saves what it changes first, then restores it."],
+  HYBRID: ["What it does: Claude groups the milestones that go together and places a test zone after each group. A quick check after each milestone, the full check and a review at the test zone.", "Best for: small and large projects, to wait less while keeping reviews on the way.", "Quality: accounts, payments, data and security are always checked right away, and everything is verified before the delivery.", "Beta: the time and the quota it saves are not measured yet. It replaces the fast and parallel modes, and adds up with the eco mode."],
+  PARALLEL: ["What it does: several workers build independent milestones at the same time, and the pilot merges each one as soon as it is finished.", "Best for: a large project that splits into independent parts.", "Quota: the highest, with one session per worker. It starts with 2 and adds one each time a worker delivers, up to your maximum."],
+  ECO: ["What it does: the lead works alone, with as few milestones as possible, 4 images per cycle at most and short outputs.", "Best for: a tight quota, when time matters less.", "Quality: the checks stay. The tester and the critic come once, at the delivery."],
+  FAST: ["What it does: the milestones follow one another in the same session, with only a quick check after each.", "Best for: a small site, a prototype or a simple tool.", "Quality: at the end, everything is verified once and what matters is fixed. The small defects left are listed in the report.", "Keep in mind: on the way, the project may be buggy. If you switch it off, what was built is verified first."],
 };
 const boutonMode = (cle) => `<button type="button" class="chat-info" data-detail-mode="${cle}" title="${h(t("What this mode does"))}" aria-label="${h(t("What this mode does"))}">i</button>`;
 function detailMode(cle) {
-  return choisir((DETAILS_MODES[cle] || []).map((l) => "• " + t(l)).join("\n"), [{ id: "ok", texte: t("OK"), primaire: true }], { titre: t(NOMS_MODES[cle] || cle) });
+  return fenetreInfo(t(NOMS_MODES[cle] || cle), (DETAILS_MODES[cle] || []).map((l) => h(t(l))), { pied: h(t("Applies from the next cycle.")) });
 }
 function blocMode(m) {
   etat.modeMax = m.parallele_max;
@@ -2027,9 +2041,9 @@ function blocMode(m) {
     ${ligne("md-eco", "ECO", m.eco, m.eco ? t("the quota first: the lead works alone, one review at delivery, few images, short outputs") : t("spends as little quota as possible"))}
     </div>
     ${m.eco ? `<p class="muet petit m0 mode-suite">${t("To save even more: a smaller model for the lead (Sonnet) and a lower thinking effort (medium or low), in Settings.")}</p>` : ""}
-    ${ligne("md-rapide", "FAST", m.rapide, auto ? t("as fast as possible; the report is completed at the end, nothing is fixed") : m.rapide ? t("speed first: quick checks at each milestone, everything verified and fixed at the end") : t("builds as fast as possible; everything is verified and fixed at the end"))}
+    ${ligne("md-rapide", "FAST", m.rapide, auto ? t("as fast as possible; the report is completed at the end, nothing is fixed") : m.rapide ? t("speed first: quick checks at each milestone, everything verified once at the end") : t("builds as fast as possible; everything is verified once at the end"))}
     </div>
-    ${m.rapide && !auto ? `<p class="attention petit m0 mode-suite">${t("Until the end, the project may be buggy or badly finished. The last milestone is longer: it verifies and fixes the whole project.")}</p>` : ""}
+    ${m.rapide && !auto ? `<p class="attention petit m0 mode-suite">${t("Until the end, the project may be buggy or badly finished. The last milestone is longer: it verifies the whole project.")}</p>` : ""}
     <p class="muet petit m0 mode-suite">${t("The three modes add up: switch on the ones you want.")}</p>
     <div class="ligne m0 mode-suite">
     <span class="petit"><b>${t("Longest framing")}</b>${boutonDetail("FRAMING_MAX_MIN")}</span>
@@ -2314,7 +2328,7 @@ function modeChatFichiers() {
 
 // the info button of the chat: what it can do
 function aideChat() {
-  return choisir([
+  return fenetreInfo(t("What the chat can do"), [
     t("• Questions: how a part works, where something is, what the pilot did, why a milestone failed. Claude reads the project's files to answer."),
     t("• Notes for the pilot: by default Claude changes nothing. A change you ask for becomes a note with a “Send to the pilot” button; the pilot reads it at its next cycle."),
     t("• Change the files: switched on, Claude makes the change you ask for itself (no commands), and Athanor commits it. If the pilot runs, it pauses at the end of its cycle, then starts again."),
@@ -2322,7 +2336,7 @@ function aideChat() {
     t("• Internet: Claude may search the web, only when a message needs it."),
     t("• Sub-agents: describe a specialist for the team; Claude shapes it with you, then a card adds it with one click."),
     t("• MCP servers: name a program or a service the pilot should drive; Claude finds a server (or writes one), then a card adds it to the library."),
-  ].join("\n"), [{ id: "ok", texte: t("OK"), primaire: true }], { titre: t("What the chat can do"), large: true });
+  ].map((l) => h(l.replace(/^•\s*/, ""))), { large: true });
 }
 
 // M227c: a thread follows its bottom only when the reader is there; scrolled up, "Go to the latest message" brings them back
@@ -6464,17 +6478,17 @@ const DETAILS_REGLAGES = {
 // 4.0.0: a model setting is a level, whatever the AI: what it is with Claude, then with another AI, with what each
 // level names on the AI connections of the list
 function detailReglage(cle) {
-  const nom = (REGLAGES[cle] || [])[1], puce = (l) => "• " + h(t(l)), lignes = (DETAILS_REGLAGES[cle] || []).map(puce);
+  const nom = (REGLAGES[cle] || [])[1], puce = (l) => h(t(l)), lignes = (DETAILS_REGLAGES[cle] || []).map(puce);
   const ia = (etat.connexionsIA || []).filter((c) => c.type === "ia" && c.service);
-  if (CLES_MODELES_PROJET.includes(cle)) lignes.push("", `<b>${h(t("With Claude (a subscription or a Claude API key)"))}</b>`, puce("opus is Claude Opus, sonnet Claude Sonnet, haiku Claude Haiku; a full name (claude-…) is used as it is."),
-    "", `<b>${h(t("With another AI (DeepSeek, GPT, Ollama…)"))}</b>`, puce("The level picks one of its models: the one its connection gives for this level (AI connections › Models). A Claude name counts as its level."),
+  if (CLES_MODELES_PROJET.includes(cle)) lignes.push({ titre: `${h(t("With Claude (a subscription or a Claude API key)"))}` }, puce("opus is Claude Opus, sonnet Claude Sonnet, haiku Claude Haiku; a full name (claude-…) is used as it is."),
+    { titre: `${h(t("With another AI (DeepSeek, GPT, Ollama…)"))}` }, puce("The level picks one of its models: the one its connection gives for this level (AI connections › Models). A Claude name counts as its level."),
     ...ia.map((c) => { const m = modelesConnexion(c), qui = c.nom && c.nom !== c.service.nom ? `${c.nom} (${c.service.nom})` : nomConnexion(c);
-      return "• " + t("{0}: {1}", [h(qui), ["opus", "sonnet", "haiku"].map((n) => `${n} → <code>${h(m[n] || "—")}</code>`).join(" · ")]); }));
+      return t("{0}: {1}", [h(qui), ["opus", "sonnet", "haiku"].map((n) => `${n} → <code>${h(m[n] || "—")}</code>`).join(" · ")]); }));
   if (cle === "EFFORT") lignes.push(puce("With another AI: passed on to the service; a model that can think longer uses it, the others ignore it."));
-  if (cle === "RELAY_CONTEXT_K") lignes.push("", `<b>${h(t("With another AI (DeepSeek, GPT, Ollama…)"))}</b>`, puce("Never past three quarters of the max context of the model at work (AI connections › Models): at 200k, a 1M model works up to 200k, a 64k one up to 48k. Under about 54k, no fresh session: Claude Code compacts the conversation by itself."),
+  if (cle === "RELAY_CONTEXT_K") lignes.push({ titre: `${h(t("With another AI (DeepSeek, GPT, Ollama…)"))}` }, puce("Never past three quarters of the max context of the model at work (AI connections › Models): at 200k, a 1M model works up to 200k, a 64k one up to 48k. Under about 54k, no fresh session: Claude Code compacts the conversation by itself."),
     ...ia.map((c) => { const k = contextesConnexion(c), qui = c.nom && c.nom !== c.service.nom ? `${c.nom} (${c.service.nom})` : nomConnexion(c);
-      return "• " + t("{0}: {1}", [h(qui), ["opus", "sonnet", "haiku"].map((n) => `${n} → ${k[n] ? fmtTokens(k[n]) : h(t("not given"))}`).join(" · ")]); }));
-  return choisir(lignes.join("\n"), [{ id: "ok", texte: t("OK"), primaire: true }], { titre: nom ? t(nom) : cle, large: CLES_MODELES_PROJET.includes(cle), html: true });
+      return t("{0}: {1}", [h(qui), ["opus", "sonnet", "haiku"].map((n) => `${n} → ${k[n] ? fmtTokens(k[n]) : h(t("not given"))}`).join(" · ")]); }));
+  return fenetreInfo(nom ? t(nom) : cle, lignes, { large: CLES_MODELES_PROJET.includes(cle) });
 }
 // a work time limit (MAX_HOURS, in hours of work) for its button: 0 is unlimited
 const libelleDuree = (n) => n === 0 ? t("Unlimited") : { 72: t("3 days"), 168: t("1 week"), 336: t("2 weeks"), 720: t("30 days") }[n] || t("{0} h", [n]);
@@ -9333,7 +9347,7 @@ const iGroupe = (cle) => `<button type="button" class="chat-info" data-aide-grou
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-aide-groupe]"); if (!b) return;
   ev.preventDefault(); // inside a fold's title: the fold stays as it is
   const [titre, l] = AIDES_GROUPE[b.dataset.aideGroupe];
-  choisir(l.map((x) => mdChat(t(x))).join("<br><br>"), [{ id: "ok", texte: t("OK"), primaire: true }], { titre: t(titre), html: true }); });
+  fenetreInfo(t(titre), l.map((x) => mdChat(t(x).replace(/^\*\*([^*]+)\*\*(?=\s?: )/, "$1")))); });
 const coupeOuverte = (g) => ["decoupage", "accord"].includes(g.etat); // nothing is created yet: everything can still change
 const actionsGroupe = (m, page) => { const arrete = !!m.groupe.arret;
   if (m.groupe.etat === "decoupage" && !arrete) return `<div class="ligne m0 si-missions"><button type="button" class="btn btn-petit" data-mis-act="pause" data-puis-modifier>${t("Stop the cut and edit")}</button><span class="espace"></span><button type="button" class="btn btn-petit" data-mis-suppr="${h(m.id)}">${t("Delete")}</button></div>`;

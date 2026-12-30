@@ -33,6 +33,10 @@ func TestDetailsReglagesTraduits(t *testing.T) {
 	if len(textes) < 30 {
 		t.Fatalf("only %d texts read", len(textes))
 	}
+	modes := app[bytes.Index(app, []byte("const NOMS_MODES = {")):bytes.Index(app, []byte("const boutonMode = "))]
+	for _, m := range regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`).FindAllSubmatch(modes, -1) { // the "i" of the working modes
+		textes = append(textes, string(m[1]))
+	}
 	textes = append(textes, "What a lower or a higher value changes", "the first cycle, which writes the plan",
 		"Like Settings ({0} min)", "Like Settings (no limit)", "Framing time box saved: it applies to this project's next framing.",
 		"The framing time box is between 10 and 240 minutes.", "Other (min)",
