@@ -25,7 +25,19 @@ const (
 	chaineMax     = 4  // milestones in one cycle, at most
 	chaineContexK = 60 // no other one is started past this share (%) of the context that calls for a fresh session
 	chaineMinutes = 60 // nor once the cycle has lasted this long
+
+	// the fast mode: the session goes on as long as its context allows; two hours leave a milestone
+	// begun late the time to end before CYCLE_MAX_MIN
+	chaineMaxLibre, chaineContexLibre, chaineMinutesLibre = 10, 75, 120
 )
+
+// limitesChaine: how many milestones, what share of the context (%) and how many minutes for this cycle.
+func (p *pilote) limitesChaine() (maxi, contexte, minutes int) {
+	if p.rapide {
+		return chaineMaxLibre, chaineContexLibre, chaineMinutesLibre
+	}
+	return chaineMax, chaineContexK, chaineMinutes
+}
 
 // chaineJalons: the milestones of the cycle under way, and where the last one committed on the way left things.
 type chaineJalons struct {
@@ -57,20 +69,20 @@ func jalonsChaines(plan []byte, maxi int) []string {
 }
 
 // tailleChaine: how many milestones one cycle may announce, from the context the project's last ones took: the last
-// of them must start before chaineContexK of the threshold (clotCycle ends the cycle past it). 1: one at a time.
-// Fewer than 5 cycles known, or no threshold: chaineMax.
-func tailleChaine(stats string, seuilK int) int {
+// of them must start before that share of the threshold (clotCycle ends the cycle past it). 1: one at a time.
+// Fewer than 5 cycles known, or no threshold: maxi.
+func tailleChaine(stats string, seuilK, maxi, contexte int) int {
 	var travail []int // what one milestone adds to the context a session starts with
 	for _, c := range cyclesFinis(stats) {
 		travail = append(travail, max(c.contexte-contexteDepartK*1000, 1)/max(c.enchaines, 1))
 	}
 	if len(travail) < 5 || seuilK <= 0 {
-		return chaineMax
+		return maxi
 	}
 	travail = travail[max(0, len(travail)-20):]
 	slices.Sort(travail)
-	place := seuilK*1000*chaineContexK/100 - contexteDepartK*1000
-	return min(chaineMax, 1+max(place, 0)/max(travail[len(travail)/2], 1))
+	place := seuilK*1000*contexte/100 - contexteDepartK*1000
+	return min(maxi, 1+max(place, 0)/max(travail[len(travail)/2], 1))
 }
 
 // peutEnchainer: the modes with rules of their own keep one milestone per cycle (parallel, eco, automation,
@@ -131,10 +143,11 @@ func (p *pilote) clotCycle(journal, avant, tete string, faits int, debut, ecoule
 	if ch.tete != "" {
 		avant, debut = ch.tete, ch.depuis
 	}
+	_, contexte, minutes := p.limitesChaine()
 	if !produitChangePilote(p.projet, avant, tete) || // nothing of the project changed: the end of the cycle looks into it (SAVE_CHECK)
 		!checkReussiDepuis(p.etat, journal, ch.pos, debut) ||
-		p.relayContextK > 0 && p.relaisContexte(journal)*100 >= p.relayContextK*1000*chaineContexK ||
-		ecoule >= int64(chaineMinutes*p.secondsPerMinute) || p.utilisateurAttend() {
+		p.relayContextK > 0 && p.relaisContexte(journal)*100 >= p.relayContextK*1000*contexte ||
+		ecoule >= int64(minutes*p.secondsPerMinute) || p.utilisateurAttend() {
 		return true, true
 	}
 	fin := time.Now()

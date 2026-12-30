@@ -120,8 +120,8 @@ func TestTailleChaine(t *testing.T) {
 		{4, 128, "fast", 200, 4}, // not enough known
 		{20, 128, "fast", 0, 4},  // no relay
 	} {
-		if ecrire(c.n, c.ctx, c.options); tailleChaine(f, c.seuil) != c.veut {
-			t.Errorf("%+v: %d", c, tailleChaine(f, c.seuil))
+		if ecrire(c.n, c.ctx, c.options); tailleChaine(f, c.seuil, chaineMax, chaineContexK) != c.veut {
+			t.Errorf("%+v: %d", c, tailleChaine(f, c.seuil, chaineMax, chaineContexK))
 		}
 	}
 	plan := []byte("- [ ] M1 : a\n- [ ] M2 : b\n- [ ] M3 : c\n- [ ] M4 : d\n- [ ] M5 : e\n")

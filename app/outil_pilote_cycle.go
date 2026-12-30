@@ -1887,7 +1887,7 @@ The user switched on the **eco mode**: in this project the quota comes before ev
 
 - **Do the work yourself.** No sub-agent for an ordinary milestone, nor for a large chunk: split the milestone in ` + "`.athanor/PLAN.md`" + ` instead. Call one of the project's own sub-agents (` + "`.athanor/TEAM.md`" + `) only when the request or the user's notes demand that agent for this precise milestone. Do not propose new sub-agents.
 - **One review, at the end.** ` + "`critic`" + ` and ` + "`tester`" + ` run only for the delivery (phase 5), once each: not at the end of the complete slice, not at the end of a stage, not in the polish, never a second review or a counter-review of the same work. Their feedback goes to ` + "`.athanor/BUGS.md`" + `; you fix the important items yourself.
-- **Framing:** no ` + "`scout`" + ` unless attachments or existing code are too large to read yourself (one at most), and no ` + "`critic`" + ` on the plan.
+- **Framing:** as few milestones as the request allows, each one filling a session (every new session pays again for its instructions and for finding its way); no ` + "`scout`" + ` unless attachments or existing code are too large to read yourself (one at most), and no ` + "`critic`" + ` on the plan.
 - **When a sub-agent does run,** its brief names the files it may read and says to read nothing else, allows 4 image reads at most, asks for long outputs redirected to files, and for an answer of 15 lines at most. Do not refine its work through messages back and forth: finish it yourself.
 - ` + "`executor`" + ` stays allowed for mechanical work that produces a lot of text for little thinking (it spares your context), with a closed brief.
 - **Images: 4 reads at most per cycle,** captures through MCP servers included. Judge several at once on a reduced contact sheet (` + "`montage a.png b.png c.png d.png -tile 2x2 -geometry 480x270+4+4 /tmp/sheet.png`" + `) or on a crop; take a new screenshot only after a visible change; never read again an image identical to its reference (` + "`athanor screenshots`" + `).
@@ -1927,7 +1927,7 @@ The user switched on the **fast mode**: in this project speed comes first until 
 - **The final verification** starts when every milestone but the delivery is ticked (in a plan in stages: in the last stage). It is long: it is the price of the speed so far.
   1. The full ` + "`bash .athanor/check.sh`" + `, fixed until it passes.
   2. ` + "`tester`" + `, then ` + "`critic`" + `, on the whole project against ` + "`.athanor/REQUEST.md`" + `; their findings go to ` + "`.athanor/BUGS.md`" + `.
-  3. Fix **every** open line of ` + "`.athanor/BUGS.md`" + `, the small ones too (what truly cannot be fixed here is explained in the final report), then the full check again and a second ` + "`tester`" + ` pass on what was fixed. Repeat until nothing is left open.
+  3. Fix in one go every line of ` + "`.athanor/BUGS.md`" + ` that matters: what does not work, what the request asks and is missing, what loses data or is not safe, what a user sees at first glance. Then the full check again, and look yourself at what you fixed. One pass, no second review: the small lines left are listed in the final report.
   If it does not fit in one cycle, add the remaining fixes to ` + "`.athanor/PLAN.md`" + ` as milestones before the delivery and carry on at the next cycle.
 - ` + "**`.athanor/" + detteRapide + "`**" + ` (written by the pilot) says that this verification is owed. Delete it only once the final verification is complete, right before you write ` + "`STATUS: DONE`" + `: the pilot reopens a delivery made while that file exists.
 `
@@ -3065,6 +3065,7 @@ func lancerPilote(args []string) int {
 		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !p.rapide && !detteDue && !p.automatisation && p.jalonPC == nil {
 			cadence = cadenceCheckComplet(p.etat, time.Now()).pourPlan(pl)
 		}
+		chMax, chContexte, _ := p.limitesChaine()
 		mode := "serie"
 		butCycle := but
 		p.chaine = nil
@@ -3072,7 +3073,7 @@ func lancerPilote(args []string) int {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
-				if ids := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK)); ids != nil && !detteDue && p.peutEnchainer() {
+				if ids := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)); ids != nil && !detteDue && p.peutEnchainer() {
 					p.chaine = &chaineJalons{ids: ids, vus: faitsCycleDebut}
 					butCycle = butChaine(ids, p.rapide, cadence, p.maxTurnsPerCycle, p.phraseLangue)
 				} else if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
