@@ -39,6 +39,12 @@ func TestButJalonSerie(t *testing.T) {
 	if !strings.HasPrefix(b, "/goal Milestone M16 of ") || strings.Contains(b, "M17") || strings.Contains(b, "quick mode") {
 		t.Fatalf("goal not pinned to M16: %q", b)
 	}
+	if !strings.Contains(b, "who did what") {
+		t.Fatalf("the goal does not ask who did what: %q", b)
+	}
+	if f := fichiersJalon("- [ ] M7 : Page — Files: a.html, js/a.js. Team: developer (gallery), creator (texts)."); len(f) != 2 || !f["a.html"] || !f["js/a.js"] {
+		t.Fatalf("Team: read as files: %v", f)
+	}
 	if b := butJalonSerie([]byte("- [ ] M4.1: Sub\n"), true, "", 80, ""); !strings.HasPrefix(b, "/goal Milestone M4.1 of ") || !strings.Contains(b, "quick mode") {
 		t.Fatalf("sub-milestone or fast mode: %q", b)
 	}

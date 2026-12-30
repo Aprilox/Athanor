@@ -76,7 +76,7 @@ var (
 	reNonIdent    = regexp.MustCompile(`[^A-Za-z0-9_]`)
 	reDepend      = regexp.MustCompile(`(?i)Depends on:` + blancPy + `*([^.;]*)`)
 	reSepDepend   = regexp.MustCompile(`[,` + strings.Trim(blancPy, "[]") + `]+`)
-	reFichiersPy  = regexp.MustCompile(`(?i)Files?:` + blancPy + `*(.*?)(?:\.` + blancPy + `+(?:Depends on|Acceptance|Read)\b|$)`)
+	reFichiersPy  = regexp.MustCompile(`(?i)Files?:` + blancPy + `*(.*?)(?:\.` + blancPy + `+(?:Depends on|Acceptance|Read|Team)\b|$)`)
 	reParenthese  = regexp.MustCompile(blancPy + `*\(.*$`)
 	reCaseTop     = regexp.MustCompile(`^- \[[ xX]\] `)
 	reDoc         = regexp.MustCompile(`(?i)\.(md|markdown|txt|rst|adoc)$`)
