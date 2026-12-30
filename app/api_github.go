@@ -34,13 +34,14 @@ type GitHubVue struct {
 	Compte      string          `json:"compte,omitempty"`
 	LieLe       string          `json:"lie_le,omitempty"`
 	Dernier     json.RawMessage `json:"dernier,omitempty"`
-	Atelier     bool            `json:"atelier"`              // the workshop shared on GitHub
-	Equipe      bool            `json:"equipe"`               // several computers (pcs.go)
-	Versions    string          `json:"versions"`             // its releases: "" none, ask, auto
-	Version     *versionGH      `json:"version,omitempty"`    // the one under way, or the last one
-	CleCompte   bool            `json:"cle_compte,omitempty"` // the key is on the user's account (a collaborator, 2.37)
-	Connexion   bool            `json:"connexion,omitempty"`  // the project uses this computer's connection to GitHub
-	ConnexionPC ConnexionGH     `json:"connexion_pc"`         // this computer's connection, whatever the project
+	AvisAlertes string          `json:"avis_alertes,omitempty"` // a held push: "attente" (Claude checks it next), "fausse" (it found no real secret)
+	Atelier     bool            `json:"atelier"`                // the workshop shared on GitHub
+	Equipe      bool            `json:"equipe"`                 // several computers (pcs.go)
+	Versions    string          `json:"versions"`               // its releases: "" none, ask, auto
+	Version     *versionGH      `json:"version,omitempty"`      // the one under way, or the last one
+	CleCompte   bool            `json:"cle_compte,omitempty"`   // the key is on the user's account (a collaborator, 2.37)
+	Connexion   bool            `json:"connexion,omitempty"`    // the project uses this computer's connection to GitHub
+	ConnexionPC ConnexionGH     `json:"connexion_pc"`           // this computer's connection, whatever the project
 	// author of the commits: chosen name and email, Claude co-author or not, and what to propose
 	Identite json.RawMessage `json:"identite,omitempty"`
 }
@@ -410,6 +411,20 @@ func (s *Serveur) apiGitHub(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.ecrireJSON(w, e)
+	case "voir": // the lines that held the push (athanor github view), read again from the commits
+		if !reShaGitHub.MatchString(c.Valeur) {
+			s.erreur(w, http.StatusBadRequest, "Invalid request")
+			return
+		}
+		out, _ := s.executerGitHub(p, 2*time.Minute, "view", c.Valeur)
+		var v struct {
+			Alertes []trouvailleGH `json:"alertes"`
+		}
+		if lireJSONFinal(out, &v) != nil {
+			s.erreur(w, http.StatusConflict, raisonPoussee(out))
+			return
+		}
+		s.ecrireJSON(w, v)
 	case "tester": // GitHub accepts the key, a push would go through (nothing is sent)
 		out, _ := s.executerGitHub(p, 2*time.Minute, "test")
 		var t struct {
@@ -597,7 +612,7 @@ func quandDernier(v GitHubVue) string {
 
 // raisonPoussee: why athanor github push recorded nothing (a key translated by the interface).
 func raisonPoussee(out string) string {
-	for _, c := range []string{"Another push is under way.", "Not linked to GitHub.", "This push is no longer the one that was blocked: refresh.", "Cannot prepare the push folder."} {
+	for _, c := range []string{"Another push is under way.", "Not linked to GitHub.", "This push is no longer the one that was blocked: refresh.", "Cannot prepare the push folder.", "The project's commits cannot be read."} {
 		if strings.Contains(out, c) {
 			return c
 		}

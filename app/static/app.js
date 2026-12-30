@@ -4491,6 +4491,39 @@ function ligneCIGH(c) {
   return `<p class="petit bloque gh-ci">${ic("croix")} ${h(t("GitHub's CI failed on {0}: {1}. Claude fixes it first, at its next cycle.", [court, jobs]))}${lien}</p>`;
 }
 const LIBELLES_GH = { ok: "Last push", bloque: "Push blocked", rejete: "Push refused", erreur: "Push failed", attente: "Waiting for a first commit" };
+// a held push: what Claude made of it (outil_github_alerte.go)
+function avisAlertesGH(d, g) {
+  if (d.resultat !== "bloque") return "";
+  if (g.avis_alertes === "fausse") return `<p class="petit ok gh-avis">${ic("ok")} ${h(t("Claude checked: it found no real secret here (its reason is in .athanor/BLOCKERS.md). Have a look, then “Push anyway”: Athanor never sends it by itself."))}</p>`;
+  if (g.avis_alertes === "attente") return `<p class="petit muet gh-avis">${ic("cercle")} ${h(t("Claude checks it first thing at its next cycle: a real secret is taken out of the commits, an example is left as it is."))}</p>`;
+  return "";
+}
+// the lines that held the push, around the one found; what looks like a key comes masked from the server
+function rendreAlerteGH(a) {
+  if (!a) return `<p class="muet petit m0">${h(t("The check no longer finds anything here: press “Push now”."))}</p>`;
+  const commit = `<p class="muet petit m0">${h(t("In commit {0}", [String(a.commit || "").slice(0, 7)]))}</p>`;
+  if (a.binaire) return `${commit}<p class="petit m0">${h(t("A binary file: it cannot be shown here."))}</p>`;
+  return `${commit}<pre>${(a.lignes || []).map((l) => `<span class="${l.ici ? "ici" : ""}"><i>${l.n || ""}</i>${h(l.t) || " "}</span>`).join("")}</pre>
+    <p class="muet petit m0">${h(t("What looks like a key is masked: only its first characters and its length are shown. A real key: leave the push held, Claude takes it out. An example or a test value: “Push anyway”."))}</p>`;
+}
+async function voirAlerteGH(b) {
+  const zone = $("#gh-alerte-" + b.dataset.i); if (!zone) return;
+  const ouvrir = zone.hidden;
+  if (ouvrir && !zone.innerHTML) {
+    const cle = etat.projet + " " + b.dataset.sha;
+    if (!etat.ghAlertes || etat.ghAlertes.cle !== cle) {
+      b.disabled = true; b.textContent = t("Loading…");
+      const r = await api("github", "POST", { action: "voir", valeur: b.dataset.sha }).catch((e) => { toast(e.message, "erreur"); return null; });
+      b.disabled = false; b.textContent = t("View");
+      if (!r) return;
+      etat.ghAlertes = { cle, alertes: r.alertes || [] };
+    }
+    zone.innerHTML = rendreAlerteGH(etat.ghAlertes.alertes.find((a) => a.f === b.dataset.f && a.genre === b.dataset.genre));
+  }
+  zone.hidden = !ouvrir;
+  b.setAttribute("aria-expanded", String(ouvrir));
+  b.textContent = ouvrir ? t("Hide") : t("View");
+}
 function rendreGitHub(r) {
   if (r.erreur) return `<h2>GitHub</h2><p class="bloque petit">${h(t(r.erreur))}</p><button class="btn btn-petit" data-gh="actualiser">${t("Refresh")}</button>`;
   const g = r.github || {}, d = g.dernier;
@@ -4518,7 +4551,7 @@ function rendreGitHub(r) {
     ${(d && d.resultat === "rejete" && /has commits the project does not have/.test(d.modele || "")) || (etat.ghTest && etat.ghTest.projet === etat.projet && /has commits the project does not have/.test(etat.ghTest.message_key || "")) ? `<div class="ligne mt-1"><button class="btn btn-primaire" data-gh="resoudre">${t("Sort it out with GitHub's branch…")}</button></div>` : ""}
     ${d ? `<div class="gh-dernier"><b class="${cls}">${h(t(LIBELLES_GH[d.resultat] || d.resultat))}</b> <span class="muet petit">${h(quand)}${d.commit ? " · " + h(d.commit) : ""}</span>
       <div class="petit">${h(t(d.modele || d.message || "", d.args || []))}</div>
-      ${(d.fichiers || []).length ? `<ul class="petit">${d.fichiers.map((x) => `<li><code>${h(x.f)}</code> — ${h(t(x.genre))}</li>`).join("")}</ul>` : ""}</div>`
+      ${(d.fichiers || []).length ? `<ul class="petit">${d.fichiers.map((x, i) => `<li><code>${h(x.f)}</code> — ${h(t(x.genre))}${d.resultat === "bloque" && d.sha ? ` <button class="btn btn-petit" data-gh="voir" data-i="${i}" data-sha="${h(d.sha)}" data-f="${h(x.f)}" data-genre="${h(x.genre)}" aria-expanded="false" aria-controls="gh-alerte-${i}" aria-label="${h(t("View") + " " + x.f)}">${t("View")}</button><div class="gh-alerte" id="gh-alerte-${i}" hidden></div>` : ""}</li>`).join("")}</ul>` : ""}${avisAlertesGH(d, g)}</div>`
       : `<p class="muet petit">${t("Nothing pushed yet.")}</p>`}
     ${ligneCIGH(g.ci)}
     ${caseAuto("data-gh-auto", g.auto)}
@@ -4577,6 +4610,7 @@ async function actionGitHub(act, b) {
     return majGitHub();
   }
   if (act === "resoudre") return resoudreBrancheGitHub();
+  if (act === "voir") return voirAlerteGH(b);
   if (act === "tester") {
     b.disabled = true; b.textContent = t("Testing…");
     const r = await api("github", "POST", { action: "tester" }).catch((e) => { toast(e.message, "erreur"); return null; });

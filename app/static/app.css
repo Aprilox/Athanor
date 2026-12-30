@@ -1159,6 +1159,14 @@ div.gh-champ { width: auto; }
 .gh-nouveau label.radio { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
 .gh-dernier { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 .gh-dernier ul { margin: 6px 0 0; padding-left: 18px; }
+.gh-dernier li + li { margin-top: 6px; }
+.gh-dernier li code { overflow-wrap: anywhere; }
+.gh-avis { margin: 8px 0 0; }
+.gh-alerte { margin: 6px 0 4px; }
+.gh-alerte pre { margin: 4px 0 6px; padding: 6px 0; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gh-alerte pre span { display: block; padding: 0 12px 0 6ch; border-left: 3px solid transparent; tab-size: 2; }
+.gh-alerte pre span.ici { border-left-color: var(--attention); background: color-mix(in srgb, var(--attention) 14%, transparent); }
+.gh-alerte pre i { display: inline-block; width: 4.5ch; margin: 0 1.5ch 0 -6ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
 .gh-nouveau { margin-bottom: 14px; }
 .gh-auteur { margin: 4px 0 10px 48px; }
 .gh-auteur .ligne input[type="text"] { flex: 1; min-width: 0; }

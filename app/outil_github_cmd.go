@@ -463,7 +463,7 @@ func plageGH(sha string) []string {
 	return []string{sha, "--not", "--glob=refs/athanor/pousse/*", "--glob=" + refsDistantPC + "*"}
 }
 
-func analyserGH(miroir, sha string, partage bool) ([]string, bool) {
+func analyserGH(miroir, sha string, partage bool, trouve func(trouvailleGH)) ([]string, bool) {
 	plage := plageGH(sha)
 	passer := func(mode string, args ...string) (string, bool) {
 		c := gmGH(miroir, nil, args...)
@@ -472,7 +472,7 @@ func analyserGH(miroir, sha string, partage bool) ([]string, bool) {
 			return "", false
 		}
 		var b bytes.Buffer
-		code := scannerSecretsAtelier(mode, out, &b, partage)
+		code := scannerSecretsAtelier(mode, out, &b, partage, trouve)
 		_, _ = io.Copy(io.Discard, out)
 		if c.Wait() != nil || code != 0 {
 			return "", false
@@ -686,7 +686,7 @@ func pousserGH(args []string, w io.Writer) int {
 		return 0
 	}
 	if malgre == "" {
-		trouves, ok := analyserGH(miroir, sha, r.Atelier)
+		trouves, ok := analyserGH(miroir, sha, r.Atelier, nil)
 		if !ok {
 			noterGH(d, "erreur", "The secret check could not run to the end: nothing was pushed.", resume, noteGitHub{})
 			fmt.Fprintln(w, "GitHub: not pushed, the secret check failed.")
@@ -699,8 +699,7 @@ func pousserGH(args []string, w io.Writer) int {
 			n := noteGitHub{fichiers: trouves, sha: sha}
 			noterGH(d, "bloque", "Not pushed: possible secrets in the commits (see the list). Claude removes them on its next cycle; if they are not real secrets, push anyway.", resume, n)
 			// Claude is asked once per set of findings (a false positive it reported is not asked again)
-			h := sha1.Sum([]byte(strings.Join(trouves, "\n")))
-			empreinte := hex.EncodeToString(h[:])[:16]
+			empreinte := empreinteAlertesGH(trouves)
 			signale, _ := os.ReadFile(d + "/signale")
 			if auto && strings.TrimRight(string(signale), "\n") != empreinte {
 				if consigneSecretsGH(projet, base, trouves) == nil {
@@ -1276,6 +1275,7 @@ func etatGH(args []string, w io.Writer) int {
 		b := firstNonEmpty(r.Branche, "main")
 		v["lie"], v["depot"], v["url"], v["branche"], v["branche_choisie"] = true, r.Depot, "https://github.com/"+r.Depot, b, r.Branche
 		v["auto"], v["compte"], v["lie_le"], v["dernier"] = r.Auto, r.Compte, r.LieLe, dernier
+		v["avis_alertes"] = avisAlertesGH(projet, d)
 		v["atelier"] = r.Atelier
 		v["equipe"] = r.Equipe
 		v["versions"] = r.Versions
@@ -1355,6 +1355,8 @@ func commandeGitHub(args []string, w io.Writer) (int, bool) {
 		return pcsMachineGH(args[1:], w), true
 	case "push":
 		return pousserGH(reste, w), true
+	case "view": // PROJECT SHA: the lines that held the push, their secrets masked
+		return voirAlertesGH(reste, w), true
 	case "published":
 		return publieGH(reste), true
 	case "release": // PROJECT follow | publish (corrected notes on its input) | refuse

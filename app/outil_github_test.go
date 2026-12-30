@@ -45,7 +45,8 @@ func scannerGo(mode string, entree []byte) (string, int) {
 }
 
 var jetonsDeTest = []string{
-	"-----BEGIN OPENSSH PRIVATE KEY-----", "-----BEGIN PRIVATE KEY", "AKIA" + strings.Repeat("A1", 8), "ASIA" + strings.Repeat("Z", 16) + "x",
+	// (its \n: a header closed by a quote is no finding any more, TestEnteteDeCleSeul)
+	"-----BEGIN OPENSSH PRIVATE KEY-----\\n", "-----BEGIN PRIVATE KEY", "AKIA" + strings.Repeat("A1", 8), "ASIA" + strings.Repeat("Z", 16) + "x",
 	"ghp_" + strings.Repeat("a", 36), "github_pat_" + strings.Repeat("A_", 21), "sk-ant-" + strings.Repeat("b-", 11),
 	"sk-proj-" + strings.Repeat("c", 20) + "T3BlbkFJ" + strings.Repeat("d", 20), "sk-" + strings.Repeat("e", 48), "sk-" + strings.Repeat("e", 49),
 	"xoxb-" + strings.Repeat("1", 10), "AIza" + strings.Repeat("f", 35), "AIza" + strings.Repeat("f", 34) + "-", "AIza" + strings.Repeat("f", 34) + "-é",

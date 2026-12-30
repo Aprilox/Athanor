@@ -156,7 +156,7 @@ func (e *equipePC) envoyerEnCoursPC(jalon string) string {
 	if trop {
 		return fmt.Sprintf("Several computers: the work in progress of %s is too big to be sent (over %d MB): the next computer starts from the last push.", jalon, maxPatchPC>>20)
 	}
-	if trouves, ok := analyserGH(e.miroir, snap, e.r.Atelier); !ok || len(trouves) > 0 {
+	if trouves, ok := analyserGH(e.miroir, snap, e.r.Atelier, nil); !ok || len(trouves) > 0 {
 		return "Several computers: the work in progress of " + jalon + " was not sent: it holds what looks like a secret (it goes with the next push's check)."
 	}
 	info, _ := json.MarshalIndent(EnCoursPC{Jalon: jalon, PC: e.moi.ID, Nom: e.moi.Nom, Base: base, Quand: time.Now().UTC().Format(time.RFC3339Nano)}, "", "  ")

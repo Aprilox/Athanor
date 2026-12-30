@@ -48,7 +48,10 @@ var (
 	reCleFichier    = regexp.MustCompile(`(?:^|/)(?:id_rsa|id_dsa|id_ecdsa|id_ed25519)$|\.(?:pem|p12|pfx|keystore|jks)$`)
 	reAtelierPublie = regexp.MustCompile(`(?:^|/)\.athanor(?:/|$)|^\.claude(?:/|$)`)
 	reWorkflow      = regexp.MustCompile(`^\.github/(?:workflows|actions)/`)
-	reEnteteHunk    = regexp.MustCompile(`^@@ -[0-9]+(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@`)
+	// a private key's header closed at once by a quote: alone, it only names what a key looks like (a test, a message)
+	reEnteteCle  = regexp.MustCompile("-----BEGIN (?:RSA |DSA |EC |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----([\"'`])")
+	reCorpsCle   = regexp.MustCompile(`[A-Za-z0-9+/]{32,}`)
+	reEnteteHunk = regexp.MustCompile(`^@@ -[0-9]+(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@`)
 )
 
 func genreSecret(texte string) string {
@@ -140,21 +143,27 @@ func decoderEchappementsC(s string) []byte {
 
 // scannerSecrets: the secret scanner of the pushes; the code of exit (0, 3 when the diff cannot be trusted).
 func scannerSecrets(mode string, entree io.Reader, sortie io.Writer) int {
-	return scannerSecretsAtelier(mode, entree, sortie, false)
+	return scannerSecretsAtelier(mode, entree, sortie, false, nil)
 }
 
 // scannerSecretsAtelier: scannerSecrets; partage: the workshop is shared, its shareable files are no
-// "Athanor workshop" finding (their content is scanned as any other's).
-func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, partage bool) int {
+// "Athanor workshop" finding (their content is scanned as any other's). trouve, when given, also gets where each
+// finding is (its line 0: the whole file, or a commit message).
+func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, partage bool, trouve func(trouvailleGH)) int {
 	vus := map[string]bool{}
-	ajouter := func(cle string) {
-		if !vus[cle] {
+	ajouter := func(x trouvailleGH) {
+		if cle := x.F + "\t" + x.Genre; !vus[cle] {
 			vus[cle] = true
 			fmt.Fprintln(sortie, cle)
+			if trouve != nil {
+				trouve(x)
+			}
 		}
 	}
 	commit, fichier, ligne, resteA, resteB := "", "", 0, 0, 0
 	aFichier := false
+	var entete trouvailleGH // a key's header alone on its line: a finding if a key follows in the next lines added
+	suite := 0
 	r := bufio.NewReaderSize(entree, 1<<20)
 	for {
 		brut, err := r.ReadBytes('\n')
@@ -169,7 +178,7 @@ func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, part
 				continue
 			}
 			if g := genreSecret(l); g != "" {
-				ajouter(fmt.Sprintf("commit %s (message)\t%s", commit, g))
+				ajouter(trouvailleGH{F: fmt.Sprintf("commit %s (message)", commit), Genre: g, Commit: commit})
 			}
 			continue
 		}
@@ -181,8 +190,19 @@ func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, part
 			switch c {
 			case "+":
 				resteB--
+				if suite > 0 {
+					if suite--; reCorpsCle.MatchString(l) {
+						ajouter(entete)
+						suite = 0
+					}
+				}
 				if g := genreSecret(l); g != "" && aFichier && fichier != "" {
-					ajouter(fmt.Sprintf("%s:%d\t%s", fichier, ligne, g))
+					x := trouvailleGH{F: fmt.Sprintf("%s:%d", fichier, ligne), Genre: g, Commit: commit, fichier: fichier, ligne: ligne}
+					if r := reEnteteCle.ReplaceAllString(l, "$1"); r != l && genreSecret(r) == "" && !reCorpsCle.MatchString(r) {
+						entete, suite = x, 4
+					} else {
+						ajouter(x)
+					}
 				}
 				ligne++
 				continue
@@ -200,6 +220,9 @@ func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, part
 			return 3 // not a diff line where one is expected: never trust the rest
 		}
 		if strings.HasPrefix(l, "\x01") || strings.HasPrefix(l, "diff --git ") || strings.HasPrefix(l, "diff --cc ") {
+			if l[0] == 1 {
+				commit = l[1:]
+			}
 			fichier, aFichier = "", false
 			continue
 		}
@@ -213,14 +236,14 @@ func scannerSecretsAtelier(mode string, entree io.Reader, sortie io.Writer, part
 						if g == "Athanor workshop" && partage && atelierPartageable(fichier) {
 							continue
 						}
-						ajouter(fichier + "\t" + g)
+						ajouter(trouvailleGH{F: fichier, Genre: g, Commit: commit, fichier: fichier})
 					}
 				}
 			}
 			continue
 		}
 		if m := reEnteteHunk.FindStringSubmatch(l); m != nil {
-			resteA, resteB = 1, 1
+			resteA, resteB, suite = 1, 1, 0
 			if m[1] != "" {
 				resteA, _ = strconv.Atoi(m[1])
 			}

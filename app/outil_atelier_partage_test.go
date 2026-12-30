@@ -75,8 +75,8 @@ func TestExclusionAtelierGit(t *testing.T) {
 func TestScannerAtelierPartage(t *testing.T) {
 	diff := "\x01abc\n+++ b/.athanor/PLAN.md\n@@ -0,0 +1 @@\n+- [ ] M1\n+++ b/.athanor/secrets.env\n@@ -0,0 +1 @@\n+X=1\n"
 	var a, b strings.Builder
-	scannerSecretsAtelier("diff", strings.NewReader(diff), &a, false)
-	scannerSecretsAtelier("diff", strings.NewReader(diff), &b, true)
+	scannerSecretsAtelier("diff", strings.NewReader(diff), &a, false, nil)
+	scannerSecretsAtelier("diff", strings.NewReader(diff), &b, true, nil)
 	if !strings.Contains(a.String(), ".athanor/PLAN.md\tAthanor workshop") || strings.Contains(b.String(), ".athanor/PLAN.md") ||
 		!strings.Contains(b.String(), ".athanor/secrets.env\tAthanor workshop") {
 		t.Fatalf("not shared:\n%s\nshared:\n%s", a.String(), b.String())
