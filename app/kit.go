@@ -550,22 +550,24 @@ func DateCourte() string { return time.Now().Format("2006-01-02 15h04") }
 // Jalon: a checkable line of the plan. Claude writes "M1 : Title — detail… Acceptance: criterion" on a
 // single line; it is split for display (short title, detail, acceptance criterion).
 type Jalon struct {
-	ID          string   `json:"id"` // "M4", "M4_1": the identifier the pilot uses for workers and merges
-	Fait        bool     `json:"fait"`
-	Titre       string   `json:"titre"`
-	Detail      string   `json:"detail"`
-	Fichiers    string   `json:"fichiers,omitempty"` // "Files: …" of a dependency plan
-	Depend      []string `json:"depend,omitempty"`   // "Depends on: …" identifiers
-	Besoins     []string `json:"besoins,omitempty"`  // "Needs: gpu, network": what a computer of the team must have (pcs.go)
-	Acceptation string   `json:"acceptation"`
-	Notes       []string `json:"notes,omitempty"` // indented sub-bullets under the milestone
-	Complet     string   `json:"complet"`
-	Vague       string   `json:"vague,omitempty"`   // parallel mode: title of the wave ("Wave 2") that starts at this milestone
-	Archive     bool     `json:"archive,omitempty"` // done long ago: moved by the pilot to archives/PLAN_TERMINE.md
-	Version     string   `json:"version,omitempty"` // "Release: 0.2.0": the version that comes out once it is done (outil_github_version.go)
-	Etape       bool     `json:"etape,omitempty"`   // a stage line ("S2: Stage 2/5 — …"): planned in detail when it comes up
-	Reprise     string   `json:"-"`                 // several computers: none could run its program (pcs_relais.go), what Claude is told
-	Suite       string   `json:"-"`                 // several computers: another computer's unfinished work on it (pcs_encours.go)
+	ID          string     `json:"id"` // "M4", "M4_1": the identifier the pilot uses for workers and merges
+	Fait        bool       `json:"fait"`
+	Titre       string     `json:"titre"`
+	Detail      string     `json:"detail"`
+	Fichiers    string     `json:"fichiers,omitempty"` // "Files: …" of a dependency plan
+	Depend      []string   `json:"depend,omitempty"`   // "Depends on: …" identifiers
+	Besoins     []string   `json:"besoins,omitempty"`  // "Needs: gpu, network": what a computer of the team must have (pcs.go)
+	Acceptation string     `json:"acceptation"`
+	Equipe      string     `json:"equipe,omitempty"` // "Team: …": who builds which part
+	Zones       []ZoneTest `json:"zones,omitempty"`  // the test zones under it (mode_hybride.go)
+	Notes       []string   `json:"notes,omitempty"`  // indented sub-bullets under the milestone
+	Complet     string     `json:"complet"`
+	Vague       string     `json:"vague,omitempty"`   // parallel mode: title of the wave ("Wave 2") that starts at this milestone
+	Archive     bool       `json:"archive,omitempty"` // done long ago: moved by the pilot to archives/PLAN_TERMINE.md
+	Version     string     `json:"version,omitempty"` // "Release: 0.2.0": the version that comes out once it is done (outil_github_version.go)
+	Etape       bool       `json:"etape,omitempty"`   // a stage line ("S2: Stage 2/5 — …"): planned in detail when it comes up
+	Reprise     string     `json:"-"`                 // several computers: none could run its program (pcs_relais.go), what Claude is told
+	Suite       string     `json:"-"`                 // several computers: another computer's unfinished work on it (pcs_encours.go)
 }
 
 var reIdentJalon = regexp.MustCompile(`^([A-Za-z]+\d+(?:[.\-]?[A-Za-z0-9]+)?)`)
@@ -586,10 +588,16 @@ func identJalon(ligne string) string {
 // reVersionJalon: the version planned after a milestone, at the end of its line.
 var reVersionJalon = regexp.MustCompile(`\s*\bRelease: v?(\d+\.\d+\.\d+)\.?\s*$`)
 
+// reEquipeJalon: who builds which part, at the end of a milestone's line.
+var reEquipeJalon = regexp.MustCompile(`\s*\bTeam:\s*(.+?)\.?\s*$`)
+
 func decouperJalon(ligne string) Jalon {
 	j := Jalon{Complet: ligne}
 	if m := reVersionJalon.FindStringSubmatch(ligne); m != nil && !reEtapePlan.MatchString(ligne) {
 		j.Version, ligne = m[1], strings.TrimSuffix(ligne, m[0])
+	}
+	if m := reEquipeJalon.FindStringSubmatch(ligne); m != nil {
+		j.Equipe, ligne = m[1], strings.TrimSuffix(ligne, m[0])
 	}
 	j.Titre = ligne
 	for _, sep := range []string{" — ", " – ", " : ", ": "} {
@@ -825,7 +833,11 @@ func analyserPlan(texte string) []Jalon {
 			j.Vague, vague = vague, ""
 			v = append(v, j)
 		case len(v) > 0 && len(l) > 0 && (l[0] == ' ' || l[0] == '\t') && strings.TrimSpace(l) != "":
-			// indented line under the last milestone: a sub-bullet (criteria, files, notes)
+			// indented line under the last milestone: a test zone, or a sub-bullet (criteria, files, notes)
+			if z, ok := lireZoneTest(l); ok {
+				v[len(v)-1].Zones = append(v[len(v)-1].Zones, z)
+				continue
+			}
 			note := strings.TrimSpace(l)
 			note = strings.TrimPrefix(strings.TrimPrefix(note, "- "), "* ")
 			v[len(v)-1].Notes = append(v[len(v)-1].Notes, note)

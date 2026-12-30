@@ -791,7 +791,7 @@ func (s *Serveur) creerProjetCarte(a ActionChat, qui string) (p Projet, cree boo
 		return p, false, err
 	}
 	if md := a.Modes; md != nil { // before its pilot starts: its first cycle reads them
-		err = p.ecrireMode(ModeVue{Parallele: md.Parallele, ParalleleMax: md.ParalleleMax, Eco: md.Eco, Rapide: md.Rapide, Automatisation: md.Automatisation, CadrageMax: md.CadrageMax, DureeMax: md.DureeMax, Modeles: md.Modeles})
+		err = p.ecrireMode(ModeVue{Parallele: md.Parallele, ParalleleMax: md.ParalleleMax, Eco: md.Eco, Rapide: md.Rapide, Hybride: md.Hybride, Automatisation: md.Automatisation, CadrageMax: md.CadrageMax, DureeMax: md.DureeMax, Modeles: md.Modeles})
 	}
 	if err == nil && a.Deploiement != nil {
 		err = s.deployerCarte(p.Nom, a, qui)

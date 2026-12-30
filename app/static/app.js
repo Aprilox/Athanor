@@ -55,6 +55,7 @@ function rendreJalon(j, etatJalon, compact) {
       ${j.detail ? `<div>${md(j.detail)}</div>` : ""}
       ${j.fichiers ? `<div><span class="muet">${t("Files")}</span> <code>${h(j.fichiers)}</code></div>` : ""}
       ${j.depend && j.depend.length ? `<div><span class="muet">${t("Depends on")}</span> ${j.depend.map((d) => `<code>${h(d)}</code>`).join(" ")}</div>` : ""}
+      ${j.equipe ? `<div><span class="muet">${t("Team")}</span> ${md(j.equipe)}</div>` : ""}
       ${j.acceptation ? `<div><span class="muet">${t("Acceptance")}</span> ${md(j.acceptation)}</div>` : ""}
       ${j.notes && j.notes.length ? `<ul class="jalon-notes">${j.notes.map((n) => `<li>${md(n)}</li>`).join("")}</ul>` : ""}
       ${j.id ? `<div class="ligne jalon-actions">
@@ -66,7 +67,12 @@ function rendreJalon(j, etatJalon, compact) {
   const note = !j.fait && !compact && j.id && ((etat.vue || {}).remarques || []).find((r) => (r.jalons || []).includes(j.id));
   const deNote = note ? `<div class="rq-badge petit" title="${h(note.texte)}">${ic("crayon")} ${note.avec ? t("added by your notes") : t("added by your note")}</div>` : "";
   const sort = j.version ? `<div class="rq-badge petit">${ic("losange")} ${t("Version {0}", [h(j.version)])}</div>` : "";
-  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${sort}${deNote}${suite}${details}</div></li>`;
+  return `${j.vague ? `<li class="vague">${h(j.vague)}</li>` : ""}<li class="${etatJalon} ${ouvert ? "ouvert" : ""}${j.etape ? " etape" : ""}" data-jalon-cle="${h(cle)}"><span class="jalon-ico">${ico}</span><div class="jalon-corps"><div class="jalon-titre"><span class="jalon-texte">${md(titrePlan(j.titre))}</span><span class="jalon-chevron">${ouvert ? ic("bas") : ic("droite")}</span></div>${sort}${deNote}${suite}${details}</div></li>${(j.zones || []).map((z) => ligneZone(j, z)).join("")}`;
+}
+// a test zone of the plan (hybrid mode, mode_hybride.go), under the last milestone of its group; never counted as one
+function ligneZone(j, z) {
+  const due = !z.fait && j.fait;
+  return `<li class="zone-test${z.fait ? " fait" : due ? " due" : ""}"><span class="jalon-ico">${ic(z.fait ? "ok" : "attente")}</span><div class="jalon-corps"><div class="zone-titre"><b>${t("Test zone")}</b>${z.sensible ? `<span class="badge">${t("sensitive")}</span>` : ""}<span class="petit">${z.fait ? t("passed") : due ? t("checked now") : t("to come")}</span></div><div class="muet petit">${md(z.texte)}</div></div></li>`;
 }
 
 // A plan in stages (a large request): "Stage 2/5 · " before its progress, from the project's view.
@@ -286,12 +292,6 @@ function choisir(message, boutons, options = {}) {
   });
 }
 
-// this computer's connection to GitHub (outil_github_connexion.go): one sign-in, kept, for every project: its key
-// pushes, its sign-in creates repositories and reads their checks (3.5.2); one made before is completed once
-// the milestone in commit messages (COMMIT_MILESTONE in .env, off by default): saved as soon as it is switched
-const optionJalonsGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-jalons-commits" ${c.jalons_commits ? "checked" : ""}> <span>${t("The milestone in commit messages")}</span></label>
-    <p class="muet petit m0">${t("Off: the commits, and the GitHub Actions runs named after them, say what changed, without the milestone's number (M3:). On: each commit starts with its milestone. A running pilot takes it at the end of its cycle.")}</p>`;
-document.addEventListener("change", async (ev) => {
 // every "i" (a mode, a setting, the chat, a group's part): short points with room between them, never one block of
 // text. points: HTML, "Its title: its text" (the words before the first colon become the title), or { titre } for a
 // section. pied: a last line, muted.
@@ -305,6 +305,12 @@ function fenetreInfo(titre, points, { large, pied } = {}) {
   return choisir(html, [{ id: "ok", texte: t("OK"), primaire: true }], { titre, large, html: true, info: true });
 }
 
+// this computer's connection to GitHub (outil_github_connexion.go): one sign-in, kept, for every project: its key
+// pushes, its sign-in creates repositories and reads their checks (3.5.2); one made before is completed once
+// the milestone in commit messages (COMMIT_MILESTONE in .env, off by default): saved as soon as it is switched
+const optionJalonsGH = (c) => `<label class="interrupteur mt-2"><input type="checkbox" id="gh-jalons-commits" ${c.jalons_commits ? "checked" : ""}> <span>${t("The milestone in commit messages")}</span></label>
+    <p class="muet petit m0">${t("Off: the commits, and the GitHub Actions runs named after them, say what changed, without the milestone's number (M3:). On: each commit starts with its milestone. A running pilot takes it at the end of its cycle.")}</p>`;
+document.addEventListener("change", async (ev) => {
   const i = ev.target; if (i.id !== "gh-jalons-commits") return;
   if (!(await action(api("env", "POST", { COMMIT_MILESTONE: i.checked ? "1" : "0" })))) i.checked = !i.checked;
   else if (etat.ghConnexion) etat.ghConnexion.jalons_commits = i.checked;
@@ -2025,8 +2031,8 @@ function detailMode(cle) {
 function blocMode(m) {
   etat.modeMax = m.parallele_max;
   const auto = !!m.automatisation;
-  const ligne = (id, cle, actif, court) => `<div class="ligne m0 mode-suite">
-    <label class="interrupteur m0"><input type="checkbox" id="${id}" ${actif ? "checked" : ""}><span><b>${t(NOMS_MODES[cle])}</b></span></label>${boutonMode(cle)}
+  const ligne = (id, cle, actif, court) => `<div class="ligne m0 mode-suite${cle === "HYBRID" ? " mode-hybride" : ""}">
+    <label class="interrupteur m0"><input type="checkbox" id="${id}" ${actif ? "checked" : ""}><span><b>${t(NOMS_MODES[cle])}</b></span></label>${cle === "HYBRID" ? `<span class="badge badge-hybride">${t("Beta")}</span>` : ""}${boutonMode(cle)}
     <span class="muet petit">${court}</span>`;
   return `<div class="bloc mode-ligne"><div class="mode-grille">
     <h2 class="m0">${t("Working mode")}</h2>
@@ -2035,6 +2041,7 @@ function blocMode(m) {
     <span class="muet petit">${auto ? t("tasks on what exists and a report of everything wrong; nothing is fixed") : t("Claude builds or changes the project and fixes what it finds")}</span>
     <span class="espace"></span><div class="choix m0">${[["dev", "Development"], ["auto", "Automation"]].map(([g, l]) => `<button type="button" data-type-projet="${g}" class="${(g === "auto") === auto ? "actif" : ""}" aria-pressed="${(g === "auto") === auto}">${t(l)}</button>`).join("")}</div>
     </div>
+    ${auto ? "" : ligne("md-hybride", "HYBRID", m.hybride, m.hybride ? t("Claude places the test zones in the plan: quick checks inside a group, the full check and a review after it") : t("Claude decides in the plan when the long tests are worth it")) + "</div>"}
     ${ligne("md-parallele", "PARALLEL", m.parallele, m.parallele ? t("several workers at once: faster, uses more quota") : t("one milestone at a time; parallel: several workers at once, faster, more quota"))}
     ${m.parallele ? `<span class="espace"></span><span class="petit" title="${h(t("Starts with 2, adds one each time a worker delivers, and starts no more once the quota is met. Applies from the next cycle."))}">${t("Workers at most")}</span><div class="choix m0">${[2, 3, 4, 6, 8, 10].map((n) => `<button type="button" data-max="${n}" class="${m.parallele_max === n ? "actif" : ""}">${n}</button>`).join("")}</div>` : ""}
     </div>
@@ -2044,7 +2051,7 @@ function blocMode(m) {
     ${ligne("md-rapide", "FAST", m.rapide, auto ? t("as fast as possible; the report is completed at the end, nothing is fixed") : m.rapide ? t("speed first: quick checks at each milestone, everything verified once at the end") : t("builds as fast as possible; everything is verified once at the end"))}
     </div>
     ${m.rapide && !auto ? `<p class="attention petit m0 mode-suite">${t("Until the end, the project may be buggy or badly finished. The last milestone is longer: it verifies the whole project.")}</p>` : ""}
-    <p class="muet petit m0 mode-suite">${t("The three modes add up: switch on the ones you want.")}</p>
+    <p class="muet petit m0 mode-suite">${auto ? t("The three modes add up: switch on the ones you want.") : t("The eco mode adds up with the others. The hybrid mode replaces the fast and parallel modes.")}</p>
     <div class="ligne m0 mode-suite">
     <span class="petit"><b>${t("Longest framing")}</b>${boutonDetail("FRAMING_MAX_MIN")}</span>
     <span class="muet petit">${t("the first cycle, which writes the plan")}</span>
@@ -2123,8 +2130,8 @@ function choixModeleProjet(m, cle, ia, c) {
 // model }, "": back to Settings) }; what is left
 // out stays as it is. On New project nothing is sent yet: the choice waits in etat.npMode for the creation.
 async function changerMode(changement, de) {
-  const z = (de && de.closest(".mode-ligne")) || $("#page"), coche = (id) => z.querySelector("#md-" + id).checked;
-  const corps = { parallele: coche("parallele"), parallele_max: maxModeActif(z), eco: coche("eco"), rapide: coche("rapide"), automatisation: !!z.querySelector(".mode-ligne button.actif[data-type-projet='auto']"), ...changement };
+  const z = (de && de.closest(".mode-ligne")) || $("#page"), coche = (id) => !!(z.querySelector("#md-" + id) || {}).checked;
+  const corps = { parallele: coche("parallele"), parallele_max: maxModeActif(z), eco: coche("eco"), rapide: coche("rapide"), hybride: coche("hybride"), automatisation: !!z.querySelector(".mode-ligne button.actif[data-type-projet='auto']"), ...changement };
   if ($("#nm-mode") && nm.f) { // the New mission form: kept with the form, sent at Launch
     const c = cibleReglagesNm(), avant = c.modes || {};
     c.modes = { ...avant, ...corps, ...(changement.modeles ? { modeles: { ...avant.modeles, ...changement.modeles } } : {}) };
@@ -6275,6 +6282,8 @@ const LIGNES_PILOTE = ["=== Athanor starting ===", "Helpers: Go ({0}).", "Skills
   "Framing time box reached: the plan as it stands goes ahead ({0} milestones for stage {1} of {2}, each next stage planned in detail when the previous one is done).", "Framing time box reached: the plan as it stands goes ahead ({0} milestones).",
   "Cycle {0} succeeded: {1}", "The computer was asleep for {0} min: the cycle goes on.", "Full check (about {0} min): asked in this cycle, the last one ended at {1}.", "Full check (about {0} min): not asked in this cycle, the quick check closes the milestone (the full one again from {1}).", "No network ({0} out of reach): the pilot looks every minute and resumes as soon as it is back.", "The network is back: the pilot resumes.", "Line endings: {0} text files stored again with LF, a rule added to .gitattributes (a file rewritten with other line endings no longer looks entirely changed).","{0} took {1} % of the time of the last cycles (about {2} s each time): milestone {3} added to the plan, to make it faster with the same tests.", "{0}: about {1} s each time since milestone {2}, {3} s before.", "Milestones of this cycle: {0}, one after the other, each checked and committed on its own.", "Milestone {0} done and committed ({1} of {2} in this cycle): Claude goes straight on with the next one.", "(cycle closed by the pilot after the milestone: the next one starts with a fresh context)",
   "Cycle {0} finished without a new commit ({1}/{2}).",
+  "Hybrid mode on (beta): quick checks inside a group of milestones, the full check and a review at each test zone of the plan.", "Hybrid mode off: back to the usual way of working. A test zone still due is closed first.",
+  "Test zone: {0} This cycle closes it first (full check, review).", "Delivery reopened: a test zone of the plan is still open, it is closed first.",
   "DONE: the project is ready in its folder, its report in .athanor/FINAL_REPORT.md. To go on: add a request or a note, then start again.", "DONE: the deliverable and FINAL_REPORT.md are in the project folder. To go on: add a request or a note, then start again.",
   "Files of the project that name .athanor/ ({0}): {1}. Check that they work without that folder.",
   "Pilot stopped.", "Stop requested (STOP file).", "The pilot stays on standby. To stop it: stop",
@@ -11617,7 +11626,7 @@ $("#page").addEventListener("click", async (ev) => {
   if (b.dataset.retirerPiece) { const [id, i] = b.dataset.retirerPiece.split("|"); (etat.pieces[id] || []).splice(Number(i), 1); $("#" + id + "-liste").innerHTML = listePieces(id); return; }
   const pageMode = page === "projet" || (page === "nouveau" && etat.npMode) || $("#nm-mode");
   if (b.dataset.max && pageMode) return changerMode({ parallele_max: Number(b.dataset.max) }, b);
-  if (b.dataset.typeProjet && pageMode) return changerMode({ automatisation: b.dataset.typeProjet === "auto" }, b);
+  if (b.dataset.typeProjet && pageMode) return changerMode(b.dataset.typeProjet === "auto" ? { automatisation: true, hybride: false } : { automatisation: false }, b);
   if (b.dataset.cadrage !== undefined && pageMode) return changerMode({ cadrage_max: Number(b.dataset.cadrage) }, b);
   if (b.dataset.dureeMax !== undefined && pageMode) return changerMode({ duree_max: Number(b.dataset.dureeMax) }, b);
   if (b.dataset.detailReglage) return detailReglage(b.dataset.detailReglage);
@@ -11669,7 +11678,7 @@ $("#page").addEventListener("click", async (ev) => {
         // the settings chosen beside the form, when they differ from the defaults
         const md = etat.npMode; etat.npMode = null;
         const mdModeles = Object.fromEntries(Object.entries((md && md.modeles) || {}).filter(([, v]) => v));
-        if (md && (md.parallele || md.eco || md.rapide || md.automatisation || md.cadrage_max || md.duree_max !== -1 || Object.keys(mdModeles).length)) await api("mode", "POST", { parallele: md.parallele, parallele_max: md.parallele_max, eco: md.eco, rapide: md.rapide, automatisation: !!md.automatisation, cadrage_max: md.cadrage_max || 0, duree_max: md.duree_max, modeles: mdModeles }).catch((e) => toast(e.message, "erreur"));
+        if (md && (md.parallele || md.eco || md.rapide || md.hybride || md.automatisation || md.cadrage_max || md.duree_max !== -1 || Object.keys(mdModeles).length)) await api("mode", "POST", { parallele: md.parallele, parallele_max: md.parallele_max, eco: md.eco, rapide: md.rapide, hybride: !!md.hybride, automatisation: !!md.automatisation, cadrage_max: md.cadrage_max || 0, duree_max: md.duree_max, modeles: mdModeles }).catch((e) => toast(e.message, "erreur"));
         for (const corps of Object.values(etat.npReglages || {})) await api("projets/" + encodeURIComponent(r.nom) + "/reglages", "POST", corps).catch((e) => toast(e.message, "erreur"));
         etat.npReglages = null;
         // the sign-in window opens (the link shows under Manage), or, with this computer connected, linked at once
@@ -11812,7 +11821,9 @@ $("#page").addEventListener("change", (ev) => {
   if (i.hasAttribute("data-gh-auto")) action(api("github", "POST", { action: "auto", auto: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
   if (i.hasAttribute("data-gh-versions")) action(api("github", "POST", { action: "versions", versions: i.value })).then(() => { majGitHub(); rafraichir(); });
   if (i.hasAttribute("data-gh-atelier")) action(api("github", "POST", { action: "atelier", atelier: i.checked })).then((r) => { if (!r) i.checked = !i.checked; });
-  if (i.id === "md-parallele" || i.id === "md-eco" || i.id === "md-rapide") changerMode({}, i); // the switches add up
+  // the switches add up, but the hybrid mode and the fast or parallel ones: the last one chosen wins
+  if (i.id === "md-hybride") changerMode(i.checked ? { parallele: false, rapide: false } : {}, i);
+  if (i.id === "md-parallele" || i.id === "md-eco" || i.id === "md-rapide") changerMode(i.checked && i.id !== "md-eco" ? { hybride: false } : {}, i);
   if (i.dataset.modeleProjet) changerMode({ modeles: { [i.dataset.modeleProjet]: i.value } }, i); // "": back to Settings
   // the framing time box typed by hand (10 to 240 min) and the work time limit (1 to 87600 h), checked by the
   // server, saved when the field is left

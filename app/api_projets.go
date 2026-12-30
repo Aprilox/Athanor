@@ -212,6 +212,7 @@ type EtatVue struct {
 	// its work on its servers, step by step, beside its code milestones (nil without a server)
 	JalonsDeploiement []JalonDeploiement `json:"jalons_deploiement,omitempty"`
 	Eco               bool               `json:"eco,omitempty"`            // the project's eco mode (.athanor/.env ECO=1)
+	Hybride           bool               `json:"hybride,omitempty"`        // its hybrid mode (HYBRID=1)
 	Rapide            bool               `json:"rapide,omitempty"`         // the project's fast mode (.athanor/.env FAST=1)
 	Automatisation    bool               `json:"automatisation,omitempty"` // the automation kind (.athanor/.env AUTOMATION=1)
 	Gains             *GainsVue          `json:"gains,omitempty"`          // the savings measured on the project's cycles (gains.go)
@@ -378,6 +379,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Gains = calculerGains(vue.Stats, ponytailDuProjet(kit, p.Nom))
 		vue.Eco = p.EcoActif()
 		vue.Rapide = p.modeActif("FAST")
+		vue.Hybride = p.modeActif("HYBRID")
 		vue.Automatisation = p.modeActif("AUTOMATION")
 		vue.GitHub = lireSuiviGH(p)
 		b, err := os.ReadFile(p.Demande())
@@ -980,8 +982,9 @@ func (s *Serveur) arreterApresCycle(p Projet) (string, error) {
 type ModeVue struct {
 	Parallele    bool `json:"parallele"`
 	ParalleleMax int  `json:"parallele_max"`
-	Eco          bool `json:"eco"`    // the eco mode: the quota first
-	Rapide       bool `json:"rapide"` // the fast mode: quick checks only, the whole verification at the end
+	Eco          bool `json:"eco"`     // the eco mode: the quota first
+	Rapide       bool `json:"rapide"`  // the fast mode: quick checks only, the whole verification at the end
+	Hybride      bool `json:"hybride"` // the hybrid mode (beta): test zones placed by the plan; never with the fast or parallel mode
 	// the kind: automation (tasks carried out on what exists, findings reported, nothing fixed), else development
 	Automatisation bool `json:"automatisation"`
 	// the project's own framing time box in minutes (nil, or 0 when written: the global FRAMING_MAX_MIN);
@@ -1041,6 +1044,8 @@ func (p Projet) LireMode() ModeVue {
 			m.Eco = l.Valeur == "1"
 		case "FAST":
 			m.Rapide = l.Valeur == "1"
+		case "HYBRID":
+			m.Hybride = l.Valeur == "1"
 		case "AUTOMATION":
 			m.Automatisation = l.Valeur == "1"
 		case "PARALLEL_MAX":
@@ -1130,6 +1135,9 @@ func (p Projet) ecrireMode(m ModeVue) error {
 	if m.Automatisation {
 		v["AUTOMATION"] = "1"
 	}
+	if v["HYBRID"] = "0"; m.Hybride && !m.Rapide && !m.Parallele && !m.Automatisation {
+		v["HYBRID"] = "1"
+	}
 	if m.CadrageMax != nil {
 		v["FRAMING_MAX_MIN"] = "" // 0: back to the global value
 		if *m.CadrageMax != 0 {
@@ -1167,10 +1175,11 @@ func (s *Serveur) apiEcrireMode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// "rapide" or "automatisation" absent (a page loaded before that mode existed, still open): it stays as it is
+	// "rapide", "hybride" or "automatisation" absent (a page loaded before that mode existed, still open): it stays as it is
 	var c struct {
 		ModeVue
 		Rapide         *bool `json:"rapide"`
+		Hybride        *bool `json:"hybride"`
 		Automatisation *bool `json:"automatisation"`
 	}
 	if err := lireCorps(r, &c); err != nil {
@@ -1187,6 +1196,15 @@ func (s *Serveur) apiEcrireMode(w http.ResponseWriter, r *http.Request) {
 	if c.Automatisation != nil {
 		m.Automatisation = *c.Automatisation
 	}
+	// the hybrid mode replaces the fast and parallel modes (and has no sense in automation): the last one chosen wins
+	if m.Hybride = avant.Hybride; c.Hybride != nil {
+		m.Hybride = *c.Hybride
+	}
+	if m.Hybride && !avant.Hybride {
+		m.Rapide, m.Parallele, m.Automatisation = false, false, false
+	} else if m.Rapide || m.Parallele || m.Automatisation {
+		m.Hybride = false
+	}
 	if err := p.ecrireMode(m); err != nil {
 		code := http.StatusInternalServerError
 		if _, ok := err.(erreurEntree); ok {
@@ -1196,7 +1214,7 @@ func (s *Serveur) apiEcrireMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// the message tells what this call changed (the modes are independent switches)
-	memesModes := m.Parallele == avant.Parallele && m.Eco == avant.Eco && m.Rapide == avant.Rapide && m.Automatisation == avant.Automatisation
+	memesModes := m.Parallele == avant.Parallele && m.Eco == avant.Eco && m.Rapide == avant.Rapide && m.Hybride == avant.Hybride && m.Automatisation == avant.Automatisation
 	switch {
 	case len(m.Modeles) > 0 && memesModes:
 		s.msg(w, "Models saved for this project: a running pilot uses them from its next cycle.")
@@ -1204,6 +1222,8 @@ func (s *Serveur) apiEcrireMode(w http.ResponseWriter, r *http.Request) {
 		s.msg(w, "Work time limit saved for this project: a running pilot applies it before its next cycle.")
 	case m.CadrageMax != nil && memesModes:
 		s.msg(w, "Framing time box saved: it applies to this project's next framing.")
+	case m.Hybride && !avant.Hybride:
+		s.msg(w, "Hybrid mode on (beta): it applies from the next cycle. Claude places the test zones in the plan, and Progress shows them.")
 	case m.Automatisation && !avant.Automatisation:
 		s.msg(w, "Automation: from the next cycle, Claude carries out the request's tasks and writes what it finds in a report. It fixes nothing.")
 	case avant.Automatisation && !m.Automatisation:
@@ -1216,6 +1236,8 @@ func (s *Serveur) apiEcrireMode(w http.ResponseWriter, r *http.Request) {
 		s.msg(w, "Eco mode on: it applies from the next cycle.")
 	case avant.Eco && !m.Eco:
 		s.msg(w, "Eco mode off: it applies from the next cycle.")
+	case avant.Hybride && !m.Hybride && !m.Rapide && !m.Parallele:
+		s.msg(w, "Hybrid mode off: it applies from the next cycle. A test zone still due is closed first.")
 	case m.Parallele && !avant.Parallele:
 		s.msg(w, "Parallel mode on: it applies from the next cycle (the plan is first organized in waves).")
 	case avant.Parallele && !m.Parallele:

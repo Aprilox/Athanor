@@ -162,6 +162,16 @@ html.cadre .dialogue, html.cadre .verrou, html.cadre .assistant { top: var(--bar
 .element-distant a.cp-tete { color: inherit; text-decoration: none; cursor: pointer; }
 .element-distant a.cp-tete:hover .cp-nom { text-decoration: underline; }
 .pastille-module.pastille-athanor { color: var(--accent); border-color: var(--accent); max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+/* the hybrid mode (beta) and its test zones: a colour of their own, whatever the accent and the theme */
+:root { --hybride: #b65cff; --hybride-texte: color-mix(in srgb, var(--hybride) 62%, var(--ink)); }
+.badge.badge-hybride { color: var(--hybride-texte); border-color: var(--hybride); }
+.mode-ligne .mode-hybride { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--hybride) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--hybride) 9%, transparent); }
+.mode-hybride .interrupteur b { color: var(--hybride-texte); }
+.plan li.zone-test { margin: 6px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--hybride) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--hybride) 7%, transparent); }
+.zone-test .jalon-ico, .zone-test .zone-titre b { color: var(--hybride-texte); }
+.zone-test .zone-titre { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.zone-test.fait .jalon-ico, .zone-test.fait .zone-titre > .petit { color: var(--ok); }
+.zone-test.due .zone-titre > .petit { color: var(--attention); }
 .badge.badge-integre { color: var(--accent); border-color: var(--accent); }
 .mesa-qui { margin-top: 4px; }
 /* Home of the hub */
@@ -1072,16 +1082,6 @@ textarea.en-attente { opacity: .55; }
 .dialogue-boutons { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .dialogue-fermeture { z-index: 60; }
 .dialogue-fermeture .dialogue-carte { width: min(480px, 100%); }
-.dialogue-large .dialogue-carte { width: min(680px, 100%); } /* M258: the four ways to stop a mission on one line */
-/* Claude's screen (Linux side): a live picture, refreshed every 2 s */
-.ecran-carte { width: min(1100px, 100%); gap: 12px; }
-.ecran-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.ecran-tete h3 { margin: 0; }
-#ecran-img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #000; }
-/* margin: auto centres the card and keeps it reachable when it is taller than the screen (phone in landscape, keyboard open);
-   --clavier = height hidden by the on-screen keyboard (app.js, visualViewport) */
-.verrou { position: fixed; inset: 0; background: var(--voile); display: grid; z-index: 40; overflow-y: auto; padding: 16px 16px calc(16px + var(--clavier, 0px)); }
-.verrou-carte { width: min(360px, 100%); margin: auto; text-align: center; display: flex; flex-direction: column; gap: 12px; }
 /* every "i" (fenetreInfo): one point after the other, its title on its own line */
 .dialogue-info .dialogue-carte { width: min(500px, 100%); max-height: calc(100dvh - 32px); padding: 24px; gap: 20px; }
 .dialogue-info .dialogue-carte h3 { margin: 0; font-size: 18px; }
@@ -1093,6 +1093,16 @@ textarea.en-attente { opacity: .55; }
 .info-liste li > b + span { display: block; }
 .info-liste .info-section { padding: 6px 0 0; border: 0; color: var(--ink); font-size: 15px; font-weight: 600; }
 .info-pied { display: block; margin-top: 16px; color: var(--muted); font-size: 12.5px; }
+.dialogue-large .dialogue-carte { width: min(680px, 100%); } /* M258: the four ways to stop a mission on one line */
+/* Claude's screen (Linux side): a live picture, refreshed every 2 s */
+.ecran-carte { width: min(1100px, 100%); gap: 12px; }
+.ecran-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ecran-tete h3 { margin: 0; }
+#ecran-img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+/* margin: auto centres the card and keeps it reachable when it is taller than the screen (phone in landscape, keyboard open);
+   --clavier = height hidden by the on-screen keyboard (app.js, visualViewport) */
+.verrou { position: fixed; inset: 0; background: var(--voile); display: grid; z-index: 40; overflow-y: auto; padding: 16px 16px calc(16px + var(--clavier, 0px)); }
+.verrou-carte { width: min(360px, 100%); margin: auto; text-align: center; display: flex; flex-direction: column; gap: 12px; }
 .verrou-cadenas { line-height: 1; }
 .cadenas { display: inline-block; position: relative; width: 30px; height: 22px; margin-top: 18px; border-radius: 5px; background: var(--muted); }
 .cadenas::before { content: ""; position: absolute; left: 6px; bottom: 100%; width: 12px; height: 13px; border: 3px solid var(--muted); border-bottom: 0; border-radius: 9px 9px 0 0; }

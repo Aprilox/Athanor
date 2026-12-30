@@ -26,14 +26,14 @@ const (
 	chaineContexK = 60 // no other one is started past this share (%) of the context that calls for a fresh session
 	chaineMinutes = 60 // nor once the cycle has lasted this long
 
-	// the fast mode: the session goes on as long as its context allows; two hours leave a milestone
+	// the fast and hybrid modes: the session goes on as long as its context allows; two hours leave a milestone
 	// begun late the time to end before CYCLE_MAX_MIN
 	chaineMaxLibre, chaineContexLibre, chaineMinutesLibre = 10, 75, 120
 )
 
 // limitesChaine: how many milestones, what share of the context (%) and how many minutes for this cycle.
 func (p *pilote) limitesChaine() (maxi, contexte, minutes int) {
-	if p.rapide {
+	if p.rapide || p.hybrideActif() {
 		return chaineMaxLibre, chaineContexLibre, chaineMinutesLibre
 	}
 	return chaineMax, chaineContexK, chaineMinutes

@@ -109,6 +109,8 @@ type pilote struct {
 	rtkBin             string          // RTK, when Claude's commands go through it (its measures: mesureRTK)
 	ecoAnnonce         string          // "1"/"0": the eco state last logged
 	rapide             bool            // the fast mode (FAST=1 in .athanor/.env): quick checks only, the whole verification at the end
+	hybride            bool            // the hybrid mode (HYBRID=1): test zones placed by the plan (mode_hybride.go)
+	hybrideAnnonce     string          // "1"/"0": the hybrid state last logged
 	rapideAnnonce      string          // "1"/"0": the fast state last logged
 	automatisation     bool            // the automation kind (AUTOMATION=1 in .athanor/.env): tasks and a report, nothing fixed
 	automatisationVue  string          // "1"/"0": the kind last logged
@@ -1385,6 +1387,9 @@ func (p *pilote) consignesCadrage(fermeture bool, limiteMin string) string {
 	}
 	guide, _ := os.ReadFile(filepath.Join(p.modeles, "guides", "FRAMING.md"))
 	guide = append(guide, consigneTailleJalons(p.relayContextK)...) // relais_auto.go
+	if p.hybrideActif() {
+		guide = append(guide, consignesCadrageHybride...)
+	}
 	if limiteMin != "" {
 		return fmt.Sprintf("\n## This cycle: the framing (time box of %s min)\n\nThis cycle only writes the plan, with the steps below: no code, no installation, no test of a tool, no demo content. The pilot stops it after %s minutes and starts the plan as it stands then: have `.athanor/PLAN.md` written within the first half of that time, refine after.\n\n%s", limiteMin, limiteMin, string(guide))
 	}

@@ -68,7 +68,7 @@ func suffixeModeles(resume string) string {
 
 // modesBase: the working modes alone.
 func modesBase(texteEnv string) string {
-	par, maxi, eco, rapide, auto := "0", "3", "0", "0", "0"
+	par, maxi, eco, rapide, auto, hybride := "0", "3", "0", "0", "0", "0"
 	un := func(v string) string {
 		if v == "1" {
 			return "1"
@@ -82,6 +82,8 @@ func modesBase(texteEnv string) string {
 			eco = un(l[len("ECO="):])
 		case strings.HasPrefix(l, "FAST="):
 			rapide = un(l[len("FAST="):])
+		case strings.HasPrefix(l, "HYBRID="):
+			hybride = un(l[len("HYBRID="):])
 		case strings.HasPrefix(l, "AUTOMATION="):
 			auto = un(l[len("AUTOMATION="):])
 		case strings.HasPrefix(l, "PARALLEL="):
@@ -103,6 +105,9 @@ func modesBase(texteEnv string) string {
 	s := fmt.Sprintf("parallel=%s max=%s eco=%s fast=%s", par, maxi, eco, rapide)
 	if auto == "1" { // only when on: the line of a development project stays as before
 		s += " automation=1"
+	}
+	if hybride == "1" { // the same
+		s += " hybrid=1"
 	}
 	return s
 }

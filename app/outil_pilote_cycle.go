@@ -1575,7 +1575,7 @@ func (p *pilote) lireModeParallele() {
 	// what this cycle runs with, from the very bytes parsed below; the models from the ones applied at the
 	// start of the cycle (appliquerModelesProjet)
 	p.modesLus = modesBase(string(b)) + suffixeModeles(p.modelesLus)
-	parStr, maxStr, ecoStr, rapideStr, autoStr := "0", "3", "0", "0", "0"
+	parStr, maxStr, ecoStr, rapideStr, autoStr, hybStr := "0", "3", "0", "0", "0", "0"
 	for _, l := range strings.Split(string(b), "\n") {
 		l = strings.TrimSuffix(l, "\r")
 		switch {
@@ -1583,6 +1583,8 @@ func (p *pilote) lireModeParallele() {
 			ecoStr = l[len("ECO="):]
 		case strings.HasPrefix(l, "FAST="):
 			rapideStr = l[len("FAST="):]
+		case strings.HasPrefix(l, "HYBRID="):
+			hybStr = l[len("HYBRID="):]
 		case strings.HasPrefix(l, "AUTOMATION="):
 			autoStr = l[len("AUTOMATION="):]
 		case strings.HasPrefix(l, "PARALLEL="):
@@ -1615,6 +1617,15 @@ func (p *pilote) lireModeParallele() {
 			p.log("Fast mode off: back to the usual way of working. What was built in the fast mode is verified first (.athanor/FAST_DEBT).")
 		}
 		p.rapideAnnonce = e
+	}
+	p.hybride = hybStr == "1"
+	if e := map[bool]string{true: "1", false: "0"}[p.hybride]; e != p.hybrideAnnonce {
+		if p.hybride {
+			p.log("Hybrid mode on (beta): quick checks inside a group of milestones, the full check and a review at each test zone of the plan.")
+		} else if p.hybrideAnnonce != "" {
+			p.log("Hybrid mode off: back to the usual way of working. A test zone still due is closed first.")
+		}
+		p.hybrideAnnonce = e
 	}
 	p.automatisation = autoStr == "1"
 	if e := map[bool]string{true: "1", false: "0"}[p.automatisation]; e != p.automatisationVue {
@@ -2816,6 +2827,18 @@ func lancerPilote(args []string) int {
 			}
 			p.log("Delivery reopened: what was built in the fast mode is verified as a whole first (full check, tester, critic, every fix), then .athanor/FAST_DEBT is deleted.")
 		}
+		// a delivery made while a test zone of the plan is open: reopened, the next cycle closes it
+		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && p.estTermine() && p.zoneDue(pl) != nil {
+			fRep := filepath.Join(p.etat, "FINAL_REPORT.md")
+			if b, err := os.ReadFile(fRep); err == nil {
+				_ = os.WriteFile(fRep, reStatusDonePilote.ReplaceAll(b, []byte("STATUS: REOPENED (a test zone of .athanor/PLAN.md is still open)")), 0o644)
+			}
+			if p.refusRapide++; p.refusRapide > maxRefusRapide {
+				p.etatPhase = "arrete"
+				p.terminer("Delivery refused " + strconv.Itoa(maxRefusRapide) + " times: a test zone of the plan is still open (.athanor/PLAN.md). Start again to retry, or tick its line to accept the delivery as it is.")
+			}
+			p.log("Delivery reopened: a test zone of the plan is still open, it is closed first.")
+		}
 		if p.estTermine() {
 			if livraisonANoter(p.etat) {
 				_ = os.WriteFile(filepath.Join(p.etat, "done", ".last-delivery"), []byte(time.Now().Format("20060102-150405")+"\n"), 0o644)
@@ -3020,6 +3043,9 @@ func lancerPilote(args []string) int {
 		if p.rapide && !cadrage {
 			opts = append(opts, "fast")
 		}
+		if p.hybrideActif() && !cadrage {
+			opts = append(opts, "hybrid")
+		}
 		if p.automatisation {
 			opts = append(opts, "automation")
 		}
@@ -3065,7 +3091,16 @@ func lancerPilote(args []string) int {
 		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !p.rapide && !detteDue && !p.automatisation && p.jalonPC == nil {
 			cadence = cadenceCheckComplet(p.etat, time.Now()).pourPlan(pl)
 		}
+		// the test zones of the plan (mode_hybride.go): the one to close first, then a group's quick checks
+		var zone *ZoneTest
+		var groupe []string
 		chMax, chContexte, _ := p.limitesChaine()
+		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !detteDue {
+			zone = p.zoneDue(pl)
+			if groupe = p.enGroupe(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)); groupe != nil {
+				cadence = cadenceCheck{}
+			}
+		}
 		mode := "serie"
 		butCycle := but
 		p.chaine = nil
@@ -3073,14 +3108,33 @@ func lancerPilote(args []string) int {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
-				if ids := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)); ids != nil && !detteDue && p.peutEnchainer() {
+				ids, phrase := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)), cadence.phraseBut()
+				if groupe != nil {
+					phrase = phraseGroupe()
+					if ids = groupe; len(ids) < 2 {
+						ids = nil
+					}
+				}
+				sansZone := groupe == nil && !detteDue && p.hybrideActif() && jalonsChaines(pl, 2) != nil
+				if sansZone { // a plan written before the mode: its zones first and one milestone, the groups from the next cycle
+					ids = nil
+				}
+				if ids != nil && !detteDue && p.peutEnchainer() {
 					p.chaine = &chaineJalons{ids: ids, vus: faitsCycleDebut}
-					butCycle = butChaine(ids, p.rapide, cadence, p.maxTurnsPerCycle, p.phraseLangue)
-				} else if b := butJalonSerie(pl, p.rapide, cadence.phraseBut(), p.maxTurnsPerCycle, p.phraseLangue); b != "" {
+					butCycle = butChaine(ids, p.rapide || groupe != nil, cadence, p.maxTurnsPerCycle, p.phraseLangue)
+				} else if b := butJalonSerie(pl, p.rapide, phrase, p.maxTurnsPerCycle, p.phraseLangue); b != "" {
 					butCycle = b
 					if detteDue && !p.eco && !p.automatisation { // these two verify at the delivery
 						butCycle = butDette(p.maxTurnsPerCycle, p.phraseLangue)
 					}
+				}
+				if sansZone {
+					butCycle = butPoserZones(butCycle)
+					p.log("This plan has no test zone ahead: Claude places them on the milestones left, then builds one milestone.")
+				}
+				if zone != nil {
+					butCycle = butAvecZone(butCycle, *zone, p.eco)
+					p.log(fmt.Sprintf("Test zone: %s This cycle closes it first (full check, review).", zone.Texte))
 				}
 			}
 		}
@@ -3260,7 +3314,7 @@ func lancerPilote(args []string) int {
 				}
 			}
 			if p.chaine != nil {
-				point += consigneChaine(p.chaine.ids, p.rapide, p.agentsParJSON)
+				point += consigneChaine(p.chaine.ids, p.rapide || groupe != nil, p.agentsParJSON)
 				p.log(fmt.Sprintf("Milestones of this cycle: %s, one after the other, each checked and committed on its own.", strings.Join(p.chaine.ids, ", ")))
 			}
 			_ = os.WriteFile(consignesCycle, append(b1, point...), 0o644)
@@ -3280,6 +3334,11 @@ func lancerPilote(args []string) int {
 			b1, _ := os.ReadFile(consignesCycle)
 			consignesCycle = filepath.Join(p.prive, "CLAUDE.eco.md")
 			_ = os.WriteFile(consignesCycle, append(b1, []byte(consignesEcoPilote)...), 0o644)
+		}
+		if mode == "serie" && !cadrage && (zone != nil || p.hybrideActif()) {
+			b1, _ := os.ReadFile(consignesCycle)
+			consignesCycle = filepath.Join(p.prive, "CLAUDE.hybride.md")
+			_ = os.WriteFile(consignesCycle, append(b1, consignesHybride(p.eco, zone != nil || groupe != nil)...), 0o644)
 		}
 		if mode == "serie" && !cadrage && (p.rapide || detteDue) {
 			ajout := consignesDetteRapide(p.eco)

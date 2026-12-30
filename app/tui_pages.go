@@ -365,6 +365,9 @@ func (a *appTUI) phrase() (string, string, couleurT) {
 		if v.Rapide {
 			sous = append(sous, t("fast mode"))
 		}
+		if v.Hybride {
+			sous = append(sous, t("hybrid mode"))
+		}
 		if v.Automatisation {
 			sous = append(sous, t("automation"))
 		}
