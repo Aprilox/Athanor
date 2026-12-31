@@ -459,6 +459,9 @@ func TestServeurTravailConteneur(t *testing.T) {
 }
 
 func TestCheckDistant(t *testing.T) {
+	if demandeAccesServeur(nil, "Open UDP port 30000 towards the work server: the game client is tested from outside. Check: the client connects to it") {
+		t.Error("a port of the work server cannot be asked")
+	}
 	for c, oui := range map[string]bool{
 		"athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1": true,
 		"timeout 3000 athanor remote --alone 'bash .athanor/check.sh' > f 2>&1":   true,
