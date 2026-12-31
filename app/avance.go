@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -37,7 +38,25 @@ func baseAvance(projet, id string) string {
 	return sortieGit(projet, "rev-parse", "-q", "--verify", refsAvance+id+"^{commit}")
 }
 
-const maxAvances = 3 // milestones begun ahead at the same time
+const (
+	maxAvances  = 3               // milestones begun ahead at the same time
+	attenteUtil = 5 * time.Minute // a wait shorter than that is not worth a sub-agent
+	finAvance   = 5               // minutes left to a sub-agent that writes the next milestone, once the cycle's is committed
+)
+
+// longueAttente: this cycle will wait long enough for the next milestone to be begun meanwhile: a linked project may keep
+// the computer, the full check is long, or a command of the last cycle was. Seen without it (a full check of 44 s): the
+// sub-agent was launched with nothing to wait for, and the cycle then waited 7 to 12 min for it, once in two.
+func (p *pilote) longueAttente(c cadenceCheck, lie bool) bool {
+	return lie || c.du && c.duree >= attenteUtil || slices.ContainsFunc(p.lentesDernierCycle, func(l commandeLente) bool {
+		return l.total/time.Duration(max(l.n, 1)) >= attenteUtil
+	})
+}
+
+// seuleAvance: all that still runs is the sub-agent that writes the next milestone; its work is kept whenever it stops.
+func (p *pilote) seuleAvance(l []tacheFond) bool {
+	return len(avances(p.projet)) > 0 && !slices.ContainsFunc(l, func(t tacheFond) bool { return t.agent != "developer" })
+}
 
 // jalonAAvancer: the first milestone after the one under way that a sub-agent may begin: not begun (commence), and
 // needing no other open one (its line says so, unless it is the very next). "": none, or one that needs all the others
@@ -363,7 +382,7 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 		case !ouverts[id]:
 			oublierAvance(p.projet, id)
 		case id == courant:
-			fmt.Fprintf(&b, "\n\n## %[1]s was begun ahead\n\nA sub-agent wrote a first version of %[1]s while the tests of the milestone before ran. **Before anything else for %[1]s, run `athanor ahead take %[1]s`:** it puts that work in the project, not committed, with the notes of who wrote it. Nobody has run it: read it as a reviewer, complete it, test it and close it as any milestone. Never write again what it does well. If it is worth nothing, `git status` shows what to undo.\n", id)
+			fmt.Fprintf(&b, "\n\n## %[1]s was begun ahead\n\nA sub-agent wrote a first version of %[1]s while the tests of the milestone before ran. **Before anything else for %[1]s, run `athanor ahead take %[1]s`:** it puts that work in the project, not committed, with the notes of who wrote it. Nobody has run it, and it may have been stopped before its end (its notes say what is left): read it as a reviewer, complete it, test it and close it as any milestone. Never write again what it does well. If it is worth nothing, `git status` shows what to undo.\n", id)
 			p.optionsCycle = strings.TrimPrefix(p.optionsCycle+",ahead", ",")
 			p.log(fmt.Sprintf("Milestone %s was begun ahead: this cycle starts from that work.", id))
 		default: // the first of the plan may wait for the user: the lead then builds one of these
@@ -373,7 +392,7 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 	if id := jalonAAvancer(plan, func(id string) bool { return baseAvance(p.projet, id) != "" }); offerte && id != "" && !estLien(filepath.Dir(f)) {
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		_ = os.WriteFile(f, []byte(id+"\n"), 0o644)
-		fmt.Fprintf(&b, "\n\n## Never wait with nothing to do\n\nWhen all that is left of this milestone is to wait (a test, a measure, the computer another project keeps), **have %[1]s begun by a sub-agent**: `athanor ahead %[1]s` makes a copy of the project as it is now and tells you what to give `developer`, launched in the background. It writes the code in that copy, so it disturbs neither your test nor your commit; reading and writing files does not disturb a measure either. Once per cycle. Read nothing for %[1]s yourself beyond its line of the plan: your context is for the milestone under way. If %[1]s is the one you are building yourself, or waits for the user, take the next open milestone of the plan that waits for nobody. The exception: it cannot be written without the result you are waiting for.\n", id)
+		fmt.Fprintf(&b, "\n\n## Never wait with nothing to do\n\nWhen all that is left of this milestone is to wait (a test, a measure, the computer another project keeps), **have %[1]s begun by a sub-agent**, as soon as a wait of more than 5 minutes begins, never when the milestone is about to be closed: `athanor ahead %[1]s` makes a copy of the project as it is now and tells you what to give `developer`, launched in the background. It writes the code in that copy, so it disturbs neither your test nor your commit; reading and writing files does not disturb a measure either. Once per cycle. Read nothing for %[1]s yourself beyond its line of the plan: your context is for the milestone under way. If %[1]s is the one you are building yourself, or waits for the user, take the next open milestone of the plan that waits for nobody. The exception: it cannot be written without the result you are waiting for.\n", id)
 	}
 	return b.String()
 }

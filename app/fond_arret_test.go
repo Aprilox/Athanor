@@ -29,14 +29,14 @@ func TestAttendFond(t *testing.T) {
 	for nom, tache := range map[string]string{"sub-agent": fondCritic, "command": fondCommande} {
 		_ = os.Remove(fichierFinCycle(etat))
 		ecrireFichier(t, j, fondLance+tache, 0o644)
-		if relaisSur(j) || !p.attendFond(j, 1000, 1000) || !p.attendFond(j, 1000, 1000+attenteFondMin*60-1) {
+		if relaisSur(j) || !p.attendFond(j, 1000, 1000, false) || !p.attendFond(j, 1000, 1000+attenteFondMin*60-1, false) {
 			t.Errorf("%s: stopped while it runs", nom)
 		}
-		if p.attendFond(j, 1000, 1000+attenteFondMin*60) {
+		if p.attendFond(j, 1000, 1000+attenteFondMin*60, false) {
 			t.Errorf("%s: waited for past the limit", nom)
 		}
 		ecrireFichier(t, j, fondLance+tache+fondVide, 0o644)
-		if !relaisSur(j) || p.attendFond(j, 1000, 1001) {
+		if !relaisSur(j) || p.attendFond(j, 1000, 1001, false) {
 			t.Errorf("%s: over, and still waited for", nom)
 		}
 	}

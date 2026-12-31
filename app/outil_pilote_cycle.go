@@ -626,7 +626,7 @@ boucleSurveillance:
 				}
 			}
 			if aClore != 0 {
-				if p.attendFond(journal, aClore, maintenant) {
+				if p.attendFond(journal, aClore, maintenant, true) {
 					fondVu = aClore
 				} else {
 					motif = "milestone delivered and committed"
@@ -648,7 +648,7 @@ boucleSurveillance:
 				}
 				if ecart < 1200 && !(verifie && (ecart >= 600 || (ecart >= 120 && propre()))) {
 					// Claude finishes its answer
-				} else if p.attendFond(journal, jalonVu, maintenant) {
+				} else if p.attendFond(journal, jalonVu, maintenant, true) {
 					fondVu = jalonVu
 				} else {
 					motif = "milestone delivered and committed"
@@ -683,7 +683,7 @@ boucleSurveillance:
 				if relaisVu == 0 {
 					relaisVu = maintenant
 				}
-				if p.attendFond(journal, relaisVu, maintenant) {
+				if p.attendFond(journal, relaisVu, maintenant, false) {
 					fondVu = relaisVu
 				} else if p.relaisSur(journal) || maintenant-relaisVu >= int64(10*p.secondsPerMinute) {
 					res := p.relaisResume(journal, filepath.Join(p.etat, "HANDOFF.md"))
@@ -3354,7 +3354,7 @@ func lancerPilote(args []string) int {
 			if decision == "" {
 				point += consigneLecture(p.relayContextK) + p.lecturesCycle
 				if !p.automatisation && p.jalonPC == nil && p.equipePC == nil {
-					point += p.avanceDuCycle(p.agentsParJSON && !p.eco && !p.parallel && p.chaine == nil)
+					point += p.avanceDuCycle(p.agentsParJSON && !p.eco && !p.parallel && p.chaine == nil && !zoneSeule && p.longueAttente(cadence, lie))
 				}
 			}
 			if p.chaine != nil {

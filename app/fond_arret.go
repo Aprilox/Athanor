@@ -94,17 +94,21 @@ func nomsTachesFond(l []tacheFond) string {
 func fichierFinCycle(etat string) string { return filepath.Join(etat, ".verif", "session-ending") }
 
 // attendFond: the session should end now (since depuis) but something runs in the background: it is left the time
-// to finish. The first time, the log says so and Claude is kept from starting anything else.
-func (p *pilote) attendFond(journal string, depuis, maintenant int64) bool {
+// to finish. clos: the cycle's milestones are committed. The first time, the log says so and Claude is kept from starting anything else.
+func (p *pilote) attendFond(journal string, depuis, maintenant int64, clos bool) bool {
 	l := tachesEnFond(journal)
-	if len(l) == 0 || maintenant-depuis >= int64(attenteFondMin*p.secondsPerMinute) {
+	limite := attenteFondMin
+	if clos && len(l) > 0 && p.seuleAvance(l) { // avance.go
+		limite = finAvance
+	}
+	if len(l) == 0 || maintenant-depuis >= int64(limite*p.secondsPerMinute) {
 		return false
 	}
 	f := fichierFinCycle(p.etat)
 	if !fichierRegulierPilote(f) && !estLien(filepath.Dir(f)) {
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		if os.WriteFile(f, []byte(time.Now().Format("2006-01-02 15:04")+"\n"), 0o644) == nil {
-			p.log(fmt.Sprintf("The session ends once its background work is over (%d min at most): %s.", attenteFondMin, nomsTachesFond(l)))
+			p.log(fmt.Sprintf("The session ends once its background work is over (%d min at most): %s.", limite, nomsTachesFond(l)))
 		}
 	}
 	return true

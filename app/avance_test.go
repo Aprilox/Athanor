@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func bancAvance(t *testing.T) (projet string, git func(...string) string) {
@@ -199,6 +200,45 @@ func TestJalonAAvancer(t *testing.T) {
 	}
 	if avancable([]byte("- [ ] M2: b\n- [ ] S1: Stage 1/2 verified\n- [ ] M3: c\n- [ ] M4: d\n"), "M3") {
 		t.Error("a milestone of the next stage")
+	}
+}
+
+// TestAvanceUtile: a milestone is begun ahead only when there is something to wait for, and once the cycle's milestone is
+// committed, its sub-agent has 5 minutes left, not 20.
+func TestAvanceUtile(t *testing.T) {
+	lente := func(total time.Duration, n int) *pilote {
+		return &pilote{lentesDernierCycle: []commandeLente{{cmd: "x", n: n, total: total}}}
+	}
+	for nom, c := range map[string]struct {
+		p       *pilote
+		cadence cadenceCheck
+		lie     bool
+		veut    bool
+	}{
+		"nothing long":         {lente(6*time.Minute, 4), cadenceCheck{}, false, false},
+		"a slow command":       {lente(6*time.Minute, 1), cadenceCheck{}, false, true},
+		"a long check, asked":  {&pilote{}, cadenceCheck{espace: true, du: true, duree: 16 * time.Minute}, false, true},
+		"a long check, spaced": {&pilote{}, cadenceCheck{espace: true, duree: 16 * time.Minute}, false, false},
+		"a short check":        {&pilote{}, cadenceCheck{espace: true, du: true, duree: 2 * time.Minute}, false, false},
+		"linked projects":      {&pilote{}, cadenceCheck{}, true, true},
+	} {
+		if c.p.longueAttente(c.cadence, c.lie) != c.veut {
+			t.Errorf("%s: want %v", nom, c.veut)
+		}
+	}
+	projet, _ := bancAvance(t)
+	if _, err := commencerAvance(projet, "M3"); err != nil {
+		t.Fatal(err)
+	}
+	p := &pilote{projet: projet, etat: filepath.Join(projet, ".athanor"), secondsPerMinute: 60}
+	j := filepath.Join(t.TempDir(), "c.jsonl")
+	ecrireFichier(t, j, strings.ReplaceAll(fondCritic, "critic", "developer"), 0o644)
+	if !p.attendFond(j, 1000, 1000+finAvance*60-1, true) || p.attendFond(j, 1000, 1000+finAvance*60, true) || !p.attendFond(j, 1000, 1000+finAvance*60, false) {
+		t.Error("5 minutes once the milestone is closed, else as ever")
+	}
+	ecrireFichier(t, j, fondCritic, 0o644)
+	if !p.attendFond(j, 1000, 1000+finAvance*60, true) {
+		t.Error("a review is waited for")
 	}
 }
 
