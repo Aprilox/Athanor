@@ -176,6 +176,9 @@ func (s *Serveur) etatProjetGroupe(p ProjetGroupe) string {
 	case p.Attend != "":
 		return "waits for " + p.Attend + " (" + avance + ")"
 	}
+	for _, c := range p.Cotes {
+		avance += ", " + c.Jalon + " set aside until " + c.Attend + " is ready"
+	}
 	return "in progress (" + avance + ")"
 }
 
@@ -185,6 +188,7 @@ func (s *Serveur) avancerGroupe(id string) {
 	if err != nil || m.Groupe == nil {
 		return
 	}
+	m = s.suivreOrdinateur(m)
 	enVol(id+"/fichiers", func() {
 		if x, err := lireMission(id); err == nil { // not deleted meanwhile
 			s.ecrireFichiersGroupe(x)
@@ -227,12 +231,29 @@ func (s *Serveur) aiguillerGroupe(id string) (Mission, error) {
 		}
 		l[strings.ToLower(x.Nom)] = x
 	}
-	finiAttente := func(p ProjetGroupe) bool {
-		if p.Attend == "" {
-			return false
+	pret := func(attend, t string) bool {
+		x, la := l[strings.ToLower(attend)]
+		return !la || x.livre && !x.reste || x.FicheT > t
+	}
+	finiAttente := func(p ProjetGroupe) bool { return p.Attend != "" && pret(p.Attend, p.AttendT) }
+	type cotes struct {
+		reste  []JalonCote
+		bloque bool
+	}
+	revus := map[string]cotes{} // the projects whose milestones set aside change (groupe_cote.go)
+	for _, p := range g.Projets {
+		x, la := l[strings.ToLower(p.Nom)]
+		if len(p.Cotes) == 0 || !la {
+			continue
 		}
-		x, la := l[strings.ToLower(p.Attend)]
-		return !la || x.livre && !x.reste || x.FicheT > p.AttendT
+		plan, err := lireBorne(x.pr.Plan(), 4<<20)
+		if err != nil {
+			continue
+		}
+		reste, bloque := revoirCotes(p, plan, pret)
+		if bloque = bloque && p.Attend == ""; bloque || len(reste) != len(p.Cotes) {
+			revus[p.Nom] = cotes{reste, bloque}
+		}
 	}
 	aRediriger := func(x MessageGroupe) bool {
 		if x.Genre != "question" || x.Reponse != "" || x.A == "chef" || x.A == "vous" {
@@ -241,13 +262,24 @@ func (s *Serveur) aiguillerGroupe(id string) (Mission, error) {
 		y, la := l[strings.ToLower(x.A)]
 		return !la || !y.actif && (!y.reste || y.tenu != "")
 	}
-	if !slices.ContainsFunc(g.Projets, finiAttente) && !slices.ContainsFunc(g.Messages, aRediriger) {
+	if !slices.ContainsFunc(g.Projets, finiAttente) && !slices.ContainsFunc(g.Messages, aRediriger) && len(revus) == 0 {
 		return m, nil
 	}
-	return modifierGroupe(id, func(m *Mission) error {
+	m, err = modifierGroupe(id, func(m *Mission) error {
 		for i := range m.Groupe.Projets {
-			if p := &m.Groupe.Projets[i]; finiAttente(*p) {
+			p := &m.Groupe.Projets[i]
+			if finiAttente(*p) {
 				p.Attend, p.AttendT, p.Raison = "", "", ""
+			}
+			r, la := revus[p.Nom]
+			if !la {
+				continue
+			}
+			p.Cotes = slices.DeleteFunc(p.Cotes, func(c JalonCote) bool { // one set aside meanwhile stays
+				return pret(c.Attend, c.T) || !slices.Contains(r.reste, c) && slices.Contains(g.projet(p.Nom).Cotes, c)
+			})
+			if r.bloque && len(p.Cotes) > 0 {
+				p.Attend, p.AttendT, p.Raison = p.Cotes[0].Attend, p.Cotes[0].T, p.Cotes[0].Jalon+": "+p.Cotes[0].Raison
 			}
 		}
 		for i := range m.Groupe.Messages {
@@ -256,6 +288,28 @@ func (s *Serveur) aiguillerGroupe(id string) (Mission, error) {
 			}
 		}
 		return nil
+	})
+	for nom, r := range revus {
+		x := l[strings.ToLower(nom)]
+		if p := m.Groupe; err != nil || p == nil || p.projet(nom) == nil {
+			continue
+		} else if e := s.ecrireCotes(x.pr, p.projet(nom).Cotes); e != nil {
+			fmt.Fprintln(os.Stderr, "multi-project milestones:", nom+":", e)
+		}
+		if r.bloque && x.actif {
+			s.arreterEnAttente(x.pr)
+		}
+	}
+	return m, err
+}
+
+// arreterEnAttente: pr has nothing left to do without another project: its pilot stops at the end of its cycle, and is
+// started again when that one is ready.
+func (s *Serveur) arreterEnAttente(pr Projet) {
+	enVol(pr.Nom+"/attente", func() {
+		if _, err := s.demanderArretApresCycle(pr); err != nil {
+			s.ecrireAudit(LigneAudit{Type: "evenement", De: "hub", Vers: "pilote", Projet: pr.Nom, Action: "groupe: attente", Resultat: "erreur : " + err.Error()})
+		}
 	})
 }
 
@@ -514,7 +568,7 @@ func (s *Serveur) delierProjet(id, nom string, garde bool) error {
 		x := *p
 		if garde && x.Etat == "lie" {
 			x.Delie, x.Commit, x.Contrat = time.Now().Format("2006-01-02"), commit, g.Contrat
-			x.Attend, x.AttendT, x.Raison, x.ParGroupe, x.Demande = "", "", "", false, ""
+			x.Attend, x.AttendT, x.Raison, x.Cotes, x.ParGroupe, x.Demande = "", "", "", nil, false, ""
 			g.Delies = append(g.Delies, x)
 		}
 		g.Projets = slices.DeleteFunc(g.Projets, func(p ProjetGroupe) bool { return strings.EqualFold(p.Nom, nom) })
@@ -592,6 +646,9 @@ func renommerDansGroupes(ancien, nouveau string) {
 				for i := range l {
 					change(&l[i].Nom)
 					change(&l[i].Attend)
+					for k := range l[i].Cotes {
+						change(&l[i].Cotes[k].Attend)
+					}
 					for k := range l[i].Depend {
 						change(&l[i].Depend[k])
 					}
@@ -605,6 +662,9 @@ func renommerDansGroupes(ancien, nouveau string) {
 				}
 			}
 			change(&g.Testeur)
+			if g.Reserve != nil {
+				change(&g.Reserve.Projet)
+			}
 			if e, ok := g.Essaye[ancien]; ok {
 				delete(g.Essaye, ancien)
 				g.Essaye[nouveau] = e

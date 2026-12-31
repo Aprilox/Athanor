@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,14 +37,31 @@ func baseAvance(projet, id string) string {
 	return sortieGit(projet, "rev-parse", "-q", "--verify", refsAvance+id+"^{commit}")
 }
 
-// jalonAAvancer: the milestone after the one under way, which a sub-agent may begin. "": none, or one that needs all
-// the others done (a stage line, the last one).
-func jalonAAvancer(plan []byte) string {
-	ouverts := reJalonOuvertPilote.FindAllSubmatch(plan, 3)
-	if len(ouverts) < 3 || reEtapePlan.Match(ouverts[0][1]) || reEtapePlan.Match(ouverts[1][1]) {
-		return ""
+const maxAvances = 3 // milestones begun ahead at the same time
+
+// jalonAAvancer: the first milestone after the one under way that a sub-agent may begin: not begun (commence), and
+// needing no other open one (its line says so, unless it is the very next). "": none, or one that needs all the others
+// done (a stage line, the last one).
+func jalonAAvancer(plan []byte, commence func(id string) bool) string {
+	ouverts, attendus, n := reJalonOuvertPilote.FindAllSubmatch(plan, -1), map[string]bool{}, 0
+	for i, m := range ouverts {
+		id := idAvance(m[1])
+		if i == len(ouverts)-1 || reEtapePlan.Match(m[1]) || id == "" || n >= maxAvances {
+			return ""
+		}
+		if i == 0 {
+			continue
+		}
+		besoins, dit := dependances(string(m[1]))
+		switch {
+		case commence(id):
+			n++
+		case len(attendus) == 0 || dit && !slices.ContainsFunc(besoins, func(d string) bool { return attendus[d] }):
+			return id
+		}
+		attendus[identJalon(string(m[1]))] = true
 	}
-	return idAvance(ouverts[1][1])
+	return ""
 }
 
 // avancable: a milestone the lead may choose instead, when it is building the offered one itself (the first of the plan
@@ -165,7 +183,7 @@ func commencerAvance(projet, id string) (string, error) {
 		return "", err
 	}
 	if !avancable(plan, id) {
-		if s := jalonAAvancer(plan); s != "" {
+		if s := jalonAAvancer(planLibre(filepath.Join(projet, ".athanor"), plan), func(id string) bool { return baseAvance(projet, id) != "" }); s != "" {
 			return "", fmt.Errorf("%s cannot be begun ahead: take %s, or the open milestone after the one you are building", id, s)
 		}
 		return "", errors.New("no milestone of the plan can be begun ahead now: end your turn")
@@ -331,13 +349,13 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 	if err != nil {
 		return ""
 	}
-	ouverts := map[string]bool{}
-	courant := ""
-	for i, m := range reJalonOuvertPilote.FindAllSubmatch(plan, -1) {
-		id := idAvance(m[1])
-		if ouverts[id] = true; i == 0 {
-			courant = id
-		}
+	ouverts := map[string]bool{} // the milestones set aside too: what was begun of them is kept
+	for _, m := range reJalonOuvertPilote.FindAllSubmatch(plan, -1) {
+		ouverts[idAvance(m[1])] = true
+	}
+	plan, courant := planLibre(p.etat, plan), ""
+	if m := reJalonOuvertPilote.FindSubmatch(plan); m != nil {
+		courant = idAvance(m[1])
 	}
 	var b strings.Builder
 	for _, id := range avances(p.projet) {
@@ -352,7 +370,7 @@ func (p *pilote) avanceDuCycle(offerte bool) string {
 			fmt.Fprintf(&b, "\n\n**%[1]s was begun ahead by a sub-agent.** If %[1]s is the milestone you build in this cycle (those before it wait for the user), run `athanor ahead take %[1]s` before anything else for it: that work is put in the project, not committed, for you to read, complete and test. Else leave it.\n", id)
 		}
 	}
-	if id := jalonAAvancer(plan); offerte && id != "" && baseAvance(p.projet, id) == "" && !estLien(filepath.Dir(f)) {
+	if id := jalonAAvancer(plan, func(id string) bool { return baseAvance(p.projet, id) != "" }); offerte && id != "" && !estLien(filepath.Dir(f)) {
 		_ = os.MkdirAll(filepath.Dir(f), 0o755)
 		_ = os.WriteFile(f, []byte(id+"\n"), 0o644)
 		fmt.Fprintf(&b, "\n\n## Never wait with nothing to do\n\nWhen all that is left of this milestone is to wait (a test, a measure, the computer another project keeps), **have %[1]s begun by a sub-agent**: `athanor ahead %[1]s` makes a copy of the project as it is now and tells you what to give `developer`, launched in the background. It writes the code in that copy, so it disturbs neither your test nor your commit; reading and writing files does not disturb a measure either. Once per cycle. Read nothing for %[1]s yourself beyond its line of the plan: your context is for the milestone under way. If %[1]s is the one you are building yourself, or waits for the user, take the next open milestone of the plan that waits for nobody. The exception: it cannot be written without the result you are waiting for.\n", id)
@@ -382,6 +400,9 @@ func gardeAttente(commande string, e map[string]any) string {
 	if secondesAttente(commande) < attenteLongue {
 		return ""
 	}
+	if r := attenteOrdinateur(e); r != "" { // groupe_ordinateur.go
+		return "Not now: this command only waits. " + r
+	}
 	id, f := avanceProposee(e)
 	if id == "" || os.Remove(f) != nil {
 		return ""
@@ -396,9 +417,6 @@ func gardeAttente(commande string, e map[string]any) string {
 // milestone the pilot offered is not begun: it is told once. "": the turn ends.
 func gardeFinTour(e map[string]any) string {
 	id, f := avanceProposee(e)
-	if id == "" {
-		return ""
-	}
 	attend := false
 	for _, x := range liste(e["background_tasks"]) {
 		if _, commande := dict(x)["command"].(string); !commande {
@@ -406,7 +424,13 @@ func gardeFinTour(e map[string]any) string {
 		}
 		attend = true
 	}
-	if !attend || os.Remove(f) != nil {
+	if !attend {
+		return ""
+	}
+	if r := attenteOrdinateur(e); r != "" { // groupe_ordinateur.go
+		return r
+	}
+	if id == "" || os.Remove(f) != nil {
 		return ""
 	}
 	return fmt.Sprintf("You are about to wait with nothing to do. Run `athanor ahead %[1]s` now: it makes a copy of the project and tells you how to have "+

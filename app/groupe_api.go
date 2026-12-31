@@ -356,6 +356,7 @@ type MembreGroupeVue struct {
 	Statut string      `json:"statut"` // a_creer | propose | en_cours | vous | attend | attente | pause | arretee | terminee | perdue
 	Attend string      `json:"attend,omitempty"`
 	Raison string      `json:"raison,omitempty"`
+	Cotes  []JalonCote `json:"cotes,omitempty"`
 	Erreur string      `json:"erreur,omitempty"`
 	Depend []string    `json:"depend"`
 	Besoin []string    `json:"besoin"` // the projects that need it
@@ -382,7 +383,7 @@ func (s *Serveur) vueGroupe(m Mission, v *VueMission, entier bool) {
 	}
 	relais, actifs := lireRelais(), 0
 	for _, p := range g.Projets {
-		b := MembreGroupeVue{Nom: p.Nom, Role: p.Role, Etat: p.Etat, Statut: p.Etat, Attend: p.Attend, Raison: p.Raison, Erreur: p.Erreur, Fiche: p.Fiche, Depend: append([]string{}, p.Depend...), Besoin: g.dependants(p.Nom)}
+		b := MembreGroupeVue{Nom: p.Nom, Role: p.Role, Etat: p.Etat, Statut: p.Etat, Attend: p.Attend, Raison: p.Raison, Cotes: p.Cotes, Erreur: p.Erreur, Fiche: p.Fiche, Depend: append([]string{}, p.Depend...), Besoin: g.dependants(p.Nom)}
 		if x, ok := suivis[p.Nom]; ok {
 			e, _ := x.pr.LireEtat()
 			b.Avance, b.APrendre = VoieMission{Module: "dev", Ref: p.Nom}, len(demandesConfiees(x.pr))

@@ -25,6 +25,8 @@ type cadenceCheck struct {
 	du     bool          // asked in this cycle
 	duree  time.Duration // what it takes
 	fini   time.Time     // when the last one ended
+	// due, but another linked project keeps the computer: the quick check meanwhile (groupe_ordinateur.go)
+	pris *ReserveGroupe
 }
 
 // cadenceCheckComplet: the zero value (the full check at every milestone, as the instructions say) while no full
@@ -72,6 +74,9 @@ func (c cadenceCheck) minutes() int {
 func (c cadenceCheck) consigne() string {
 	if !c.espace {
 		return ""
+	}
+	if c.pris != nil {
+		return c.consignePris()
 	}
 	if c.du {
 		return fmt.Sprintf("- **Full check: asked in this cycle.** It takes about %d min here, so the pilot no longer asks for it at every milestone; the last one ended at %s and this cycle is its turn. Run it once, when the milestone is built (in the background, with a limit that lets it end), and write the log entry while it runs. If it fails, fix what fails, whichever milestone it comes from, then run again only what failed (`bash .athanor/check.sh quick <pattern>`, or the failed step alone) and see it pass: never the whole check a second time in this cycle. Then tick, log and commit.\n",

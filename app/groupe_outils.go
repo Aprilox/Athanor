@@ -23,10 +23,11 @@ const dureeReserve = time.Hour
 func init() {
 	outilsHub["groupe"] = OutilHub{Description: "Your group of linked projects now: each project's role, state and sheet, the contract's version, the questions waiting for you, the answers you got.",
 		Schema: schemaObjet(map[string]any{}), Faire: outilGroupe}
-	outilsHub["groupe_message"] = OutilHub{Description: "Write to your group. genre: question (to another project's lead or to chef, the principal lead), demande (a change of the contract or of another project, decided by the principal lead), reponse (to a question, with its id), fiche (what your project really offers now and how to start it), attente (you can do nothing without the project named in a: you are started again when it is ready), reserve (you need the computer for you alone, 60 minutes at most: a measure that needs it quiet, a shared service such as Docker to restart), libre (you no longer do).",
+	outilsHub["groupe_message"] = OutilHub{Description: "Write to your group. genre: question (to another project's lead or to chef, the principal lead), demande (a change of the contract or of another project, decided by the principal lead), reponse (to a question, with its id), fiche (what your project really offers now and how to start it), bloque (ONE milestone, named in jalon, needs what the project named in a does not offer yet: it is set aside, you go on with another one, the principal lead settles it), attente (you can do nothing at all without the project named in a: you are started again when it is ready), reserve (you need the computer for you alone, 60 minutes at most: a measure or a full check that fails when the others test, a shared service such as Docker to restart; it ends by itself once your full check has passed), libre (you no longer do).",
 		Schema: schemaObjet(map[string]any{
-			"genre": map[string]any{"type": "string", "enum": []string{"question", "demande", "reponse", "fiche", "attente", "reserve", "libre"}, "description": "What it is"},
-			"a":     schemaTexte("question: a project's exact name, or chef. attente: the project you wait for. Else leave it empty"),
+			"genre": map[string]any{"type": "string", "enum": []string{"question", "demande", "reponse", "fiche", "bloque", "attente", "reserve", "libre"}, "description": "What it is"},
+			"a":     schemaTexte("question: a project's exact name, or chef. attente, bloque: the project you wait for. Else leave it empty"),
+			"jalon": schemaTexte("bloque: the milestone's identifier in your plan (M12)"),
 			"id":    schemaTexte("reponse: the question's id"),
 			"texte": schemaTexte("The message, short, precise and complete on its own; never a password, a key or a token")}, "genre", "texte"), Faire: outilGroupeMessage}
 	outilsHub["groupe_essai"] = OutilHub{Description: "The result of the whole test of the group, only when your request asks you to run it: call it once, last.",
@@ -81,7 +82,7 @@ func outilGroupe(s *Serveur, x SessionHub, args json.RawMessage) (string, error)
 }
 
 func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string, error) {
-	var a struct{ Genre, A, ID, Texte string }
+	var a struct{ Genre, A, ID, Jalon, Texte string }
 	if err := lireArguments(args, &a); err != nil {
 		return "", err
 	}
@@ -122,7 +123,7 @@ func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string,
 			}
 			ouverts := 0
 			for _, y := range g.Messages {
-				if y.De == moi.Nom && y.Reponse == "" && (y.Genre == "question" || y.Genre == "demande") {
+				if y.De == moi.Nom && y.Reponse == "" && (y.Genre == "question" || y.Genre == "demande" || y.Genre == "bloque") {
 					if ouverts++; y.Genre == a.Genre && y.A == vers && y.Texte == texte {
 						dit = "already asked, waiting for the answer: go on with something else"
 						return errRienAFaire
@@ -152,7 +153,7 @@ func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string,
 		case "fiche":
 			moi.Fiche, moi.FicheT = texte, maintenant
 			dit = "noted: the other leads read it at their next cycle"
-		case "attente":
+		case "attente", "bloque":
 			p, err := autre()
 			if err != nil {
 				return err
@@ -160,16 +161,24 @@ func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string,
 			if pr, ok := s.projetLocalChat(p.Nom); ok && projetLivre(pr) && len(pr.LireFileAttente()) == 0 {
 				return fmt.Errorf("%s is finished already: read its sheet and its copy (%s), adapt to it, or ask chef for what is really missing", p.Nom, cheminCopie(p.Nom))
 			}
+			if a.Genre == "bloque" {
+				dit, err = s.mettreDeCote(g, moi, a.Jalon, p.Nom, texte, maintenant)
+				return err
+			}
 			moi.Attend, moi.AttendT, moi.Raison = p.Nom, maintenant, couper(texte, 300)
 			dit = "noted: commit your work and end this cycle now; you are started again when " + p.Nom + " is ready"
 		case "reserve":
 			if r := g.reservePar(); r != nil && r.Projet != moi.Nom {
-				return fmt.Errorf("%s keeps the computer until %s UTC (%s): do light work meanwhile, then ask again", r.Projet, r.Fin.UTC().Format("15:04"), r.Pour)
+				return fmt.Errorf("%s keeps the computer until %s UTC (%s): do not wait for it. The quick check closes your milestone and the full one is asked later (\"Full check\" in your instructions); only what is sensitive waits", r.Projet, r.Fin.UTC().Format("15:04"), r.Pour)
 			}
-			g.Reserve = &ReserveGroupe{Projet: moi.Nom, Pour: couper(texte, 300), Fin: time.Now().Add(dureeReserve).UTC().Truncate(time.Second)}
-			dit = "the computer is yours until " + g.Reserve.Fin.Format("15:04") + " UTC: the others start nothing heavy, what they had started goes to its end. Say libre as soon as you are done"
+			debut := time.Now().UTC().Truncate(time.Second)
+			g.Reserve = &ReserveGroupe{Projet: moi.Nom, Pour: couper(texte, 300), Debut: debut, Fin: debut.Add(dureeReserve)}
+			dit = "the computer is yours until " + g.Reserve.Fin.Format("15:04") + " UTC: the others start nothing heavy, what they had started goes to its end. It ends by itself once your full check has passed (reserve again for a measure after it); else say libre as soon as you are done"
 		case "libre":
-			if r := g.reservePar(); r == nil || r.Projet != moi.Nom {
+			if r := g.reservePar(); r == nil {
+				dit = "the computer is free already"
+				return errRienAFaire
+			} else if r.Projet != moi.Nom {
 				return errors.New("you do not keep the computer")
 			}
 			g.Reserve = nil
@@ -185,13 +194,23 @@ func outilGroupeMessage(s *Serveur, x SessionHub, args json.RawMessage) (string,
 	if err != nil {
 		return "", err
 	}
+	if a.Genre == "reserve" || a.Genre == "libre" || a.Genre == "bloque" { // the pilots and the hooks read it from their workshop
+		if l, ok := groupeDe(x.Projet); ok {
+			if m, err := lireMission(l.Mission); err == nil && m.Groupe != nil {
+				s.ecrireOrdinateur(m.Groupe)
+				if p := m.Groupe.projet(x.Projet); p != nil && a.Genre == "bloque" {
+					if pr, ok := s.projetLocalChat(x.Projet); ok {
+						if err := s.ecrireCotes(pr, p.Cotes); err != nil {
+							return "", err
+						}
+					}
+				}
+			}
+		}
+	}
 	if a.Genre == "attente" {
 		if pr, ok := s.projetLocalChat(x.Projet); ok {
-			enVol(x.Projet+"/attente", func() {
-				if _, err := s.demanderArretApresCycle(pr); err != nil {
-					s.ecrireAudit(LigneAudit{Type: "evenement", De: "hub", Vers: "pilote", Projet: pr.Nom, Action: "groupe: attente", Resultat: "erreur : " + err.Error()})
-				}
-			})
+			s.arreterEnAttente(pr)
 		}
 	}
 	return dit, nil

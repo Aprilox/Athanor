@@ -384,7 +384,7 @@ func (p *pilote) statut(etat string) {
 	if p.jalonPC != nil && p.jalonPC.Complet != "" { // several computers: the one this computer took
 		jalon = couperCaracteres(p.jalonPC.Complet, 194)
 	} else if b, err := os.ReadFile(filepath.Join(p.etat, "PLAN.md")); err == nil {
-		if m := reJalonOuvertPilote.FindSubmatch(b); m != nil {
+		if m := reJalonOuvertPilote.FindSubmatch(planLibre(p.etat, b)); m != nil {
 			jalon = couperCaracteres(strings.TrimSuffix(string(m[1]), "\r"), 194)
 		}
 	}

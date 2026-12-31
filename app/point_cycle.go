@@ -174,7 +174,7 @@ func pointDeDepart(projet, etat string, lentes []commandeLente, cadence cadenceC
 	b.WriteString("\n\n## Where things stand (written by the pilot just before this cycle)\n\n")
 	b.WriteString("What the pilot knows already: trust it, and never run a command or a check only to find out what it says.\n\n")
 	if pl, err := lireBorne(filepath.Join(etat, "PLAN.md"), 4<<20); err == nil {
-		if m := reJalonOuvertPilote.FindSubmatch(pl); m != nil {
+		if m := reJalonOuvertPilote.FindSubmatch(planLibre(etat, pl)); m != nil {
 			b.WriteString("- **Next unticked milestone of the plan:** " + couperCaracteres(strings.TrimSuffix(string(m[1]), "\r"), 600) + "\n")
 		}
 	}

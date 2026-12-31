@@ -57,10 +57,11 @@ type Groupe struct {
 }
 
 // ReserveGroupe: the computer kept by one project for a while (a measure that needs it quiet, a shared service it
-// restarts); it ends by itself.
+// restarts); it ends by itself (groupe_ordinateur.go).
 type ReserveGroupe struct {
 	Projet string    `json:"projet"`
 	Pour   string    `json:"pour"`
+	Debut  time.Time `json:"debut,omitzero"`
 	Fin    time.Time `json:"fin"`
 }
 
@@ -93,6 +94,7 @@ type ProjetGroupe struct {
 	Attend     string            `json:"attend,omitempty"`  // a project it can do nothing without for now
 	AttendT    string            `json:"attend_t,omitempty"`
 	Raison     string            `json:"raison,omitempty"`     // why it waits for Attend
+	Cotes      []JalonCote       `json:"cotes,omitempty"`      // its milestones that need another project (groupe_cote.go)
 	ParGroupe  bool              `json:"par_groupe,omitempty"` // stopped with the whole group: Resume starts it again
 	// unlinked: when, on which commit and under which contract
 	Delie   string `json:"delie,omitempty"`
@@ -107,7 +109,7 @@ type MessageGroupe struct {
 	T  string `json:"t"`
 	De string `json:"de"` // a project, "chef" (the principal lead), "vous" (the owner) or "athanor"
 	A  string `json:"a"`  // likewise, or "tous"
-	// question | demande | info; written by Athanor, Texte being the project: lien (linked) | delie (it left) |
+	// question | demande | bloque (a milestone set aside) | info; written by Athanor, Texte being the project: lien (linked) | delie (it left) |
 	// essai (the whole test failed: Texte says how) | essai_ok | blocage (every project waits for another)
 	Genre   string `json:"genre"`
 	Texte   string `json:"texte"`

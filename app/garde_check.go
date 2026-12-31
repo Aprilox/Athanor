@@ -123,6 +123,9 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 			"(tick, log, commit). After any change of the project or of check.sh, run it again.",
 			cmpOr(avant.Journal, "its output file was used again since"), time.Unix(avant.Debut, 0).Format("15:04"))
 	}
+	if r := refusOrdinateur(filepath.Join(projet, ".athanor")); r != "" { // groupe_ordinateur.go
+		return r
+	}
 	fond, _ := dict(e["tool_input"])["run_in_background"].(bool)
 	if _, duree := avant.dernierFini(); !fond && e["agent_id"] == nil && fondOuvert() && duree >= int64(longueCommande/time.Second) {
 		return fmt.Sprintf("Refused by the pilot: the full check takes about %d min here, never wait for it. Launch it with "+

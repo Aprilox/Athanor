@@ -50,7 +50,8 @@ type DecisionPrincipal struct {
 		Projet string `json:"projet"`
 		Texte  string `json:"texte"`
 	} `json:"fiches"`
-	Question string `json:"question"` // to the owner
+	Jalons   []DecisionJalon `json:"jalons"`   // the milestones set aside (groupe_cote.go)
+	Question string          `json:"question"` // to the owner
 }
 
 type SectionContrat struct {
@@ -172,13 +173,14 @@ YOUR TASK NOW: cut the owner's goal into projects.
 
 const consigneSuivi = `
 YOUR TASK NOW: settle what is waiting for you below. Every field may be left out when it has nothing to say.
-{"resume": "one or two plain sentences for the owner: what you decided and why", "sections": [{"titre": "the exact heading of a section of the contract that changes", "texte": "that section as it is now, whole, its heading included"}], "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request: its lead takes it up at its next cycle, before its next milestone"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "question": "one question to the owner, only for a choice that is truly theirs"}
+{"resume": "one or two plain sentences for the owner: what you decided and why", "sections": [{"titre": "the exact heading of a section of the contract that changes", "texte": "that section as it is now, whole, its heading included"}], "reponses": [{"id": "the id of the item", "texte": "your answer or decision"}], "demandes": [{"projet": "a project of the group", "titre": "a short title", "texte": "a complete request: its lead takes it up at its next cycle, before its next milestone"}], "fiches": [{"projet": "…", "texte": "what it really offers today, when its sheet is missing or wrong"}], "projets": [{"nom": "…", "role": "…", "demande": "…", "depend": []}], "jalons": [{"projet": "…", "jalon": "M12", "faire": "attendre, remplacer or arreter"}], "question": "one question to the owner, only for a choice that is truly theirs"}
 - Answer every item by its id. Two leads disagree: decide, simplest first, and say why.
 - The contract is changed by "sections", never written again whole: only those that change. A section goes from its heading to the next heading, whatever its level: a sub-section is one of its own. A new heading adds a section at the end; an empty "texte" takes the section away. Keep the contract short: what is settled now, not how it was decided. Only to put it all in another order, or to shorten it: "contrat", the whole new contract, instead of "sections".
 - A contract that changes: send a request to each project the change touches, and only to them.
 - "projets" adds a NEW project to the group (%d at most in all): only when the work really needs one.
 - A project just LINKED (or linked again): read its real code and the others', and compare it with the contract. The project that is FINISHED is the reference: the unfinished ones adapt to it. Send the finished one a request only when something it must offer is really missing. If two finished projects do not fit, change the one that costs the least. Then write the contract as it really is now, and the sheet of the linked project.
 - A WHOLE TEST that failed: read the code of the projects involved, find which one departs from the contract, and send the correction to that one only (or correct the contract and tell those it touches).
+- A MILESTONE SET ASIDE ("bloque"): its lead already goes on with another one. Settle it in "jalons": "attendre", it stays aside until the other project offers what is missing (send that project a request when nothing in its plan brings it, or brings it too late); "remplacer", it is built now against the contract with a stand-in (say which one in the answer, and complete the contract when it is not precise enough); "arreter", the project stops until the other one is ready, only when what is left would be wasted or built again. Prefer "remplacer" when the contract is enough, then "attendre".
 - Every project waits for another: give each the answer or the request that lets it go on.
 `
 
@@ -392,6 +394,11 @@ func (s *Serveur) verifierDecision(g *Groupe, d DecisionPrincipal) error {
 		for _, x := range d.Demandes {
 			if p := g.projet(strings.TrimSpace(x.Projet)); p == nil || strings.TrimSpace(x.Texte) == "" {
 				return fmt.Errorf("the request for %q: not a project of the group, or an empty request", couper(x.Projet, 80))
+			}
+		}
+		for _, x := range d.Jalons {
+			if g.projet(strings.TrimSpace(x.Projet)) == nil || !slices.Contains([]string{"attendre", "remplacer", "arreter"}, x.Faire) {
+				return fmt.Errorf("the milestone %q of %q: \"projet\" is a project of the group, \"faire\" is attendre, remplacer or arreter", couper(x.Jalon, 40), couper(x.Projet, 80))
 			}
 		}
 		return nil
@@ -702,7 +709,7 @@ func (s *Serveur) appliquerSuivi(m *Mission, d DecisionPrincipal, lus []MessageG
 			continue
 		}
 		x.Reponse, x.Repondu = s.masquerSecrets(couper(cmpOr(reponses[x.ID], resume, "ok"), maxTexteMessage)), t
-		if p := g.projet(x.De); p != nil {
+		if p := g.projet(x.De); p != nil && x.Genre != "bloque" {
 			p.Attend, p.AttendT, p.Raison = "", "", "" // it has what it asked for
 		}
 		if x.Genre == "blocage" {
@@ -741,6 +748,16 @@ func (s *Serveur) appliquerSuivi(m *Mission, d DecisionPrincipal, lus []MessageG
 		}
 		if pr, ok := s.projetLocalChat(p.Nom); ok {
 			suite = append(suite, func() error { return s.confierDemande(pr, titre, texte) })
+		}
+	}
+	for _, nom := range g.deciderCotes(d.Jalons) {
+		if pr, ok := s.projetLocalChat(nom); ok && pr.PiloteActif() {
+			suite = append(suite, func() error { s.arreterEnAttente(pr); return nil })
+		}
+	}
+	for _, p := range g.Projets {
+		if pr, ok := s.projetLocalChat(p.Nom); ok && slices.ContainsFunc(d.Jalons, func(x DecisionJalon) bool { return strings.EqualFold(strings.TrimSpace(x.Projet), p.Nom) }) {
+			suite = append(suite, func() error { return s.ecrireCotes(pr, p.Cotes) })
 		}
 	}
 	if len(d.Demandes) > 0 && g.Etat != "travail" {

@@ -181,9 +181,14 @@ func TestJalonAAvancer(t *testing.T) {
 		"- [ ] S1: Stage 1/2 verified\n- [ ] M3: c\n- [ ] M4: d\n": "",
 		"- [ ] M2: b\n- [ ] no id\n- [ ] M4: d\n- [ ] M5: e\n":     "",
 	} {
-		if s := jalonAAvancer([]byte(plan)); s != veut {
+		if s := jalonAAvancer([]byte(plan), func(string) bool { return false }); s != veut {
 			t.Errorf("%q: %q", plan, s)
 		}
+	}
+	// one begun already, or that needs an open one, leaves its place to the next (seen: M85 begun, nothing else offered)
+	loin := []byte("- [ ] M2: b\n- [ ] M3: c\n- [ ] M7: says nothing of what it needs\n- [ ] M4: d — Depends on: M3.\n- [ ] M5: e — Depends on: M1, M2.\n- [ ] M6: f\n")
+	if s := jalonAAvancer(loin, func(id string) bool { return id == "M3" }); s != "M5" {
+		t.Errorf("after M3: %q", s)
 	}
 	// the first one waits for the user: the lead builds M3 and may choose M4, never the last nor what follows a stage
 	plan := []byte("- [ ] M2: b\n- [ ] M3: c\n- [ ] M4: d\n- [ ] M5: e\n")

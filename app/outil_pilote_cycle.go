@@ -3091,14 +3091,35 @@ func lancerPilote(args []string) int {
 		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !p.rapide && !detteDue && !p.automatisation && p.jalonPC == nil {
 			cadence = cadenceCheckComplet(p.etat, time.Now()).pourPlan(pl)
 		}
+		// linked projects: another one may keep the computer; the milestones that need another project are aside
+		lie, places, fini := !cadrage && !p.parallel && enProjetLie(p.etat), 0, cadence.fini.Unix()
+		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && lie {
+			places = placesCheckDu(p.etat, planLibre(p.etat, pl), cadence)
+		}
+		permettreReport(p.etat, places > 0)
+		pris := ordinateurPris(p.etat)
+		if places == 0 || !lie {
+			pris = nil
+		}
+		if pris != nil && cadence.du {
+			cadence.du, cadence.pris = false, pris
+		}
 		// the test zones of the plan (mode_hybride.go): the one to close first, then a group's quick checks
 		var zone *ZoneTest
 		var groupe []string
 		chMax, chContexte, _ := p.limitesChaine()
 		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !detteDue {
 			zone = p.zoneDue(pl)
-			if groupe = p.enGroupe(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)); groupe != nil {
+			if pris != nil {
+				chMax = min(chMax, places)
+			}
+			if groupe = p.enGroupe(planLibre(p.etat, pl), tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)); groupe != nil {
 				cadence = cadenceCheck{}
+				if zone != nil && pris != nil && !zone.Sensible {
+					p.log(fmt.Sprintf("Test zone: %s Left for later: the linked project %s keeps the computer, the next group is built meanwhile.", zone.Texte, pris.Projet))
+					noterCheckDu(p.etat, fini, groupe...)
+					zone = nil
+				}
 			}
 		}
 		mode := "serie"
@@ -3108,6 +3129,7 @@ func lancerPilote(args []string) int {
 			butCycle = butJalonPC(*j, p.equipePC.pcs, p.maxTurnsPerCycle, p.phraseLangue)
 		} else if p.jalonPC == nil && !cadrage {
 			if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil {
+				pl = planLibre(p.etat, pl)
 				ids, phrase := jalonsChaines(pl, tailleChaine(filepath.Join(p.prive, "stats.tsv"), p.relayContextK, chMax, chContexte)), cadence.phraseBut()
 				if groupe != nil {
 					phrase = phraseGroupe()
@@ -3135,6 +3157,17 @@ func lancerPilote(args []string) int {
 				if zone != nil {
 					butCycle = butAvecZone(butCycle, *zone, p.eco)
 					p.log(fmt.Sprintf("Test zone: %s This cycle closes it first (full check, review).", zone.Texte))
+				}
+				if lie && !detteDue && butCycle != but {
+					butCycle += phraseOrdinateur(places)
+				}
+				if cadence.pris != nil {
+					if ids == nil {
+						if m := reJalonOuvertPilote.FindSubmatch(pl); m != nil {
+							ids = []string{idAvance(m[1])}
+						}
+					}
+					noterCheckDu(p.etat, fini, ids...)
 				}
 			}
 		}
@@ -3298,6 +3331,8 @@ func lancerPilote(args []string) int {
 			point := pointDeDepart(p.projet, p.etat, lentes, cadence) + noteCleChangee(filepath.Dir(p.fichierLog), time.Now())
 			if cadence.espace && cadence.du {
 				p.log(fmt.Sprintf("Full check (about %d min): asked in this cycle, the last one ended at %s.", cadence.minutes(), cadence.fini.Format("15:04")))
+			} else if cadence.pris != nil {
+				p.log(fmt.Sprintf("Full check (about %d min): owed, the linked project %s keeps the computer until %s at the latest. The quick check closes the milestone meanwhile.", cadence.minutes(), cadence.pris.Projet, cadence.pris.Fin.Local().Format("15:04")))
 			} else if cadence.espace {
 				p.log(fmt.Sprintf("Full check (about %d min): not asked in this cycle, the quick check closes the milestone (the full one again from %s).", cadence.minutes(), cadence.prochain().Format("15:04")))
 			}
