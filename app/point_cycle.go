@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // commandeCycle: one Bash command of the lead during a cycle, and how long it took.
@@ -166,6 +167,57 @@ func outilsLents(journal string) []commandeLente {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].total > out[j].total })
 	return out[:min(len(out), 4)]
+}
+
+const (
+	sortieLourde  = 8000   // characters of one command's output from which it counts
+	lectureLourde = 100000 // characters of such outputs in a cycle from which the next one is told
+)
+
+// lecturesLourdes: what the lead's commands printed in outputs of more than 8,000 characters, when they filled a good
+// part of the session; "" otherwise. Measured on a night of 37 cycles: two thirds of what was read came that way, four
+// to eight whole files printed by one command.
+func lecturesLourdes(journal string) string {
+	type lecture struct {
+		cmd string
+		n   int
+	}
+	cmds, total := map[string]string{}, 0
+	var l []lecture
+	for _, o := range lignesJSON(journal, 0) {
+		if o["parent_tool_use_id"] != nil {
+			continue
+		}
+		for _, b := range contenuMessage(o) {
+			m := dict(b)
+			switch {
+			case m["type"] == "tool_use" && m["name"] == "Bash":
+				id, _ := m["id"].(string)
+				cmds[id], _ = dict(m["input"])["command"].(string)
+			case m["type"] == "tool_result":
+				id, _ := m["tool_use_id"].(string)
+				s, _ := m["content"].(string)
+				for _, c := range liste(m["content"]) {
+					t, _ := dict(c)["text"].(string)
+					s += t
+				}
+				if n := utf8.RuneCountInString(s); cmds[id] != "" && n > sortieLourde {
+					l, total = append(l, lecture{cleCommande(cmds[id]), n}), total+n
+				}
+			}
+		}
+	}
+	if total < lectureLourde {
+		return ""
+	}
+	sort.SliceStable(l, func(i, j int) bool { return l[i].n > l[j].n })
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n### What filled the last session\n\n%d commands printed %d,000 characters (about %dk tokens), more than 8,000 each. The longest:\n\n", len(l), total/1000, total/3000)
+	for _, x := range l[:min(len(l), 3)] {
+		fmt.Fprintf(&b, "- %d,000 characters: `%s`\n", x.n/1000, strings.ReplaceAll(x.cmd, "`", "'"))
+	}
+	b.WriteString("\nIn this one, find the place first (`grep -n`), then print only the lines you need (`sed -n '40,90p'`): never several whole files in one command. A long output goes to a file, and you read its end.\n")
+	return b.String()
 }
 
 // pointDeDepart: the section "Where things stand" of a cycle's instructions.

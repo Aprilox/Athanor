@@ -118,7 +118,7 @@ The Overview shows *fast mode* while a cycle runs; the switch applies from the n
 
 - **Test zones in the plan.** Milestones that go together form a group of 2 to 5, and a *test zone* follows its last one. The first milestone, the base of the rest, has a zone of its own. *Progress* shows each zone: to come, checked now, passed. A zone is never counted as a milestone.
 - **Inside a group**, the milestones follow one another in the same session, each closed by a quick check and a commit.
-- **At a test zone**, the full check runs and the `critic` reviews the whole group at the same time; what fails is fixed before the zone is ticked. The next cycle starts by closing the zone, then goes on with the next group.
+- **At a test zone**, the full check runs and the `critic` reviews the whole group at the same time; what fails is fixed before the zone is ticked. The zone of several milestones has a cycle of its own, so that the next group starts with a fresh context; after the zone of a single milestone, the same cycle goes on with the next group.
 - **What is sensitive is checked right away**: accounts, payments, data, deletion and security have a zone of their own, and Claude waits for its review.
 - **The pilot enforces it.** A delivery made while a zone is open is reopened.
 - **On a project already started too.** Switched on with the plan already written, the first cycle places the zones on the milestones left and builds one; the groups start from the next cycle. The milestones already done are not touched.

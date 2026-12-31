@@ -7,7 +7,8 @@ package main
 //       - [ ] Test zone: M2 to M4. Why: pages and styles that go together.
 //
 // Inside a group, a quick check closes each milestone. A zone whose milestones are all ticked is due: the next cycle
-// starts by closing it (full check, review), then goes on with the next group. No zone ahead in the plan: a cycle
+// starts by closing it (full check, review), then goes on with the next group; the zone of several milestones has that
+// cycle to itself. No zone ahead in the plan: a cycle
 // places them and builds one milestone, with its full check. An open zone reopens a delivery, as the fast mode's debt does.
 
 import (
@@ -71,7 +72,7 @@ func zonesPlan(plan []byte) (due *ZoneTest, groupe []string) {
 // butPoserZones: the goal of a hybrid cycle whose plan has no zone ahead (written before the mode was switched on, or
 // a stage just detailed): the zones first, so that the next cycle takes a group.
 func butPoserZones(but string) string {
-	return "/goal First, the milestones left in .athanor/PLAN.md are in groups with their test zones, written as \"Test zones\" in your instructions says, nothing else of the plan changed, and committed. Then: " + strings.TrimPrefix(but, "/goal ")
+	return "/goal First, the milestones left in .athanor/PLAN.md are in groups with their test zones, written as \"Test zones\" in your instructions says, and nothing else of the plan changed. Then: " + strings.TrimPrefix(but, "/goal ")
 }
 
 // butAvecZone: the goal of a cycle that closes a test zone before anything else.
@@ -83,8 +84,27 @@ func butAvecZone(but string, z ZoneTest, eco bool) string {
 	case z.Sensible:
 		revue = "critic has reviewed its commits and what does not work, or is not safe, is fixed"
 	}
-	return "/goal First, the test zone \"" + z.Texte + "\" of .athanor/PLAN.md is closed according to \"Test zones\" in your instructions: the full bash .athanor/check.sh passes after the last fix and its output, showing success, is displayed in this conversation; " + revue + "; the zone's line is ticked and committed. Then: " + strings.TrimPrefix(but, "/goal ")
+	return "/goal First, " + zoneFermee(z, revue) + " Then: " + strings.TrimPrefix(but, "/goal ")
 }
+
+func zoneFermee(z ZoneTest, revue string) string {
+	return "the test zone \"" + z.Texte + "\" of .athanor/PLAN.md is closed according to \"Test zones\" in your instructions: the full bash .athanor/check.sh passes after the last fix and its output, showing success, is displayed in this conversation; " + revue + "; the zone's line is ticked, and what was fixed is committed."
+}
+
+// butZoneSeule: the goal of a cycle that only closes a test zone.
+func butZoneSeule(z ZoneTest, tours int, langue string) string {
+	return "/goal In .athanor/PLAN.md, " + zoneFermee(z, "critic has reviewed its commits and what does not work is fixed") +
+		fmt.Sprintf(" .athanor/LOG.md has its entry. If .athanor/FOR_YOU_ANSWERED exists, every answered task is handled first (athanor todo ok, missing or resolved). No milestone is started: the next one is left to the next cycle, which has a fresh context. Or stop after %d turns. %s", tours, langue)
+}
+
+// grandeZone: a zone of several milestones: its review and its fixes fill about half a session. Seen on a real project:
+// 6 cycles out of 8 that went on with a milestone after one were cut, their context full; none after a zone of one.
+func grandeZone(z ZoneTest) bool {
+	texte, _, _ := strings.Cut(z.Texte, "Why:")
+	return len(reNumeroJalon.FindAllString(texte, 2)) > 1
+}
+
+var reNumeroJalon = regexp.MustCompile(`\b[A-Za-z]+\d+`)
 
 // consignesCadrageHybride: added to the framing steps, and to a cycle whose plan has no zone left ahead.
 const consignesCadrageHybride = `
@@ -104,8 +124,9 @@ The user chose the **hybrid mode**: you decide in the plan where the long checks
 - **No zone under the last milestone**, the delivery: it always has the full check and the final review.
 `
 
-// consignesHybride: the rules of a hybrid cycle, last like the fast mode's; eco: one review, at the delivery.
-func consignesHybride(eco, zones bool) string {
+// consignesHybride: the rules of a hybrid cycle, last like the fast mode's; eco: one review, at the delivery; seule: the
+// cycle only closes a zone.
+func consignesHybride(eco, zones, seule bool) string {
 	var b strings.Builder
 	b.WriteString("\n\n## Test zones\n\nThese rules come before \"Start and end of each cycle\", \"Working fast and frugally\", \"Your team (sub-agents)\" and the phases wherever they differ.\n\n")
 	b.WriteString("- **Inside a group**, a milestone is closed by one `bash .athanor/check.sh quick <pattern>` on what it built, its `CHECK: PASSED` seen, then ticked, logged and committed. No full check and no review before the group's test zone. While you build, run only the one test of what you are changing.\n")
@@ -114,14 +135,21 @@ func consignesHybride(eco, zones bool) string {
 	if eco {
 		b.WriteString(", fix what fails and the lines of `.athanor/BUGS.md` that belong to the group. No sub-agent: the eco mode's single review comes at the delivery.")
 	} else {
-		b.WriteString(" and, at the same time, launch `critic` in the background with the group's commits (`git diff <before its first>..<its last>`), their lines of the plan and the words \"review of a group\". Fix what fails and the lines of `.athanor/BUGS.md` that belong to the group. **A zone marked `(sensitive)` waits for the report** and for its fixes. For another one, once the check has passed, tick it and go on: when the report arrives, what does not work is fixed before the milestone under way is committed, in a commit of its own, and the rest is one line each in `.athanor/BUGS.md`.")
+		b.WriteString(" and, at the same time, launch `critic` in the background with the group's commits (`git diff <before its first>..<its last>`), their lines of the plan and the words \"review of a group\". Fix what fails and the lines of `.athanor/BUGS.md` that belong to the group. " + attenteRevue(seule) + "")
 	}
-	b.WriteString("\n- **Run again only what failed**, then the full check once when the fix reached something else. Tick the zone's line (`- [x] Test zone…`), note it in `.athanor/LOG.md` and commit.\n")
+	b.WriteString("\n- **Run again only what failed**, then the full check once when the fix reached something else. Tick the zone's line (`- [x] Test zone…`), note it in `.athanor/LOG.md` and commit what was fixed (the plan alone needs no commit when git leaves `.athanor/` out).\n")
 	b.WriteString("- **The zones follow the plan:** a milestone added, split or moved goes in a group, and what becomes sensitive gets its own zone. Never remove a zone or make a group longer to go faster. `tester` and `critic` on the whole project come once, before the delivery, which the pilot reopens while a zone is open.\n")
 	if !zones {
 		b.WriteString("- **This plan has no test zone ahead yet:** before your first edit, place them on the milestones left, as said below. Until then every milestone keeps its full check.\n" + consignesCadrageHybride)
 	}
 	return b.String()
+}
+
+func attenteRevue(seule bool) string {
+	if seule {
+		return "**This cycle only closes the zone:** wait for the report (end your turn, it wakes you up), fix what does not work, and write the rest, one line each, in `.athanor/BUGS.md`. Start no milestone."
+	}
+	return "**A zone marked `(sensitive)` waits for the report** and for its fixes. For another one, once the check has passed, tick it and go on: when the report arrives, what does not work is fixed before the milestone under way is committed, in a commit of its own, and the rest is one line each in `.athanor/BUGS.md`."
 }
 
 // enGroupe: this hybrid cycle builds milestones of a group (quick checks); its ids, at most maxi.

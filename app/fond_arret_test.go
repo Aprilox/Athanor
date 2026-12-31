@@ -117,12 +117,16 @@ func TestTailleChaine(t *testing.T) {
 		{20, 70, "fast", 200, 3},          // 40k each: the third starts at 110k
 		{20, 110, "fast,chain:4", 200, 4}, // 20k each
 		{20, 128, "fast,chain:1", 200, 1},
-		{4, 128, "fast", 200, 4}, // not enough known
-		{20, 128, "fast", 0, 4},  // no relay
+		{20, 190, "fast", 300, 1}, // 160k each: two would fill the session
+		{4, 128, "fast", 200, 4},  // not enough known
+		{20, 128, "fast", 0, 4},   // no relay
 	} {
 		if ecrire(c.n, c.ctx, c.options); tailleChaine(f, c.seuil, chaineMax, chaineContexK) != c.veut {
 			t.Errorf("%+v: %d", c, tailleChaine(f, c.seuil, chaineMax, chaineContexK))
 		}
+	}
+	if tientEncore(180000, 160000, 300) || !tientEncore(100000, 160000, 300) || !tientEncore(180000, 0, 300) || !tientEncore(180000, 160000, 0) {
+		t.Error("the next milestone is begun only when it fits")
 	}
 	plan := []byte("- [ ] M1 : a\n- [ ] M2 : b\n- [ ] M3 : c\n- [ ] M4 : d\n- [ ] M5 : e\n")
 	if jalonsChaines(plan, 1) != nil || len(jalonsChaines(plan, 3)) != 3 {

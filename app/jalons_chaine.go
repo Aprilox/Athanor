@@ -69,20 +69,36 @@ func jalonsChaines(plan []byte, maxi int) []string {
 }
 
 // tailleChaine: how many milestones one cycle may announce, from the context the project's last ones took: the last
-// of them must start before that share of the threshold (clotCycle ends the cycle past it). 1: one at a time.
-// Fewer than 5 cycles known, or no threshold: maxi.
+// of them must start before that share of the threshold, and all of them fit under it (clotCycle ends the cycle
+// otherwise). 1: one at a time. Fewer than 5 cycles known, or no threshold: maxi.
 func tailleChaine(stats string, seuilK, maxi, contexte int) int {
-	var travail []int // what one milestone adds to the context a session starts with
+	travail := travailJalon(stats)
+	if travail == 0 || seuilK <= 0 {
+		return maxi
+	}
+	place := seuilK*1000*contexte/100 - contexteDepartK*1000
+	return min(maxi, 1+max(place, 0)/travail, max(1, (seuilK-contexteDepartK)*1000/travail))
+}
+
+// travailJalon: the tokens one milestone of this project adds to the context a session starts with, the usual one of the
+// last 20 cycles; 0 with fewer than 5 known.
+func travailJalon(stats string) int {
+	var travail []int
 	for _, c := range cyclesFinis(stats) {
 		travail = append(travail, max(c.contexte-contexteDepartK*1000, 1)/max(c.enchaines, 1))
 	}
-	if len(travail) < 5 || seuilK <= 0 {
-		return maxi
+	if len(travail) < 5 {
+		return 0
 	}
 	travail = travail[max(0, len(travail)-20):]
 	slices.Sort(travail)
-	place := seuilK*1000*contexte/100 - contexteDepartK*1000
-	return min(maxi, 1+max(place, 0)/max(travail[len(travail)/2], 1))
+	return max(travail[len(travail)/2], 1)
+}
+
+// tientEncore: the next milestone fits in what is left of the context. Seen without it: begun at 60 to 75 % of the
+// threshold, it filled the session before its end, and a fresh one had to take it over.
+func tientEncore(contexte, travail, seuilK int) bool {
+	return seuilK <= 0 || contexte+travail <= seuilK*1000
 }
 
 // peutEnchainer: the modes with rules of their own keep one milestone per cycle (parallel, eco, automation,
@@ -147,6 +163,7 @@ func (p *pilote) clotCycle(journal, avant, tete string, faits int, debut, ecoule
 	if !produitChangePilote(p.projet, avant, tete) || // nothing of the project changed: the end of the cycle looks into it (SAVE_CHECK)
 		!checkReussiDepuis(p.etat, journal, ch.pos, debut) ||
 		p.relayContextK > 0 && p.relaisContexte(journal)*100 >= p.relayContextK*1000*contexte ||
+		!tientEncore(p.relaisContexte(journal), travailJalon(filepath.Join(p.prive, "stats.tsv")), p.relayContextK) ||
 		ecoule >= int64(minutes*p.secondsPerMinute) || p.utilisateurAttend() {
 		return true, true
 	}

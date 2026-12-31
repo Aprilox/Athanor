@@ -118,7 +118,7 @@ Le Suivi affiche *mode fast* pendant un cycle ; l'interrupteur s'applique dès l
 
 - **Des zones de test dans le plan.** Les jalons qui vont ensemble forment un groupe de 2 à 5, et une *zone de test* suit le dernier. Le premier jalon, la base du reste, a sa propre zone. L'*Avancement* affiche chaque zone : à venir, en vérification, réussie. Une zone n'est jamais comptée comme un jalon.
 - **Dans un groupe**, les jalons s'enchaînent dans la même session, chacun fermé par une vérification rapide et un commit.
-- **À une zone de test**, la vérification complète tourne et le `critic` relit tout le groupe en même temps ; ce qui échoue est corrigé avant que la zone soit cochée. Le cycle suivant commence par fermer la zone, puis passe au groupe suivant.
+- **À une zone de test**, la vérification complète tourne et le `critic` relit tout le groupe en même temps ; ce qui échoue est corrigé avant que la zone soit cochée. La zone de plusieurs jalons a un cycle à elle, pour que le groupe suivant parte d'un contexte neuf ; après la zone d'un seul jalon, le même cycle passe au groupe suivant.
 - **Ce qui est sensible est vérifié tout de suite** : comptes, paiements, données, suppression et sécurité ont leur propre zone, et Claude attend sa relecture.
 - **Le pilote y veille.** Une livraison faite alors qu'une zone est ouverte est rouverte.
 - **Aussi sur un projet déjà commencé.** Activé alors que le plan est déjà écrit, le premier cycle place les zones sur les jalons restants et en construit un ; les groupes commencent au cycle suivant. Les jalons déjà faits ne sont pas touchés.

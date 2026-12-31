@@ -56,11 +56,30 @@ func TestHybrideActif(t *testing.T) {
 	if b := butAvecZone("/goal Milestone M2 of x", ZoneTest{Texte: "M1.", Sensible: true}, false); !strings.HasPrefix(b, "/goal First, the test zone \"M1.\"") || !strings.Contains(b, "Then: Milestone M2 of x") || !strings.Contains(b, "critic has reviewed") {
 		t.Errorf("goal: %s", b)
 	}
-	if s := consignesHybride(true, true); strings.Contains(s, "launch `critic`") || strings.Contains(s, "no test zone ahead") {
+	if s := consignesHybride(true, true, false); strings.Contains(s, "launch `critic`") || strings.Contains(s, "no test zone ahead") {
 		t.Error("eco: no review at a zone")
 	}
-	if s := consignesHybride(false, false); !strings.Contains(s, "launch `critic`") || !strings.Contains(s, "no test zone ahead") {
+	if s := consignesHybride(false, false, false); !strings.Contains(s, "launch `critic`") || !strings.Contains(s, "no test zone ahead") {
 		t.Error("a plan with no zone: they are asked for")
+	}
+}
+
+// TestZoneSeule: a zone of several milestones has a cycle of its own, with its review waited for.
+func TestZoneSeule(t *testing.T) {
+	for texte, veut := range map[string]bool{"M6 to M8. Why: the world.": true, "M2, M3.": true, "M4. Why: what M1 and M2 save.": false, "all.": false} {
+		if grandeZone(ZoneTest{Texte: texte}) != veut {
+			t.Errorf("%q: want %v", texte, veut)
+		}
+	}
+	b := butZoneSeule(ZoneTest{Texte: "M6 to M8."}, 30, "French.")
+	if !strings.HasPrefix(b, "/goal ") || strings.Contains(b, "Then:") || !strings.Contains(b, "critic has reviewed") || !strings.Contains(b, "after 30 turns. French.") {
+		t.Errorf("goal: %s", b)
+	}
+	if s := consignesHybride(false, true, true); !strings.Contains(s, "Start no milestone") || strings.Contains(s, "tick it and go on") {
+		t.Error("the review is not waited for")
+	}
+	if s := butPoserZones("/goal x"); strings.Contains(s, "committed") {
+		t.Error("a commit of the plan is asked, that git may leave out")
 	}
 }
 
@@ -90,6 +109,9 @@ func bancHybride(t *testing.T, bin string) {
 case "$but" in "/goal First, the test zone"*)
   zone="zone "; but="/goal ${but#*Then: }"
   sed -i.bak '0,/^  - \[ \] Test zone/s//  - [x] Test zone/' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
+"/goal In .athanor/PLAN.md, the test zone"*)
+  zone="zone only"; but=""
+  sed -i.bak '0,/^  - \[ \] Test zone/s//  - [x] Test zone/' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
 "/goal First, the milestones left"*)
   zone="places "; but="/goal ${but#*Then: }"
   sed -i.bak 's/^- \[ \] M4 .*/&\n  - [ ] Test zone: M2 to M4./' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
@@ -108,10 +130,10 @@ liste=$(`, 1)
 	ecrireFichier(t, filepath.Join(at, "PLAN.md"), "# Plan\n- [ ] M1 : a\n  - [ ] Test zone: M1.\n- [ ] M2 : b\n- [ ] M3 : c\n- [ ] M4 : d\n  - [ ] Test zone: M2 to M4.\n- [ ] M5 : e\n", 0o644)
 	sortie := executerPilote(t, bin, kit, projet, faux, []string{"CLOSE_AFTER_MILESTONE=1", "SECONDS_PER_MINUTE=60"})
 	b, _ := os.ReadFile(filepath.Join(at, "cycles_vus"))
-	if v := strings.TrimSpace(string(b)); v != "[M1] fond=0\n[zone M2 M3 M4] fond=0\n[zone M5] fond=0" {
+	if v := strings.TrimSpace(string(b)); v != "[M1] fond=0\n[zone M2 M3 M4] fond=0\n[zone only] fond=0\n[M5] fond=0" {
 		t.Errorf("cycles: %s", v)
 	}
-	for _, veut := range []string{"Hybrid mode on (beta)", "Test zone: M1. This cycle closes it first", "Milestones of this cycle: M2, M3, M4", "Test zone: M2 to M4. This cycle closes it first"} {
+	for _, veut := range []string{"Hybrid mode on (beta)", "Test zone: M1. This cycle closes it first", "Milestones of this cycle: M2, M3, M4", "Test zone: M2 to M4. This cycle only closes it"} {
 		if !strings.Contains(sortie, veut) {
 			t.Errorf("log: %q missing", veut)
 		}
@@ -129,7 +151,7 @@ liste=$(`, 1)
 	ecrireFichier(t, filepath.Join(at, "PLAN.md"), "# Plan\n- [x] M1 : a\n- [ ] M2 : b\n- [ ] M3 : c\n- [ ] M4 : d\n- [ ] M5 : e\n", 0o644)
 	suite := executerPilote(t, bin, kit, projet, faux, []string{"CLOSE_AFTER_MILESTONE=1", "SECONDS_PER_MINUTE=60"})
 	b, _ = os.ReadFile(filepath.Join(at, "cycles_vus"))
-	if v := strings.TrimSpace(string(b)); v != "[places M2] fond=0\n[M3 M4] fond=0\n[zone M5] fond=0" {
+	if v := strings.TrimSpace(string(b)); v != "[places M2] fond=0\n[M3 M4] fond=0\n[zone only] fond=0\n[M5] fond=0" {
 		t.Errorf("plan already written, cycles: %s", v)
 	}
 	if !strings.Contains(suite, "This plan has no test zone ahead") {

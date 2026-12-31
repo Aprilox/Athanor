@@ -106,6 +106,8 @@ type pilote struct {
 	// the slowest commands of the last cycle, for the next one's "Where things stand" (point_cycle.go)
 	lentesDernierCycle []commandeLente
 	outilsDernierCycle []commandeLente // its MCP tools that held Claude up (outilsLents)
+	lecturesCycle      string          // what filled the last session (point_cycle.go)
+	zoneVue            string          // the zone the last cycle had to itself (mode_hybride.go)
 	rtkBin             string          // RTK, when Claude's commands go through it (its measures: mesureRTK)
 	ecoAnnonce         string          // "1"/"0": the eco state last logged
 	rapide             bool            // the fast mode (FAST=1 in .athanor/.env): quick checks only, the whole verification at the end

@@ -3106,6 +3106,7 @@ func lancerPilote(args []string) int {
 		}
 		// the test zones of the plan (mode_hybride.go): the one to close first, then a group's quick checks
 		var zone *ZoneTest
+		zoneSeule := false
 		var groupe []string
 		chMax, chContexte, _ := p.limitesChaine()
 		if pl, err := lireBorne(filepath.Join(p.etat, "PLAN.md"), 4<<20); err == nil && !cadrage && !detteDue {
@@ -3137,7 +3138,10 @@ func lancerPilote(args []string) int {
 						ids = nil
 					}
 				}
-				sansZone := groupe == nil && !detteDue && p.hybrideActif() && jalonsChaines(pl, 2) != nil
+				// the zone of several milestones has this cycle to itself (mode_hybride.go)
+				zoneSeule = zone != nil && !p.eco && p.hybrideActif() && grandeZone(*zone) && reJalonOuvertPilote.Match(pl) && p.zoneVue != zone.Texte
+				p.zoneVue = ""
+				sansZone := groupe == nil && !zoneSeule && !detteDue && p.hybrideActif() && jalonsChaines(pl, 2) != nil
 				if sansZone { // a plan written before the mode: its zones first and one milestone, the groups from the next cycle
 					ids = nil
 				}
@@ -3154,7 +3158,12 @@ func lancerPilote(args []string) int {
 					butCycle = butPoserZones(butCycle)
 					p.log("This plan has no test zone ahead: Claude places them on the milestones left, then builds one milestone.")
 				}
-				if zone != nil {
+				if zoneSeule {
+					ids, p.chaine, cadence = nil, nil, cadenceCheck{}
+					p.zoneVue = zone.Texte // still open after that cycle: closed with the next milestone, never a loop
+					butCycle = butZoneSeule(*zone, p.maxTurnsPerCycle, p.phraseLangue)
+					p.log(fmt.Sprintf("Test zone: %s This cycle only closes it (full check, review): the next milestone starts with a fresh context.", zone.Texte))
+				} else if zone != nil {
 					butCycle = butAvecZone(butCycle, *zone, p.eco)
 					p.log(fmt.Sprintf("Test zone: %s This cycle closes it first (full check, review).", zone.Texte))
 				}
@@ -3343,7 +3352,7 @@ func lancerPilote(args []string) int {
 				point += consigneFond(lentes, p.outilsDernierCycle)
 			}
 			if decision == "" {
-				point += consigneLecture(p.relayContextK)
+				point += consigneLecture(p.relayContextK) + p.lecturesCycle
 				if !p.automatisation && p.jalonPC == nil && p.equipePC == nil {
 					point += p.avanceDuCycle(p.agentsParJSON && !p.eco && !p.parallel && p.chaine == nil)
 				}
@@ -3373,7 +3382,7 @@ func lancerPilote(args []string) int {
 		if mode == "serie" && !cadrage && (zone != nil || p.hybrideActif()) {
 			b1, _ := os.ReadFile(consignesCycle)
 			consignesCycle = filepath.Join(p.prive, "CLAUDE.hybride.md")
-			_ = os.WriteFile(consignesCycle, append(b1, consignesHybride(p.eco, zone != nil || groupe != nil)...), 0o644)
+			_ = os.WriteFile(consignesCycle, append(b1, consignesHybride(p.eco, zone != nil || groupe != nil, zoneSeule)...), 0o644)
 		}
 		if mode == "serie" && !cadrage && (p.rapide || detteDue) {
 			ajout := consignesDetteRapide(p.eco)
@@ -3427,6 +3436,7 @@ func lancerPilote(args []string) int {
 			cmds := commandesDuCycle(p.fichierLog)
 			p.lentesDernierCycle = commandesLentes(cmds)
 			p.outilsDernierCycle = outilsLents(p.fichierLog)
+			p.lecturesCycle = lecturesLourdes(p.fichierLog)
 			if !cadrage {
 				p.noterDurees(dureesCycle(p.cycle, p.fichierLog, cmds))
 			}

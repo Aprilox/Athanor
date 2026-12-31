@@ -75,6 +75,23 @@ func TestOutilsLents(t *testing.T) {
 	}
 }
 
+// TestLecturesLourdes: big outputs of the lead's commands are told to the next cycle, small ones and the sub-agents' not.
+func TestLecturesLourdes(t *testing.T) {
+	appel := func(id, cmd, parent string, n int) string {
+		return fmt.Sprintf(`{"type":"assistant","parent_tool_use_id":%s,"message":{"content":[{"type":"tool_use","id":%q,"name":"Bash","input":{"command":%q}}]}}`+"\n", parent, id, cmd) +
+			fmt.Sprintf(`{"type":"user","parent_tool_use_id":%s,"message":{"content":[{"type":"tool_result","tool_use_id":%q,"content":%q}]}}`+"\n", parent, id, strings.Repeat("é", n))
+	}
+	j := filepath.Join(t.TempDir(), "c.jsonl")
+	_ = os.WriteFile(j, []byte(appel("a", "cat a.go b.go", "null", 60000)+appel("b", "cat c.go", "null", 30000)+appel("c", "ls", "null", 500)+appel("d", "cat big", `"x"`, 90000)), 0o644)
+	if s := lecturesLourdes(j); s != "" {
+		t.Errorf("90,000 characters: nothing to say, got %s", s)
+	}
+	_ = os.WriteFile(j, []byte(appel("a", "cat a.go b.go", "null", 60000)+appel("b", "cat c.go", "null", 45000)), 0o644)
+	if s := lecturesLourdes(j); !strings.Contains(s, "2 commands printed 105,000 characters") || !strings.Contains(s, "60,000 characters: `cat a.go b.go`") {
+		t.Errorf("got %s", s)
+	}
+}
+
 func TestPointDeDepart(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
