@@ -164,18 +164,27 @@ func executerDistant(projet string, d demandeTravail) (int, error) {
 	if err = ecrireJSONRacine(r, f+".json", d); err != nil {
 		return 0, err
 	}
+	// the request is touched beside the rest: what is sent may take minutes to make
+	vie, mort := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(mort)
+		for {
+			select {
+			case <-vie:
+				return
+			case <-time.After(5 * time.Second):
+				_ = r.Chtimes(f+".json", time.Now(), time.Now())
+			}
+		}
+	}()
+	defer func() { close(vie); <-mort }()
 	var lu int64
 	var dit string
-	var vie time.Time
 	for debut := time.Now(); ; {
 		select {
 		case <-stop:
 			return 0, errors.New("stopped")
 		case <-time.After(250 * time.Millisecond):
-		}
-		if time.Since(vie) > 5*time.Second {
-			vie = time.Now()
-			_ = r.Chtimes(f+".json", vie, vie)
 		}
 		var rep reponseTravail
 		st, err := r.Lstat(f + ".reply")

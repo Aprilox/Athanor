@@ -147,6 +147,11 @@ func (s *Serveur) apiServeurs(w http.ResponseWriter, _ *http.Request) {
 	}
 	if sondeAuto {
 		s.sonderServeurs(liste)
+		for _, x := range liste {
+			if x.Travail != nil && s.aSonder(x.ID, true) {
+				go s.sonderTravail(x)
+			}
+		}
 	}
 	s.ecrireJSON(w, map[string]any{"serveurs": liste, "environnements": s.acces.UtilisationsServeurs(), "sante": s.santeServeurs(), "travaux": s.vueTravaux(liste), "terminal_distance": s.shellDistanceAutorise()})
 }

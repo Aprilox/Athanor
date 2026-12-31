@@ -50,7 +50,8 @@ type etatTravail struct {
 const (
 	dossierDistant   = "remote"                         // in .athanor: the commands sent to a work server
 	fichierOfferts   = dossierDistant + "/servers.json" // the work servers of this project, written by Athanor
-	delaiSondeActive = 2 * time.Minute                  // a server whose projects work is looked at this often
+	delaiSondeActive = 2 * time.Minute                  // a server whose projects work, or that is on the screen, is looked at this often
+	delaiSondePanne  = 30 * time.Second                 // and one that cannot be used
 	usageMax         = 4000
 )
 
@@ -190,6 +191,7 @@ const scriptSondeTravail = `[ -r /etc/os-release ] && . /etc/os-release; echo "s
 echo "coeurs=$(nproc 2>/dev/null)"; echo "memoire=$(awk '/^MemTotal/{printf "%d", ($2+524288)/1048576}' /proc/meminfo)"
 echo "disque=$(df -Pm "$HOME" | awk 'NR==2{printf "%d", $4/1024}')"
 docker info >/dev/null 2>&1 && echo docker=oui
+command -v git >/dev/null 2>&1 && echo git=oui
 [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null && echo sudo=oui
 exit 0`
 
@@ -213,8 +215,11 @@ func (s *Serveur) sonderSur(ctx context.Context, c *ssh.Client, srv ServeurInven
 	v := lignesCles(r.Sortie)
 	n := func(k string) int { x, _ := strconv.Atoi(v[k]); return x }
 	e := etatTravail{Systeme: v["systeme"], Coeurs: n("coeurs"), Memoire: n("memoire"), Disque: n("disque"), Docker: v["docker"] != "", Sudo: v["sudo"] != ""}
-	if v["disque"] == "0" {
+	switch {
+	case v["disque"] == "0":
 		err = errDisquePlein
+	case v["git"] == "" && !e.Sudo:
+		err = errTravailGit
 	}
 	return s.noterEtatTravail(srv.ID, e, err)
 }

@@ -27,6 +27,7 @@ type bancTravail struct {
 	pr      Projet
 	couper  atomic.Bool // the connection drops while the command runs
 	mission string
+	prepare atomic.Pointer[chan struct{}] // the server gets ready until it is closed
 }
 
 func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
@@ -47,6 +48,9 @@ func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
 		if b.couper.Load() && strings.Contains(cmd, "ATHANOR_REMOTE=1") {
 			b.ssh.couper(true)
 			return "", 0
+		}
+		if p := b.prepare.Load(); p != nil && strings.Contains(cmd, "apt-get install") {
+			<-*p
 		}
 		c := exec.Command("bash", "-c", cmd)
 		c.Env = append(os.Environ(), "HOME="+filepath.ToSlash(b.maison), "CHERE_INVOKING=1", "MSYS2_ARG_CONV_EXCL=*", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
@@ -270,6 +274,22 @@ func TestServeurTravailPanne(t *testing.T) {
 	}
 	b.attendre("the server offered to the project", b.offert)
 	b.attendre("the server looked at", func() bool { return b.s.etatTravailDe(b.id).Coeurs > 0 })
+
+	// a new machine where git is being installed: Athanor says at once that it has the command
+	pret := make(chan struct{})
+	b.prepare.Store(&pret)
+	fini := make(chan string)
+	go func() { _, out := b.lancer("echo installe"); fini <- out }()
+	b.attendre("the command taken while the server gets ready", func() bool {
+		l, _ := filepath.Glob(filepath.Join(b.pr.Atelier(), dossierDistant, "*.reply"))
+		return len(l) == 1
+	})
+	b.prepare.Store(nil)
+	close(pret)
+	if out := <-fini; !strings.Contains(out, "gets ready") || !strings.Contains(out, "installe") {
+		t.Errorf("a new machine: %s", out)
+	}
+
 	b.couper.Store(true)
 	code, out := b.lancer("bash .athanor/check.sh")
 	if code != codeIndisponible || !strings.Contains(out, errTravailLiaison.Error()) || !strings.Contains(out, "on this computer") {

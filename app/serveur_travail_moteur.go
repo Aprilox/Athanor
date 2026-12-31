@@ -174,7 +174,8 @@ func (s *Serveur) avancerTravaux() {
 	}
 }
 
-// aSonder: a server whose projects work is looked at every two minutes, the others once.
+// aSonder: a server whose projects work, or that is on the screen, is looked at every two minutes (30 s when it cannot be
+// used), the others once.
 func (s *Serveur) aSonder(id string, actif bool) bool {
 	if !sondeAuto {
 		return false
@@ -182,7 +183,11 @@ func (s *Serveur) aSonder(id string, actif bool) bool {
 	s.travaux.Lock()
 	defer s.travaux.Unlock()
 	d, vu := s.travaux.sondes[id]
-	if vu && (!actif || time.Since(d) < delaiSondeActive) {
+	delai := delaiSondeActive
+	if s.travaux.etats[id].Raison != "" {
+		delai = delaiSondePanne
+	}
+	if vu && (!actif || time.Since(d) < delai) {
 		return false
 	}
 	if s.travaux.sondes == nil {
@@ -481,6 +486,10 @@ func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *
 		s.travaux.Unlock()
 		x.Serveur = srv.Nom
 		return ecrireJSONRacine(r, f+".reply", x)
+	}
+	// said at once: on a new machine, connecting and installing git take longer than `athanor remote` waits for a first sign
+	if err = ecrireJSONRacine(r, f+".reply", reponseTravail{Etat: "attente", Raison: srv.Nom + " gets ready", Serveur: srv.Nom}); err != nil {
+		return err
 	}
 	c, err := s.connecterTravail(ctx, srv)
 	if err != nil {
