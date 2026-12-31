@@ -264,6 +264,9 @@ func bancProjetsLies(t *testing.T, bin string) {
 	if n := strings.Count(sortie, "owed, the linked project Daemon keeps the computer"); n != 1 || !strings.Contains(sortie, "min): asked in this cycle") {
 		t.Errorf("the full check put off %d time(s), wanted once, then asked", n)
 	}
+	if d := lireCheckDu(at, 0); !slices.Contains(d.Jalons, "M7") {
+		t.Errorf("M7 closed with the full check asked and never run: not counted, %+v", d)
+	}
 	if t.Failed() {
 		sautSiQuarantaine(t, bin)
 		t.Logf("pilot output:\n%s", sortie)

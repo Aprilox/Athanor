@@ -76,8 +76,8 @@ func cheminSortie(f, projet string) string {
 }
 
 // dernierFini: the end and the length (seconds) of the last full check that ran to its end: this one when it
-// passed, or failed after about its usual length (a run cut at its first failure checked nothing else); else the
-// one kept from before.
+// passed, or failed after about its usual length or with steps run after the failure (a run cut at its first failure
+// checked nothing else); else the one kept from before.
 func (p passageCheck) dernierFini() (fini, duree int64) {
 	if p.Journal == "" {
 		return p.Fini, p.Duree
@@ -90,10 +90,23 @@ func (p passageCheck) dernierFini() (fini, duree int64) {
 	if checkPasse(p) {
 		return st.ModTime().Unix(), d
 	}
-	if b, err := lireBorne(p.Journal, 20<<20); err == nil && bytes.Contains(b, []byte("CHECK: FAILED")) && p.Duree > 0 && d >= p.Duree*3/4 {
+	if b, err := lireBorne(p.Journal, 20<<20); err == nil && bytes.Contains(b, []byte("CHECK: FAILED")) && p.Duree > 0 && (d >= p.Duree*3/4 || d >= p.Duree/4 && alleAuBout(b)) {
 		return st.ModTime().Unix(), p.Duree
 	}
 	return p.Fini, p.Duree
+}
+
+var (
+	reEtapeRatee = regexp.MustCompile(`(?im)^ {0,4}(?:FAIL|FAILED|KO|[EÉ]CHEC)\b`)
+	reEtapeOK    = regexp.MustCompile(`(?im)^ {0,4}ok\s.*\(\d+(?:[.,]\d+)? ?(?:s|min)\)`)
+)
+
+// alleAuBout: a timed step passed after one that failed: the check went on to its end. Seen on a real project: 25
+// steps out of 26 passed in 11 min on a free computer, against the 31 min noted on a busy one, so the check never
+// counted and was asked again at every milestone, the computer kept each time.
+func alleAuBout(sortie []byte) bool {
+	i := reEtapeRatee.FindIndex(sortie)
+	return i != nil && reEtapeOK.Match(sortie[i[1]:])
 }
 
 // gardeCheckComplet: the refusal of a full check that already passed on this exact state of the project; otherwise

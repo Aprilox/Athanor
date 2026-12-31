@@ -146,6 +146,20 @@ func TestCheckMemeSortie(t *testing.T) {
 	if p = essai("e2e-1\n", rapide); checkPasse(p) || p.Duree != 100 || p.Fini != 7 {
 		t.Errorf("not over: %+v", p)
 	}
+	// 1200 s noted on a busy computer, 300 s this time
+	for sortie, veut := range map[string]bool{
+		"ok    lint (3 s)\nFAIL  browser tests (208 s)\n      npm error\nok    journey (161 s)\nok    cleaning\nCHECK: FAILED\n": true,  // on to its end
+		"ok    api (531 s)\n  ÉCHEC e2e-3 (438 s) → x.log\n  ok    docker (255 s)\nCHECK: FAILED\n":                              true,  // another project's words
+		"ok    lint (3 s)\nFAIL  build (208 s)\nok    cleaning\nCHECK: FAILED\n":                                                 false, // cut at its first failure
+		"some checks failed\nCHECK: FAILED\n": false,
+	} {
+		_ = os.WriteFile(journal, []byte(sortie), 0o644)
+		_ = os.Chtimes(journal, debut.Add(5*time.Minute), debut.Add(5*time.Minute))
+		fini, _ := passageCheck{Journal: journal, Debut: debut.Unix(), Fini: 7, Duree: 1200}.dernierFini()
+		if (fini != 7) != veut {
+			t.Errorf("%q: counted %v, want %v", sortie, fini != 7, veut)
+		}
+	}
 	for _, c := range []string{"tail -5 .athanor/.verif/output.log 2>&1", "bash .athanor/check.sh quick > .athanor/.verif/quick.log 2>&1"} {
 		if p = essai("CHECK: PASSED\n", c); p.Journal != journal {
 			t.Errorf("%q: the full check's file forgotten", c)

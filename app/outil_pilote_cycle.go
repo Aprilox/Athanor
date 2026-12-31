@@ -3548,6 +3548,16 @@ func lancerPilote(args []string) int {
 				p.log(fmt.Sprintf("The milestone used MCP servers (%s) but its commit changed no file: Claude first saves their work into the project on the next cycle.", strings.Join(serveursMCP, " ")))
 			}
 		}
+		// linked projects: the full check was asked and did not run (put off by the project's own script, or forgotten)
+		if lie && cadence.espace && cadence.du && cochesFin > cochesCycleDebut && cadenceCheckComplet(p.etat, time.Now()).fini.Unix() == fini {
+			var ids []string
+			for id := range faitsPlan(p.projet) {
+				if !faitsCycleDebut[id] {
+					ids = append(ids, id)
+				}
+			}
+			noterCheckDu(p.etat, fini, ids...)
+		}
 		if produitChangePilote(p.projet, avantJ, apres) && cochesFin > cochesJ &&
 			fichierRegulierPilote(filepath.Join(p.etat, "check.sh")) && !checkReussiDepuis(p.etat, p.fichierLog, posJ, debutJ) {
 			_ = os.WriteFile(filepath.Join(p.etat, "RECHECK"), []byte(time.Now().Format("2006-01-02 15:04")+"\n"), 0o644)
