@@ -183,6 +183,9 @@ func validerEnvironnement(nom string, e Environnement, inventaire []ServeurInven
 		if i < 0 {
 			return e, erreurEntree(errServeurInconnu.Error())
 		}
+		if inventaire[i].Travail != nil {
+			return e, erreurEntree(errDeploieTravail.Error())
+		}
 		if !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
@@ -190,8 +193,12 @@ func validerEnvironnement(nom string, e Environnement, inventaire []ServeurInven
 	e.Serveurs = ids
 	autres := []string{}
 	for _, id := range e.Autres {
-		if !slices.ContainsFunc(inventaire, func(x ServeurInventaire) bool { return x.ID == id }) {
+		i := slices.IndexFunc(inventaire, func(x ServeurInventaire) bool { return x.ID == id })
+		if i < 0 {
 			return e, erreurEntree(errServeurInconnu.Error())
+		}
+		if inventaire[i].Travail != nil {
+			return e, erreurEntree(errDeploieTravail.Error())
 		}
 		if !slices.Contains(ids, id) && !slices.Contains(autres, id) {
 			autres = append(autres, id)

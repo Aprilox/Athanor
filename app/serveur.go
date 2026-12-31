@@ -83,7 +83,9 @@ type Serveur struct {
 	projetTestMCP Projet
 	// the Servers operations of each session token, by its hash, cut when it is revoked (C33)
 	opsMu sync.Mutex
-	ops   map[string]opsSession
+	// the commands on the work servers (serveur_travail_moteur.go)
+	travaux travauxServeurs
+	ops     map[string]opsSession
 }
 
 // opsSession: the context of a session's operations and what cancels it.
@@ -420,6 +422,8 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/serveurs/ajouter", s.garde(false, s.apiServeursAjouter))
 	mux.HandleFunc("POST /api/serveurs/{id}", s.garde(false, s.apiServeurModifier))
 	mux.HandleFunc("DELETE /api/serveurs/{id}", s.garde(false, s.apiServeurSupprimer))
+	mux.HandleFunc("POST /api/serveurs/{id}/travail", s.garde(false, s.apiServeurTravail)) // a work server: what for, for whom
+	mux.HandleFunc("GET /api/serveurs/{id}/travaux/{travail}", s.garde(false, s.apiTravailSortie))
 	mux.HandleFunc("GET /api/serveurs/{id}/taches", s.garde(false, s.apiTachesServeur))
 	mux.HandleFunc("POST /api/serveurs/{id}/taches", s.garde(false, s.apiLancerTacheServeur))
 	mux.HandleFunc("POST /api/serveurs/{id}/autorisation", s.garde(false, s.apiAutorisationServeur))

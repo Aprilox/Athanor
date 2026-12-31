@@ -31,6 +31,12 @@ var reSortieCheck = regexp.MustCompile(`\.athanor/check\.sh[^;&|>]*(?:&?>{1,2}|\
 // (bash .athanor/check.sh; echo "EXIT $?") > file, bash -c 'bash .athanor/check.sh; echo "EXIT $?"' > file.
 var reSortieGroupe = regexp.MustCompile(`\.athanor/check\.sh[^\n>]*?[)'"]\s*&?>{1,2}\s*["']?([^\s"';&|]+)`)
 
+// reDistant: a command that runs on the project's work server only (serveur_travail.go).
+var reDistant = regexp.MustCompile(`^\s*(?:timeout\s[^;&|'"]*?)?["']?[^\s"';&|]*\bathanor(?:\.exe)?["']?\s+remote\s`)
+
+// reCheckDistant: the full check sent to a work server (athanor remote 'bash .athanor/check.sh').
+var reCheckDistant = regexp.MustCompile(`\bathanor(?:\.exe)?["']?\s+remote\s[^;|&]*\.athanor/check\.sh`)
+
 // passageCheck: the last full check started on the project, and on which state of it.
 type passageCheck struct {
 	Empreinte string `json:"empreinte"`
@@ -136,13 +142,18 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 			"(tick, log, commit). After any change of the project or of check.sh, run it again.",
 			cmpOr(avant.Journal, "its output file was used again since"), time.Unix(avant.Debut, 0).Format("15:04"))
 	}
-	if r := refusOrdinateur(filepath.Join(projet, ".athanor")); r != "" { // groupe_ordinateur.go
+	// on a work server, it disturbs nobody here
+	if r := refusOrdinateur(filepath.Join(projet, ".athanor")); r != "" && !reCheckDistant.MatchString(commande) { // groupe_ordinateur.go
 		return r
 	}
 	fond, _ := dict(e["tool_input"])["run_in_background"].(bool)
 	if _, duree := avant.dernierFini(); !fond && e["agent_id"] == nil && fondOuvert() && duree >= int64(longueCommande/time.Second) {
-		return fmt.Sprintf("Refused by the pilot: the full check takes about %d min here, never wait for it. Launch it with "+
-			"run_in_background: true and a limit that lets it end (timeout %d bash .athanor/check.sh > .athanor/.verif/full.log 2>&1): "+
+		lance := "bash .athanor/check.sh"
+		if reCheckDistant.MatchString(commande) {
+			lance = "athanor remote '" + lance + "'"
+		}
+		return fmt.Sprintf("Refused by the pilot: the full check takes about %d min, never wait for it. Launch it with "+
+			"run_in_background: true and a limit that lets it end (timeout %d "+lance+" > .athanor/.verif/full.log 2>&1): "+
 			"you are told when it ends. Meanwhile, do something else that is useful (\"Never wait for a test\").",
 			max(1, (duree+30)/60), max(900, duree*2))
 	}

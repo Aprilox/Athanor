@@ -489,6 +489,9 @@ func gardeBash(entree []byte) string {
 	if r := gardeCheckComplet(commande, e); r != "" { // garde_check.go
 		return r
 	}
+	if reDistant.MatchString(commande) { // on the work server: it takes no memory here
+		return ""
+	}
 	attendreMemoire(commande, memoireDispo, func() { time.Sleep(2 * time.Second) })
 	return ""
 }

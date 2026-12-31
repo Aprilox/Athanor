@@ -3561,6 +3561,7 @@ pages.suivi = async () => {
         <dt>${t("Milestone")}</dt><dd>${e.jalon_en_cours ? `<b>${md(titreJalon(e.jalon_en_cours))}</b>${(() => { const j = plan.find((x) => titrePlan(x.titre) === titreJalon(e.jalon_en_cours)); return j && j.detail ? `<div class="muet petit jalon-resume${etat.ouverts.has("jalon-resume") ? " deplie" : ""}" tabindex="0" role="button" aria-expanded="${etat.ouverts.has("jalon-resume")}" title="${h(t("See all"))}">${md(j.detail)}</div>` : ""; })()}` : "—"}</dd>
         <dt>${t("Last commit, this computer")}</dt><dd class="muet">${h(e.dernier_commit || "—")}</dd>
         ${ligneGitHubSuivi(v.github, e.dernier_commit)}
+        ${(v.serveurs_travail || []).length ? `<dt>${t("Work server")}</dt><dd>${v.serveurs_travail.map(ligneSuiviTravail).join("")}</dd>` : ""}
         ${v.relais && !(v.jalons_deploiement || []).length ? `<dt>${t("Deployment")}</dt><dd class="relais-suivi">${ligneRelais(v.relais)}</dd>` : ""}
         ${e.reprise_prevue ? `<dt>${t("Resumes")}</dt><dd class="quota">${h(e.reprise_prevue)}</dd>` : ""}
         <dt>${t("Queued requests")}</dt><dd>${v.attente || 0}</dd>
@@ -4277,7 +4278,7 @@ async function changerRp(i) {
 }
 
 // Manage's cards, in its summary's order (and in Ctrl K)
-const CARTES_GERER = [["gerer-cles", "Keys of this project"], ["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"],
+const CARTES_GERER = [["gerer-cles", "Keys of this project"], ["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"], ["gerer-serveurs", "Work servers"],
   ["gh-bloc", "GitHub"], ["gerer-nom", "Name"], ["gerer-dossier", "Folder"], ["gerer-jalons", "Milestones"], ["gerer-archiver", "Archive"], ["gerer-supprimer", "Delete"]];
 pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
@@ -4287,6 +4288,7 @@ pages.projet = async () => {
   const decoches = Object.entries(g.decoches || {});
   setTimeout(() => majGitHub(), 0); // the GitHub block asks WSL: the last state known first, then updated
   const c = await cartesReglagesProjet();
+  setTimeout(remplirServeursLies, 0);
   // 3.4.0: like Settings, a summary on the left (one click brings a card into view), the cards in two columns
   const sommaire = CARTES_GERER.filter(([id]) => id !== "gerer-mode" || c.mode).map(([id, nom]) => `<button type="button" data-aller="${id}">${h(id === "rp" ? titreRoles() : t(nom))}</button>`).join("");
   return `<div class="reglages-page"><nav class="reglages-sommaire" aria-label="${h(t("Manage"))}">${sommaire}</nav>
@@ -4303,6 +4305,7 @@ pages.projet = async () => {
     <p class="muet petit">${t("Unlinked, it keeps its folder, its repository, its plan and a copy of the common contract, and goes on alone. You can link it again later.")}</p>
     <div class="ligne m0"><a class="btn" href="#missions/${encodeURIComponent(lie.mission)}">${t("Open the mission")}</a><button type="button" class="btn" data-gp-faire="delier" data-gp-projet="${h(p.nom)}">${t("Unlink")}</button></div></div>` : ""}
   ${c.permission}
+  ${blocServeursLies({ projet: p.nom, mission: lie ? lie.mission : "" }, 'id="gerer-serveurs"')}
   <div class="bloc" id="gh-bloc">${blocGitHubInitial()}</div>
   <div class="bloc" id="gerer-nom"><h2>${t("Name")}</h2>
       <div class="ligne"><input type="text" id="gp-nom" value="${h(p.nom)}"><button class="btn" data-gestion="renommer" ${dis}>${t("Rename")}</button></div>
@@ -8708,7 +8711,8 @@ async function majEtatServeurs() {
     if (p && p.textContent !== txt) { p.textContent = txt; p.className = cls; }
   }
 }
-function carteServeur(x, fiche, envs, santeSites) {
+function carteServeur(x, fiche, envs, santeSites, travail) {
+  const actifs = ((travail || {}).travaux || []).filter((y) => y.etat !== "fini");
   const f = fiche || {};
   const tourne = [...(f.conteneurs || []).filter((c) => /^(up|running)/i.test(c.etat)).map((c) => c.nom), ...(f.services || [])];
   const resume = !fiche ? t("Its sheet is not made yet.")
@@ -8717,6 +8721,7 @@ function carteServeur(x, fiche, envs, santeSites) {
     <div class="cp-tete"><a class="cp-nom" href="#serveur/${encodeURIComponent(x.id)}"><b>${h(x.nom)}</b></a>${pastilleServeur(x)}</div>
     <div class="muet petit"><code>${h(x.utilisateur)}@${h(x.hote)}${x.port === 22 ? "" : ":" + x.port}</code>${f.systeme && f.systeme.nom ? " · " + h(f.systeme.nom) : ""}</div>
     ${(x.roles || []).includes("prod") ? `<div class="ligne m0"><span class="badge badge-infra">${t("Production")}</span></div>` : ""}
+    ${x.travail ? `<div class="ligne m0"><span class="badge badge-integre">${t("Work server")}</span><span class="petit ${travail && travail.raison ? "attention" : "muet"}">${h(travail && travail.raison ? t("Unavailable") + (document.documentElement.lang === "fr" ? " : " : ": ") + raisonTravail(travail.raison) : actifs.length ? [...new Set(actifs.map((y) => y.projet))].join(", ") : t("Nothing runs there at the moment."))}</span></div>` : ""}
     <div class="petit srv-tourne" title="${h(tourne.join(", "))}">${h(resume)}</div>
     ${(envs || []).length ? `<div class="ligne m0 petit srv-sante">${envs.map((pe) => { const st = ((santeSites || {}).envs || {})[pe], [icone, et] = ETATS_SANTE[st] || ["", "Not checked yet"];
       const [p, e] = pe.split("/"), nom = e && e !== "site" ? `${p} (${e})` : p; // the project's one deployment: its internal name "site" is never shown
@@ -8760,6 +8765,7 @@ function assistantServeur(c) {
       <label class="champ"><span>${t("User")}</span><input type="text" id="srv-utilisateur" maxlength="32" spellcheck="false" placeholder="root" value="${h(a.utilisateur || "")}"${fige} required></label>
       <label class="champ"><span>${t("Name (optional)")}</span><input type="text" id="srv-nom" maxlength="100" placeholder="${h(t("e.g. Production VPS"))}" value="${h(a.nom || "")}"></label>
     </div>
+    ${empreinte ? "" : `<p class="muet petit m0">${t("Behind a router: its public address, and the port it sends to the server's port 22 (2222 for example). On the same network: its local address and port 22. No other port is needed.")}</p>`}
     ${empreinte ? `<div class="srv-empreinte">
       <h3 class="m0">${t("The server's identity")}</h3>
       <p class="petit">${t("An SSH server proves who it is with its host key. Athanor has just read it: below is its fingerprint, a short summary of that key. Once you confirm it, Athanor remembers it and refuses to connect if one day the server shows another one (reinstalled, or someone posing as it).")}</p>
@@ -8803,7 +8809,7 @@ const phraseMission = (s) => { const noms = projetsVisibles(etat.vue || {}).map(
 pages.mission = async () => {
   const cheminMission = "missions/" + encodeURIComponent(etat.missionId || ""), d = suivreDonnees(cheminMission, await api(cheminMission));
   etat.missionVue = d;
-  if (d.mission.groupe) { ongletsGroupe(d.mission); return pageGroupe(d.mission); }
+  if (d.mission.groupe) { ongletsGroupe(d.mission); setTimeout(remplirServeursLies, 0); return pageGroupe(d.mission); }
   if (d.mission.suivie) return `<div class="missions mis-detail"><div class="ligne m0"><a class="btn btn-petit" href="#missions">${ic("gauche")} ${t("Missions")}</a></div>${cadreMission(d.mission)}</div>`; // a mission of 3.1: its frame
   const m = d.mission, titre = (m.carte || {}).titre, fin = m.etat === "echec" ? raisonEchec(m) : {};
   if (etat.missionJournalDe !== m.id) { etat.missionJournalDe = m.id; etat.missionJournalN = 50; }
@@ -9413,6 +9419,7 @@ function pageGroupe(m) {
       ${(g.delies || []).length ? `<h3>${t("Unlinked")}</h3><ul class="gp-membres">${g.delies.map((p) => `<li class="gp-membre"><div class="ligne m0"><b class="croit">${h(p.nom)}</b><span class="muet petit">${h(t("unlinked on {0}", [new Date(p.delie).toLocaleDateString(document.documentElement.lang || "en")]))}</span><button type="button" class="btn btn-petit si-missions" data-gp-faire="relier" data-gp-projet="${h(p.nom)}">${t("Link again")}</button></div></li>`).join("")}</ul>` : ""}
       ${libres.length ? `<details class="plus-options si-missions mt-1"><summary>${t("Link one of your projects")}</summary><div class="ligne m0"><select id="gp-lier" class="croit" aria-label="${h(t("Link one of your projects"))}"><option value="">${t("Choose a project")}</option>${libres.map((n) => `<option>${h(n)}</option>`).join("")}</select><button type="button" class="btn" data-gp-faire="relier" data-gp-choix="gp-lier">${t("Link")}</button></div>
         <p class="muet petit m0">${t("The principal lead reads its code first: a finished project is the reference, the others adapt to it.")}</p></details>` : ""}</section>` : ""}
+    ${enCours ? blocServeursLies({ mission: m.id, projets: m.membres.map((b) => b.nom) }) : ""}
     ${contrat}
     ${messages.length ? `<section class="bloc" aria-labelledby="gp-t-msg"><h2 id="gp-t-msg">${t("Between the leads")} ${iGroupe("messages")}</h2><ol class="gp-messages" tabindex="0" aria-labelledby="gp-t-msg">${messages.slice(0, 40).map(ligneMsg).join("")}</ol></section>` : ""}
     <details class="bloc plus-options"><summary>${t("Journal")}</summary><ol class="mis-journal">${histo.map((e) => `<li><time datetime="${h(e.t)}">${h(dateMission(e.t))}</time><span>${h(t(EVENEMENTS_MISSION[e.etat] || e.etat, [e.detail || ""]))}</span></li>`).join("")}</ol></details>
@@ -9538,7 +9545,7 @@ pages.serveurs = async () => {
   // shortcut: one request per server for its sheet; fine up to the tens of servers aimed at (E12: 10)
   srv.termDistance = !!d.terminal_distance;
   const fiches = await Promise.all(d.serveurs.map((x) => api("serveurs/" + encodeURIComponent(x.id)).then((r) => r.fiche).catch(() => null)));
-  const liste = d.serveurs.map((x, i) => carteServeur(x, fiches[i], (d.environnements || {})[x.id], d.sante)).join("");
+  const liste = d.serveurs.map((x, i) => carteServeur(x, fiches[i], (d.environnements || {})[x.id], d.sante, (d.travaux || {})[x.id])).join("");
   return `<div class="serveurs">
     ${srv.aj ? messagesCoffreServeurs(c) : ""}
     <div class="ligne cof-tete"><h2 class="m0">${t("Servers")} <span class="muet">${d.serveurs.length}</span></h2><span class="espace"></span>${distant ? `<span class="muet petit">${t("Adding a server is done on the computer.")}</span>` : srv.aj ? "" : `<button type="button" class="btn${liste && !liste.includes("btn-primaire") ? " btn-primaire" : ""}" data-srv-ajouter>${t("Add a server")}</button>`}</div>
@@ -9674,6 +9681,7 @@ pages.serveur = async () => {
         ${!attente && !x.mot_de_passe_coupe && x.auth !== "mot_de_passe" ? `<button type="button" class="btn" data-srv-couper="${h(x.id)}">${t("Cut password logins")}</button>` : ""}
         ${attente || x.auth === "mot_de_passe" ? "" : `<button type="button" class="btn" data-srv-durcir="${h(x.id)}" title="${h(t("A fixed plan: a user with sudo instead of root, SSH keys only, no root login, a firewall that refuses all but SSH, 80 and 443, security updates, the clock synchronised, Caddy. Each step already in place is skipped; you accept the plan first."))}">${t("Harden this server")}</button>`}</div>`}
     </div>
+    ${blocTravail(x, d.travaux, distant)}
     ${blocTaches(ta, distant, (d.annulations || []).length ? `<div class="srv-annulations"><h4 class="m0">${t("Changes waiting for confirmation")}</h4>
       <p class="muet petit">${t("Athanor put a safety net on these firewall or SSH changes: unless you keep them, the server undoes them by itself when the countdown ends.")}</p>
       ${d.annulations.map((a) => `<div class="ligne m0"><code>${h(a.quoi)}</code><span class="muet petit" data-srv-echeance="${h(a.echeance)}"></span>${distant ? "" : `<button type="button" class="btn btn-primaire" data-srv-garder="${h(a.id)}">${t("Keep this change")}</button>`}</div>`).join("")}</div>` : "", d.environnements || [])}
@@ -9685,6 +9693,156 @@ pages.serveur = async () => {
       <div class="ligne m0"><button type="button" class="btn btn-danger" data-srv-retirer>${t("Remove")}</button></div></div>`}
   </div>`;
 };
+// --- Work servers (serveur_travail.go): a server given to projects or to a mission for their tests and heavy work. The
+// same block on the server's sheet, on a mission's page and in a project's Manage; what runs there shows live
+const AIDE_TRAVAIL = ["Work server", ["**What for**: Claude runs its tests, its Docker containers and its builds on this server instead of this computer, whose memory and processor stay free.",
+  "**What this server is for**: your words, that Claude follows to the letter. No graphics card? Say it: what needs one stays on this computer.",
+  "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.",
+  "**One port is enough**: everything goes through SSH, on port 22 or the one your router sends to it (2222 for example). The tests run on the server itself. If one really needs another port, Claude asks you on For you, with its number and the reason.",
+  "**Every permission**: Claude installs, changes, restarts and deletes there without asking, except what your words forbid. Keep nothing precious on it, never a server in production.",
+  "**Off or in trouble**: the work goes on on this computer, and the reason shows here. Claude goes back to the server once it answers.",
+  "**Your secrets stay here**: Claude never sees the server's key, and the project's secrets are not copied to it."]];
+// edite: the server whose form is open on its sheet; ouverts: the commands unfolded; saisie: a form as typed, kept when the
+// page is written again; rendu: the last block of a mission or a project, shown at once meanwhile
+const srvTravail = { edite: "", ouverts: new Set(), saisie: null, rendu: {} };
+const iTravail = () => `<button type="button" class="chat-info" data-aide-travail title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t("Work server"))}">i</button>`;
+document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-travail]")) return;
+  ev.preventDefault();
+  fenetreInfo(t(AIDE_TRAVAIL[0]), AIDE_TRAVAIL[1].map((x) => mdChat(t(x).replace(/^\*\*([^*]+)\*\*(?=\s?: )/, "$1")))); });
+const raisonTravail = (r) => { const [a, ...b] = String(r || "").split(": "); return b.length ? t(a) + (document.documentElement.lang === "fr" ? " : " : ": ") + b.join(": ") : t(a); };
+const pastilleTravail = (v) => !v || !v.vu ? `<span class="muet petit">${t("Not looked at yet")}</span>`
+  : v.raison ? `<span class="pastille attend">${t("Unavailable")}</span>` : `<span class="pastille travaille">${t("Available")}</span>`;
+const dureeTravail = (x) => dureeCourte(((x.fin ? Date.parse(x.fin) : Date.now()) - Date.parse(x.debut)) / 1000);
+function ligneTravail(id, x) {
+  const encours = x.etat !== "fini", ok = !encours && !x.raison && !x.code;
+  const [cl, lib] = encours ? ["travaille", { pret: "Gets ready", envoi: "Copies the project" }[x.etat] || "Runs"] : x.raison ? ["attention", raisonTravail(x.raison)] : ok ? ["travaille", "Passed"] : ["erreur", t("Exit code {0}", [x.code])];
+  return `<li><details class="srv-commande" data-travail="${h(x.id)}" data-travail-srv="${h(id)}"${srvTravail.ouverts.has(x.id) ? " open" : ""}><summary><span class="ligne m0"><span class="dot ${cl}${encours ? "" : " srv-finie"}" aria-hidden="true"></span><b>${h(x.projet)}</b><span class="muet petit">${h(t(lib))} · ${h(dureeTravail(x))}</span></span><code>${h(x.commande)}</code></summary>
+    <pre class="chat-code srv-commande-sortie" tabindex="0" aria-label="${h(t("Its output"))}"></pre></details></li>`;
+}
+// the Overview's line: the server, and what this project runs there now
+const ligneSuiviTravail = (x) => `<div class="suivi-travail"><a href="#serveur/${encodeURIComponent(x.id)}">${h(x.nom)}</a> ${x.raison ? `<span class="attention petit">${t("Unavailable")} · ${h(raisonTravail(x.raison))}. ${t("The work goes on on this computer meanwhile.")}</span>`
+  : (x.travaux || []).length ? "" : `<span class="muet petit">${t("Available")}</span>`}${(x.travaux || []).map((y) => `<div class="petit ligne m0"><span class="dot travaille" aria-hidden="true"></span><code>${h(y.commande.slice(0, 120))}</code><span class="muet">${h(t("since {0}", [heureMaj(y.debut)]))}</span></div>`).join("")}</div>`;
+// what runs there, then the last commands; projets: only theirs (a mission's page, a project's)
+function vifTravail(x, v, projets) {
+  const l = ((v || {}).travaux || []).filter((y) => !projets || projets.includes(y.projet)), actifs = l.filter((y) => y.etat !== "fini"), finis = l.filter((y) => y.etat === "fini");
+  const machine = v && v.systeme ? [v.systeme, t("{0} cores", [v.coeurs]), t("{0} GB of memory", [v.memoire_go]), t("{0} GB free on its disk", [v.disque_go]), t(v.docker ? "Docker ready" : "Docker not installed yet")].join(" · ") : "";
+  return `<div class="ligne m0">${pastilleTravail(v)}${machine ? `<span class="muet petit">${h(machine)}</span>` : ""}</div>
+    ${v && v.raison ? `<p class="mis-avert petit" role="status">${h(raisonTravail(v.raison))}. ${t("The work goes on on this computer meanwhile.")}</p>` : ""}
+    ${v && v.systeme && !v.raison && !v.sudo && !(etat.vue || {}).distant ? `<div class="mis-avert petit"><p class="m0">${t("sudo asks for a password there: Claude cannot install anything (Docker included). To allow it, connect to the server and type:")}</p><div class="bloc-commande"><pre><code>${h(`echo '${x.utilisateur} ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-athanor`)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div></div>` : ""}
+    ${actifs.length ? `<ul class="srv-commandes">${actifs.map((y) => ligneTravail(x.id, y)).join("")}</ul>` : `<p class="muet petit m0">${t("Nothing runs there at the moment.")}</p>`}
+    ${finis.length ? `<details class="plus-options" data-travail="fini-${h(x.id)}"${srvTravail.ouverts.has("fini-" + x.id) ? " open" : ""}><summary>${h(t("Last commands"))} <span class="muet">${finis.length}</span></summary><ul class="srv-commandes">${finis.map((y) => ligneTravail(x.id, y)).join("")}</ul></details>` : ""}`;
+}
+const zoneTravail = (x, v, projets) => `<div class="srv-travail-vif" data-travail-vif="${h(x.id)}"${projets ? ` data-travail-projets="${h(JSON.stringify(projets))}"` : ""}>${vifTravail(x, v, projets)}</div>`;
+const usageTravail = (x) => `<blockquote class="srv-usage"><span class="muet petit">${t("What this server is for")}</span><p class="m0 pre">${h(x.travail.usage)}</p></blockquote>`;
+const champUsageTravail = (id, usage) => `<label class="champ" for="${id}"><span>${t("What this server is for")}</span><textarea id="${id}" rows="3" maxlength="4000" placeholder="${h(t("For example: every test and build that can run with Docker. It has no graphics card: nothing graphical here. Never touch the /srv folder."))}">${h(usage || "")}</textarea></label>`;
+// the multi-project missions known from their projects: [id, name]
+const missionsLiees = () => [...new Map(projetsVisibles(etat.vue || {}).filter((p) => p.groupe).map((p) => [p.groupe.mission, p.groupe.nom]))];
+function blocTravail(x, v, distant) {
+  const tr = x.travail, edite = !distant && srvTravail.edite === x.id;
+  if (!tr && (distant || x.etat === "inconnu" || (x.roles || []).includes("prod"))) return "";
+  const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Work server")} ${iTravail()}</h3>`;
+  if (edite) {
+    const f = (srvTravail.saisie || {}).id === x.id ? srvTravail.saisie : tr || {};
+    const cases = (nom, l, pris) => l.map(([id, lib, plus]) => `<label class="radio"><input type="checkbox" name="${nom}" value="${h(id)}"${(pris || []).includes(id) ? " checked" : ""}> ${h(lib)}${plus ? ` <span class="muet petit">${h(plus)}</span>` : ""}</label>`).join("");
+    const missions = missionsLiees(), projets = projetsVisibles(etat.vue || {}).map((p) => [p.nom, p.nom, p.groupe ? t("in the mission {0}", [p.groupe.nom]) : ""]);
+    return `<form class="bloc srv-travail" id="srv-travail-form">${tete}</div>${champUsageTravail("srv-usage", f.usage)}
+      ${missions.length ? `<fieldset class="srv-facons"><legend>${t("Missions")}</legend>${cases("missions", missions, f.missions)}</fieldset>` : ""}
+      ${projets.length ? `<fieldset class="srv-facons"><legend>${t("Projects")}</legend>${cases("projets", projets, f.projets)}</fieldset>` : ""}
+      <p class="muet petit m0">${t("On this server Claude installs, changes and deletes without asking, except what your words forbid.")}</p>
+      <div class="ligne m0"><button type="submit" class="btn btn-primaire">${t("Save")}</button><button type="button" class="btn" data-travail-faire="annuler">${t("Cancel")}</button></div></form>`;
+  }
+  if (!tr) return `<div class="bloc srv-travail">${tete}<button type="button" class="btn" data-travail-faire="editer">${t("Make it a work server")}</button></div>
+    <p class="muet petit m0">${t("Claude runs its tests, its Docker containers and its builds there: the memory of this computer stays free.")}</p></div>`;
+  const noms = Object.fromEntries(missionsLiees()), liens = [...tr.missions.map((m) => `<a class="badge" href="#missions/${encodeURIComponent(m)}">${t("Mission")} · ${h(noms[m] || m)}</a>`), ...tr.projets.map((p) => `<a class="badge" href="#projet@gerer-serveurs" data-projet="${h(p)}" data-cible="projet@gerer-serveurs">${h(p)}</a>`)];
+  return `<div class="bloc srv-travail">${tete}${distant ? "" : `<button type="button" class="btn btn-petit" data-travail-faire="editer">${t("Edit")}</button><button type="button" class="btn btn-petit" data-travail-faire="arreter">${t("Stop using it")}</button>`}</div>
+    ${usageTravail(x)}<div class="ligne m0 srv-utilise"><span class="muet petit">${t("Used by")}</span>${liens.join("") || `<span class="muet petit">${t("No project yet: link one with Edit, or from a mission's page.")}</span>`}</div>
+    ${zoneTravail(x, v)}</div>`;
+}
+// the servers of a mission ({mission, projets}) or of a project ({projet, mission}), filled once the page is there
+const blocServeursLies = (cible, attrs = "") => `<section class="bloc srv-travail" ${attrs} data-serveurs-lies="${h(JSON.stringify(cible))}"><div class="ligne m0"><h2 class="m0 croit">${t("Work servers")} ${iTravail()}</h2></div><div data-serveurs-corps>${srvTravail.rendu[JSON.stringify(cible)] || `<p class="muet petit m0">${t("Loading…")}</p>`}</div></section>`;
+async function remplirServeursLies() {
+  const z = $("[data-serveurs-lies]"); if (!z) return;
+  const c = JSON.parse(z.dataset.serveursLies), d = await api("serveurs").catch(() => null), distant = !!(etat.vue || {}).distant, corps = z.querySelector("[data-serveurs-corps]");
+  if (!d) { corps.innerHTML = `<p class="muet petit m0">${t("The servers cannot be read right now.")}</p>`; return; }
+  const direct = (x) => c.projet ? x.travail.projets.includes(c.projet) : x.travail.missions.includes(c.mission);
+  const pris = d.serveurs.filter((x) => x.travail && (direct(x) || c.projet && c.mission && x.travail.missions.includes(c.mission)));
+  const libres = d.serveurs.filter((x) => !pris.includes(x) && x.etat !== "inconnu" && !(x.roles || []).includes("prod") && !(d.environnements[x.id] || []).length);
+  srvTravail.liste = d.serveurs;
+  const lier = (srvTravail.saisie || {}).id === "lier" && libres.some((x) => x.id === srvTravail.saisie.serveur) ? srvTravail.saisie : null;
+  const html = `${pris.map((x) => `<div class="srv-lie"><div class="ligne m0"><a class="croit" href="#serveur/${encodeURIComponent(x.id)}"><b>${h(x.nom)}</b></a>${distant || !direct(x) ? (direct(x) ? "" : `<span class="muet petit">${t("given to the whole mission")}</span>`) : `<button type="button" class="btn btn-petit" data-travail-faire="delier" data-travail-id="${h(x.id)}">${t("Unlink")}</button>`}${distant ? "" : `<a class="btn btn-petit" href="#terminal/${encodeURIComponent(x.id)}">${t("Connect")}</a>`}</div>
+      ${usageTravail(x)}${zoneTravail(x, d.travaux[x.id], c.projets || [c.projet])}</div>`).join("")
+    || `<p class="muet petit m0">${t(c.projet ? "This project works on this computer only. Give it a server for its tests and its builds: the memory of this computer stays free." : "These projects work on this computer only. Give them a server for their tests and their builds: the memory of this computer stays free.")}</p>`}
+    ${distant ? "" : libres.length ? `<details class="plus-options mt-1"${pris.length && !lier ? "" : " open"}><summary>${t("Link a server")}</summary><form data-travail-lier><select id="srv-lier" aria-label="${h(t("Link a server"))}">${libres.map((x) => `<option value="${h(x.id)}"${lier && lier.serveur === x.id ? " selected" : ""}>${h(x.nom)}</option>`).join("")}</select>
+      ${champUsageTravail("srv-lier-usage", lier ? lier.usage : (libres[0].travail || {}).usage)}<p class="muet petit m0">${t("On this server Claude installs, changes and deletes without asking, except what your words forbid.")}</p>
+      <div class="ligne m0"><button type="submit" class="btn btn-primaire">${t("Link")}</button><a class="btn" href="#serveurs">${t("Add a server")}</a></div></form></details>`
+      : pris.length ? "" : `<div class="ligne m0 mt-1"><a class="btn btn-petit" href="#serveurs">${t("Add a server")}</a></div>`}`;
+  srvTravail.rendu[z.dataset.serveursLies] = html;
+  garderFocus(corps, () => { corps.innerHTML = html; });
+  majTravaux(true);
+}
+async function enregistrerTravail(x, corps, donne) {
+  if (corps.actif && !corps.usage.trim()) { toast(t("Say what this server is for (4000 characters at most)"), "erreur"); return false; }
+  const p = donne ? await preuveMdp(t("On {0}, Claude will install, change and delete without asking. Retype Athanor's password.", [x.nom]), { ok: t("Give the server") }) : {};
+  if (!p || !(await action(api(`serveurs/${encodeURIComponent(x.id)}/travail`, "POST", { ...corps, ...p })))) return false;
+  srvTravail.saisie = null;
+  toast(t(corps.actif ? "Saved: the projects use it from their next cycle." : "{0} is no longer a work server.", [x.nom]), "ok");
+  return true;
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-travail-faire]"); if (!b) return;
+  const quoi = b.dataset.travailFaire;
+  if (quoi === "editer") { srvTravail.edite = srv.fiche.id; await rendrePage(); const z = $("#srv-usage"); if (z) z.focus(); return; }
+  if (quoi === "annuler") { srvTravail.edite = ""; srvTravail.saisie = null; return rendrePage(); }
+  if (quoi === "arreter") {
+    if (!(await confirmer(t("Stop using {0} as a work server? What runs there is stopped, and its projects go on on this computer. Nothing is erased on the server.", [srv.fiche.nom]), { ok: t("Stop using it") }))) return;
+    if (await enregistrerTravail(srv.fiche, { actif: false }, false)) rendrePage();
+    return;
+  }
+  const c = JSON.parse(b.closest("[data-serveurs-lies]").dataset.serveursLies), x = srvTravail.liste.find((y) => y.id === b.dataset.travailId), tr = x.travail;
+  if (await enregistrerTravail(x, { actif: true, usage: tr.usage, projets: c.projet ? tr.projets.filter((p) => p !== c.projet) : tr.projets, missions: c.projet ? tr.missions : tr.missions.filter((m) => m !== c.mission) }, false)) remplirServeursLies();
+});
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target, fiche = f.id === "srv-travail-form"; if (!fiche && !f.matches("[data-travail-lier]")) return;
+  ev.preventDefault();
+  const b = f.querySelector("[type=submit]"); b.disabled = true;
+  try {
+    if (fiche) {
+      const tr = srv.fiche.travail || { projets: [], missions: [] }, projets = coches(f, "projets"), missions = coches(f, "missions");
+      if (await enregistrerTravail(srv.fiche, { actif: true, usage: $("#srv-usage").value, projets, missions }, !srv.fiche.travail || projets.some((p) => !tr.projets.includes(p)) || missions.some((m) => !tr.missions.includes(m)))) { srvTravail.edite = ""; rendrePage(); }
+      return;
+    }
+    const c = JSON.parse(f.closest("[data-serveurs-lies]").dataset.serveursLies), x = srvTravail.liste.find((y) => y.id === $("#srv-lier").value), tr = x.travail || { projets: [], missions: [] };
+    if (await enregistrerTravail(x, { actif: true, usage: $("#srv-lier-usage").value, projets: c.projet ? [...tr.projets, c.projet] : tr.projets, missions: c.projet ? tr.missions : [...tr.missions, c.mission] }, true)) remplirServeursLies();
+  } finally { b.disabled = false; }
+});
+const coches = (f, nom) => [...f.querySelectorAll(`[name=${nom}]:checked`)].map((i) => i.value);
+document.addEventListener("input", (ev) => { const f = ev.target.closest("#srv-travail-form, [data-travail-lier]"); if (!f) return;
+  srvTravail.saisie = f.id ? { id: srv.fiche.id, usage: $("#srv-usage").value, projets: coches(f, "projets"), missions: coches(f, "missions") } : { id: "lier", serveur: $("#srv-lier").value, usage: $("#srv-lier-usage").value }; });
+document.addEventListener("change", (ev) => { if (ev.target.id !== "srv-lier") return; // a server already in use brings its words
+  const x = srvTravail.liste.find((y) => y.id === ev.target.value); if (x && x.travail) $("#srv-lier-usage").value = x.travail.usage; });
+document.addEventListener("toggle", (ev) => { const d = ev.target; if (!d.matches || !d.matches("[data-travail]")) return;
+  if (d.open) { srvTravail.ouverts.add(d.dataset.travail); if (d.dataset.travailSrv) sortieTravail(d); } else srvTravail.ouverts.delete(d.dataset.travail); }, true);
+async function sortieTravail(d) {
+  const r = await api(`serveurs/${encodeURIComponent(d.dataset.travailSrv)}/travaux/${d.dataset.travail}`).catch((e) => ({ sortie: e.message })), z = d.querySelector("pre"), bas = auBas(z);
+  const s = r.sortie || t("Nothing written yet.");
+  if (z.textContent !== s) { z.textContent = s; if (bas) z.scrollTop = z.scrollHeight; }
+}
+// live, while a page shows them: only these zones are written again, and only when something changed
+async function majTravaux(d) {
+  const zones = document.querySelectorAll("[data-travail-vif]"); if (!zones.length) return;
+  const r = await api("serveurs").catch(() => null); if (!r) return;
+  for (const z of zones) {
+    const x = r.serveurs.find((y) => y.id === z.dataset.travailVif); if (!x || !z.isConnected) continue;
+    const v = r.travaux[x.id], projets = z.dataset.travailProjets ? JSON.parse(z.dataset.travailProjets) : null, sorties = {};
+    for (const p of z.querySelectorAll("details[open][data-travail-srv]")) sorties[p.dataset.travail] = [p.querySelector("pre").textContent, p.querySelector("pre").scrollTop, auBas(p.querySelector("pre"))];
+    const neuf = vifTravail(x, v, projets);
+    if (z.travailHtml !== neuf || d === true) { z.travailHtml = neuf; garderFocus(z, () => { z.innerHTML = neuf; });
+      for (const p of z.querySelectorAll("details[open][data-travail-srv]")) { const s = sorties[p.dataset.travail], pre = p.querySelector("pre"); if (s) { pre.textContent = s[0]; pre.scrollTop = s[2] ? pre.scrollHeight : s[1]; } } }
+    z.querySelectorAll("details[open][data-travail-srv]").forEach(sortieTravail);
+  }
+}
+setInterval(() => { if (document.visibilityState === "visible" && $("[data-travail-vif]")) majTravaux(); }, 3000);
+
 // --- A server's tasks (M99): asked here, run by the ops lead agent; its plans are decided on their approval cards
 const ETATS_TACHE_SRV = () => ({ preparation: [t("Reading the server"), "pv-claude"], critique: [t("Security critic reading the plan"), "pv-claude"],
   attente_accord: [t("Waiting for your decision"), "pv-vous"], application: [t("Applying the plan"), "pv-claude"], verification: [t("External check"), "pv-claude"],

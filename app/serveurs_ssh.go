@@ -134,13 +134,25 @@ type ResultatSSH struct {
 
 // executerSSH : une commande, bornée par delai (la session est fermée au-delà) ; entree peut être nil.
 func executerSSH(ctx context.Context, c *ssh.Client, commande string, entree io.Reader, delai time.Duration) (ResultatSSH, error) {
+	var tampon bytes.Buffer
+	code, err := suivreSSH(ctx, c, commande, entree, &limiteur{b: &tampon, max: sortieMaxSSH + 1}, delai) // un octet de plus : de quoi savoir si c'est coupé
+	if code < 0 {
+		return ResultatSSH{Code: -1}, err // la sortie partielle est encore écrite par la session : on ne la lit pas
+	}
+	r := ResultatSSH{Sortie: tampon.Bytes(), Code: code}
+	if len(r.Sortie) > sortieMaxSSH {
+		r.Sortie, r.Coupee = r.Sortie[:sortieMaxSSH], true
+	}
+	return r, err
+}
+
+// suivreSSH : une commande dont la sortie va dans sortie au fur et à mesure ; son code, -1 si elle a été arrêtée.
+func suivreSSH(ctx context.Context, c *ssh.Client, commande string, entree io.Reader, sortie io.Writer, delai time.Duration) (int, error) {
 	s, err := c.NewSession()
 	if err != nil {
-		return ResultatSSH{}, err
+		return 0, err
 	}
 	defer s.Close()
-	var tampon bytes.Buffer
-	sortie := &limiteur{b: &tampon, max: sortieMaxSSH + 1} // un octet de plus : de quoi savoir si c'est coupé
 	s.Stdout, s.Stderr, s.Stdin = sortie, sortie, entree
 	ctx, annuler := context.WithTimeout(ctx, delai)
 	defer annuler()
@@ -152,20 +164,15 @@ func executerSSH(ctx context.Context, c *ssh.Client, commande string, entree io.
 		// C34 : le processus distant est arrêté, pas seulement le canal ; SIGTERM et non SIGKILL : `timeout`
 		// (commandeBornee) le relaie à tout son groupe puis tue 5 s plus tard, un SIGKILL ne tuerait que lui
 		_ = s.Signal(ssh.SIGTERM)
-		s.Close() // la sortie partielle est encore écrite par la session : on ne la lit pas
+		s.Close()
 		if errors.Is(ctx.Err(), context.Canceled) {
-			return ResultatSSH{Code: -1}, errors.New("command stopped: the operation was cancelled (task stopped, session revoked or emergency stop)")
+			return -1, errors.New("command stopped: the operation was cancelled (task stopped, session revoked or emergency stop)")
 		}
-		return ResultatSSH{Code: -1}, fmt.Errorf("command stopped after %s", delai)
-	}
-	r := ResultatSSH{Sortie: tampon.Bytes()}
-	if len(r.Sortie) > sortieMaxSSH {
-		r.Sortie, r.Coupee = r.Sortie[:sortieMaxSSH], true
+		return -1, fmt.Errorf("command stopped after %s", delai)
 	}
 	var sortieErr *ssh.ExitError
 	if errors.As(err, &sortieErr) {
-		r.Code = sortieErr.ExitStatus()
-		err = nil
+		return sortieErr.ExitStatus(), nil
 	}
-	return r, err
+	return 0, err
 }

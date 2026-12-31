@@ -245,6 +245,8 @@ type EtatVue struct {
 	Journee []PhaseJour `json:"journee,omitempty"`
 	// the pilot's waits for the quota reset (the Progress chart, pourquoi.go)
 	AttentesQuota []AttenteQuota `json:"attentes_quota,omitempty"`
+	// its work servers and what it runs there now (serveur_travail.go)
+	Travail []SuiviTravail `json:"serveurs_travail,omitempty"`
 	// 4.0.0: the AI connections in trouble (a key refused, no credit, a fiche that cannot be used): red on Settings
 	PannesIA int `json:"pannes_ia,omitempty"`
 }
@@ -382,6 +384,7 @@ func (s *Serveur) apiEtat(w http.ResponseWriter, r *http.Request) {
 		vue.Hybride = p.modeActif("HYBRID")
 		vue.Automatisation = p.modeActif("AUTOMATION")
 		vue.GitHub = lireSuiviGH(p)
+		vue.Travail = s.suiviTravail(p.Nom)
 		b, err := os.ReadFile(p.Demande())
 		vue.DemandeVide = err != nil || demandeVide(string(b))
 		vue.Remarques = remarquesDuPlan(p.remarquesDe(string(b)), vue.Plan)

@@ -38,6 +38,8 @@ type ServeurInventaire struct {
 	// the terminal assistant's permission mode (M244f, serveurs_autorisation.go): manuel | auto | modifications |
 	// ignorer; empty: manuel
 	Autorisation string `json:"autorisation,omitempty"`
+	// a work server: what it is for, and the projects that run their tests on it (serveur_travail.go)
+	Travail *TravailServeur `json:"travail,omitempty"`
 }
 
 // parMotDePasse: Athanor reaches srv with its password (vault entry srv.Cle), not with a key.
@@ -146,7 +148,7 @@ func (s *Serveur) apiServeurs(w http.ResponseWriter, _ *http.Request) {
 	if sondeAuto {
 		s.sonderServeurs(liste)
 	}
-	s.ecrireJSON(w, map[string]any{"serveurs": liste, "environnements": s.acces.UtilisationsServeurs(), "sante": s.santeServeurs(), "terminal_distance": s.shellDistanceAutorise()})
+	s.ecrireJSON(w, map[string]any{"serveurs": liste, "environnements": s.acces.UtilisationsServeurs(), "sante": s.santeServeurs(), "travaux": s.vueTravaux(liste), "terminal_distance": s.shellDistanceAutorise()})
 }
 
 // apiServeur: GET /api/serveurs/{id}, one server and its sheet (null until the sheet is made).
@@ -166,7 +168,7 @@ func (s *Serveur) apiServeur(w http.ResponseWriter, r *http.Request) {
 		fiche = b
 	}
 	runbook, _ := os.ReadFile(fichierRunbook(liste[i].ID)) // M96: read only here
-	s.ecrireJSON(w, map[string]any{"serveur": liste[i], "fiche": fiche, "annulations": annulationsDe(liste[i].ID), "runbook": s.masquerSecrets(string(runbook)),
+	s.ecrireJSON(w, map[string]any{"serveur": liste[i], "travaux": s.vueTravaux(liste[i : i+1])[liste[i].ID], "fiche": fiche, "annulations": annulationsDe(liste[i].ID), "runbook": s.masquerSecrets(string(runbook)),
 		"environnements": append([]string{}, s.acces.UtilisationsServeurs()[liste[i].ID]...)})
 }
 
@@ -239,6 +241,10 @@ func (s *Serveur) apiServeurModifier(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		i := slices.IndexFunc(liste, func(x ServeurInventaire) bool { return x.ID == r.PathValue("id") })
+		if i >= 0 && liste[i].Travail != nil && slices.Contains(roles, "prod") {
+			s.erreur(w, http.StatusBadRequest, errTravailProd.Error())
+			return
+		}
 		if i >= 0 && slices.Contains(liste[i].Roles, "prod") && !slices.Contains(roles, "prod") && !s.preuveServeur(w, r, c.MotDePasse, "retrait du rôle prod refusé", liste[i].Nom) {
 			return // C37: without prod an agent may act on it as on a test server
 		}

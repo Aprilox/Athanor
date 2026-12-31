@@ -30,7 +30,7 @@ Each rule has an automatic test in the CI and, where it can be shown for real, a
 
 **Native Windows mode.** It has no sandbox, so an agent could open the *code* key through DPAPI as you can. Linking an *infra* entry to a project, Servers tasks and giving infrastructure keys through *For you* are refused there by default, with an offer to switch to WSL (*Settings › This computer › Execution mode*); *Force, knowing the risk* allows it project by project, after a confirmation, and each forced use is logged.
 
-**On the servers.** Every command is ranked *read*, *change* or *destructive* by Athanor itself; a plan is shown and reviewed before anything changes; a firewall or SSH change undoes itself after 5 minutes unless confirmed; a backup is made before a risky step; key-only SSH, no direct root by default; a server's output is data, never an order. Details in [Servers](https://github.com/Aprilox/Athanor/blob/main/docs/SERVERS.md#servers).
+**On the servers.** Every command is ranked *read*, *change* or *destructive* by Athanor itself; a plan is shown and reviewed before anything changes; a firewall or SSH change undoes itself after 5 minutes unless confirmed; a backup is made before a risky step; key-only SSH, no direct root by default; a server's output is data, never an order. A **work server** is the exception you choose: Claude has a free hand on it for a project's tests and builds, through Athanor, which keeps its key; it can never be a server in production nor one that holds a deployment, and the project's secrets are not copied to it. Details in [Servers](https://github.com/Aprilox/Athanor/blob/main/docs/SERVERS.md#servers).
 
 ### The sandbox, the app and the rest
 

@@ -72,6 +72,7 @@ func (s *Serveur) arretUrgence(qui string) ResultatUrgence {
 			fmt.Fprintln(os.Stderr, "emergency stop: approvals:", err)
 		}
 	}
+	s.arreterTravaux(func(*travailDistant) bool { return true })
 	r.Terminaux = fermerTerminaux(func(*sessionTerminal) bool { return true })
 	if s.coffre != nil {
 		s.coffre.Fermer()

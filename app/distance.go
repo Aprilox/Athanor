@@ -25,6 +25,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -366,9 +367,12 @@ var autorisesDistance = map[string]bool{"GET /api/hub": true, "GET /api/machine"
 	"POST /api/hub/urgence": true,                                 // the emergency stop, from the phone too
 	"GET /api/hub/chat":     true,                                 // M199: the home conversation, read only (sent, powers, folders, cards: the computer only)
 	"GET /api/serveurs":     true, "GET /api/serveurs/{id}": true, // the inventory and a server's sheet, read only
-	"GET /api/serveurs/{id}/taches": true,                                                                                                         // a server's tasks, read only (plans are decided by the approval card)
-	"GET /api/missions":             true, "GET /api/missions/{id}": true, "GET /api/missions/{id}/chat": true, "DELETE /api/missions/{id}": true, // the old missions: read, deleted as an approval is decided (an unlocked device)
+	"GET /api/serveurs/{id}/taches":            true,                                                                                                         // a server's tasks, read only (plans are decided by the approval card)
+	"GET /api/serveurs/{id}/travaux/{travail}": true,                                                                                                         // what runs on a work server, live
+	"GET /api/missions":                        true, "GET /api/missions/{id}": true, "GET /api/missions/{id}/chat": true, "DELETE /api/missions/{id}": true, // the old missions: read, deleted as an approval is decided (an unlocked device)
 	"GET /api/mentions": true} // the @ list of the home bar: names and types, never a value
+
+var reTravailDistance = regexp.MustCompile(`^/api/serveurs/[0-9a-f]{1,32}/travaux/[0-9a-f]{12}$`)
 
 // refuseHubDistance: a hub route that is not in autorisesDistance (plain prefix: "/api/hubx" is refused too).
 func refuseHubDistance(r *http.Request) bool {
@@ -381,6 +385,8 @@ func refuseHubDistance(r *http.Request) bool {
 				chemin = "/api/serveurs/{id}"
 			} else if id, ok := strings.CutSuffix(id, "/taches"); ok && id != "" && !strings.Contains(id, "/") {
 				chemin = "/api/serveurs/{id}/taches"
+			} else if reTravailDistance.MatchString(chemin) {
+				chemin = "/api/serveurs/{id}/travaux/{travail}"
 			}
 			return !autorisesDistance[r.Method+" "+chemin]
 		}

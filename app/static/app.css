@@ -1766,6 +1766,26 @@ a.mis-ligne:hover, a.mis-ligne:focus-visible { border-color: var(--accent); }
 .carte-serveur a.cp-nom { color: inherit; text-decoration: none; }
 .carte-serveur a.cp-nom:hover b, .carte-serveur a.cp-nom:focus-visible b { text-decoration: underline; }
 .srv-fiche { display: flex; flex-direction: column; gap: 12px; }
+/* work servers (serveur_travail.go) */
+.srv-travail { display: flex; flex-direction: column; gap: 10px; }
+.srv-travail fieldset { margin: 0; }
+.srv-travail input[type=checkbox] { width: 16px; }
+.srv-travail form { display: flex; flex-direction: column; gap: 10px; }
+.srv-travail-vif { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.srv-travail-vif .mis-avert { margin: 0; }
+.srv-usage { margin: 0; padding: 6px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 6px 6px 0; overflow-wrap: anywhere; }
+.srv-lie { display: flex; flex-direction: column; gap: 8px; }
+.srv-lie + .srv-lie { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.srv-commandes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.srv-commande { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.srv-travail .srv-commande > summary { cursor: pointer; margin: 0; color: var(--ink); font-weight: 400; }
+.srv-commande summary .ligne { display: inline-flex; flex-wrap: wrap; gap: 0 8px; width: calc(100% - 24px); vertical-align: top; } .srv-commande summary .ligne .muet { overflow-wrap: anywhere; }
+.srv-commande summary code { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.srv-commande[open] summary code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dot.srv-finie { box-shadow: none; }
+.suivi-travail { min-width: 0; overflow-wrap: anywhere; } .suivi-travail + .suivi-travail { margin-top: 4px; }
+.suivi-travail .ligne { flex-wrap: wrap; gap: 4px 8px; }
+.srv-commande-sortie { max-height: 320px; margin-bottom: 0; }
 .srv-tete { display: flex; flex-direction: column; gap: 8px; }
 .srv-tete .cp-tete { display: flex; align-items: center; gap: 10px; }
 .srv-tete .cp-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }

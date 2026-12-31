@@ -119,8 +119,8 @@ func gitAvance(dossier string, env []string, args ...string) (string, error) {
 }
 
 // instantane: a commit of the folder as it is now, new files included, on no branch and without touching the index.
-// The big files that changed stay as they were: never gigabytes of new images stored in .git for a copy.
-func instantane(dossier string) (string, error) {
+// The files that changed and are bigger than max stay as they were: never gigabytes of new images stored in .git for a copy.
+func instantane(dossier string, max int64) (string, error) {
 	d, err := os.MkdirTemp("", "athanor-ahead-")
 	if err != nil {
 		return "", err
@@ -133,7 +133,7 @@ func instantane(dossier string) (string, error) {
 	env := []string{"GIT_INDEX_FILE=" + index}
 	var changes strings.Builder
 	for _, f := range strings.Split(sortieGitBrute(dossier, "ls-files", "-z", "-m", "-o", "--exclude-standard"), "\x00") {
-		if st, err := os.Lstat(filepath.Join(dossier, f)); f != "" && (err != nil || st.Mode().IsRegular() && st.Size() <= maxFichierCopie) {
+		if st, err := os.Lstat(filepath.Join(dossier, f)); f != "" && (err != nil || st.Mode().IsRegular() && st.Size() <= max) {
 			changes.WriteString(f + "\x00")
 		}
 	}
@@ -213,7 +213,7 @@ func commencerAvance(projet, id string) (string, error) {
 	if sortieGit(projet, "rev-parse", "-q", "--verify", "auto/"+id) != "" {
 		return "", fmt.Errorf("the branch auto/%s holds a worker's work on it: end your turn", id)
 	}
-	base, err := instantane(projet)
+	base, err := instantane(projet, maxFichierCopie)
 	if err != nil {
 		return "", err
 	}

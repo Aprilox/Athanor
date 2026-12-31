@@ -2799,7 +2799,7 @@ func lancerPilote(args []string) int {
 		p.compterFileAttente()
 		p.lireModele()
 		// its group of linked projects as it is now, or left (groupe_fichiers.go), and what it does about versions
-		if g := consigneGroupe(p.etat) + consigneVersions(p.projet); g != groupe {
+		if g := consigneGroupe(p.etat) + consigneTravail(p.etat) + consigneVersions(p.projet); g != groupe {
 			groupe = g
 			_ = os.WriteFile(p.consignes, []byte(cb.String()+g), 0o644)
 		}

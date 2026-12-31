@@ -1,0 +1,462 @@
+package main
+
+import (
+	"encoding/json"
+	"net"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// bancTravail: an in-memory SSH server whose commands really run in bash, in a home folder of their own, and a project
+// linked to it; the hub's loop turns.
+type bancTravail struct {
+	t       *testing.T
+	s       *Serveur
+	appel   func(string, map[string]any) (int, map[string]any)
+	ssh     *serveurSSHMemoire
+	id      string // the server
+	maison  string // its home folder
+	pr      Projet
+	couper  atomic.Bool // the connection drops while the command runs
+	mission string
+}
+
+func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
+	for _, x := range []string{"bash", "git", "tar", "timeout"} {
+		if _, err := exec.LookPath(x); err != nil {
+			t.Skip(x + " missing")
+		}
+	}
+	s, appel, _ := serveursAjoutTest(t)
+	motDePasseCoffreTest(t, s)
+	_ = os.Remove(s.acces.chemin)
+	s.chargerAcces()
+	b := &bancTravail{t: t, s: s, appel: appel, maison: t.TempDir()}
+	// what the test's processes leave open on Windows is given time to close
+	t.Cleanup(func() { time.Sleep(200 * time.Millisecond) })
+	signer, prive := nouvelleCleSSH(t)
+	b.ssh = lancerSSHMemoire(t, signer.PublicKey(), "", func(cmd string, entree []byte) (string, int) {
+		if b.couper.Load() && strings.Contains(cmd, "ATHANOR_REMOTE=1") {
+			b.ssh.couper(true)
+			return "", 0
+		}
+		c := exec.Command("bash", "-c", cmd)
+		c.Env = append(os.Environ(), "HOME="+filepath.ToSlash(b.maison), "CHERE_INVOKING=1", "MSYS2_ARG_CONV_EXCL=*", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+			"GIT_CEILING_DIRECTORIES="+filepath.ToSlash(b.maison))
+		c.Stdin = strings.NewReader(string(entree))
+		out, _ := c.CombinedOutput()
+		return string(out), c.ProcessState.ExitCode()
+	})
+	e, err := s.coffre.Ajouter(EntreeCoffre{Nom: "SSH vm", Famille: "secret", Type: "ssh", Portee: "infra"}, string(prive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.id = aleatoire(8)
+	b.pr = fauxProjet(t, t.TempDir(), "Mon Projet", 3, 1)
+	gitGroupe(t, b.pr.Dossier, "init", "-q")
+	gitGroupe(t, b.pr.Dossier, "config", "core.autocrlf", "false")
+	b.ecrire(".gitignore", ".athanor/\nnode_modules/\n.env\n")
+	b.ecrire("a.txt", "un\n")
+	b.ecrire("vieux.txt", "x\n")
+	b.ecrire(".env", "TOKEN=temoin-env\n")
+	b.ecrire(".athanor/check.sh", "test -f a.txt && [ -z \"$2\" ] && echo CHECK: PASSED\n")
+	b.ecrire(".athanor/outils/noms.sh", "echo outil\n")
+	b.ecrire(".athanor/secrets.env", "temoin-secret\n")
+	b.ecrire(".athanor/logs/gros.log", "journal\n")
+	gitGroupe(t, b.pr.Dossier, "add", "-A")
+	gitGroupe(t, b.pr.Dossier, "commit", "-q", "-m", "un")
+	s.mu.Lock()
+	s.config.Projets = []Projet{b.pr}
+	s.mu.Unlock()
+	if err := modifierServeurs(func(l []ServeurInventaire) ([]ServeurInventaire, error) {
+		x := ServeurInventaire{ID: b.id, Nom: "vm", Hote: b.ssh.hote, Port: b.ssh.port, Utilisateur: "athanor", Cle: e.ID, EmpreinteHote: b.ssh.empreinte,
+			Roles: []string{}, Cree: time.Now(), Vu: time.Now(), Etat: "ok"}
+		for _, c := range conteneur { // a real server instead
+			hote, port, _ := net.SplitHostPort(c)
+			x.Hote, x.Auth = hote, "mot_de_passe"
+			x.Port, _ = strconv.Atoi(port)
+			if x.EmpreinteHote, _, err = empreinteHoteSSH(t.Context(), x.Hote, x.Port); err != nil {
+				return nil, err
+			}
+			v, err := s.coffre.Ajouter(EntreeCoffre{Nom: "mdp vm", Famille: "secret", Type: "autre", Portee: "infra"}, motDePasseConteneurSSH)
+			if err != nil {
+				return nil, err
+			}
+			x.Cle = v.ID
+		}
+		return append(l, x), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PROJECT", b.pr.Dossier)
+	fin, arret := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(arret)
+		for {
+			select {
+			case <-fin:
+				return
+			case <-b.ssh.commandes: // never full
+			case <-time.After(50 * time.Millisecond):
+				s.avancerTravaux()
+			}
+		}
+	}()
+	t.Cleanup(func() { close(fin); <-arret })
+	return b
+}
+
+func (b *bancTravail) ecrire(f, contenu string) {
+	f = filepath.Join(b.pr.Dossier, filepath.FromSlash(f))
+	_ = os.MkdirAll(filepath.Dir(f), 0o755)
+	ecrireEssai(b.t, f, contenu)
+}
+
+func (b *bancTravail) lier(corps map[string]any) (int, map[string]any) {
+	return b.appel("/api/serveurs/"+b.id+"/travail", corps)
+}
+
+// lancer: athanor remote as Claude runs it: its exit code and its output, both streams.
+func (b *bancTravail) lancer(args ...string) (int, string) {
+	b.t.Helper()
+	f, err := os.CreateTemp(b.t.TempDir(), "sortie")
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	so, se := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = f, f
+	code := lancerDistant(args)
+	os.Stdout, os.Stderr = so, se
+	f.Close()
+	x, _ := os.ReadFile(f.Name())
+	return code, string(x)
+}
+
+func (b *bancTravail) attendre(quoi string, f func() bool) {
+	b.t.Helper()
+	for debut := time.Now(); !f(); time.Sleep(20 * time.Millisecond) {
+		if time.Since(debut) > 20*time.Second {
+			b.t.Fatal("never: " + quoi)
+		}
+	}
+}
+
+func (b *bancTravail) offert() bool { return len(lireOfferts(b.pr.Atelier())) == 1 }
+
+// TestServeurTravail: linked by the owner, the project's commands run there on the project as it is now, only what
+// changed is sent, no secret leaves, the files asked for come back, and the page sees it all.
+func TestServeurTravail(t *testing.T) {
+	b := nouveauBancTravail(t)
+	if code, out := b.lancer("true"); code != codeIndisponible || !strings.Contains(out, "no work server") {
+		t.Fatalf("without a server: %d %s", code, out)
+	}
+	if x := consigneTravail(b.pr.Atelier()); x != "" {
+		t.Fatal("instructions without a server: " + x)
+	}
+	lien := map[string]any{"actif": true, "usage": "Pas de carte graphique.\nNe touche pas à /srv.", "projets": []string{"mon projet"}}
+	if code, v := b.lier(lien); code != 401 {
+		t.Fatalf("linked without the owner's proof: %d %v", code, v)
+	}
+	lien["mot_de_passe"] = "mdp-test"
+	if code, v := b.lier(lien); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the server offered to the project", b.offert)
+	b.attendre("the server looked at", func() bool { return b.s.etatTravailDe(b.id).Coeurs > 0 })
+
+	b.ecrire("neuf.txt", "neuf\n") // not committed
+	b.ecrire("a.txt", "deux\n")
+	_ = os.Remove(filepath.Join(b.pr.Dossier, "vieux.txt"))
+	code, out := b.lancer(`cat a.txt neuf.txt; ls -A . .athanor; bash .athanor/outils/noms.sh; echo "remote=$ATHANOR_REMOTE"; mkdir -p dist node_modules .git/x; echo fait > dist/r.txt; echo dep > node_modules/d; exit 7`)
+	if code != 7 || !strings.Contains(out, "deux\nneuf\n") || !strings.Contains(out, "outil\n") || !strings.Contains(out, "remote=1") {
+		t.Fatalf("first command: %d %s", code, out)
+	}
+	for _, x := range []string{"vieux.txt", ".env", "secrets.env", "gros.log"} {
+		if strings.Contains(out, x) {
+			t.Errorf("%s was sent:\n%s", x, out)
+		}
+	}
+	distant := filepath.Join(b.maison, "athanor", "mon-projet")
+	if x, _ := os.ReadFile(filepath.Join(distant, "node_modules", "d")); string(x) != "dep\n" {
+		t.Error("the ignored files are not there")
+	}
+
+	// only the change is sent, the ignored files stay, and what is asked for comes back
+	b.ecrire("a.txt", "trois\n")
+	if code, out = b.lancer("--bring", "dist", `cat a.txt node_modules/d; [ ! -e dist ] || echo reste; mkdir -p dist; echo fait > dist/r.txt; git ls-files | sort | tr '\n' ' '`); code != 0 || !strings.Contains(out, "trois\ndep\n") || strings.Contains(out, "reste") || !strings.Contains(out, ".gitignore a.txt neuf.txt") {
+		t.Fatalf("second command: %d %s", code, out)
+	}
+	if x, _ := os.ReadFile(filepath.Join(b.pr.Dossier, "dist", "r.txt")); string(x) != "fait\n" {
+		t.Error("dist was not brought back")
+	}
+	_ = os.RemoveAll(filepath.Join(b.pr.Dossier, "dist"))
+	if code, out = b.lancer("--bring", "absent", "true"); code != 1 || !strings.Contains(out, "nothing was brought back") {
+		t.Errorf("a missing file brought back: %d %s", code, out)
+	}
+	if code, _ = b.lancer("--bring", ".git/hooks", "true"); code != 2 {
+		t.Error(".git may be brought back")
+	}
+	if code, out = b.lancer("printf", "%s|", "a b", "c'd"); code != 0 || !strings.Contains(out, "a b|c'd|") {
+		t.Errorf("several arguments: %d %s", code, out)
+	}
+
+	// the full check there counts as the full check, and a computer kept by another project does not refuse it
+	if code, out = b.lancer("bash .athanor/check.sh"); code != 0 || !strings.Contains(out, "CHECK: PASSED") {
+		t.Errorf("full check: %d %s", code, out)
+	}
+	_, v := b.appelGet("/api/serveurs/" + b.id)
+	w := v["travaux"].(map[string]any)
+	l := w["travaux"].([]any)
+	if d := l[0].(map[string]any); len(l) != 5 || d["commande"] != "bash .athanor/check.sh" || d["etat"] != "fini" || w["raison"] != "" {
+		t.Errorf("on the page: %v", v["travaux"])
+	}
+	if _, v = b.appelGet("/api/serveurs/" + b.id + "/travaux/" + l[0].(map[string]any)["id"].(string)); !strings.Contains(v["sortie"].(string), "CHECK: PASSED") {
+		t.Errorf("its output: %v", v)
+	}
+	if x := consigneTravail(b.pr.Atelier()); !strings.Contains(x, "**vm**") || !strings.Contains(x, "  > Pas de carte graphique.\n  > Ne touche pas à /srv.") || strings.Contains(x, "Unavailable") {
+		t.Error("instructions: " + x)
+	}
+	if r, _ := os.ReadDir(filepath.Join(b.pr.Atelier(), dossierDistant)); len(r) != 1 {
+		t.Errorf("files left behind: %v", r)
+	}
+
+	// carried out once, even when its reply is gone before its request
+	id := l[0].(map[string]any)["id"].(string)
+	r, _ := ouvrirAtelier(b.pr)
+	defer r.Close()
+	_ = ecrireJSONRacine(r, dossierDistant+"/"+id+".json", demandeTravail{T: time.Now(), Commande: "true"})
+	time.Sleep(300 * time.Millisecond)
+	if b.s.travailActif(id) != nil {
+		t.Error("run a second time")
+	}
+
+	// unlinked: nothing more
+	if code, _ := b.lier(map[string]any{"actif": false}); code != 200 {
+		t.Fatal("unlink refused")
+	}
+	b.attendre("the server taken away", func() bool { return !b.offert() })
+}
+
+func (b *bancTravail) appelGet(chemin string) (int, map[string]any) {
+	r := httptest.NewRequest("GET", chemin, nil)
+	p := strings.Split(strings.TrimPrefix(chemin, "/api/serveurs/"), "/")
+	r.SetPathValue("id", p[0])
+	w := httptest.NewRecorder()
+	if len(p) > 1 {
+		r.SetPathValue("travail", p[2])
+		b.s.apiTravailSortie(w, r)
+	} else {
+		b.s.apiServeur(w, r)
+	}
+	var v map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &v)
+	return w.Code, v
+}
+
+// TestServeurTravailPanne: a server that is off, or cut in the middle of a test, sends the project back to this computer
+// with the reason, shown on the page, and is used again once it answers.
+func TestServeurTravailPanne(t *testing.T) {
+	b := nouveauBancTravail(t)
+	if code, v := b.lier(map[string]any{"actif": true, "usage": "tests", "projets": []string{"Mon Projet"}, "mot_de_passe": "mdp-test"}); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the server offered to the project", b.offert)
+	b.attendre("the server looked at", func() bool { return b.s.etatTravailDe(b.id).Coeurs > 0 })
+	b.couper.Store(true)
+	code, out := b.lancer("bash .athanor/check.sh")
+	if code != codeIndisponible || !strings.Contains(out, errTravailLiaison.Error()) || !strings.Contains(out, "on this computer") {
+		t.Fatalf("cut in the middle: %d %s", code, out)
+	}
+	if code, out = b.lancer("true"); code != codeIndisponible { // known down: answered at once
+		t.Fatalf("while it is off: %d %s", code, out)
+	}
+	b.s.sonderTravail(b.srv())
+	if e := b.s.etatTravailDe(b.id); e.Raison != errServeurInjoignable.Error() || e.Coeurs == 0 {
+		t.Errorf("shown: %+v", e)
+	}
+	b.attendre("the reason in the instructions", func() bool { return strings.Contains(consigneTravail(b.pr.Atelier()), "Unavailable at the last look") })
+	b.couper.Store(false)
+	b.ssh.couper(false)
+	b.s.sonderTravail(b.srv())
+	if code, out = b.lancer("echo revenu"); code != 0 || !strings.Contains(out, "revenu") {
+		t.Errorf("back: %d %s", code, out)
+	}
+
+	// Athanor restarted while the command ran: said, never waited for
+	id := aleatoire(6)
+	r, _ := ouvrirAtelier(b.pr)
+	defer r.Close()
+	_ = ecrireJSONRacine(r, dossierDistant+"/"+id+".reply", reponseTravail{Etat: "en_cours"})
+	_ = ecrireJSONRacine(r, dossierDistant+"/"+id+".json", demandeTravail{T: time.Now(), Commande: "true"})
+	b.attendre("the restart said", func() bool {
+		var x reponseTravail
+		return lireJSONRacine(r, dossierDistant+"/"+id+".reply", &x) == nil && x.Etat == "fini" && x.Raison == errTravailRelance.Error()
+	})
+}
+
+func (b *bancTravail) srv() ServeurInventaire {
+	l, _ := lireServeurs()
+	return l[slices.IndexFunc(l, func(x ServeurInventaire) bool { return x.ID == b.id })]
+}
+
+// TestServeurTravailPlaces: one full check at a time on a server, the oldest first; another command goes beside it, in a
+// copy of its own; one abandoned is cut.
+func TestServeurTravailPlaces(t *testing.T) {
+	b := nouveauBancTravail(t)
+	if code, v := b.lier(map[string]any{"actif": true, "usage": "tests", "projets": []string{"Mon Projet"}, "mot_de_passe": "mdp-test"}); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the server offered", b.offert)
+	b.s.travaux.Lock()
+	coupe := false
+	b.s.travaux.liste = append(b.s.travaux.liste, &travailDistant{ID: "aaaaaaaaaaaa", Serveur: b.id, Projet: "Autre", Debut: time.Now(), seul: true, dossier: "mon-projet", annuler: func() { coupe = true }})
+	b.s.travaux.Unlock()
+	if code, out := b.lancer("pwd"); code != 0 || !strings.Contains(out, "mon-projet--2") {
+		t.Errorf("beside a full check: %d %s", code, out)
+	}
+	fini := make(chan string)
+	go func() {
+		_, out := b.lancer("bash .athanor/check.sh")
+		fini <- out
+	}()
+	r, _ := ouvrirAtelier(b.pr)
+	defer r.Close()
+	b.attendre("the second full check waits", func() bool {
+		l, _ := filepath.Glob(filepath.Join(b.pr.Atelier(), dossierDistant, "*.reply"))
+		x, _ := os.ReadFile(append(l, "")[0])
+		return strings.Contains(string(x), "Autre runs a full check on vm")
+	})
+	b.s.arreterTravaux(func(x *travailDistant) bool { return x.Projet == "Autre" })
+	b.s.travaux.Lock()
+	if !coupe {
+		t.Error("not cut")
+	}
+	b.s.travaux.liste[0].Fin = time.Now()
+	b.s.travaux.Unlock()
+	if out := <-fini; !strings.Contains(out, "waits for its turn") || !strings.Contains(out, "CHECK: PASSED") {
+		t.Error("its turn: " + out)
+	}
+}
+
+// TestServeurTravailRegles: a work server never serves a deployment nor production, and a mission's server is offered to
+// its projects.
+func TestServeurTravailRegles(t *testing.T) {
+	b := nouveauBancTravail(t)
+	m := Mission{ID: "abcdef123456", Phrase: "x", Groupe: &Groupe{Nom: "Le groupe", Etat: "travail", Projets: []ProjetGroupe{{Nom: "Mon Projet", Etat: "lie"}}}}
+	if err := ecrireMission(m); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dossierMissions()) })
+	corps := map[string]any{"actif": true, "usage": "tests", "missions": []string{m.ID}, "mot_de_passe": "mdp-test"}
+	for _, x := range []map[string]any{{"usage": " "}, {"projets": []string{"inconnu"}}, {"missions": []string{"absente"}}} {
+		c := map[string]any{"actif": true, "usage": "tests", "mot_de_passe": "mdp-test"}
+		for k, v := range x {
+			c[k] = v
+		}
+		if code, v := b.lier(c); code != 400 {
+			t.Errorf("%v: %d %v", x, code, v)
+		}
+	}
+	if code, v := b.lier(corps); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the mission's server offered to its project", b.offert)
+	if code, v := b.appel("/api/serveurs/"+b.id, map[string]any{"roles": []string{"prod"}}); code != 400 || v["erreur_key"] != errTravailProd.Error() {
+		t.Errorf("production given to a work server: %d %v", code, v)
+	}
+	delete(corps, "mot_de_passe")
+	corps["usage"] = "tests, sans carte graphique"
+	if code, v := b.lier(corps); code != 200 { // its use alone: no password
+		t.Errorf("use changed: %d %v", code, v)
+	}
+	_ = modifierServeurs(func(l []ServeurInventaire) ([]ServeurInventaire, error) {
+		i := slices.IndexFunc(l, func(x ServeurInventaire) bool { return x.ID == b.id })
+		l[i].Travail, l[i].Roles = nil, []string{"prod"}
+		return l, nil
+	})
+	corps["mot_de_passe"] = "mdp-test"
+	if code, v := b.lier(corps); code != 400 || v["erreur_key"] != errTravailProd.Error() {
+		t.Errorf("a production server made a work server: %d %v", code, v)
+	}
+}
+
+// TestServeurTravailConteneur: on a real sshd (as TestConnexionSSHConteneur): the output comes as the command writes it, what
+// root wrote does not stop the next copy, and a command abandoned here is really stopped there.
+func TestServeurTravailConteneur(t *testing.T) {
+	cible := os.Getenv("ATHANOR_SSH_TEST")
+	if cible == "" {
+		t.Skip("ATHANOR_SSH_TEST missing")
+	}
+	b := nouveauBancTravail(t, cible)
+	if code, v := b.lier(map[string]any{"actif": true, "usage": "tests", "projets": []string{"Mon Projet"}, "mot_de_passe": "mdp-test"}); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the server offered", b.offert)
+	b.attendre("the server looked at", func() bool { return b.s.etatTravailDe(b.id).Coeurs > 0 })
+	if e := b.s.etatTravailDe(b.id); !e.Sudo || !strings.Contains(e.Systeme, "Debian") || e.Memoire == 0 || e.Disque == 0 {
+		t.Errorf("looked at: %+v", e)
+	}
+	debut := time.Now()
+	if code, out := b.lancer(`cat a.txt; pwd; sudo sh -c 'mkdir -p racine && echo x > racine/f && chown root a.txt && rm -f /tmp/fin-travail'`); code != 0 || !strings.Contains(out, "un\n/home/athanor/athanor/mon-projet") {
+		t.Fatalf("first command: %d %s", code, out)
+	}
+	t.Logf("first command, everything sent: %s", time.Since(debut))
+	b.ecrire("a.txt", "deux\n")
+	debut = time.Now()
+	if code, out := b.lancer(`cat a.txt; ls`); code != 0 || !strings.Contains(out, "deux\n") || strings.Contains(out, "racine") {
+		t.Fatalf("after root wrote there: %d %s", code, out)
+	}
+	t.Logf("second command: %s", time.Since(debut))
+	fini := make(chan int)
+	go func() {
+		code, _ := b.lancer(`trap 'echo oui > /tmp/fin-travail; exit' TERM; echo parti; sleep 300 & wait`)
+		fini <- code
+	}()
+	var f string
+	b.attendre("its output while it runs", func() bool {
+		l, _ := filepath.Glob(filepath.Join(b.pr.Atelier(), dossierDistant, "*.log"))
+		for _, f = range l {
+			x, _ := os.ReadFile(f)
+			return strings.Contains(string(x), "parti")
+		}
+		return false
+	})
+	b.s.arreterTravaux(func(*travailDistant) bool { return true })
+	if code := <-fini; code != codeIndisponible {
+		t.Errorf("stopped: %d", code)
+	}
+	if code, out := b.lancer(`cat /tmp/fin-travail; pgrep -fc '^sleep 300'; ls ~/athanor/.run`); !strings.Contains(out, "oui\n0\n") {
+		t.Errorf("still running there: %d %s", code, out)
+	}
+}
+
+func TestCheckDistant(t *testing.T) {
+	for c, oui := range map[string]bool{
+		"athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1": true,
+		"timeout 3000 athanor remote --alone 'bash .athanor/check.sh' > f 2>&1":   true,
+		"athanor.exe remote -- bash .athanor/check.sh":                            true,
+		"athanor remote 'true'; bash .athanor/check.sh > f":                       false,
+		"bash .athanor/check.sh > f 2>&1":                                         false,
+	} {
+		if reCheckDistant.MatchString(c) != oui {
+			t.Error(c)
+		}
+	}
+	for c, oui := range map[string]bool{"athanor remote 'npm test'": true, "timeout -k 5 900 athanor remote 'npm test' > f 2>&1": true, "npm test && athanor remote 'npm test'": false, "npm test": false} {
+		if reDistant.MatchString(c) != oui {
+			t.Error(c)
+		}
+	}
+	m := reSortieCheck.FindStringSubmatch("athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1")
+	if m == nil || m[1] != ".athanor/.verif/full.log" {
+		t.Errorf("its output file: %q", m)
+	}
+}

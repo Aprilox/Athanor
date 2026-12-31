@@ -344,7 +344,7 @@ func copierProjet(r *os.Root, autre Projet, vite bool) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
-	err = extraireDans(r, neuf, flux)
+	err = extraireDans(r, neuf, flux, nil)
 	_, _ = io.Copy(io.Discard, flux)
 	if e := c.Wait(); err == nil && e != nil {
 		err = errors.New(cmpOr(derniereLigneTexte(erreurs.String()), e.Error()))
@@ -364,8 +364,9 @@ func copierProjet(r *os.Root, autre Projet, vite bool) error {
 	return r.WriteFile(base+".commit", []byte(tete), 0o644)
 }
 
-// extraireDans: the folders and regular files of an archive under dossier (its links are left out).
-func extraireDans(r *os.Root, dossier string, flux io.Reader) error {
+// extraireDans: the folders and regular files of an archive under dossier (its links are left out), only those voulu
+// accepts when given.
+func extraireDans(r *os.Root, dossier string, flux io.Reader, voulu func(nom string) bool) error {
 	if err := r.MkdirAll(dossier, 0o755); err != nil {
 		return err
 	}
@@ -379,7 +380,7 @@ func extraireDans(r *os.Root, dossier string, flux io.Reader) error {
 			return err
 		}
 		nom := path.Clean("/" + e.Name)[1:]
-		if nom == "" {
+		if nom == "" || voulu != nil && !voulu(nom) {
 			continue
 		}
 		nom = dossier + "/" + nom

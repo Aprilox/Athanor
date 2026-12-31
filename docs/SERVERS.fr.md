@@ -24,6 +24,23 @@
 - **Déploiements.** Le premier déploiement d'un projet est une tâche Serveurs qu'Athanor lance de lui-même (ou *Préparer maintenant*, dans l'onglet *Déploiement*) : l'agent lit le projet et votre plan, et choisit la méthode — un site statique servi par Caddy, Docker Compose, ou k3s seulement si vous le demandez ; quand votre plan nomme un autre serveur web (nginx, Apache…), l'agent le configure pour servir le site et Athanor ne fait que basculer ses versions — et le moteur d'Athanor lui-même l'exécute, puis la reprend sans agent au moment que le projet a choisi (après chaque jalon ou à la livraison), ou quand le pilote le demande. Chaque version va dans son propre dossier sur le serveur et le site bascule dessus d'un coup ; une vérification externe suit, et *Revenir à la version d'avant* remet la précédente en quelques secondes. *Durcir ce serveur* (proposé sur un serveur où Athanor se connecte avec une clé, pas un mot de passe) applique un plan fixe à un serveur neuf (utilisateur sudo, clés seules, pare-feu, mises à jour de sécurité, Caddy). Toutes les 15 minutes, les sites déployés sont vérifiés depuis ce PC ; un échec fait sonner la cloche avec *Réessayer*, *Revenir à la version d'avant* et *Je prends la main*. Les méthodes, ce qui est écrit sur un serveur et ce qui n'atteint jamais l'IA : [docs/DEPLOY.md](DEPLOY.fr.md).
 - **Clé de déploiement.** Pour un projet lié à GitHub, *Créer la clé de déploiement* (dans l'onglet *Déploiement*) fabrique une clé gardée dans le coffre et l'ajoute en lecture seule au dépôt, pour que les serveurs y prennent le code ; délier ou supprimer le projet la retire de GitHub et du coffre.
 
+### Un serveur de travail
+
+Un serveur peut faire le gros travail de vos projets : leurs tests, leurs conteneurs Docker, leurs compilations. La mémoire et le processeur de votre PC restent libres. C'est fait pour une machine qui ne sert qu'à ça : une machine virtuelle Debian ou Ubuntu que vous pourrez supprimer après est parfaite (8 cœurs, 16 Go de mémoire et 100 Go de disque sont confortables).
+
+1. **Ajoutez-le** dans *Serveurs* comme un autre. Seul SSH est nécessaire. Sur le même réseau : son adresse locale et le port 22. De l'extérieur : l'adresse publique et le port que votre box ou routeur envoie vers son port 22 (2222 par exemple).
+2. **Donnez-le** à une mission (*Missions*, la page de la mission, *Serveurs de travail › Lier un serveur*), à un projet (*Gérer › Serveurs de travail*), ou à plusieurs depuis la fiche du serveur (*En faire un serveur de travail*). Le mot de passe d'Athanor est demandé : Claude y a carte blanche.
+3. **Dites à quoi il sert**, avec vos mots : « tous les tests Docker ; pas de carte graphique, rien de graphique ici ; ne touche jamais à /srv ». Claude les suit à la lettre.
+
+- **Ce qui y va.** Claude y lance ses commandes avec `athanor remote '…'` : Athanor copie le projet tel qu'il est (seulement ce qui a changé depuis la dernière fois), lance la commande, montre sa sortie au fur et à mesure et rend son code de sortie. Ce qui demande Windows, un écran, une carte graphique ou un programme de votre PC reste sur votre PC.
+- **Toutes les permissions.** Claude y installe, modifie, redémarre et supprime sans demander, sauf ce que vos mots interdisent. Ce sont des consignes, pas un verrou : n'y laissez rien de précieux. Un serveur qui porte un déploiement, ou la production, ne peut pas être un serveur de travail, et inversement.
+- **sudo sans mot de passe** permet à Claude d'installer lui-même Docker et le reste. Si le serveur en demande un, sa fiche montre la ligne à y taper une fois.
+- **Éteint, injoignable, disque plein, coupé au milieu d'un test :** le travail continue sur votre PC, le test interrompu y est relancé, et le serveur s'affiche *Indisponible* avec la raison. Claude y retourne dès qu'il répond.
+- **Vous le voyez travailler.** La fiche du serveur et la page de la mission montrent les commandes en cours avec leur sortie, en direct, et les vingt dernières. *Suivi* montre celles du projet. *Connecter* y ouvre un terminal, et la copie du projet est dans `~/athanor/`.
+- **Plusieurs projets le partagent.** Un seul contrôle complet à la fois, dans l'ordre des demandes ; les autres commandes passent à côté, quatre au plus. Donnez plusieurs serveurs à un projet : il prend le premier libre.
+- **Les ports.** Les tests tournent sur le serveur lui-même et n'ont besoin d'aucun port ouvert. Si l'un d'eux en a vraiment besoin, Claude vous le demande dans *Pour vous* : quel port, et pourquoi.
+- **Ce qui n'y va jamais :** la clé du serveur (Athanor la garde), le `.env` et les secrets du projet, son historique git, les fichiers que git ignore.
+
 ---
 
 ## Déploiement et approbations
