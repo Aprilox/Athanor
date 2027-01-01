@@ -264,7 +264,7 @@ func pointDeDepart(projet, etat string, lentes []commandeLente, cadence cadenceC
 	}
 	b.WriteString(cadence.consigne()) // a long full check: asked in this cycle or not
 	if nom := serveurLibre(etat); nom != "" {
-		fmt.Fprintf(&b, "- **Compute server:** %s answers. Every check, test and build of this cycle runs there, not on this computer: wherever these instructions or the project's notes say `bash .athanor/check.sh …`, launch `athanor remote 'bash .athanor/check.sh …'` (\"Compute server\" in your instructions says what stays here). A note that says `athanor remote` does not exist or does not work is out of date: try it again.\n", nom)
+		fmt.Fprintf(&b, "- **Compute server:** %s answers. Every check, test and build of this cycle runs there, not on this computer: wherever these instructions or the project's notes say `bash .athanor/check.sh …`, launch `athanor remote 'bash .athanor/check.sh …'` (\"Compute server\" in your instructions says what stays here). A note that says `athanor remote` does not exist or does not work is out of date: try it again. Containers this project left running on this computer are stopped, those only.\n", nom)
 	}
 	var total time.Duration
 	for _, l := range lentes {

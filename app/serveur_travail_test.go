@@ -452,7 +452,7 @@ func TestGardeServeurCalcul(t *testing.T) {
 			t.Errorf("refused=%v: %s", !refuse, c)
 		}
 	}
-	if s := pointDeDepart(p, etat, nil, cadenceCheck{}); !strings.Contains(s, "**Compute server:** vm answers") {
+	if s := pointDeDepart(p, etat, nil, cadenceCheck{}); !strings.Contains(s, "**Compute server:** vm answers") || !strings.Contains(consigneTravail(etat), "**This computer is given back.**") {
 		t.Errorf("where things stand: %s", s)
 	}
 	repli := filepath.Join(etat, filepath.FromSlash(fichierRepli))
