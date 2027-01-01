@@ -29,7 +29,7 @@
 A server can do the heavy work of your projects: their tests, their Docker containers, their builds. The memory and the processor of your computer stay free. It is made for a machine that does only that: a Debian or Ubuntu virtual machine that you can delete afterwards is perfect (8 cores, 16 GB of memory and 100 GB of disk are comfortable).
 
 1. **Add it** in *Servers* like any other. Only SSH is needed. On the same network: its local address and port 22. From outside: the public address and the port your router sends to its port 22 (2222 for example).
-2. **Give it** to a mission (*Missions*, the mission's page, *Compute servers › Link a server*), to one project (*Manage › Compute servers*), or to several from the server's own sheet (*Make it a compute server*). Athanor's password is asked: Claude has a free hand there.
+2. **Give it** to a mission (*Missions*, the mission's page, *Compute servers › Link a server*), to one project (*Manage › Compute servers*), or to several from the server's own sheet (*Make it a compute server*): ticking a mission there ticks its projects, those added later included, and you untick the ones that stay on your computer. Athanor's password is asked: Claude has a free hand there.
 3. **Say what it is for**, in your own words: "every Docker test; it has no graphics card, nothing graphical here; never touch /srv". Claude follows them to the letter.
 
 - **What goes there.** Claude runs its commands there with `athanor remote '…'`: Athanor copies the project as it is (only what changed since the last time), runs the command, shows its output as it comes and gives its exit code back. What needs Windows, a screen, a graphics card or a program of your computer stays on your computer.

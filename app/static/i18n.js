@@ -62,6 +62,8 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Cocher une mission coche ses projets, et ceux qu'on lui ajoutera sont compris. Décochez ceux qui restent sur ce PC.",
+  "except {0}": "sauf {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude y lance les tests, Docker et les compilations à la place de ce PC.",
   "in the mission {0}": "dans la mission {0}",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.": "**Quelle machine** : un Debian ou Ubuntu fait pour ça, une machine virtuelle est parfaite. Son utilisateur est root, ou a sudo sans mot de passe : Claude installe alors Docker et le reste lui-même.",
@@ -2204,6 +2206,8 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Marcar una misión marca sus proyectos, e incluye los que se le añadan después. Desmarque los que se quedan en este ordenador.",
+  "except {0}": "excepto {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude ejecuta allí las pruebas, Docker y las compilaciones en lugar de este ordenador.",
   "in the mission {0}": "en la misión {0}",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.": "**Qué máquina**: un Debian o Ubuntu hecho para esto, una máquina virtual es perfecta. Su usuario es root, o tiene sudo sin contraseña: Claude instala entonces Docker y lo demás por sí mismo.",
@@ -4312,6 +4316,8 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Eine angekreuzte Mission kreuzt ihre Projekte an, auch später hinzugefügte gehören dazu. Entfernen Sie das Häkchen bei denen, die auf diesem Computer bleiben.",
+  "except {0}": "außer {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude führt dort die Tests, Docker und die Builds statt auf diesem Computer aus.",
   "in the mission {0}": "in der Mission {0}",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.": "**Welche Maschine**: ein eigens dafür gemachtes Debian oder Ubuntu, eine virtuelle Maschine ist ideal. Ihr Benutzer ist root oder hat sudo ohne Passwort: Claude installiert dann Docker und den Rest selbst.",
@@ -6413,6 +6419,8 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Spuntare una missione spunta i suoi progetti, compresi quelli aggiunti in seguito. Togli la spunta a quelli che restano su questo computer.",
+  "except {0}": "tranne {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude vi esegue i test, Docker e le compilazioni al posto di questo computer.",
   "in the mission {0}": "nella missione {0}",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.": "**Quale macchina**: un Debian o Ubuntu fatto apposta, una macchina virtuale è perfetta. Il suo utente è root, o ha sudo senza password: Claude installa allora Docker e il resto da solo.",
@@ -8514,6 +8522,8 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Marcar uma missão marca os seus projetos, incluindo os que lhe forem adicionados depois. Desmarque os que ficam neste computador.",
+  "except {0}": "exceto {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "O Claude corre lá os testes, o Docker e as compilações em vez deste computador.",
   "in the mission {0}": "na missão {0}",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.": "**Que máquina**: um Debian ou Ubuntu feito para isto, uma máquina virtual é perfeita. O seu utilizador é root, ou tem sudo sem palavra-passe: o Claude instala então o Docker e o resto sozinho.",

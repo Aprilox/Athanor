@@ -392,6 +392,25 @@ func TestServeurTravailRegles(t *testing.T) {
 	if code, v := b.appel("/api/serveurs/"+b.id, map[string]any{"roles": []string{"prod"}}); code != 400 || v["erreur_key"] != errTravailProd.Error() {
 		t.Errorf("production given to a compute server: %d %v", code, v)
 	}
+	// one project of the mission left out: it goes on on this computer, and giving it back needs the password again
+	corps["exclus"] = []string{"Mon Projet", "parti"}
+	if code, v := b.lier(corps); code != 200 {
+		t.Fatalf("a project left out: %d %v", code, v)
+	}
+	b.attendre("the server taken back from it", func() bool { return !b.offert() })
+	if x := b.srv().Travail; !slices.Equal(x.Exclus, []string{"Mon Projet"}) || !x.pour("Un autre", m.ID) || x.pour("mon projet", m.ID) {
+		t.Errorf("left out: %+v", x)
+	}
+	delete(corps, "exclus")
+	delete(corps, "mot_de_passe")
+	if code, _ := b.lier(corps); code == 200 {
+		t.Error("given back without the password")
+	}
+	corps["mot_de_passe"] = "mdp-test"
+	if code, v := b.lier(corps); code != 200 {
+		t.Fatalf("given back: %d %v", code, v)
+	}
+	b.attendre("offered again", b.offert)
 	delete(corps, "mot_de_passe")
 	corps["usage"] = "tests, sans carte graphique"
 	if code, v := b.lier(corps); code != 200 { // its use alone: no password

@@ -9678,18 +9678,21 @@ const zoneTravail = (x, v, projets) => `<div class="srv-travail-vif" data-travai
 const usageTravail = (x) => `<blockquote class="srv-usage"><span class="muet petit">${t("What this server is for")}</span><p class="m0 pre">${h(x.travail.usage)}</p></blockquote>`;
 const champUsageTravail = (id, usage) => `<label class="champ" for="${id}"><span>${t("What this server is for")}</span><textarea id="${id}" rows="3" maxlength="4000" placeholder="${h(t("For example: every test and build that can run with Docker. It has no graphics card: nothing graphical here. Never touch the /srv folder."))}">${h(usage || "")}</textarea></label>`;
 // the multi-project missions known from their projects: [id, name]
+// sertTravail: the compute server tr serves p, a project of the page's state ({nom, groupe})
+const sertTravail = (tr, p) => !!tr && (tr.projets.includes(p.nom) || !!p.groupe && tr.missions.includes(p.groupe.mission) && !(tr.exclus || []).includes(p.nom));
+const exclusTravail = (tr, mission) => projetsVisibles(etat.vue || {}).filter((p) => p.groupe && (mission ? p.groupe.mission === mission : tr.missions.includes(p.groupe.mission)) && !sertTravail(tr, p)).map((p) => p.nom);
 const missionsLiees = () => [...new Map(projetsVisibles(etat.vue || {}).filter((p) => p.groupe).map((p) => [p.groupe.mission, p.groupe.nom]))];
 function blocTravail(x, v, distant) {
   const tr = x.travail, edite = !distant && srvTravail.edite === x.id;
   if (!tr && (distant || x.etat === "inconnu" || (x.roles || []).includes("prod"))) return "";
   const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Compute server")} ${iTravail()}</h3>`;
   if (edite) {
-    const f = (srvTravail.saisie || {}).id === x.id ? srvTravail.saisie : tr || {};
-    const cases = (nom, l, pris) => l.map(([id, lib, plus]) => `<label class="radio"><input type="checkbox" name="${nom}" value="${h(id)}"${(pris || []).includes(id) ? " checked" : ""}> ${h(lib)}${plus ? ` <span class="muet petit">${h(plus)}</span>` : ""}</label>`).join("");
-    const missions = missionsLiees(), projets = projetsVisibles(etat.vue || {}).map((p) => [p.nom, p.nom, p.groupe ? t("in the mission {0}", [p.groupe.nom]) : ""]);
+    const f = (srvTravail.saisie || {}).id === x.id ? srvTravail.saisie : tr ? { ...tr, projets: projetsVisibles(etat.vue || {}).filter((p) => sertTravail(tr, p)).map((p) => p.nom) } : {};
+    const cases = (nom, l, pris) => l.map(([id, lib, plus, mission]) => `<label class="radio"><input type="checkbox" name="${nom}" value="${h(id)}"${mission ? ` data-mission="${h(mission)}"` : ""}${(pris || []).includes(id) ? " checked" : ""}> ${h(lib)}${plus ? ` <span class="muet petit">${h(plus)}</span>` : ""}</label>`).join("");
+    const missions = missionsLiees(), projets = projetsVisibles(etat.vue || {}).map((p) => [p.nom, p.nom, p.groupe ? t("in the mission {0}", [p.groupe.nom]) : "", p.groupe ? p.groupe.mission : ""]);
     return `<form class="bloc srv-travail" id="srv-travail-form">${tete}</div>${champUsageTravail("srv-usage", f.usage)}
       ${missions.length ? `<fieldset class="srv-facons"><legend>${t("Missions")}</legend>${cases("missions", missions, f.missions)}</fieldset>` : ""}
-      ${projets.length ? `<fieldset class="srv-facons"><legend>${t("Projects")}</legend>${cases("projets", projets, f.projets)}</fieldset>` : ""}
+      ${projets.length ? `<fieldset class="srv-facons"><legend>${t("Projects")}</legend>${missions.length ? `<p class="muet petit m0">${t("Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.")}</p>` : ""}${cases("projets", projets, f.projets)}</fieldset>` : ""}
       <p class="muet petit m0">${t("On this server Claude installs, changes and deletes without asking, except what your words forbid.")}</p>
       <div class="ligne m0"><button type="submit" class="btn btn-primaire">${t("Save")}</button><button type="button" class="btn" data-travail-faire="annuler">${t("Cancel")}</button></div></form>`;
   }
@@ -9697,7 +9700,7 @@ function blocTravail(x, v, distant) {
     <p class="muet petit m0">${t("Claude runs its tests, its Docker containers and its builds there: the memory of this computer stays free.")}</p></div>`;
   const noms = Object.fromEntries(missionsLiees()), liens = [...tr.missions.map((m) => `<a class="badge" href="#missions/${encodeURIComponent(m)}">${t("Mission")} · ${h(noms[m] || m)}</a>`), ...tr.projets.map((p) => `<a class="badge" href="#projet@gerer-serveurs" data-projet="${h(p)}" data-cible="projet@gerer-serveurs">${h(p)}</a>`)];
   return `<div class="bloc srv-travail">${tete}${distant ? "" : `<button type="button" class="btn btn-petit" data-travail-faire="editer">${t("Edit")}</button><button type="button" class="btn btn-petit" data-travail-faire="arreter">${t("Stop using it")}</button>`}</div>
-    ${usageTravail(x)}<div class="ligne m0 srv-utilise"><span class="muet petit">${t("Used by")}</span>${liens.join("") || `<span class="muet petit">${t("No project yet: link one with Edit, or from a mission's page.")}</span>`}</div>
+    ${usageTravail(x)}<div class="ligne m0 srv-utilise"><span class="muet petit">${t("Used by")}</span>${liens.join("") + exclusTravail(tr).map((n) => ` <span class="muet petit">${h(t("except {0}", [n]))}</span>`).join("") || `<span class="muet petit">${t("No project yet: link one with Edit, or from a mission's page.")}</span>`}</div>
     ${zoneTravail(x, v)}</div>`;
 }
 // the servers of a mission ({mission, projets}) or of a project ({projet, mission}), filled once the page is there
@@ -9706,13 +9709,13 @@ async function remplirServeursLies() {
   const z = $("[data-serveurs-lies]"); if (!z) return;
   const c = JSON.parse(z.dataset.serveursLies), d = await api("serveurs").catch(() => null), distant = !!(etat.vue || {}).distant, corps = z.querySelector("[data-serveurs-corps]");
   if (!d) { corps.innerHTML = `<p class="muet petit m0">${t("The servers cannot be read right now.")}</p>`; return; }
-  const direct = (x) => c.projet ? x.travail.projets.includes(c.projet) : x.travail.missions.includes(c.mission);
-  const pris = d.serveurs.filter((x) => x.travail && (direct(x) || c.projet && c.mission && x.travail.missions.includes(c.mission)));
+  const direct = (x) => c.projet ? x.travail.projets.includes(c.projet) : x.travail.missions.includes(c.mission), sert = (x) => c.projet ? sertTravail(x.travail, { nom: c.projet, groupe: c.mission ? { mission: c.mission } : null }) : direct(x);
+  const pris = d.serveurs.filter((x) => x.travail && sert(x));
   const libres = d.serveurs.filter((x) => !pris.includes(x) && x.etat !== "inconnu" && !(x.roles || []).includes("prod") && !(d.environnements[x.id] || []).length);
   srvTravail.liste = d.serveurs;
   const lier = (srvTravail.saisie || {}).id === "lier" && libres.some((x) => x.id === srvTravail.saisie.serveur) ? srvTravail.saisie : null;
-  const html = `${pris.map((x) => `<div class="srv-lie"><div class="ligne m0"><a class="croit" href="#serveur/${encodeURIComponent(x.id)}"><b>${h(x.nom)}</b></a>${distant || !direct(x) ? (direct(x) ? "" : `<span class="muet petit">${t("given to the whole mission")}</span>`) : `<button type="button" class="btn btn-petit" data-travail-faire="delier" data-travail-id="${h(x.id)}">${t("Unlink")}</button>`}${distant ? "" : `<a class="btn btn-petit" href="#terminal/${encodeURIComponent(x.id)}">${t("Connect")}</a>`}</div>
-      ${usageTravail(x)}${zoneTravail(x, d.travaux[x.id], c.projets || [c.projet])}</div>`).join("")
+  const html = `${pris.map((x) => `<div class="srv-lie"><div class="ligne m0"><a class="croit" href="#serveur/${encodeURIComponent(x.id)}"><b>${h(x.nom)}</b></a>${direct(x) ? "" : `<span class="muet petit">${t("given to the whole mission")}</span>`}${distant ? "" : `<button type="button" class="btn btn-petit" data-travail-faire="delier" data-travail-id="${h(x.id)}">${t("Unlink")}</button>`}${distant ? "" : `<a class="btn btn-petit" href="#terminal/${encodeURIComponent(x.id)}">${t("Connect")}</a>`}</div>
+      ${usageTravail(x)}${c.projet ? "" : exclusTravail(x.travail, c.mission).map((n) => `<p class="muet petit m0">${h(t("except {0}", [n]))}</p>`).join("")}${zoneTravail(x, d.travaux[x.id], c.projets || [c.projet])}</div>`).join("")
     || `<p class="muet petit m0">${t(c.projet ? "This project works on this computer only. Give it a server for its tests and its builds: the memory of this computer stays free." : "These projects work on this computer only. Give them a server for their tests and their builds: the memory of this computer stays free.")}</p>`}
     ${distant ? "" : libres.length ? `<details class="plus-options mt-1"${pris.length && !lier ? "" : " open"}><summary>${t("Link a server")}</summary><form data-travail-lier><select id="srv-lier" aria-label="${h(t("Link a server"))}">${libres.map((x) => `<option value="${h(x.id)}"${lier && lier.serveur === x.id ? " selected" : ""}>${h(x.nom)}</option>`).join("")}</select>
       ${champUsageTravail("srv-lier-usage", lier ? lier.usage : (libres[0].travail || {}).usage)}<p class="muet petit m0">${t("On this server Claude installs, changes and deletes without asking, except what your words forbid.")}</p>
@@ -9741,7 +9744,7 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   const c = JSON.parse(b.closest("[data-serveurs-lies]").dataset.serveursLies), x = srvTravail.liste.find((y) => y.id === b.dataset.travailId), tr = x.travail;
-  if (await enregistrerTravail(x, { actif: true, usage: tr.usage, projets: c.projet ? tr.projets.filter((p) => p !== c.projet) : tr.projets, missions: c.projet ? tr.missions : tr.missions.filter((m) => m !== c.mission) }, false)) remplirServeursLies();
+  if (await enregistrerTravail(x, { ...tr, actif: true, ...(c.projet ? { projets: tr.projets.filter((p) => p !== c.projet), exclus: [...(tr.exclus || []), c.projet] } : { missions: tr.missions.filter((m) => m !== c.mission) }) }, false)) remplirServeursLies();
 });
 document.addEventListener("submit", async (ev) => {
   const f = ev.target, fiche = f.id === "srv-travail-form"; if (!fiche && !f.matches("[data-travail-lier]")) return;
@@ -9749,16 +9752,19 @@ document.addEventListener("submit", async (ev) => {
   const b = f.querySelector("[type=submit]"); b.disabled = true;
   try {
     if (fiche) {
-      const tr = srv.fiche.travail || { projets: [], missions: [] }, projets = coches(f, "projets"), missions = coches(f, "missions");
-      if (await enregistrerTravail(srv.fiche, { actif: true, usage: $("#srv-usage").value, projets, missions }, !srv.fiche.travail || projets.some((p) => !tr.projets.includes(p)) || missions.some((m) => !tr.missions.includes(m)))) { srvTravail.edite = ""; rendrePage(); }
+      const tr = srv.fiche.travail || { projets: [], missions: [] }, choisis = coches(f, "projets"), missions = coches(f, "missions");
+      const tous = projetsVisibles(etat.vue || {}), lie = (p) => !!p.groupe && missions.includes(p.groupe.mission), pris = tous.filter((p) => choisis.includes(p.nom));
+      const projets = pris.filter((p) => !lie(p)).map((p) => p.nom), exclus = [...(tr.exclus || []).filter((n) => !tous.some((p) => p.nom === n)), ...tous.filter((p) => lie(p) && !pris.includes(p)).map((p) => p.nom)];
+      if (await enregistrerTravail(srv.fiche, { actif: true, usage: $("#srv-usage").value, projets, missions, exclus }, !srv.fiche.travail || pris.some((p) => !sertTravail(tr, p)) || missions.some((m) => !tr.missions.includes(m)))) { srvTravail.edite = ""; rendrePage(); }
       return;
     }
     const c = JSON.parse(f.closest("[data-serveurs-lies]").dataset.serveursLies), x = srvTravail.liste.find((y) => y.id === $("#srv-lier").value), tr = x.travail || { projets: [], missions: [] };
-    if (await enregistrerTravail(x, { actif: true, usage: $("#srv-lier-usage").value, projets: c.projet ? [...tr.projets, c.projet] : tr.projets, missions: c.projet ? tr.missions : [...tr.missions, c.mission] }, true)) remplirServeursLies();
+    if (await enregistrerTravail(x, { actif: true, usage: $("#srv-lier-usage").value, projets: c.projet ? [...tr.projets, c.projet] : tr.projets, missions: c.projet ? tr.missions : [...tr.missions, c.mission], exclus: tr.exclus }, true)) remplirServeursLies();
   } finally { b.disabled = false; }
 });
 const coches = (f, nom) => [...f.querySelectorAll(`[name=${nom}]:checked`)].map((i) => i.value);
 document.addEventListener("input", (ev) => { const f = ev.target.closest("#srv-travail-form, [data-travail-lier]"); if (!f) return;
+  if (ev.target.name === "missions") for (const i of f.querySelectorAll("[name=projets]")) if (i.dataset.mission === ev.target.value) i.checked = ev.target.checked; // a mission brings its projects
   srvTravail.saisie = f.id ? { id: srv.fiche.id, usage: $("#srv-usage").value, projets: coches(f, "projets"), missions: coches(f, "missions") } : { id: "lier", serveur: $("#srv-lier").value, usage: $("#srv-lier-usage").value }; });
 document.addEventListener("change", (ev) => { if (ev.target.id !== "srv-lier") return; // a server already in use brings its words
   const x = srvTravail.liste.find((y) => y.id === ev.target.value); if (x && x.travail) $("#srv-lier-usage").value = x.travail.usage; });

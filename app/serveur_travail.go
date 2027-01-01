@@ -26,13 +26,15 @@ import (
 type TravailServeur struct {
 	Usage    string   `json:"usage"`
 	Projets  []string `json:"projets"`
-	Missions []string `json:"missions"` // the multi-project missions (their id): every project linked to one
+	Missions []string `json:"missions"`         // the multi-project missions (their id): every project linked to one
+	Exclus   []string `json:"exclus,omitempty"` // the projects of these missions left on this computer
 }
 
 // pour: projet may use the server; mission: the one it is linked to, "" when alone.
 func (t *TravailServeur) pour(projet, mission string) bool {
-	return t != nil && (mission != "" && slices.Contains(t.Missions, mission) ||
-		slices.ContainsFunc(t.Projets, func(x string) bool { return strings.EqualFold(x, projet) }))
+	la := func(x string) bool { return strings.EqualFold(x, projet) }
+	return t != nil && (slices.ContainsFunc(t.Projets, la) ||
+		mission != "" && slices.Contains(t.Missions, mission) && !slices.ContainsFunc(t.Exclus, la))
 }
 
 // etatTravail: what the last look at a compute server learnt.
@@ -77,7 +79,7 @@ func serveursDuProjet(liste []ServeurInventaire, nom string) []ServeurInventaire
 	return slices.DeleteFunc(slices.Clone(liste), func(x ServeurInventaire) bool { return !x.Travail.pour(nom, l.Mission) })
 }
 
-// apiServeurTravail: POST /api/serveurs/{id}/travail {actif, usage, projets, missions, mot_de_passe}: what it is for and who
+// apiServeurTravail: POST /api/serveurs/{id}/travail {actif, usage, projets, missions, exclus, mot_de_passe}: what it is for and who
 // uses it, as a whole. Giving it to one more project or mission needs the owner's proof: Claude has a free hand on it.
 func (s *Serveur) apiServeurTravail(w http.ResponseWriter, r *http.Request) {
 	var c struct {
@@ -110,7 +112,8 @@ func (s *Serveur) apiServeurTravail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		avant := liste[i].Travail
-		donne := avant == nil || slices.ContainsFunc(neuf.Projets, func(x string) bool { return !avant.pour(x, "") }) ||
+		gagne := func(x string) bool { l, _ := groupeDe(x); return neuf.pour(x, l.Mission) && !avant.pour(x, l.Mission) }
+		donne := avant == nil || slices.ContainsFunc(append(slices.Clone(neuf.Projets), avant.Exclus...), gagne) ||
 			slices.ContainsFunc(neuf.Missions, func(x string) bool { return !slices.Contains(avant.Missions, x) })
 		if donne && !s.preuveServeur(w, r, c.MotDePasse, "serveur de calcul refusé", liste[i].Nom) {
 			return
@@ -173,6 +176,11 @@ func (s *Serveur) travailValide(t TravailServeur) (*TravailServeur, error) {
 		}
 		if !slices.Contains(v.Missions, x) {
 			v.Missions = append(v.Missions, x)
+		}
+	}
+	for _, x := range t.Exclus { // kept only where it changes something
+		if l, _ := groupeDe(x); v.pour(x, l.Mission) && !slices.ContainsFunc(v.Projets, func(y string) bool { return strings.EqualFold(x, y) }) {
+			v.Exclus = append(v.Exclus, x)
 		}
 	}
 	return v, nil
