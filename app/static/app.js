@@ -3064,6 +3064,21 @@ async function majMachine() {
   $("#machine-sys").textContent = t("{0} processors", [v.coeurs]);
 }
 setInterval(() => { if (document.visibilityState === "visible" && $("#machine-corps")) majMachine(); }, 2000); // only while the home shows
+// a server's load (machine_serveur.go), as this computer's, every 3 s while its card or its sheet shows; f: its sheet, shown until the first reading
+const machinesServeurs = {};
+const machineServeur = (id, f) => { const r = (f || {}).ressources || {}, kv = (k, v) => `<div class="srv-kv"><span class="muet">${t(k)}</span><span>${h(v)}</span></div>`;
+  return `<div class="srv-machine" data-machine-serveur="${h(id)}" aria-live="off">${machinesServeurs[id] ? corpsMachineServeur(machinesServeurs[id]) : (r.processeurs ? kv("Processors", r.processeurs) : "")
+    + (r.memoire_mo ? kv("Memory", t("{0} free of {1}", [goLisible(r.memoire_libre_mo), goLisible(r.memoire_mo)])) : "") + (r.disque_mo ? kv("Disk (/)", t("{0} free of {1}", [goLisible(r.disque_libre_mo), goLisible(r.disque_mo)])) : "")}</div>`; };
+const corpsMachineServeur = (v) => (v.coeurs ? `<div class="muet petit">${h(t("{0} processors", [v.coeurs]))}</div>` : "") + corpsMachine(v);
+function majMachinesServeurs() {
+  for (const z of document.querySelectorAll("[data-machine-serveur]")) { const id = z.dataset.machineServeur;
+    api(`serveurs/${encodeURIComponent(id)}/machine`).then((r) => {
+      if (r.machine) { machinesServeurs[id] = r.machine; if (z.isConnected) z.innerHTML = corpsMachineServeur(r.machine); } else if (r.raison) delete machinesServeurs[id]; // the next render shows its sheet again
+      const p = z.querySelector(".srv-machine-raison"); if (p) p.remove();
+      if (r.raison && z.isConnected) z.insertAdjacentHTML("beforeend", `<p class="attention petit m0 srv-machine-raison">${h(raisonTravail(r.raison))}</p>`);
+    }).catch(() => {}); }
+}
+setInterval(() => { if (document.visibilityState === "visible" && $("[data-machine-serveur]")) majMachinesServeurs(); }, 3000);
 const badgePermission = (mode) => `<span class="badge mis-perm" title="${h(t("Permissions"))}">${h(titrePermission(mode))}</span>`;
 document.addEventListener("submit", (ev) => { if (ev.target.id === "accueil-form") { ev.preventDefault(); envoyerHubChat(); } });
 
@@ -8665,6 +8680,7 @@ function carteServeur(x, fiche, envs, santeSites, travail) {
     <div class="muet petit"><code>${h(x.utilisateur)}@${h(x.hote)}${x.port === 22 ? "" : ":" + x.port}</code>${f.systeme && f.systeme.nom ? " · " + h(f.systeme.nom) : ""}</div>
     ${(x.roles || []).includes("prod") ? `<div class="ligne m0"><span class="badge badge-infra">${t("Production")}</span></div>` : ""}
     ${x.travail ? `<div class="ligne m0"><span class="badge badge-integre">${t("Compute server")}</span><span class="petit ${travail && travail.raison ? "attention" : "muet"}">${h(travail && travail.raison ? t("Unavailable") + (document.documentElement.lang === "fr" ? " : " : ": ") + raisonTravail(travail.raison) : actifs.length ? [...new Set(actifs.map((y) => y.projet))].join(", ") : t("Nothing runs there at the moment."))}</span></div>` : ""}
+    ${x.etat === "inconnu" ? "" : machineServeur(x.id, fiche)}
     <div class="petit srv-tourne" title="${h(tourne.join(", "))}">${h(resume)}</div>
     ${(envs || []).length ? `<div class="ligne m0 petit srv-sante">${envs.map((pe) => { const st = ((santeSites || {}).envs || {})[pe], [icone, et] = ETATS_SANTE[st] || ["", "Not checked yet"];
       const [p, e] = pe.split("/"), nom = e && e !== "site" ? `${p} (${e})` : p; // the project's one deployment: its internal name "site" is never shown
@@ -9575,7 +9591,7 @@ $("#page").addEventListener("submit", async (ev) => {
 // --- One server (#serveur/<id>): its sheet as read on it, its roles, Refresh, cut password logins, Remove (read only from a paired device)
 const goLisible = (mo) => t("{0} GB", [(mo / 1024).toFixed(mo >= 10240 ? 0 : 1)]);
 function ficheServeur(f) {
-  const s = f.systeme || {}, r = f.ressources || {}, j = Math.floor((s.allume_s || 0) / 86400);
+  const s = f.systeme || {}, j = Math.floor((s.allume_s || 0) / 86400);
   const lignes = (l) => l.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<div class="srv-kv"><span class="muet">${t(k)}</span><span>${v}</span></div>`).join("");
   const bloc = (titre, corps, n) => n === 0 && corps === vide("None seen.") // an empty list folds into one line
     ? `<div class="bloc srv-section srv-section-vide"><h3>${t(titre)} <span class="muet">0</span> <span class="muet petit">· ${t("None seen.")}</span></h3></div>`
@@ -9591,8 +9607,7 @@ function ficheServeur(f) {
   return `<div class="srv-sections">
     ${bloc("System", lignes([["Name", h(s.nom || "?")], ["Host name", s.nom_hote && `<code>${h(s.nom_hote)}</code>`], ["Kernel", s.noyau && h(s.noyau + (s.architecture ? " · " + s.architecture : ""))],
       ["Up for", s.allume_s ? h(j >= 2 ? t("{0} days", [j]) : t("{0} h", [Math.floor(s.allume_s / 3600)])) : ""], ["Sudo without a password", f.sudo ? t("yes") : t("no")], ["Firewall", h(pareFeu)]]))}
-    ${bloc("Resources", lignes([["Processors", r.processeurs || ""], ["Memory", r.memoire_mo ? h(t("{0} free of {1}", [goLisible(r.memoire_libre_mo), goLisible(r.memoire_mo)])) : ""],
-      ["Disk (/)", r.disque_mo ? h(t("{0} free of {1}", [goLisible(r.disque_libre_mo), goLisible(r.disque_mo)])) : ""]]))}
+    ${bloc("Resources", machineServeur(srv.fiche.id, f))}
     ${bloc("Listening ports", ports.length ? plafond("sec:ports", ports.length, 10, table(["Port", "Protocol", "Address", "Program"], ports.map((p) => [`<b>${p.port}</b>`, h(p.proto), `<code>${h(p.adresse)}</code>`, h(p.processus || "—")]), 10)) : vide("None seen."), ports.length)}
     ${bloc("Software", (presents.length ? `<div class="ligne m0">${presents.map((l) => `<span class="badge">${h(l.nom)}${l.version ? ` <span class="muet">${h(l.version)}</span>` : ""}</span>`).join("")}</div>` : vide("None of the usual software."))
       + (absents.length ? `<p class="muet petit">${h(t("Not installed: {0}", [absents.map((l) => l.nom).join(", ")]))}</p>` : ""), presents.length)}

@@ -367,6 +367,7 @@ var autorisesDistance = map[string]bool{"GET /api/hub": true, "GET /api/machine"
 	"POST /api/hub/urgence": true,                                 // the emergency stop, from the phone too
 	"GET /api/hub/chat":     true,                                 // M199: the home conversation, read only (sent, powers, folders, cards: the computer only)
 	"GET /api/serveurs":     true, "GET /api/serveurs/{id}": true, // the inventory and a server's sheet, read only
+	"GET /api/serveurs/{id}/machine":           true,                                                                                                         // its load, live
 	"GET /api/serveurs/{id}/taches":            true,                                                                                                         // a server's tasks, read only (plans are decided by the approval card)
 	"GET /api/serveurs/{id}/travaux/{travail}": true,                                                                                                         // what runs on a compute server, live
 	"GET /api/missions":                        true, "GET /api/missions/{id}": true, "GET /api/missions/{id}/chat": true, "DELETE /api/missions/{id}": true, // the old missions: read, deleted as an approval is decided (an unlocked device)
@@ -385,6 +386,8 @@ func refuseHubDistance(r *http.Request) bool {
 				chemin = "/api/serveurs/{id}"
 			} else if id, ok := strings.CutSuffix(id, "/taches"); ok && id != "" && !strings.Contains(id, "/") {
 				chemin = "/api/serveurs/{id}/taches"
+			} else if id, ok := strings.CutSuffix(id, "/machine"); ok && id != "" && !strings.Contains(id, "/") {
+				chemin = "/api/serveurs/{id}/machine"
 			} else if reTravailDistance.MatchString(chemin) {
 				chemin = "/api/serveurs/{id}/travaux/{travail}"
 			}

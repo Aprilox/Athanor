@@ -424,6 +424,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/serveurs/{id}", s.garde(false, s.apiServeurSupprimer))
 	mux.HandleFunc("POST /api/serveurs/{id}/travail", s.garde(false, s.apiServeurTravail)) // a compute server: what for, for whom
 	mux.HandleFunc("GET /api/serveurs/{id}/travaux/{travail}", s.garde(false, s.apiTravailSortie))
+	mux.HandleFunc("GET /api/serveurs/{id}/machine", s.garde(false, s.apiMachineServeur)) // its load, live (machine_serveur.go)
 	mux.HandleFunc("GET /api/serveurs/{id}/taches", s.garde(false, s.apiTachesServeur))
 	mux.HandleFunc("POST /api/serveurs/{id}/taches", s.garde(false, s.apiLancerTacheServeur))
 	mux.HandleFunc("POST /api/serveurs/{id}/autorisation", s.garde(false, s.apiAutorisationServeur))

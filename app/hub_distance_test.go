@@ -116,6 +116,8 @@ func TestDistanceToutesRoutes(t *testing.T) {
 		{"DELETE", "/api/serveurs/x", true},
 		{"POST", "/api/serveurs/ajouter", true},
 		{"GET", "/api/serveurs/x/y", true},
+		{"GET", "/api/serveurs/x/machine", false}, // its load
+		{"POST", "/api/serveurs/x/machine", true},
 		{"GET", "/api/serveurs/x/taches", false},  // a server's tasks, read from a device (M97)
 		{"GET", "/api/serveurs/local/sftp", true}, // this computer.s files (SFTP page, Local panel): refused unless the remote terminal is allowed
 		{"POST", "/api/serveurs/local/sftp", true},
