@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var reCheminAutrePC = regexp.MustCompile("(?:/mnt/[a-z]/|/home/[^/\\s\"'`]+/|/Users/[^/\\s\"'`]+/|[A-Za-z]:[\\\\/])[^\\s\"'`;|&<>)]*")
+var reCheminAutrePC = regexp.MustCompile("(?:/mnt/[a-z]/|/home/[^/\\s\"'`]+/|/Users/[^/\\s\"'`]+/|\\b[A-Za-z]:[\\\\/])[^\\s\"'`;|&<>)]*")
 
 // cheminIci: an absolute path as this system sees it (C:\x -> /mnt/c/x under WSL).
 func cheminIci(p string) string {

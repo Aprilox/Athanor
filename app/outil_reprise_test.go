@@ -81,3 +81,12 @@ func TestRepriseProjetInterrompu(t *testing.T) {
 		}
 	}
 }
+
+// an address on the web is no path of another PC
+func TestCheminAutrePC(t *testing.T) {
+	for l, veut := range map[string]string{"curl https://raw.githubusercontent.com/x": "", "cd D:/projets/x": "D:/projets/x", `X="C:\a\b"`: `C:\a\b`, "cd /mnt/d/x": "/mnt/d/x"} {
+		if v := reCheminAutrePC.FindString(l); v != veut {
+			t.Errorf("%s: %q", l, v)
+		}
+	}
+}
