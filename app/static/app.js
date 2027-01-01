@@ -11361,20 +11361,22 @@ async function changerAutorisationIA(sel) {
   majAutorisationIA();
 }
 const ETATS_ACTION_IA = () => ({ en_cours: [t("running…"), "pv-claude"], ok: [t("Done"), "pv-ok"], erreur: [t("Failed"), "pv-vous"], refusee: [t("Refused"), "pv-vous"], plan_requis: [t("Needs a plan"), ""] });
+const MODES_IA = [["apart", "Separate connection", "It opens its own SSH session on the server, so it never gets in your way; you follow each command here."],
+  ["direct", "Live in my terminal", "Its commands run in its own connection and are copied onto your terminal's screen as they run; your typing waits meanwhile. Your shell's folder, variables and history stay your own."]];
+// the assistant's "i": where its commands run, then what each permission lets it do
+document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-ia]")) return;
+  fenetreInfo(t("How the assistant works"), [{ titre: t("Where its commands run") }, ...MODES_IA.map(([, titre, phrase]) => `${h(t(titre))}: ${h(t(phrase))}`),
+    { titre: t("Permissions") }, ...AUTORISATIONS_IA().map(([, titre, phrase]) => `${h(titre)}: ${h(phrase)}`)], { large: true }); });
 function panneauIA(distant) {
-  const MODES = [["apart", "Separate connection", "It opens its own SSH session on the server, so it never gets in your way; you follow each command here."],
-    ["direct", "Live in my terminal", "Its commands run in its own connection and are copied onto your terminal's screen as they run; your typing waits meanwhile. Your shell's folder, variables and history stay your own."]];
   // M242c, top to bottom: the compact modes, the thread, the decision card, the status line, the queued line, the input
   return `<aside class="ia" id="ia" aria-label="${h(t("Assistant"))}">
     <fieldset class="ia-modes"><legend class="cache-visuel">${t("How the assistant works")}</legend>
-      ${MODES.map(([v, titre]) => `<label class="ia-mode${ia.mode === v ? " actif" : ""}"><input type="radio" name="ia-mode" value="${v}"${ia.mode === v ? " checked" : ""}><b>${t(titre)}</b></label>`).join("")}</fieldset>
+      ${MODES_IA.map(([v, titre]) => `<label class="ia-mode${ia.mode === v ? " actif" : ""}"><input type="radio" name="ia-mode" value="${v}"${ia.mode === v ? " checked" : ""}><b>${t(titre)}</b></label>`).join("")}</fieldset>
     <div class="ia-autorisation" id="ia-autorisation-zone"><label for="ia-autorisation" class="petit">${t("Permissions")}</label>
       ${selecteurPermissions("ia-autorisation", ia.autorisation, { desactive: distant || !ia.autorisation })}
+      <button type="button" class="chat-info" data-aide-ia title="${h(t("How does it work?"))}" aria-label="${h(t("How the assistant works"))}">i</button>
       <span class="petit" id="ia-autorisation-aide">${aideAutorisationIA()}</span>
       <span class="muet petit">${t("Only for your tasks with this assistant: a project's deployment follows that project's permission (Manage).")}</span></div>
-    <details class="ia-aide"><summary class="petit">${t("How does it work?")}</summary>
-      ${MODES.map(([, titre, phrase]) => `<p class="petit m0"><b>${t(titre)}</b> — ${t(phrase)}</p>`).join("")}
-      ${AUTORISATIONS_IA().map(([, titre, phrase]) => `<p class="petit m0"><b>${h(titre)}</b> — ${h(phrase)}</p>`).join("")}</details>
     <div class="ia-fil-zone"><div class="ia-fil" id="ia-fil" aria-live="polite"></div>
       <button type="button" class="btn btn-petit ia-dernier" id="ia-dernier" data-ia-dernier hidden>${t("Go to the latest message")} ${ic("descendre")}</button></div>
     <div class="ia-decision" id="ia-decision" hidden></div>

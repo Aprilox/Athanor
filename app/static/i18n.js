@@ -62,6 +62,7 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "Where its commands run": "Où tournent ses commandes",
   "Many tasks at once": "Tâches en parallèle",
   "Graphics card (GPU)": "Carte graphique (GPU)",
   "All-round": "Polyvalent",
@@ -2220,6 +2221,7 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "Where its commands run": "Dónde se ejecutan sus órdenes",
   "Many tasks at once": "Tareas en paralelo",
   "Graphics card (GPU)": "Tarjeta gráfica (GPU)",
   "All-round": "Polivalente",
@@ -4344,6 +4346,7 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "Where its commands run": "Wo seine Befehle laufen",
   "Many tasks at once": "Viele Aufgaben zugleich",
   "Graphics card (GPU)": "Grafikkarte (GPU)",
   "All-round": "Allrounder",
@@ -6461,6 +6464,7 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "Where its commands run": "Dove girano i suoi comandi",
   "Many tasks at once": "Attività in parallelo",
   "Graphics card (GPU)": "Scheda grafica (GPU)",
   "All-round": "Tuttofare",
@@ -8578,6 +8582,7 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "Where its commands run": "Onde correm os seus comandos",
   "Many tasks at once": "Tarefas em paralelo",
   "Graphics card (GPU)": "Placa gráfica (GPU)",
   "All-round": "Polivalente",
