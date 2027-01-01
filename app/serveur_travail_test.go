@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -30,6 +31,7 @@ type bancTravail struct {
 	maison  string // its home folder
 	pr      Projet
 	couper  atomic.Bool // the connection drops while the command runs
+	coupure atomic.Bool // once, a second after the command started; the server answers again at once
 	mission string
 	prepare atomic.Pointer[chan struct{}] // the server gets ready until it is closed
 }
@@ -53,6 +55,7 @@ func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
 			b.ssh.couper(true)
 			return "", 0
 		}
+		coupure := strings.Contains(cmd, "ATHANOR_REMOTE=1") && b.coupure.CompareAndSwap(true, false)
 		if p := b.prepare.Load(); p != nil && strings.Contains(cmd, "apt-get install") {
 			<-*p
 		}
@@ -60,6 +63,15 @@ func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
 		c.Env = append(os.Environ(), "HOME="+filepath.ToSlash(b.maison), "CHERE_INVOKING=1", "MSYS2_ARG_CONV_EXCL=*", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 			"GIT_CEILING_DIRECTORIES="+filepath.ToSlash(b.maison))
 		c.Stdin = strings.NewReader(string(entree))
+		if coupure {
+			_ = c.Start()
+			time.Sleep(time.Second)
+			_ = c.Process.Kill()
+			_ = c.Wait()
+			b.ssh.couper(true)
+			b.ssh.couper(false)
+			return "", 0
+		}
 		out, _ := c.CombinedOutput()
 		return string(out), c.ProcessState.ExitCode()
 	})
@@ -295,6 +307,19 @@ func TestServeurTravailPanne(t *testing.T) {
 		t.Errorf("a new machine: %s", out)
 	}
 
+	// the connection cut while it runs: the command goes on there, and its whole output and its code come back
+	avant, pas := delaiReprise, pasReprise
+	t.Cleanup(func() { delaiReprise, pasReprise = avant, pas })
+	delaiReprise, pasReprise = 20*time.Second, 50*time.Millisecond
+	b.coupure.Store(true)
+	if code, out := b.lancer("echo avant; sleep 3; echo apres; exit 5"); code != 5 || !strings.Contains(out, "avant\napres\n") || !strings.Contains(out, "goes on there") {
+		t.Errorf("a short cut: %d %s", code, out)
+	}
+	if e := b.s.etatTravailDe(b.id); e.Raison != "" {
+		t.Errorf("back, and still said unavailable: %s", e.Raison)
+	}
+
+	delaiReprise = 300 * time.Millisecond
 	b.couper.Store(true)
 	code, out := b.lancer("bash .athanor/check.sh")
 	if code != codeIndisponible || !strings.Contains(out, errTravailLiaison.Error()) || !strings.Contains(out, "on this computer") {
@@ -694,6 +719,23 @@ func TestServeurTravailConteneur(t *testing.T) {
 		t.Fatalf("after root wrote there: %d %s", code, out)
 	}
 	t.Logf("second command: %s", time.Since(debut))
+	// the connections of this user cut by the server in the middle: each line comes back once, in order
+	veut := ""
+	for i := range 40 {
+		veut += fmt.Sprintf("ligne %d\n", i+1)
+	}
+	code, out := b.lancer(`(sleep 1.5; sudo pkill -f 'sshd(-session)?: athanor') & for i in $(seq 40); do echo ligne $i; sleep 0.1; done; exit 6`)
+	if code != 6 || !strings.Contains(out, "goes on there") || strings.Join(slices.DeleteFunc(strings.SplitAfter(out, "\n"), func(l string) bool { return !strings.HasPrefix(l, "ligne") }), "") != veut {
+		t.Errorf("cut in the middle: %d %s", code, out)
+	}
+	t.Logf("after the cut: %s", time.Since(debut))
+	// the same, the server restarted meanwhile: its pids mean nothing any more
+	if code, out := b.lancer(`(sleep 1; echo autre > ~/athanor/.run/$(ls ~/athanor/.run | sed -n 's/\.boot$//p' | tail -1).boot; sudo pkill -f 'sshd(-session)?: athanor') & sleep 25`); code != codeIndisponible {
+		t.Errorf("a server restarted: %d %s", code, out)
+	}
+	if code, out := b.lancer(`head -c 60000000 /dev/zero | tr '\0' 'x'; exit 4`); code != 4 || len(out) < journalMaxTravail || len(out) > journalMaxTravail+1000 {
+		t.Errorf("a command that writes too much: %d, %d bytes", code, len(out))
+	}
 	fini := make(chan int)
 	go func() {
 		code, _ := b.lancer(`trap 'echo oui > /tmp/fin-travail; exit' TERM; echo parti; sleep 300 & wait`)

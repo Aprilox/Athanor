@@ -31,10 +31,11 @@ import (
 )
 
 const (
-	codeIndisponible  = 75 // EX_TEMPFAIL: it did not run on the server
-	travauxGardes     = 20 // the last commands shown for each server
-	placesTravail     = 4  // commands at the same time on one server, a full check included
-	journalMaxTravail = 50 << 20
+	codeIndisponible  = 75       // EX_TEMPFAIL: it did not run on the server
+	travauxGardes     = 20       // the last commands shown for each server
+	placesTravail     = 4        // commands at the same time on one server, a full check included
+	journalMaxTravail = 50 << 20 // and max in scriptSuivreTravail
+	reprisesTravail   = 20       // the connections made again for one command
 	rameneMax         = 1 << 30
 	dureeMaxTravail   = 4 * time.Hour
 )
@@ -42,6 +43,8 @@ const (
 var (
 	delaiAbandon      = 45 * time.Second // a request no longer touched: `athanor remote` was stopped
 	delaiFileTravail  = 20 * time.Minute // a command that waited this long for its turn runs on this computer
+	delaiReprise      = 5 * time.Minute  // a connection lost while a command runs there: tried again this long
+	pasReprise        = 10 * time.Second
 	delaiPaquet       = 20 * time.Minute // for `athanor remote` to make what is sent
 	reIDTravail       = regexp.MustCompile(`^[0-9a-f]{12}$`)
 	errTravailLiaison = errors.New("The connection was lost while a command ran")
@@ -408,7 +411,7 @@ func dossierServeur(projet, copie string) string {
 // scriptPlaceTravail: what an earlier Athanor left running is stopped, git is installed when missing, and the project's folder
 // says what it already has. A server that restarted may have given the same pid to something else: left alone. $1: the folder; $2: the commands under way.
 const scriptPlaceTravail = `cd && mkdir -p athanor/.run && cd athanor || exit 1
-for f in .run/*; do [ -f "$f" ] || continue; case " $2 " in *" ${f#.run/} "*) ;; *) p=$(cat "$f"); [ "$(cat "/proc/$p/comm" 2>/dev/null)" = timeout ] && kill -TERM "$p" 2>/dev/null; rm -f "$f" ;; esac; done
+for f in .run/*; do [ -f "$f" ] || continue; i=${f#.run/}; case " $2 " in *" ${i%%.*} "*) ;; *) case $i in *.*) rm -f "$f"; continue ;; esac; p=$(cat "$f"); [ "$(cat "/proc/$p/comm" 2>/dev/null)" = timeout ] && kill -TERM "$p" 2>/dev/null; rm -f "$f" ;; esac; done
 if ! command -v git >/dev/null 2>&1; then
   S=; [ "$(id -u)" = 0 ] || S="sudo -n"
   { $S apt-get update && $S env DEBIAN_FRONTEND=noninteractive apt-get install -y git || $S dnf install -y git || $S apk add git bash; } >/dev/null 2>&1
@@ -431,14 +434,37 @@ git reset -q --hard "$2" 2>/dev/null && git clean -fdq 2>/dev/null || {
   $S chown -R "$(id -u):$(id -g)" . 2>/dev/null; git reset -q --hard "$2" && git clean -fdq; } || exit 1
 mkdir -p .athanor/.verif .athanor/logs; git gc --auto -q 2>/dev/null; exit 0`
 
-// scriptLancerTravail: its pid kept, to stop what a lost connection leaves running; a stop reaches the whole group.
+// scriptLancerTravail: the command runs on its own, its output in a file there: a connection cut does not touch it, and
+// scriptSuivreTravail comes back to it. Its pid is kept, to stop it; a stop reaches the whole group.
 // Replaced commits are not followed: a project that grafted its history itself, before it was sent, would get a loop.
-const scriptLancerTravail = `cd ~/athanor/"$1" || exit 1
+const scriptLancerTravail = `exec 2>/dev/null; cd ~/athanor/"$1" || exit 3
 export PROJECT="$PWD" ATHANOR_REMOTE=1 GIT_NO_REPLACE_OBJECTS=1
-timeout -k 30 "$3" bash -lc 'cd "$PROJECT" && eval "$1"' _ "$4" </dev/null & p=$!
-echo $p > ~/athanor/.run/"$2"; trap 'kill -TERM $p 2>/dev/null' TERM HUP INT
-wait $p; c=$?; while kill -0 $p 2>/dev/null; do wait $p; c=$?; done
-rm -f ~/athanor/.run/"$2"; exit $c`
+r=~/athanor/.run/"$2"; rm -f "$r" "$r".*; : >"$r.log" || exit 3
+( timeout -k 30 "$3" bash -lc 'cd "$PROJECT" && eval "$1"' _ "$4" & p=$!; echo $p >"$r"
+wait $p; echo $? >"$r.tmp"; mv "$r.tmp" "$r.code"; rm -f "$r" ) >>"$r.log" 2>&1 </dev/null &
+echo $! >"$r.pid"; cat /proc/sys/kernel/random/boot_id >"$r.boot"; set -- "$2" 0
+` + scriptSuivreTravail
+
+// scriptSuivreTravail: the output of the command $1 from the byte $2 on, until its end (0) or until nothing is left of it (3: the
+// server restarted). Beyond what is kept here, its file is emptied: a command that never stops writing does not fill the disk.
+const scriptSuivreTravail = `exec 2>/dev/null; r=~/athanor/.run/"$1"; n=$2; max=52428800
+[ -f "$r.code" ] || [ "$(cat "$r.boot")" = "$(cat /proc/sys/kernel/random/boot_id)" ] || exit 3
+while :; do
+  fin=; [ -f "$r.code" ] && fin=1
+  vif=; kill -0 "$(cat "$r.pid")" && vif=1
+  [ -f "$r.log" ] || exit 3
+  s=$(wc -c <"$r.log"); [ "$s" -le $max ] || s=$max
+  if [ "$s" -gt "$n" ]; then tail -c +$((n+1)) "$r.log" | head -c $((s-n)); n=$s; fi
+  [ "$n" -lt $max ] || : >"$r.log"
+  [ -z "$fin" ] || exit 0
+  [ -n "$vif" ] || [ -f "$r.code" ] || exit 3
+  sleep 0.5
+done`
+
+const (
+	scriptCodeTravail    = `cat ~/athanor/.run/"$1".code`
+	scriptArreterTravail = `kill -TERM "$(cat ~/athanor/.run/"$1")"`
+)
 
 const scriptRamenerTravail = `cd ~/athanor/"$1" && shift && for f; do [ -e "$f" ] || { echo "missing: $f" >&2; exit 2; }; done && tar -czf - -- "$@"`
 
@@ -501,7 +527,7 @@ func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *
 		s.noterEtatTravail(srv.ID, etatTravail{}, err)
 		return err
 	}
-	defer c.Close()
+	defer func() { c.Close() }() // the last one
 	perdu := surveillerLiaison(ctx, c)
 	// echec: why a step failed: the server that no longer answers, or the step's own reason
 	echec := func(err, raison error) error {
@@ -575,13 +601,50 @@ func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *
 	if err = etape(reponseTravail{Etat: "en_cours"}); err != nil {
 		return err
 	}
-	code, err := suivreSSH(ctx, c, scriptShell(false, scriptLancerTravail, t.dossier, t.ID, strconv.Itoa(int(dureeMaxTravail/time.Second)), d.Commande),
-		nil, &limiteurFlux{w: journal, reste: journalMaxTravail}, dureeMaxTravail+time.Minute)
-	if err != nil {
+	// reprendre: the connection made again, the command going on there meanwhile; false when the server stays away
+	reprendre := func() bool {
+		s.noterEtatTravail(srv.ID, etatTravail{}, errTravailLiaison)
+		_ = etape(reponseTravail{Etat: "en_cours", Raison: errTravailLiaison.Error()})
+		c.Close()
+		for fin := time.Now().Add(delaiReprise); ctx.Err() == nil && time.Now().Before(fin); {
+			if n, err := s.connecterTravail(ctx, srv); err == nil {
+				c, perdu = n, surveillerLiaison(ctx, n)
+				s.sonderSur(ctx, c, srv)
+				_ = etape(reponseTravail{Etat: "en_cours"})
+				return true
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(pasReprise):
+			}
+		}
+		return false
+	}
+	flux := &limiteurFlux{w: journal, reste: journalMaxTravail}
+	suite, code := scriptShell(false, scriptLancerTravail, t.dossier, t.ID, strconv.Itoa(int(dureeMaxTravail/time.Second)), d.Commande), -1
+	for reprises := 0; code < 0; reprises++ {
+		x, err := suivreSSH(ctx, c, suite, nil, flux, dureeMaxTravail+time.Minute)
+		if err == nil && x == 0 {
+			if p, err = executerSSH(ctx, c, scriptShell(false, scriptCodeTravail, t.ID), nil, 40*time.Second); err == nil {
+				if n, err := strconv.Atoi(strings.TrimSpace(string(p.Sortie))); err == nil {
+					code = n
+					continue
+				}
+			}
+		}
 		if ctx.Err() != nil {
+			arret, fin := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+			_, _ = executerSSH(arret, c, scriptShell(false, scriptArreterTravail, t.ID), nil, 20*time.Second)
+			fin()
 			return errTravailArrete
 		}
-		return echec(err, errTravailLiaison)
+		if err == nil && x == 3 || reprises == reprisesTravail || !reprendre() {
+			if ctx.Err() != nil {
+				return errTravailArrete
+			}
+			return errTravailLiaison
+		}
+		suite = scriptShell(false, scriptSuivreTravail, t.ID, strconv.Itoa(flux.ecrits()))
 	}
 	if len(d.Ramener) > 0 {
 		if o, err := r.OpenFile(f+".back.tgz", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); err == nil {
@@ -600,6 +663,13 @@ type limiteurFlux struct {
 	w      io.Writer
 	reste  int
 	strict bool
+}
+
+// ecrits: what went through, of journalMaxTravail.
+func (l *limiteurFlux) ecrits() int {
+	l.Lock()
+	defer l.Unlock()
+	return journalMaxTravail - l.reste
 }
 
 func (l *limiteurFlux) Write(p []byte) (int, error) {

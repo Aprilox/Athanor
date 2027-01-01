@@ -233,7 +233,11 @@ func executerDistant(projet string, d demandeTravail) (int, error) {
 					return 0, err
 				}
 			case "en_cours":
-				fmt.Fprintf(os.Stderr, "[athanor remote] runs on %s\n", rep.Serveur)
+				if rep.Raison != "" {
+					fmt.Fprintf(os.Stderr, "[athanor remote] the connection to %s is lost; the command goes on there, its output comes back with the connection\n", rep.Serveur)
+				} else {
+					fmt.Fprintf(os.Stderr, "[athanor remote] runs on %s\n", rep.Serveur)
+				}
 			}
 		}
 		lu = afficherJournal(r, f+".log", lu)
