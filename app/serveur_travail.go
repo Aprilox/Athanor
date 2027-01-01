@@ -67,7 +67,7 @@ type serveurOffert struct {
 	Nom   string `json:"nom"`
 	Usage string `json:"usage"`
 	etatTravail
-	Occupe string `json:"occupe,omitempty"` // another project has it to itself (a full check, a measure)
+	Occupe string `json:"occupe,omitempty"` // why a check cannot start there now: "Daemon has it to itself"
 }
 
 var (
@@ -299,14 +299,22 @@ func (s *Serveur) publierTravail(pr Projet, l []ServeurInventaire) {
 	}
 }
 
-// serveurPris: the project, other than nom, whose command keeps the server to itself.
+// serveurPris: why a check of nom would wait there: another project keeps the server to itself, or every place is taken.
 func (s *Serveur) serveurPris(id, nom string) string {
 	s.travaux.Lock()
 	defer s.travaux.Unlock()
+	n := 0
 	for _, t := range s.travaux.liste {
-		if t.Serveur == id && t.Fin.IsZero() && t.seul && t.Projet != nom {
-			return t.Projet
+		if t.Serveur != id || !t.Fin.IsZero() {
+			continue
 		}
+		if t.seul && t.Projet != nom {
+			return t.Projet + " has it to itself"
+		}
+		n++
+	}
+	if n >= placesTravail {
+		return fmt.Sprintf("%d commands already run there", n)
 	}
 	return ""
 }
@@ -321,20 +329,28 @@ func lireOfferts(etat string) []serveurOffert {
 	return l
 }
 
-// serveurLibre: the compute server this project can use now, "" without one. After `athanor remote` could not run
+// optionServeur: what `athanor remote` needs when the project has several servers.
+func optionServeur(etat string) string {
+	if len(lireOfferts(etat)) > 1 {
+		return "--on 'NAME' "
+	}
+	return ""
+}
+
+// serveursLibres: the compute servers this project can use now. After `athanor remote` could not run
 // there, this computer takes over for a while.
-func serveurLibre(etat string) string {
+func serveursLibres(etat string) (l []string) {
 	if st, err := os.Lstat(filepath.Join(etat, filepath.FromSlash(fichierRepli))); err == nil && time.Since(st.ModTime()) < dureeRepli {
 		if o, err := os.Lstat(filepath.Join(etat, filepath.FromSlash(fichierOfferts))); err != nil || !o.ModTime().After(st.ModTime()) {
-			return ""
+			return nil
 		} // its state changed since (the vault unlocked, the server back): no need to wait
 	}
 	for _, x := range lireOfferts(etat) {
 		if x.Raison == "" && x.Systeme != "" && x.Occupe == "" {
-			return x.Nom
+			l = append(l, x.Nom)
 		}
 	}
-	return ""
+	return l
 }
 
 // reCheckIci: a check launched on this computer (never its name searched for, or read).
@@ -350,12 +366,13 @@ func gardeServeurCalcul(commande string) string {
 	if projet == "" || !reCheckIci.MatchString(reVersServeur.ReplaceAllString(commande, "athanor")) || strings.Contains(commande, "ATHANOR_LOCAL=1") {
 		return ""
 	}
-	nom := serveurLibre(filepath.Join(projet, ".athanor"))
-	if nom == "" {
+	etat := filepath.Join(projet, ".athanor")
+	libres := serveursLibres(etat)
+	if len(libres) == 0 {
 		return ""
 	}
-	return "Refused by the pilot: the compute server " + nom + " is free, run this check there and keep this computer free: athanor remote 'bash .athanor/check.sh …' (same pattern, same redirection, outside the quotes). " +
-		"What is missing there (Docker, a language) you install there. Only if the user's words keep this check here, or if it needs this computer (Windows, a screen, a secret): ATHANOR_LOCAL=1 bash .athanor/check.sh …"
+	return "Refused by the pilot: free compute server: " + strings.Join(libres, ", ") + ". Run this check there and keep this computer free: athanor remote " + optionServeur(etat) + "'bash .athanor/check.sh …' (same pattern, same redirection, outside the quotes). " +
+		"What is missing there (Docker, a language) you install there. Only if the user's words keep this check here (or for none of the free servers), or if it needs this computer (Windows, a screen, a secret): ATHANOR_LOCAL=1 bash .athanor/check.sh …"
 }
 
 // decrire: "Debian GNU/Linux 13, 8 cores, 16 GB of memory, 88 GB of disk free, Docker installed".
@@ -389,9 +406,12 @@ func consigneTravail(etat string) string {
 			fmt.Fprintf(&b, " **Unavailable at the last look: %s.** Work on this computer meanwhile; `athanor remote` tries it again.", strings.TrimSuffix(x.Raison, "."))
 		}
 		if x.Occupe != "" {
-			fmt.Fprintf(&b, " **%s has it to itself at the moment:** a check may run on this computer meanwhile.", x.Occupe)
+			fmt.Fprintf(&b, " **When this cycle started, %s:** a check may run on this computer meanwhile.", x.Occupe)
 		}
 		fmt.Fprintf(&b, " What it is for, in the user's own words, which you follow to the letter (what they forbid is never done):\n\n  > %s\n", strings.ReplaceAll(x.Usage, "\n", "\n  > "))
+	}
+	if len(l) > 1 {
+		b.WriteString("\n**This project has several servers: every command names its own**, `athanor remote --on 'NAME' '…'`, the one whose words above fit the task. When that one cannot take it (exit code 75), another one only if its words allow it, otherwise this computer.\n")
 	}
 	b.WriteString(`
 **Run there every test, build and heavy command that can run on Linux without a screen**, Docker first:
@@ -400,14 +420,14 @@ func consigneTravail(etat string) string {
 
 It copies the project there as it is now (committed or not, with the tools of .athanor/), runs the command in that copy, shows its output and ends with its exit code. Always the command in single quotes, always with run_in_background: true when it lasts more than a minute, and a timeout long enough: a full check, a quick one, a build, ` + "`docker …`" + `, anything. It costs no quota and leaves this computer free, so go on with something else meanwhile. A full check there counts as the full check; another project that keeps this computer does not stop it.
 
-- **What stays on this computer:** what needs Windows, a screen, a graphics card, a program installed here or a secret of the project (never copied there), and what the user's words above say. A check with both kinds of steps: let check.sh skip the steps that need this computer when ATHANOR_REMOTE=1, and run those here.
+- **What stays on this computer:** what needs Windows, a screen, a graphics card the server lacks, a program installed here or a secret of the project (never copied there), and what the user's words above say. A check with both kinds of steps: let check.sh skip the steps that need this computer when ATHANOR_REMOTE=1, and run those here.
 - **You have a free hand on it:** install, configure, restart, delete, without asking (Docker, languages, browsers…), except what the user's words forbid. What is missing for a test is installed there, not worked around. Preparing it, repairing it or a long task on it goes to a sub-agent in the background, one for the server, while you go on with the milestone.
 - **This computer is given back.** Once your checks run there, stop on this computer what this project started for its tests and no longer needs here (its containers, a test server or database): look first (` + "`docker ps`" + `, its name, image and mounted folder), and never touch what belongs to another project or to the user, nor a volume that holds data. Done once, in the cycle that moves to the server, then after each check that had to run here.
 - **Exit code 75: it did not run there** (off, unreachable, full, busy, cut in the middle); the reason is written. Run the same command on this computer and go on, without asking the user: Athanor shows them the reason. Use the server again as soon as it answers.
 - **Everything is tested on the server itself** (localhost, containers): from outside only its SSH port may answer. A test that really cannot do without another port open from outside is the user's to allow: ask with ` + "`athanor todo add`" + ` (which port, TCP or UDP, towards which one, what for and how to check it; not a word on SSH, a key or user@address, which Athanor already has: such a request is refused), and go on with the rest.
 - **Files made there stay there**, except those asked for: ` + "`--bring dist --bring coverage/report.html`" + ` before the command brings them back into the project. ` + "`--on NAME`" + ` chooses the server, ` + "`--alone`" + ` keeps the others' checks away (a full check already does). ` + "`athanor remote`" + ` alone says how the servers are.
 - **A long measure never keeps the others out:** ` + "`--alone`" + ` is for what the others would falsify, in parts of 20 minutes at most (one call each), so that their checks go in between.
-- The copy there has the project's commits (` + "`git log`" + `, an earlier version), under the files as they are now: a workaround that brought the history there is removed.
+- The copy there has the project's commits (` + "`git log`" + `, an earlier version), under the files as they are now: a workaround that brought the history there is removed. When only one commit is there (a repository too big, cut, or that once held a secret file), a test that needs the history runs here.
 - The ignored files made there (node_modules, caches) are kept from one run to the next. Other projects may use the same server: names, ports and containers of your own, and never touch the others' folders in ~/athanor. Its address and its key are Athanor's: never ask for them. Nothing is deployed there for the public.
 `)
 	return b.String()

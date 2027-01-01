@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -34,8 +35,15 @@ var reSortieGroupe = regexp.MustCompile(`\.athanor/check\.sh[^\n>]*?[)'"]\s*&?>{
 // reDistant: a command that runs on the project's compute server only (serveur_travail.go).
 var reDistant = regexp.MustCompile(`^\s*(?:timeout\s[^;&|'"]*?)?["']?[^\s"';&|]*\bathanor(?:\.exe)?["']?\s+remote\s`)
 
-// reCheckDistant: the full check sent to a compute server (athanor remote 'bash .athanor/check.sh').
-var reCheckDistant = regexp.MustCompile(`\bathanor(?:\.exe)?["']?\s+remote\s[^;|&]*\.athanor/check\.sh`)
+// checkComplet: the command runs the full check (not check.sh quick).
+func checkComplet(commande string) bool {
+	return slices.ContainsFunc(reCheckComplet.FindAllStringSubmatch(commande, -1), func(m []string) bool { return m[1] == "" })
+}
+
+// checkDistant: the full check is sent to a compute server (athanor remote 'npm ci; bash .athanor/check.sh'), none runs here.
+func checkDistant(commande string) bool {
+	return checkComplet(commande) && !checkComplet(reVersServeur.ReplaceAllString(commande, "athanor"))
+}
 
 // passageCheck: the last full check started on the project, and on which state of it.
 type passageCheck struct {
@@ -118,10 +126,7 @@ func alleAuBout(sortie []byte) bool {
 // gardeCheckComplet: the refusal of a full check that already passed on this exact state of the project; otherwise
 // the run is noted (.athanor/.verif/athanor-full-check.json) and goes through.
 func gardeCheckComplet(commande string, e map[string]any) string {
-	complet := false
-	for _, m := range reCheckComplet.FindAllStringSubmatch(commande, -1) {
-		complet = complet || m[1] == ""
-	}
+	complet := checkComplet(commande)
 	projet := os.Getenv("PROJECT")
 	if projet == "" {
 		projet, _ = e["cwd"].(string)
@@ -143,14 +148,14 @@ func gardeCheckComplet(commande string, e map[string]any) string {
 			cmpOr(avant.Journal, "its output file was used again since"), time.Unix(avant.Debut, 0).Format("15:04"))
 	}
 	// on a compute server, it disturbs nobody here
-	if r := refusOrdinateur(filepath.Join(projet, ".athanor")); r != "" && !reCheckDistant.MatchString(commande) { // groupe_ordinateur.go
+	if r := refusOrdinateur(filepath.Join(projet, ".athanor")); r != "" && !checkDistant(commande) { // groupe_ordinateur.go
 		return r
 	}
 	fond, _ := dict(e["tool_input"])["run_in_background"].(bool)
 	if _, duree := avant.dernierFini(); !fond && e["agent_id"] == nil && fondOuvert() && duree >= int64(longueCommande/time.Second) {
 		lance := "bash .athanor/check.sh"
-		if reCheckDistant.MatchString(commande) {
-			lance = "athanor remote '" + lance + "'"
+		if checkDistant(commande) {
+			lance = "athanor remote " + optionServeur(filepath.Join(projet, ".athanor")) + "'" + lance + "'"
 		}
 		return fmt.Sprintf("Refused by the pilot: the full check takes about %d min, never wait for it. Launch it with "+
 			"run_in_background: true and a limit that lets it end (timeout %d "+lance+" > .athanor/.verif/full.log 2>&1): "+

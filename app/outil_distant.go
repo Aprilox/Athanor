@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,6 +59,14 @@ func lancerDistant(args []string) int {
 			fmt.Printf("%s: %s (%s)\n  what it is for: %s\n", x.Nom, etat, x.decrire(), strings.ReplaceAll(x.Usage, "\n", "\n  "))
 		}
 		return 0
+	}
+	nomme := slices.ContainsFunc(offerts, func(x serveurOffert) bool { return strings.EqualFold(x.Nom, d.Sur) })
+	if !nomme && len(offerts) > 0 && (d.Sur != "" || len(offerts) > 1) {
+		fmt.Fprintln(os.Stderr, "athanor remote: nothing was run. Name the compute server whose words fit this task, --on 'NAME':")
+		for _, x := range offerts {
+			fmt.Fprintf(os.Stderr, "- %s: %s\n", x.Nom, strings.ReplaceAll(x.Usage, "\n", "\n  "))
+		}
+		return 2
 	}
 	if len(offerts) == 0 {
 		err = errors.New("this project has no compute server")
@@ -112,9 +121,7 @@ func lireArgsDistant(args []string) (demandeTravail, error) {
 		}
 		d.Commande = strings.Join(args, " ")
 	}
-	for _, m := range reCheckComplet.FindAllStringSubmatch(d.Commande, -1) {
-		d.Seul = d.Seul || m[1] == ""
-	}
+	d.Seul = d.Seul || checkComplet(d.Commande)
 	return d, nil
 }
 
@@ -325,21 +332,27 @@ func faireEnvoi(r *os.Root, projet, dossier, commit, f string, rep reponseTravai
 }
 
 // historiqueEnvoye: the project's last commit when its history can go to the server; "" when it is cut here (a shallow
-// clone) or what the server lacks of it is too big.
+// clone), what the server lacks of it is too big, or a secret file was removed from it: it is still in the old commits.
 func historiqueEnvoye(dossier, voulu string) string {
 	tete := sortieGit(dossier, "rev-parse", "-q", "--verify", "HEAD^{commit}")
 	if tete == "" || sortieGit(dossier, "rev-parse", "--is-shallow-repository") != "false" {
 		return ""
 	}
-	args := []string{"rev-list", "--objects", "--disk-usage", tete}
-	if voulu != "" {
-		args = append(args, strings.TrimSpace(voulu))
+	plage := strings.Fields(tete + " " + voulu)
+	if n, err := strconv.ParseInt(sortieGit(dossier, append([]string{"rev-list", "--objects", "--disk-usage"}, plage...)...), 10, 64); err != nil || n > maxHistoriqueDistant {
+		return ""
 	}
-	if n, err := strconv.ParseInt(sortieGit(dossier, args...), 10, 64); err != nil || n > maxHistoriqueDistant {
+	retires, err := gitAvance(dossier, nil, append([]string{"-c", "core.quotePath=false", "log", "-m", "--no-renames", "--diff-filter=D", "--name-only", "--format="}, plage...)...)
+	if err != nil || slices.ContainsFunc(strings.Split(retires, "\n"), func(f string) bool {
+		return secretDistant(path.Base(f)) && !reSecretAnodin.MatchString(f)
+	}) {
 		return ""
 	}
 	return tete
 }
+
+// reSecretAnodin: .env.example, or a program about secrets (secrets.go): nothing to hide.
+var reSecretAnodin = regexp.MustCompile(`(?i)(?:example|sample|template|dist|\.(?:go|[cm]?[jt]sx?|py|rs|md|css|html|sh|vue|svelte|java|kt|rb|php))$`)
 
 // secretDistant: a file whose name says it holds a secret never leaves this computer.
 func secretDistant(nom string) bool {

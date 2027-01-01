@@ -44,7 +44,6 @@ var (
 	delaiFileTravail  = 20 * time.Minute // a command that waited this long for its turn runs on this computer
 	delaiPaquet       = 20 * time.Minute // for `athanor remote` to make what is sent
 	reIDTravail       = regexp.MustCompile(`^[0-9a-f]{12}$`)
-	errAutreServeur   = errors.New("another server")
 	errTravailLiaison = errors.New("The connection was lost while a command ran")
 	errTravailRelance = errors.New("Athanor was restarted while the command ran")
 	errTravailOccupe  = errors.New("It stayed busy for 20 minutes")
@@ -323,7 +322,7 @@ func (s *Serveur) arreterTravaux(choisi func(*travailDistant) bool) {
 	}
 }
 
-// placerTravail: the first server that answers and has a place takes the command; otherwise its reply says what it waits
+// placerTravail: the server takes the command when it answers and has a place; otherwise its reply says what it waits
 // for, or why it has to run on this computer.
 func (s *Serveur) placerTravail(a attenteTravail) {
 	r, err := ouvrirAtelier(a.pr)
@@ -376,7 +375,7 @@ func (s *Serveur) placerTravail(a attenteTravail) {
 		t := &travailDistant{ID: a.id, Serveur: srv.ID, Projet: a.pr.Nom, Commande: a.d.Commande, Etat: "pret", Debut: time.Now(), seul: complet, dossier: dossier, pr: a.pr, annuler: annuler}
 		s.travaux.liste = append(s.travaux.liste, t)
 		s.travaux.Unlock()
-		go s.executerTravail(ctx, srv, t, a.d, a.d.Sur == "" && len(a.offerts) > 1)
+		go s.executerTravail(ctx, srv, t, a.d)
 		return
 	}
 	s.travaux.Unlock()
@@ -407,9 +406,9 @@ func dossierServeur(projet, copie string) string {
 }
 
 // scriptPlaceTravail: what an earlier Athanor left running is stopped, git is installed when missing, and the project's folder
-// says what it already has. $1: the folder; $2: the commands under way.
+// says what it already has. A server that restarted may have given the same pid to something else: left alone. $1: the folder; $2: the commands under way.
 const scriptPlaceTravail = `cd && mkdir -p athanor/.run && cd athanor || exit 1
-for f in .run/*; do [ -f "$f" ] || continue; case " $2 " in *" ${f#.run/} "*) ;; *) kill -TERM "$(cat "$f")" 2>/dev/null; rm -f "$f" ;; esac; done
+for f in .run/*; do [ -f "$f" ] || continue; case " $2 " in *" ${f#.run/} "*) ;; *) p=$(cat "$f"); [ "$(cat "/proc/$p/comm" 2>/dev/null)" = timeout ] && kill -TERM "$p" 2>/dev/null; rm -f "$f" ;; esac; done
 if ! command -v git >/dev/null 2>&1; then
   S=; [ "$(id -u)" = 0 ] || S="sudo -n"
   { $S apt-get update && $S env DEBIAN_FRONTEND=noninteractive apt-get install -y git || $S dnf install -y git || $S apk add git bash; } >/dev/null 2>&1
@@ -444,20 +443,10 @@ rm -f ~/athanor/.run/"$2"; exit $c`
 const scriptRamenerTravail = `cd ~/athanor/"$1" && shift && for f; do [ -e "$f" ] || { echo "missing: $f" >&2; exit 2; }; done && tar -czf - -- "$@"`
 
 // executerTravail: the copy, the command, what is brought back; the reply always ends with fini.
-func (s *Serveur) executerTravail(ctx context.Context, srv ServeurInventaire, t *travailDistant, d demandeTravail, autres bool) {
+func (s *Serveur) executerTravail(ctx context.Context, srv ServeurInventaire, t *travailDistant, d demandeTravail) {
 	defer t.annuler()
 	rep := reponseTravail{Etat: "fini", Serveur: srv.Nom, Code: codeIndisponible}
-	err := s.derouleTravail(ctx, srv, t, d, autres, &rep)
-	if errors.Is(err, errAutreServeur) { // back in the queue: the next look takes one that answers
-		if r, e := ouvrirAtelier(t.pr); e == nil {
-			_ = ecrireJSONRacine(r, dossierDistant+"/"+t.ID+".reply", reponseTravail{Etat: "attente", Raison: srv.Nom + " does not answer, another server is tried"})
-			r.Close()
-		}
-		s.travaux.Lock()
-		s.travaux.liste = slices.DeleteFunc(s.travaux.liste, func(x *travailDistant) bool { return x == t })
-		s.travaux.Unlock()
-		return
-	}
+	err := s.derouleTravail(ctx, srv, t, d, &rep)
 	if err != nil {
 		rep.Raison, rep.Code = err.Error(), codeIndisponible
 	}
@@ -489,7 +478,7 @@ func (s *Serveur) executerTravail(ctx context.Context, srv ServeurInventaire, t 
 	s.ecrireAudit(LigneAudit{Type: "evenement", De: t.Projet, Vers: "servers", Projet: t.Projet, Action: "commande sur le serveur de calcul " + srv.Nom, Resultat: s.masquerSecrets(tronquerRunes(d.Commande, 300)) + " → " + res})
 }
 
-func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *travailDistant, d demandeTravail, autres bool, rep *reponseTravail) error {
+func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *travailDistant, d demandeTravail, rep *reponseTravail) error {
 	r, err := ouvrirAtelier(t.pr)
 	if err != nil {
 		return err
@@ -510,9 +499,6 @@ func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *
 	c, err := s.connecterTravail(ctx, srv)
 	if err != nil {
 		s.noterEtatTravail(srv.ID, etatTravail{}, err)
-		if autres && ctx.Err() == nil {
-			return errAutreServeur
-		}
 		return err
 	}
 	defer c.Close()

@@ -286,11 +286,12 @@ func TestServeurTravailPanne(t *testing.T) {
 	go func() { _, out := b.lancer("echo installe"); fini <- out }()
 	b.attendre("the command taken while the server gets ready", func() bool {
 		l, _ := filepath.Glob(filepath.Join(b.pr.Atelier(), dossierDistant, "*.reply"))
-		return len(l) == 1
+		x, _ := os.ReadFile(append(l, "")[0])
+		return strings.Contains(string(x), "vm gets ready")
 	})
 	b.prepare.Store(nil)
 	close(pret)
-	if out := <-fini; !strings.Contains(out, "gets ready") || !strings.Contains(out, "installe") {
+	if out := <-fini; !strings.Contains(out, "installe") {
 		t.Errorf("a new machine: %s", out)
 	}
 
@@ -480,9 +481,9 @@ func TestGardeServeurCalcul(t *testing.T) {
 	if gardeServeurCalcul(quick) != "" {
 		t.Error("refused while the server is off")
 	}
-	b, _ := json.Marshal([]serveurOffert{{ID: "a", Nom: "vm", etatTravail: etatTravail{Systeme: "Debian"}, Occupe: "Autre"}})
+	b, _ := json.Marshal([]serveurOffert{{ID: "a", Nom: "vm", etatTravail: etatTravail{Systeme: "Debian"}, Occupe: "Autre has it to itself"}})
 	ecrireEssai(t, filepath.Join(etat, filepath.FromSlash(fichierOfferts)), string(b))
-	if gardeServeurCalcul(quick) != "" || !strings.Contains(consigneTravail(etat), "**Autre has it to itself at the moment:**") {
+	if gardeServeurCalcul(quick) != "" || !strings.Contains(consigneTravail(etat), "**When this cycle started, Autre has it to itself:**") {
 		t.Error("refused while another project has the server to itself")
 	}
 	if distantEnCours(etat) {
@@ -515,8 +516,80 @@ func TestServeurTravailDeverrouille(t *testing.T) {
 func TestServeurPris(t *testing.T) {
 	s := nouveauServeur(Config{Kit: t.TempDir()})
 	s.travaux.liste = []*travailDistant{{Serveur: "a", Projet: "Daemon", seul: true}, {Serveur: "b", Projet: "Daemon"}}
-	if s.serveurPris("a", "Website") != "Daemon" || s.serveurPris("a", "Daemon") != "" || s.serveurPris("b", "Website") != "" {
+	if s.serveurPris("a", "Website") != "Daemon has it to itself" || s.serveurPris("a", "Daemon") != "" || s.serveurPris("b", "Website") != "" {
 		t.Error("who has the server to itself")
+	}
+	for range placesTravail - 1 {
+		s.travaux.liste = append(s.travaux.liste, &travailDistant{Serveur: "b", Projet: "Website"})
+	}
+	if s.serveurPris("b", "Website") == "" {
+		t.Error("every place is taken: said free")
+	}
+}
+
+// TestPlusieursServeurs: with several servers, every command names its own; a name mistaken runs nothing, here or there.
+func TestPlusieursServeurs(t *testing.T) {
+	p := t.TempDir()
+	t.Setenv("PROJECT", p)
+	etat := filepath.Join(p, ".athanor")
+	_ = os.MkdirAll(filepath.Join(etat, dossierDistant), 0o755)
+	offrir := func(l ...serveurOffert) {
+		b, _ := json.Marshal(l)
+		ecrireEssai(t, filepath.Join(etat, filepath.FromSlash(fichierOfferts)), string(b))
+	}
+	pret := etatTravail{Systeme: "Debian"}
+	docker, gpu := serveurOffert{Nom: "NODE DOCKER - A", Usage: "Docker", etatTravail: pret}, serveurOffert{Nom: "gpu", Usage: "3D", etatTravail: pret}
+	offrir(docker, gpu)
+	b := &bancTravail{t: t}
+	for _, args := range [][]string{{"true"}, {"--on", "absent", "true"}} {
+		if code, out := b.lancer(args...); code != 2 || !strings.Contains(out, "- NODE DOCKER - A: Docker\n- gpu: 3D") {
+			t.Errorf("%v: %d %s", args, code, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(etat, filepath.FromSlash(fichierRepli))); err == nil {
+		t.Error("a missing name lets the checks through here")
+	}
+	if code, out := b.lancer("--on", "node docker - a", "true"); code != codeIndisponible || !strings.Contains(out, "it did not run on") {
+		t.Errorf("the right name: %d %s", code, out)
+	}
+	_ = os.Remove(filepath.Join(etat, filepath.FromSlash(fichierRepli)))
+	if r := gardeServeurCalcul("bash .athanor/check.sh quick"); !strings.Contains(r, "NODE DOCKER - A, gpu") || !strings.Contains(r, "--on 'NAME' 'bash") {
+		t.Error("refusal: " + r)
+	}
+	if gardeServeurCalcul("athanor remote --on 'NODE DOCKER - A' 'npm ci; bash .athanor/check.sh quick'") != "" {
+		t.Error("refused although sent there")
+	}
+	if c := consigneTravail(etat); !strings.Contains(c, "every command names its own") {
+		t.Error("instructions: " + c)
+	}
+	offrir(docker)
+	if strings.Contains(consigneTravail(etat), "every command names its own") || optionServeur(etat) != "" {
+		t.Error("a name asked with one server")
+	}
+}
+
+// TestHistoriqueSecret: a secret file removed from the project is still in its old commits: they stay here.
+func TestHistoriqueSecret(t *testing.T) {
+	d := t.TempDir()
+	gitGroupe(t, d, "init", "-q")
+	commit := func(f string) {
+		t.Helper()
+		ecrireEssai(t, filepath.Join(d, f), "x\n")
+		gitGroupe(t, d, "add", "-A")
+		gitGroupe(t, d, "commit", "-q", "-m", "plus "+f)
+		_ = os.Remove(filepath.Join(d, f))
+		ecrireEssai(t, filepath.Join(d, "a.txt"), f)
+		gitGroupe(t, d, "add", "-A")
+		gitGroupe(t, d, "commit", "-q", "-m", "moins "+f)
+	}
+	for _, f := range []string{"b.txt", ".env.example", "secrets.go"} {
+		if commit(f); historiqueEnvoye(d, "") == "" {
+			t.Error(f + ": the history is kept here")
+		}
+	}
+	avant := sortieGit(d, "rev-parse", "HEAD")
+	if commit(".env"); historiqueEnvoye(d, "") != "" || historiqueEnvoye(d, "^"+avant+"\n") != "" {
+		t.Error("the old commits hold a secret, and go")
 	}
 }
 
@@ -649,13 +722,15 @@ func TestCheckDistant(t *testing.T) {
 		t.Error("a port of the compute server cannot be asked")
 	}
 	for c, oui := range map[string]bool{
-		"athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1": true,
-		"timeout 3000 athanor remote --alone 'bash .athanor/check.sh' > f 2>&1":   true,
-		"athanor.exe remote -- bash .athanor/check.sh":                            true,
-		"athanor remote 'true'; bash .athanor/check.sh > f":                       false,
-		"bash .athanor/check.sh > f 2>&1":                                         false,
+		"athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1":   true,
+		"timeout 3000 athanor remote --alone 'bash .athanor/check.sh' > f 2>&1":     true,
+		"athanor.exe remote -- bash .athanor/check.sh":                              true,
+		"athanor remote --on 'a b' 'npm ci && bash .athanor/check.sh; echo $?' > f": true,
+		"athanor remote 'bash .athanor/check.sh quick'":                             false,
+		"athanor remote 'true'; bash .athanor/check.sh > f":                         false,
+		"bash .athanor/check.sh > f 2>&1":                                           false,
 	} {
-		if reCheckDistant.MatchString(c) != oui {
+		if checkDistant(c) != oui {
 			t.Error(c)
 		}
 	}
