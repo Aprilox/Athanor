@@ -9646,7 +9646,7 @@ const AIDE_TRAVAIL = ["Compute server", ["**What for**: Claude runs its tests, i
   "**Your secrets stay here**: Claude never sees the server's key, and the project's secrets are not copied to it."]];
 // edite: the server whose form is open on its sheet; ouverts: the commands unfolded; saisie: a form as typed, kept when the
 // page is written again; rendu: the last block of a mission or a project, shown at once meanwhile
-const srvTravail = { edite: "", ouverts: new Set(), saisie: null, rendu: {} };
+const srvTravail = { edite: "", ouverts: new Set(), vus: new Set(), saisie: null, rendu: {} };
 const iTravail = () => `<button type="button" class="chat-info" data-aide-travail title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t("Compute server"))}">i</button>`;
 document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-travail]")) return;
   ev.preventDefault();
@@ -9667,6 +9667,7 @@ const ligneSuiviTravail = (x) => `<div class="suivi-travail"><a href="#serveur/$
 // what runs there, then the last commands; projets: only theirs (a mission's page, a project's)
 function vifTravail(x, v, projets) {
   const l = ((v || {}).travaux || []).filter((y) => !projets || projets.includes(y.projet)), actifs = l.filter((y) => y.etat !== "fini"), finis = l.filter((y) => y.etat === "fini");
+  for (const y of actifs) if (!srvTravail.vus.has(y.id)) { srvTravail.vus.add(y.id); srvTravail.ouverts.add(y.id); } // a command that starts shows its output at once
   const machine = v && v.systeme ? [v.systeme, t("{0} cores", [v.coeurs]), t("{0} GB of memory", [v.memoire_go]), t("{0} GB free on its disk", [v.disque_go]), t(v.docker ? "Docker ready" : "Docker not installed yet")].join(" · ") : "";
   return `<div class="ligne m0">${pastilleTravail(v)}${machine ? `<span class="muet petit">${h(machine)}</span>` : ""}</div>
     ${v && v.raison ? `<p class="mis-avert petit" role="status">${h(raisonTravail(v.raison))}. ${t("The work goes on on this computer meanwhile.")}</p>` : ""}
@@ -10182,6 +10183,7 @@ pages.terminal = async () => {
     ${avis ? `<div class="bloc term-message"><p class="m0"><b>${h(avis[0])}</b></p><p class="muet m0">${h(avis[1])}</p><div class="ligne m0"><a class="btn" href="#serveur/${encodeURIComponent(x.id)}">${t("Back to the server")}</a></div></div>`
       : `<div class="bloc term-message" id="term-message" role="alert" hidden></div><div id="term-reglages-zone">${term.essai ? panneauReglagesTerminal() : ""}</div>
       ${ongletsConnexion()}
+      ${x.travail ? `<details class="bloc srv-travail term-claude" open><summary>${t("What Claude runs here, live")}</summary>${zoneTravail(x, d.travaux[x.id])}</details>` : ""}
       <div class="term-zones${ia.visible ? " avec-ia" : ""}" id="term-zones"${largeurIAGardee() ? ` style="--ia-largeur:${largeurIAGardee()}px"` : ""}><div class="term-hote" id="term-hote" role="tabpanel" aria-labelledby="term-onglet-terminal"></div><section class="sftp" id="sftp" role="tabpanel" aria-labelledby="term-onglet-sftp"></section><section class="term-ia-vue" id="term-ia-vue" role="tabpanel" aria-label="${h(t("What the AI types on this server"))}"></section><div class="term-separateur" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="ia" aria-label="${h(t("Width of the assistant"))}" title="${h(t("Drag or use the arrow keys to resize; double-click to reset"))}" data-term-separateur></div>${panneauIA(distant)}</div>`}
   </div>`;
 };

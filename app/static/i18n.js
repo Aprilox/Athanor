@@ -62,6 +62,7 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "What Claude runs here, live": "Ce que Claude y lance, en direct",
   "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Cocher une mission coche ses projets, et ceux qu'on lui ajoutera sont compris. Décochez ceux qui restent sur ce PC.",
   "except {0}": "sauf {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude y lance les tests, Docker et les compilations à la place de ce PC.",
@@ -2206,6 +2207,7 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "What Claude runs here, live": "Lo que Claude ejecuta aquí, en directo",
   "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Marcar una misión marca sus proyectos, e incluye los que se le añadan después. Desmarque los que se quedan en este ordenador.",
   "except {0}": "excepto {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude ejecuta allí las pruebas, Docker y las compilaciones en lugar de este ordenador.",
@@ -4316,6 +4318,7 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "What Claude runs here, live": "Was Claude hier ausführt, live",
   "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Eine angekreuzte Mission kreuzt ihre Projekte an, auch später hinzugefügte gehören dazu. Entfernen Sie das Häkchen bei denen, die auf diesem Computer bleiben.",
   "except {0}": "außer {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude führt dort die Tests, Docker und die Builds statt auf diesem Computer aus.",
@@ -6419,6 +6422,7 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "What Claude runs here, live": "Cosa esegue Claude qui, in diretta",
   "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Spuntare una missione spunta i suoi progetti, compresi quelli aggiunti in seguito. Togli la spunta a quelli che restano su questo computer.",
   "except {0}": "tranne {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "Claude vi esegue i test, Docker e le compilazioni al posto di questo computer.",
@@ -8522,6 +8526,7 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "What Claude runs here, live": "O que o Claude corre aqui, em direto",
   "Ticking a mission ticks its projects, and those added to it later are included. Untick the ones that stay on this computer.": "Marcar uma missão marca os seus projetos, incluindo os que lhe forem adicionados depois. Desmarque os que ficam neste computador.",
   "except {0}": "exceto {0}",
   "Claude runs its tests, Docker and the builds there instead of on this computer.": "O Claude corre lá os testes, o Docker e as compilações em vez deste computador.",

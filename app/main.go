@@ -86,20 +86,21 @@ func main() {
 	s.cleAcces = aleatoire(24)  // only the windows Athanor opens can use the interface (acces.go)
 	s.reprendreChatsEnAttente() // before the pilots restarted by themselves: a change waited for one of them
 	s.demarrerProjetsAuto()
-	s.fermerTachesInterrompues() // M312c: a Servers task cut by Athanor's stop is closed, its first deployment waits again
-	s.refuserLancementsMission() // M302: what an old mission still asked the owner is refused, with its reason
-	s.surveillerVerrouAuto()     // the window locks itself after the owner's inactivity (verrou_auto.go)
-	go s.oublierDistants()       // the remote Athanors of the versions before 3.6.0, removed (distants_retires.go)
-	go s.surveillerTaches()      // system notifications for the tasks of the user (api_pourvous.go)
-	go s.surveillerJalonsPush()  // milestones done, projects delivered: on the paired devices (distance_push.go)
-	go s.verifierMajFond()       // a new version of Athanor (maj.go)
-	go s.battementsPCs()         // several computers on a project: this one says it is there (api_pcs.go)
-	go s.battementsDirects()     // the direct link between them: the masters open, the nodes beat (equipe_directe.go)
-	go s.fichesServeursFond()    // the servers' sheets, every 6 hours while their keys can be opened (serveurs_fiche.go)
-	go s.santeEnvsFond()         // the deployed sites' health and their incidents (sante_envs.go)
-	go s.travauxFond()           // the commands on the compute servers (serveur_travail_moteur.go)
-	go s.groupesFond()           // the multi-project missions: leads, common contract, tests together (groupe_moteur.go)
-	go s.reexaminerBlocagesGH()  // a push held for workflow lines, checked again with this version's rule (api_github.go)
+	s.fermerTachesInterrompues()                                       // M312c: a Servers task cut by Athanor's stop is closed, its first deployment waits again
+	s.refuserLancementsMission()                                       // M302: what an old mission still asked the owner is refused, with its reason
+	s.surveillerVerrouAuto()                                           // the window locks itself after the owner's inactivity (verrou_auto.go)
+	go s.oublierDistants()                                             // the remote Athanors of the versions before 3.6.0, removed (distants_retires.go)
+	go s.surveillerTaches()                                            // system notifications for the tasks of the user (api_pourvous.go)
+	go s.surveillerJalonsPush()                                        // milestones done, projects delivered: on the paired devices (distance_push.go)
+	go s.verifierMajFond()                                             // a new version of Athanor (maj.go)
+	go s.battementsPCs()                                               // several computers on a project: this one says it is there (api_pcs.go)
+	go s.battementsDirects()                                           // the direct link between them: the masters open, the nodes beat (equipe_directe.go)
+	go s.fichesServeursFond()                                          // the servers' sheets, every 6 hours while their keys can be opened (serveurs_fiche.go)
+	go s.santeEnvsFond()                                               // the deployed sites' health and their incidents (sante_envs.go)
+	go func() { _ = preparerCommandesClaude(s.kitCourant().Racine) }() // after an update, for the pilots already at work
+	go s.travauxFond()                                                 // the commands on the compute servers (serveur_travail_moteur.go)
+	go s.groupesFond()                                                 // the multi-project missions: leads, common contract, tests together (groupe_moteur.go)
+	go s.reexaminerBlocagesGH()                                        // a push held for workflow lines, checked again with this version's rule (api_github.go)
 	// logs/ of the projects removed long ago, and the old team tunnels (nettoyage_journaux.go)
 	go nettoyerJournaux(s.kitCourant().Racine, config.Projets)
 

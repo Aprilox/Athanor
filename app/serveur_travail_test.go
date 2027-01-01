@@ -427,6 +427,49 @@ func TestServeurTravailRegles(t *testing.T) {
 	}
 }
 
+// TestGardeServeurCalcul: while the compute server is free, a check does not run here; with it off, just refused, or for
+// what needs this computer, it does.
+func TestGardeServeurCalcul(t *testing.T) {
+	p := t.TempDir()
+	t.Setenv("PROJECT", p)
+	etat := filepath.Join(p, ".athanor")
+	_ = os.MkdirAll(filepath.Join(etat, dossierDistant), 0o755)
+	offrir := func(raison string) {
+		b, _ := json.Marshal([]serveurOffert{{ID: "a", Nom: "vm", Usage: "tests", etatTravail: etatTravail{Systeme: "Debian", Raison: raison}}})
+		ecrireEssai(t, filepath.Join(etat, filepath.FromSlash(fichierOfferts)), string(b))
+	}
+	quick := `cd "$PROJECT"; timeout 1200 bash .athanor/check.sh quick '^(TestA|TestB)$' > .athanor/.verif/r.log 2>&1`
+	if gardeServeurCalcul(quick) != "" {
+		t.Error("refused without a server")
+	}
+	offrir("")
+	for c, refuse := range map[string]bool{
+		quick: true, "bash .athanor/check.sh": true, "(bash .athanor/check.sh; echo $?) > f": true, "A=1 bash .athanor/check.sh": true,
+		"ATHANOR_LOCAL=1 bash .athanor/check.sh quick x": false, "athanor remote 'bash .athanor/check.sh' > f 2>&1": false,
+		`ps -ef | grep "bash .athanor/check.sh quick"`: false, "sed -n 1,60p .athanor/check.sh": false, "bash scripts/autre.sh": false,
+	} {
+		if (gardeServeurCalcul(c) != "") != refuse {
+			t.Errorf("refused=%v: %s", !refuse, c)
+		}
+	}
+	if s := pointDeDepart(p, etat, nil, cadenceCheck{}); !strings.Contains(s, "**Compute server:** vm answers") {
+		t.Errorf("where things stand: %s", s)
+	}
+	repli := filepath.Join(etat, filepath.FromSlash(fichierRepli))
+	ecrireEssai(t, repli, "off\n")
+	if gardeServeurCalcul(quick) != "" {
+		t.Error("refused just after the server could not run it")
+	}
+	_ = os.Chtimes(repli, time.Now().Add(-dureeRepli), time.Now().Add(-dureeRepli))
+	if gardeServeurCalcul(quick) == "" {
+		t.Error("never sent back to the server")
+	}
+	offrir("off")
+	if gardeServeurCalcul(quick) != "" {
+		t.Error("refused while the server is off")
+	}
+}
+
 // TestServeurTravailConteneur: on a real sshd (as TestConnexionSSHConteneur): the output comes as the command writes it, what
 // root wrote does not stop the next copy, and a command abandoned here is really stopped there.
 func TestServeurTravailConteneur(t *testing.T) {

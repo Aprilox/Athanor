@@ -3098,7 +3098,7 @@ func lancerPilote(args []string) int {
 		}
 		permettreReport(p.etat, places > 0)
 		pris := ordinateurPris(p.etat)
-		if places == 0 || !lie {
+		if places == 0 || !lie || serveurLibre(p.etat) != "" { // a compute server: this computer is not needed
 			pris = nil
 		}
 		if pris != nil && cadence.du {

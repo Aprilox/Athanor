@@ -486,6 +486,9 @@ func gardeBash(entree []byte) string {
 	if r := gardeAttente(commande, e); r != "" { // avance.go
 		return r
 	}
+	if r := gardeServeurCalcul(commande); r != "" { // serveur_travail.go
+		return r
+	}
 	if r := gardeCheckComplet(commande, e); r != "" { // garde_check.go
 		return r
 	}

@@ -60,9 +60,12 @@ func lancerDistant(args []string) int {
 		err = errors.New("this project has no compute server")
 	} else {
 		var code int
+		repli := filepath.Join(projet, ".athanor", filepath.FromSlash(fichierRepli))
 		if code, err = executerDistant(projet, d); err == nil {
+			_ = os.Remove(repli)
 			return code
 		}
+		_ = os.WriteFile(repli, []byte(err.Error()+"\n"), 0o644) // the checks are let through here meanwhile
 	}
 	fmt.Fprintf(os.Stderr, "athanor remote: it did not run on the compute server (%s). Run the same command on this computer and go on; the server is tried again the next time.\n", err)
 	return codeIndisponible

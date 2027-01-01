@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +52,9 @@ type etatTravail struct {
 }
 
 const (
-	dossierDistant   = "remote"                         // in .athanor: the commands sent to a compute server
+	dossierDistant   = "remote"                  // in .athanor: the commands sent to a compute server
+	fichierRepli     = dossierDistant + "/local" // the last command could not run there: this computer, for dureeRepli
+	dureeRepli       = 15 * time.Minute
 	fichierOfferts   = dossierDistant + "/servers.json" // the compute servers of this project, written by Athanor
 	delaiSondeActive = 2 * time.Minute                  // a server whose projects work, or that is on the screen, is looked at this often
 	delaiSondePanne  = 30 * time.Second                 // and one that cannot be used
@@ -298,6 +302,38 @@ func lireOfferts(etat string) []serveurOffert {
 		return nil
 	}
 	return l
+}
+
+// serveurLibre: the compute server this project can use now, "" without one. After `athanor remote` could not run
+// there, this computer takes over for a while.
+func serveurLibre(etat string) string {
+	if st, err := os.Lstat(filepath.Join(etat, filepath.FromSlash(fichierRepli))); err == nil && time.Since(st.ModTime()) < dureeRepli {
+		return ""
+	}
+	for _, x := range lireOfferts(etat) {
+		if x.Raison == "" && x.Systeme != "" {
+			return x.Nom
+		}
+	}
+	return ""
+}
+
+// reCheckIci: a check launched on this computer (never its name searched for, or read).
+var reCheckIci = regexp.MustCompile(`(?m)(?:^|[;&|({]|\b(?:do|then|else))\s*(?:(?:\w+=\S*|timeout(?:\s+-\S+)*\s+\S+|time|nohup)\s+)*bash\s+["']?(?:[^\s"';&|]*/)?\.athanor/check\.sh\b`)
+
+// gardeServeurCalcul: a check about to run on this computer while the compute server is free. Seen on the first real
+// project: the server was in its instructions, and the checks went on here.
+func gardeServeurCalcul(commande string) string {
+	projet := os.Getenv("PROJECT")
+	if projet == "" || !reCheckIci.MatchString(commande) || strings.Contains(commande, "ATHANOR_LOCAL=1") {
+		return ""
+	}
+	nom := serveurLibre(filepath.Join(projet, ".athanor"))
+	if nom == "" {
+		return ""
+	}
+	return "Refused by the pilot: the compute server " + nom + " is free, run this check there and keep this computer free: athanor remote 'bash .athanor/check.sh …' (same pattern, same redirection, outside the quotes). " +
+		"What is missing there (Docker, a language) you install there. Only if the user's words keep this check here, or if it needs this computer (Windows, a screen, a secret): ATHANOR_LOCAL=1 bash .athanor/check.sh …"
 }
 
 // decrire: "Debian GNU/Linux 13, 8 cores, 16 GB of memory, 88 GB of disk free, Docker installed".

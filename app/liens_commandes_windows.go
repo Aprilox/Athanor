@@ -16,13 +16,17 @@ func dossierCommandesClaude(kit string) string { return filepath.Join(kit, "syst
 // a volume without hard links). An updated Athanor.exe is a new file: its links are made again.
 func preparerCommandesClaude(kit string) error {
 	d := dossierCommandesClaude(kit)
-	if err := os.MkdirAll(d, 0o755); err != nil {
-		return err
-	}
 	exe := filepath.Join(kit, "Athanor.exe")
 	ref, err := os.Stat(exe)
 	if err != nil {
 		return err
+	}
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		return err
+	}
+	vieux, _ := filepath.Glob(filepath.Join(d, ".vieux-*"))
+	for _, v := range vieux {
+		_ = os.Remove(v) // once nothing runs it any more
 	}
 	var premiere error
 	for _, n := range nomsCommandesClaude() {
@@ -31,8 +35,10 @@ func preparerCommandesClaude(kit string) error {
 			if os.SameFile(st, ref) {
 				continue
 			}
-			if os.Remove(l) != nil {
-				continue // in use (a command running): the next start makes it again
+			// in use (another project's pilot): Windows refuses to remove it but lets it be renamed. Left there, every
+			// pilot kept the commands of the old version after an update made while one worked.
+			if os.Remove(l) != nil && os.Rename(l, filepath.Join(d, ".vieux-"+n+"-"+aleatoire(4))) != nil {
+				continue
 			}
 		}
 		if err := os.Link(exe, l); err != nil {
