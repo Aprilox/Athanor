@@ -1769,6 +1769,7 @@ a.mis-ligne:hover, a.mis-ligne:focus-visible { border-color: var(--accent); }
 /* compute servers (serveur_travail.go) */
 .srv-travail { display: flex; flex-direction: column; gap: 10px; }
 .srv-travail fieldset { margin: 0; }
+.srv-exemples { flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .srv-travail input[type=checkbox] { width: 16px; }
 .srv-travail form { display: flex; flex-direction: column; gap: 10px; }
 .srv-travail-vif { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

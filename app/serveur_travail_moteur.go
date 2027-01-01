@@ -41,13 +41,13 @@ const (
 
 var (
 	delaiAbandon      = 45 * time.Second // a request no longer touched: `athanor remote` was stopped
-	delaiFileTravail  = time.Hour        // a command that waited this long for its turn runs on this computer
+	delaiFileTravail  = 20 * time.Minute // a command that waited this long for its turn runs on this computer
 	delaiPaquet       = 20 * time.Minute // for `athanor remote` to make what is sent
 	reIDTravail       = regexp.MustCompile(`^[0-9a-f]{12}$`)
 	errAutreServeur   = errors.New("another server")
 	errTravailLiaison = errors.New("The connection was lost while a command ran")
 	errTravailRelance = errors.New("Athanor was restarted while the command ran")
-	errTravailOccupe  = errors.New("It stayed busy for an hour")
+	errTravailOccupe  = errors.New("It stayed busy for 20 minutes")
 	errTravailArrete  = errors.New("Stopped by you or by Athanor")
 	errTravailCopie   = errors.New("The project could not be copied to it")
 	errTravailGit     = errors.New("git is missing there and could not be installed (sudo asks for a password)")
@@ -433,8 +433,9 @@ git reset -q --hard "$2" 2>/dev/null && git clean -fdq 2>/dev/null || {
 mkdir -p .athanor/.verif .athanor/logs; git gc --auto -q 2>/dev/null; exit 0`
 
 // scriptLancerTravail: its pid kept, to stop what a lost connection leaves running; a stop reaches the whole group.
+// Replaced commits are not followed: a project that grafted its history itself, before it was sent, would get a loop.
 const scriptLancerTravail = `cd ~/athanor/"$1" || exit 1
-export PROJECT="$PWD" ATHANOR_REMOTE=1
+export PROJECT="$PWD" ATHANOR_REMOTE=1 GIT_NO_REPLACE_OBJECTS=1
 timeout -k 30 "$3" bash -lc 'cd "$PROJECT" && eval "$1"' _ "$4" </dev/null & p=$!
 echo $p > ~/athanor/.run/"$2"; trap 'kill -TERM $p 2>/dev/null' TERM HUP INT
 wait $p; c=$?; while kill -0 $p 2>/dev/null; do wait $p; c=$?; done

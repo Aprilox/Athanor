@@ -545,6 +545,7 @@ func (p *pilote) lancerClaudeSurveille(journal string, args []string, cadrage bo
 	var jalonVu, finVu, relaisVu, dernierCtx, dernierQuota, dernierVerrou, dernierGH int64
 	// the computer put to sleep: its sleep counts neither as Claude's silence nor in the cycle's time
 	var precedent, reveil, dormi int64
+	var distant int64 // what the compute server took, its queue included: not the cycle's time either, up to one more cycle
 	motif := ""
 	intervalle := time.Duration(max(1, p.watchInterval)) * time.Second
 
@@ -570,6 +571,9 @@ boucleSurveillance:
 			if veille(avant, maintenant, intervalle) > 0 { // else this loop's own work was slow (a push, a computer short of memory)
 				p.log(fmt.Sprintf("The computer was asleep for %d min: the cycle goes on.", saut/60))
 			}
+		}
+		if precedent != 0 && veille(precedent, maintenant, intervalle) == 0 && distant < int64(p.cycleMaxMin*p.secondsPerMinute) && distantEnCours(p.etat) {
+			distant += maintenant - precedent
 		}
 		precedent = maintenant
 		p.conclureNotes(false)
@@ -606,7 +610,7 @@ boucleSurveillance:
 			p.log("Claude was refused (limit, credit or connection): the session ends now, without waiting for what runs in the background.")
 		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) && !commandeEnFond(journal) {
 			motif = fmt.Sprintf("no activity for %d min", p.idleMaxMin)
-		} else if maintenant-debut-dormi >= int64(limiteMin*p.secondsPerMinute) {
+		} else if maintenant-debut-dormi-distant >= int64(limiteMin*p.secondsPerMinute) {
 			if limiteCycleMin > 0 {
 				motif = fmt.Sprintf("framing time box of %d min spent", limiteCycleMin)
 			} else {

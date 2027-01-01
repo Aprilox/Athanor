@@ -793,6 +793,7 @@ func TestBancPilote(t *testing.T) {
 	t.Run("mode_hybride", func(t *testing.T) { bancHybride(t, binTemp) })
 	t.Run("projets_lies", func(t *testing.T) { bancProjetsLies(t, binTemp) })
 	t.Run("commande_en_fond", func(t *testing.T) { bancCommandeEnFond(t, binTemp) })
+	t.Run("attente_serveur", func(t *testing.T) { bancAttenteServeur(t, binTemp) })
 	for _, cas := range []string{"plein", "clos", "plein+sansfin", "clos+sansfin"} {
 		t.Run("fond_arret_"+cas, func(t *testing.T) { bancFondArret(t, binTemp, cas) })
 	}

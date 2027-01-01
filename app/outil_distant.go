@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -27,6 +28,8 @@ const (
 	maxFichierDistant = 100 << 20 // a file changed and not committed, bigger: sent as it was at the last commit
 	maxOutilDistant   = 20 << 20  // a file of .athanor, bigger: left here
 	maxOutilsDistants = 300 << 20
+
+	maxHistoriqueDistant = 1 << 30
 )
 
 var (
@@ -119,6 +122,15 @@ func lireArgsDistant(args []string) (demandeTravail, error) {
 func ramenable(p string) bool {
 	return filepath.IsLocal(filepath.FromSlash(p)) && p != "." && !strings.HasPrefix(p, "-") &&
 		!slices.ContainsFunc(strings.Split(p, "/"), func(x string) bool { return strings.EqualFold(x, ".git") })
+}
+
+// distantEnCours: a command of the project waits for the compute server or runs there (its request is touched every 5 s).
+func distantEnCours(etat string) bool {
+	l, _ := filepath.Glob(filepath.Join(echapperGlob(etat), dossierDistant, "*.json"))
+	return slices.ContainsFunc(l, func(f string) bool {
+		st, err := os.Stat(f)
+		return err == nil && filepath.Base(f) != path.Base(fichierOfferts) && time.Since(st.ModTime()) < delaiReponseMorte
+	})
 }
 
 // copieDistante: the project, or the sub-agent's copy of it the command is run from (.athanor/work/M12).
@@ -261,16 +273,31 @@ func faireEnvoi(r *os.Root, projet, dossier, commit, f string, rep reponseTravai
 	}
 	// the server's commit is known here (never pruned): only what changed since is sent, and nothing when it is the same
 	la := reEmpreinteGit.MatchString(rep.Tete) && sortieGit(dossier, "rev-parse", "-q", "--verify", rep.Tete+"^{tree}") != ""
-	if la && sortieGit(dossier, "rev-parse", rep.Tete+"^{tree}") == arbre {
+	voulu, parent := "", ""
+	if la {
+		voulu, parent = "^"+rep.Tete+"\n", rep.Tete
+	}
+	// the project's own history goes with it, once: a test may install an earlier version, or read the log
+	tete := historiqueEnvoye(dossier, voulu)
+	if tete != "" {
+		parent = tete
+	}
+	memeArbre := la && sortieGit(dossier, "rev-parse", rep.Tete+"^{tree}") == arbre
+	switch {
+	case memeArbre && (tete == "" || rep.Tete == tete || sortieGit(dossier, "rev-parse", "-q", "--verify", rep.Tete+"^") == tete):
 		e.Commit = rep.Tete
-	} else {
-		args, voulu := []string{"commit-tree", arbre, "-m", "Athanor: the project as sent to the compute server"}, ""
-		if la {
-			args, voulu = append(args, "-p", rep.Tete), "^"+rep.Tete+"\n"
+	case tete != "" && sortieGit(dossier, "rev-parse", tete+"^{tree}") == arbre: // nothing changed since the last commit: it is that one
+		e.Commit = tete
+	default:
+		args := []string{"commit-tree", arbre, "-m", "Athanor: the project as sent to the compute server"}
+		if parent != "" {
+			args = append(args, "-p", parent)
 		}
 		if e.Commit, err = gitAvance(dossier, nil, args...); err != nil {
 			return e, err
 		}
+	}
+	if e.Commit != rep.Tete {
 		o, err := r.OpenFile(f+".pack", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
 			return e, err
@@ -295,6 +322,23 @@ func faireEnvoi(r *os.Root, projet, dossier, commit, f string, rep reponseTravai
 		return e, err
 	}
 	return e, errors.Join(archiverOutils(o, r, outils), o.Close())
+}
+
+// historiqueEnvoye: the project's last commit when its history can go to the server; "" when it is cut here (a shallow
+// clone) or what the server lacks of it is too big.
+func historiqueEnvoye(dossier, voulu string) string {
+	tete := sortieGit(dossier, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	if tete == "" || sortieGit(dossier, "rev-parse", "--is-shallow-repository") != "false" {
+		return ""
+	}
+	args := []string{"rev-list", "--objects", "--disk-usage", tete}
+	if voulu != "" {
+		args = append(args, strings.TrimSpace(voulu))
+	}
+	if n, err := strconv.ParseInt(sortieGit(dossier, args...), 10, 64); err != nil || n > maxHistoriqueDistant {
+		return ""
+	}
+	return tete
 }
 
 // secretDistant: a file whose name says it holds a secret never leaves this computer.

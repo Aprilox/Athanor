@@ -211,3 +211,21 @@ func bancCommandeEnFond(t *testing.T, bin string) {
 		t.Errorf("launched %q; pilot output:\n%s", b, sortie)
 	}
 }
+
+// bancAttenteServeur: a cycle past its limit goes on while its command waits for the compute server or runs there.
+func bancAttenteServeur(t *testing.T, bin string) {
+	kit := preparerKitEssaiPilote(t, bin)
+	faux := filepath.Join(kit, "fake-claude.sh")
+	demande := `mkdir -p "$ETAT/remote"; for i in $(seq 25); do echo '{}' > "$ETAT/remote/0123456789ab.json"; sleep 1; done; rm -f "$ETAT/remote/0123456789ab.json"`
+	ecrireFichier(t, faux, strings.Replace(strings.ReplaceAll(scriptFauxClaudeFond, "\r\n", "\n"), "sleep 25", demande, 1), 0o755)
+	projet := filepath.Join(dossierEssaiPilote(t), "projet")
+	at := filepath.Join(projet, ".athanor")
+	ecrireFichier(t, filepath.Join(at, "REQUEST.md"), "# My Request\n\nBuild an app.\n", 0o644)
+	ecrireFichier(t, filepath.Join(at, "check.sh"), "#!/bin/bash\necho 'CHECK: PASSED'\n", 0o755)
+	ecrireFichier(t, filepath.Join(at, "PLAN.md"), "# Plan\n- [ ] M1 : a\n", 0o644)
+	sortie := executerPilote(t, bin, kit, projet, faux, []string{"SECONDS_PER_MINUTE=1", "IDLE_MAX_MIN=80", "CYCLE_MAX_MIN=18"})
+	if strings.Contains(sortie, "stopped by the watchdog") || !strings.Contains(sortie, "End of cycle: finished") {
+		sautSiQuarantaine(t, bin)
+		t.Errorf("pilot output:\n%s", sortie)
+	}
+}

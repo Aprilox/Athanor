@@ -450,7 +450,11 @@ func TestGardeServeurCalcul(t *testing.T) {
 	for c, refuse := range map[string]bool{
 		quick: true, "bash .athanor/check.sh": true, "(bash .athanor/check.sh; echo $?) > f": true, "A=1 bash .athanor/check.sh": true,
 		"ATHANOR_LOCAL=1 bash .athanor/check.sh quick x": false, "athanor remote 'bash .athanor/check.sh' > f 2>&1": false,
-		`ps -ef | grep "bash .athanor/check.sh quick"`: false, "sed -n 1,60p .athanor/check.sh": false, "bash scripts/autre.sh": false,
+		"timeout 6900 athanor remote --alone 'a; b && bash .athanor/check.sh quick; bash .athanor/check.sh quick deploy' > f 2>&1; echo $?": false,
+		`C:/x/athanor.exe remote --bring d "echo \"x\"; bash .athanor/check.sh"`:                                                            false,
+		"athanor remote 'true'; bash .athanor/check.sh quick":                                                                               true,
+		"athanor remote 'true' > f\nbash .athanor/check.sh quick":                                                                           true,
+		`ps -ef | grep "bash .athanor/check.sh quick"`:                                                                                      false, "sed -n 1,60p .athanor/check.sh": false, "bash scripts/autre.sh": false,
 	} {
 		if (gardeServeurCalcul(c) != "") != refuse {
 			t.Errorf("refused=%v: %s", !refuse, c)
@@ -476,6 +480,18 @@ func TestGardeServeurCalcul(t *testing.T) {
 	if gardeServeurCalcul(quick) != "" {
 		t.Error("refused while the server is off")
 	}
+	b, _ := json.Marshal([]serveurOffert{{ID: "a", Nom: "vm", etatTravail: etatTravail{Systeme: "Debian"}, Occupe: "Autre"}})
+	ecrireEssai(t, filepath.Join(etat, filepath.FromSlash(fichierOfferts)), string(b))
+	if gardeServeurCalcul(quick) != "" || !strings.Contains(consigneTravail(etat), "**Autre has it to itself at the moment:**") {
+		t.Error("refused while another project has the server to itself")
+	}
+	if distantEnCours(etat) {
+		t.Error("the list of servers taken for a command under way")
+	}
+	ecrireEssai(t, filepath.Join(etat, dossierDistant, "0123456789ab.json"), "{}")
+	if !distantEnCours(etat) {
+		t.Error("a command under way not seen")
+	}
 }
 
 // TestServeurTravailDeverrouille: unlocking looks at once at a server that could not be used, and only at it.
@@ -492,6 +508,53 @@ func TestServeurTravailDeverrouille(t *testing.T) {
 	s.resonderTravail()
 	if !s.aSonder("ferme", false) || s.aSonder("bon", true) {
 		t.Error("after the unlock")
+	}
+}
+
+// TestServeurPris: a command that keeps the server to itself is told to the other projects, never to its own.
+func TestServeurPris(t *testing.T) {
+	s := nouveauServeur(Config{Kit: t.TempDir()})
+	s.travaux.liste = []*travailDistant{{Serveur: "a", Projet: "Daemon", seul: true}, {Serveur: "b", Projet: "Daemon"}}
+	if s.serveurPris("a", "Website") != "Daemon" || s.serveurPris("a", "Daemon") != "" || s.serveurPris("b", "Website") != "" {
+		t.Error("who has the server to itself")
+	}
+}
+
+// TestServeurTravailHistorique: the copy on the server has the project's commits, whether its files have changed since or not.
+func TestServeurTravailHistorique(t *testing.T) {
+	b := nouveauBancTravail(t)
+	if code, v := b.lier(map[string]any{"actif": true, "usage": "tests", "projets": []string{"Mon Projet"}, "mot_de_passe": "mdp-test"}); code != 200 {
+		t.Fatalf("link: %d %v", code, v)
+	}
+	b.attendre("the server offered", b.offert)
+	log := func() string {
+		t.Helper()
+		code, out := b.lancer("git log --format=%s; git fsck --connectivity-only 2>&1 | grep -c missing; cat suite.txt")
+		if code != 0 {
+			t.Fatalf("%d %s", code, out)
+		}
+		return out
+	}
+	commit := func(texte string) {
+		b.ecrire("suite.txt", texte)
+		gitGroupe(t, b.pr.Dossier, "add", "-A")
+		gitGroupe(t, b.pr.Dossier, "commit", "-q", "-m", texte)
+	}
+	commit("deux")
+	if out := log(); !strings.Contains(out, "deux\nun\n0\ndeux") || strings.Contains(out, "as sent") {
+		t.Errorf("nothing changed since the commit: %s", out)
+	}
+	b.ecrire("suite.txt", "en cours")
+	if out := log(); !strings.Contains(out, "as sent to the compute server\ndeux\nun\n0\nen cours") {
+		t.Errorf("changed, not committed: %s", out)
+	}
+	commit("trois")
+	if out := log(); !strings.Contains(out, "trois\ndeux\nun\n0\ntrois") || strings.Contains(out, "as sent") {
+		t.Errorf("committed since: %s", out)
+	}
+	// what a project wrote to bring its history there, when Athanor did not
+	if _, out := b.lancer(`git fetch -q . +HEAD:refs/heads/h; git replace -f --graft "$(git rev-list --max-parents=0 HEAD)" h; git log --reverse --format=%s -- suite.txt`); !strings.Contains(out, "\ndeux\ntrois\n") || strings.Contains(out, "\nun\n") {
+		t.Errorf("history grafted on itself: %s", out)
 	}
 }
 

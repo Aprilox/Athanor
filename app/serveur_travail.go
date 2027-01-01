@@ -67,6 +67,7 @@ type serveurOffert struct {
 	Nom   string `json:"nom"`
 	Usage string `json:"usage"`
 	etatTravail
+	Occupe string `json:"occupe,omitempty"` // another project has it to itself (a full check, a measure)
 }
 
 var (
@@ -290,12 +291,24 @@ func (s *Serveur) publierTravail(pr Projet, l []ServeurInventaire) {
 	for _, x := range l {
 		e := s.etatTravailDe(x.ID)
 		e.Vu = time.Time{} // not a change by itself
-		o = append(o, serveurOffert{x.ID, x.Nom, x.Travail.Usage, e})
+		o = append(o, serveurOffert{x.ID, x.Nom, x.Travail.Usage, e, s.serveurPris(x.ID, pr.Nom)})
 	}
 	b, _ := json.MarshalIndent(o, "", "  ")
 	if err := r.MkdirAll(dossierDistant, 0o755); err == nil {
 		_ = ecrireSiChange(r, fichierOfferts, string(b))
 	}
+}
+
+// serveurPris: the project, other than nom, whose command keeps the server to itself.
+func (s *Serveur) serveurPris(id, nom string) string {
+	s.travaux.Lock()
+	defer s.travaux.Unlock()
+	for _, t := range s.travaux.liste {
+		if t.Serveur == id && t.Fin.IsZero() && t.seul && t.Projet != nom {
+			return t.Projet
+		}
+	}
+	return ""
 }
 
 // lireOfferts: the compute servers of the project whose workshop is etat.
@@ -317,7 +330,7 @@ func serveurLibre(etat string) string {
 		} // its state changed since (the vault unlocked, the server back): no need to wait
 	}
 	for _, x := range lireOfferts(etat) {
-		if x.Raison == "" && x.Systeme != "" {
+		if x.Raison == "" && x.Systeme != "" && x.Occupe == "" {
 			return x.Nom
 		}
 	}
@@ -327,11 +340,14 @@ func serveurLibre(etat string) string {
 // reCheckIci: a check launched on this computer (never its name searched for, or read).
 var reCheckIci = regexp.MustCompile(`(?m)(?:^|[;&|({]|\b(?:do|then|else))\s*(?:(?:\w+=\S*|timeout(?:\s+-\S+)*\s+\S+|time|nohup)\s+)*bash\s+["']?(?:[^\s"';&|]*/)?\.athanor/check\.sh\b`)
 
+// reVersServeur: athanor remote and its arguments: what they name runs there, never here.
+var reVersServeur = regexp.MustCompile(`\bathanor(?:\.exe)?["']?[ \t]+remote\b(?:[ \t]+(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"|;&<>()])+)*`)
+
 // gardeServeurCalcul: a check about to run on this computer while the compute server is free. Seen on the first real
 // project: the server was in its instructions, and the checks went on here.
 func gardeServeurCalcul(commande string) string {
 	projet := os.Getenv("PROJECT")
-	if projet == "" || !reCheckIci.MatchString(commande) || strings.Contains(commande, "ATHANOR_LOCAL=1") {
+	if projet == "" || !reCheckIci.MatchString(reVersServeur.ReplaceAllString(commande, "athanor")) || strings.Contains(commande, "ATHANOR_LOCAL=1") {
 		return ""
 	}
 	nom := serveurLibre(filepath.Join(projet, ".athanor"))
@@ -372,6 +388,9 @@ func consigneTravail(etat string) string {
 		if x.Raison != "" {
 			fmt.Fprintf(&b, " **Unavailable at the last look: %s.** Work on this computer meanwhile; `athanor remote` tries it again.", strings.TrimSuffix(x.Raison, "."))
 		}
+		if x.Occupe != "" {
+			fmt.Fprintf(&b, " **%s has it to itself at the moment:** a check may run on this computer meanwhile.", x.Occupe)
+		}
 		fmt.Fprintf(&b, " What it is for, in the user's own words, which you follow to the letter (what they forbid is never done):\n\n  > %s\n", strings.ReplaceAll(x.Usage, "\n", "\n  > "))
 	}
 	b.WriteString(`
@@ -387,6 +406,8 @@ It copies the project there as it is now (committed or not, with the tools of .a
 - **Exit code 75: it did not run there** (off, unreachable, full, busy, cut in the middle); the reason is written. Run the same command on this computer and go on, without asking the user: Athanor shows them the reason. Use the server again as soon as it answers.
 - **Everything is tested on the server itself** (localhost, containers): from outside only its SSH port may answer. A test that really cannot do without another port open from outside is the user's to allow: ask with ` + "`athanor todo add`" + ` (which port, TCP or UDP, towards which one, what for and how to check it; not a word on SSH, a key or user@address, which Athanor already has: such a request is refused), and go on with the rest.
 - **Files made there stay there**, except those asked for: ` + "`--bring dist --bring coverage/report.html`" + ` before the command brings them back into the project. ` + "`--on NAME`" + ` chooses the server, ` + "`--alone`" + ` keeps the others' checks away (a full check already does). ` + "`athanor remote`" + ` alone says how the servers are.
+- **A long measure never keeps the others out:** ` + "`--alone`" + ` is for what the others would falsify, in parts of 20 minutes at most (one call each), so that their checks go in between.
+- The copy there has the project's commits (` + "`git log`" + `, an earlier version), under the files as they are now: a workaround that brought the history there is removed.
 - The ignored files made there (node_modules, caches) are kept from one run to the next. Other projects may use the same server: names, ports and containers of your own, and never touch the others' folders in ~/athanor. Its address and its key are Athanor's: never ask for them. Nothing is deployed there for the public.
 `)
 	return b.String()

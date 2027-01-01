@@ -9695,7 +9695,41 @@ function vifTravail(x, v, projets) {
 }
 const zoneTravail = (x, v, projets) => `<div class="srv-travail-vif" data-travail-vif="${h(x.id)}"${projets ? ` data-travail-projets="${h(JSON.stringify(projets))}"` : ""}>${vifTravail(x, v, projets)}</div>`;
 const usageTravail = (x) => `<blockquote class="srv-usage"><span class="muet petit">${t("What this server is for")}</span><p class="m0 pre">${h(x.travail.usage)}</p></blockquote>`;
-const champUsageTravail = (id, usage) => `<label class="champ" for="${id}"><span>${t("What this server is for")}</span><textarea id="${id}" rows="3" maxlength="4000" placeholder="${h(t("For example: every test and build that can run with Docker. It has no graphics card: nothing graphical here. Never touch the /srv folder."))}">${h(usage || "")}</textarea></label>`;
+// examples of what to write, in English as Claude's own instructions: a click fills the field, which stays the owner's to change
+const FIN_USAGE = `
+
+Install, change, restart or delete what you need on this server without asking. Only its SSH port is open: test from the server itself, and if another port is really needed, ask me with its number and the reason. Clean up after yourself: containers, images and volumes that are no longer used.`;
+const USAGES_TRAVAIL = [["Many tasks at once", `This server is for doing many things at the same time, above all what needs a lot of memory. My computer is for speed. Always choose the place that finishes first.
+
+On this server: tests with Docker, full checks, test databases, network and load tests. Run as many tasks at once as its memory and its cores allow, except during a speed measurement, which runs alone.
+
+On my computer: builds, type checks, lint, quick tests, and tests with a tight time limit. If Athanor refuses a check there although it would be faster, put ATHANOR_LOCAL=1 before the command. When a test fails on the server only because it is slower, run it again on my computer before changing the code or its time limits.
+
+No graphics card here: games, 3D and real windows stay on my computer. A browser without a window is allowed.` + FIN_USAGE],
+["Graphics card (GPU)", `This server is for its graphics card. Look at the card, its memory and its driver first, and install what is missing.
+
+On this server: 3D rendering, images and video, AI models, computing on the graphics card, and every test that needs one. Use a virtual screen when a program asks for a window. Run one heavy task at a time on the card, unless its memory clearly allows more.
+
+On my computer: everything that does not need the graphics card (builds, type checks, lint, ordinary tests), and the windows I have to see myself.` + FIN_USAGE],
+["All-round", `This server can do everything: a lot of memory, fast cores and a graphics card. Use it first for all the work of the project, and keep my computer free.
+
+On this server: builds, every test and full check, Docker, databases, network and load tests, 3D rendering and what needs a graphics card. Run as many tasks at once as it allows, except during a speed measurement, which runs alone.
+
+On my computer: only what needs its own system (Windows or macOS), my screen or a secret of the project.` + FIN_USAGE]];
+const AIDE_USAGE = ["What this server is for", ["**Your rules**: what Claude does on this server, what stays on your computer and what is forbidden. Claude follows these words to the letter.",
+  "**The examples**: one click fills the field. They are only a starting point, in English: change what you want, or write your own text in your language.",
+  "**What to say**: what the machine is good at (memory, cores, graphics card), what it must not do, and the folders never to touch."]];
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-usage-exemple], [data-aide-usage]"); if (!b) return;
+  ev.preventDefault();
+  if (b.dataset.aideUsage !== undefined) return fenetreInfo(t(AIDE_USAGE[0]), AIDE_USAGE[1].map((x) => mdChat(t(x))));
+  const z = $("#" + b.dataset.usageChamp), texte = USAGES_TRAVAIL[+b.dataset.usageExemple][1];
+  if (z.value.trim() && z.value !== texte && !USAGES_TRAVAIL.some(([, x]) => x === z.value) && !(await confirmer(t("This example replaces the text of the field."), { ok: t("Replace it") }))) return;
+  z.value = texte; z.dispatchEvent(new Event("input", { bubbles: true })); z.focus(); z.setSelectionRange(0, 0); z.scrollTop = 0;
+});
+const champUsageTravail = (id, usage) => `<div class="champ"><div class="ligne m0"><label for="${id}">${t("What this server is for")}</label><button type="button" class="chat-info" data-aide-usage title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t("What this server is for"))}">i</button></div>
+  <div class="ligne m0 srv-exemples"><span class="muet petit">${t("Examples to start from:")}</span>${USAGES_TRAVAIL.map(([nom], i) => `<button type="button" class="btn btn-petit" data-usage-exemple="${i}" data-usage-champ="${id}">${t(nom)}</button>`).join("")}</div>
+  <textarea id="${id}" rows="8" maxlength="4000" placeholder="${h(t("For example: every test and build that can run with Docker. It has no graphics card: nothing graphical here. Never touch the /srv folder."))}">${h(usage || "")}</textarea></div>`;
 // the multi-project missions known from their projects: [id, name]
 // sertTravail: the compute server tr serves p, a project of the page's state ({nom, groupe})
 const sertTravail = (tr, p) => !!tr && (tr.projets.includes(p.nom) || !!p.groupe && tr.missions.includes(p.groupe.mission) && !(tr.exclus || []).includes(p.nom));
