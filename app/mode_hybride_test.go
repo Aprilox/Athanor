@@ -101,20 +101,20 @@ func TestModeHybrideExclusif(t *testing.T) {
 }
 
 // bancHybride: the real pilot on a plan with two test zones: the first milestone alone, a group in one session, each
-// zone closed at the start of the next cycle, the delivery last.
+// zone closed at the start of the next cycle, the delivery last. The fake Claude's awk, not sed: 0,/x/ and \n are GNU's only.
 func bancHybride(t *testing.T, bin string) {
 	kit := preparerKitEssaiPilote(t, bin)
 	faux := filepath.Join(kit, "fake-claude.sh")
 	script := strings.Replace(scriptFauxClaudeChaine, "liste=$(", `zone=""
 case "$but" in "/goal First, the test zone"*)
   zone="zone "; but="/goal ${but#*Then: }"
-  sed -i.bak '0,/^  - \[ \] Test zone/s//  - [x] Test zone/' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
+  awk '!f && /^  - \[ \] Test zone/ { sub(/\[ \]/, "[x]"); f = 1 } { print }' "$ETAT/PLAN.md" > "$ETAT/PLAN.new" && mv "$ETAT/PLAN.new" "$ETAT/PLAN.md" ;;
 "/goal In .athanor/PLAN.md, the test zone"*)
   zone="zone only"; but=""
-  sed -i.bak '0,/^  - \[ \] Test zone/s//  - [x] Test zone/' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
+  awk '!f && /^  - \[ \] Test zone/ { sub(/\[ \]/, "[x]"); f = 1 } { print }' "$ETAT/PLAN.md" > "$ETAT/PLAN.new" && mv "$ETAT/PLAN.new" "$ETAT/PLAN.md" ;;
 "/goal First, the milestones left"*)
   zone="places "; but="/goal ${but#*Then: }"
-  sed -i.bak 's/^- \[ \] M4 .*/&\n  - [ ] Test zone: M2 to M4./' "$ETAT/PLAN.md" && rm -f "$ETAT/PLAN.md.bak" ;;
+  awk '{ print } /^- \[ \] M4 / { print "  - [ ] Test zone: M2 to M4." }' "$ETAT/PLAN.md" > "$ETAT/PLAN.new" && mv "$ETAT/PLAN.new" "$ETAT/PLAN.md" ;;
 esac
 liste=$(`, 1)
 	script = strings.Replace(script, `echo "[$liste] `, `echo "[$zone$liste] `, 1)
