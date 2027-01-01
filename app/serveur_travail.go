@@ -308,7 +308,9 @@ func lireOfferts(etat string) []serveurOffert {
 // there, this computer takes over for a while.
 func serveurLibre(etat string) string {
 	if st, err := os.Lstat(filepath.Join(etat, filepath.FromSlash(fichierRepli))); err == nil && time.Since(st.ModTime()) < dureeRepli {
-		return ""
+		if o, err := os.Lstat(filepath.Join(etat, filepath.FromSlash(fichierOfferts))); err != nil || !o.ModTime().After(st.ModTime()) {
+			return ""
+		} // its state changed since (the vault unlocked, the server back): no need to wait
 	}
 	for _, x := range lireOfferts(etat) {
 		if x.Raison == "" && x.Systeme != "" {

@@ -38,6 +38,7 @@ func (s *Serveur) deverrouillerCoffre(mdp string) {
 		fmt.Fprintln(os.Stderr, "vault:", err)
 		return
 	}
+	s.resonderTravail()
 	if _, err := s.migrerSecrets(true); err != nil {
 		fmt.Fprintln(os.Stderr, "vault import:", err)
 	}

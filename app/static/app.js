@@ -9652,7 +9652,7 @@ const iTravail = () => `<button type="button" class="chat-info" data-aide-travai
 document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-travail]")) return;
   ev.preventDefault();
   fenetreInfo(t(AIDE_TRAVAIL[0]), AIDE_TRAVAIL[1].map((x) => mdChat(t(x).replace(/^\*\*([^*]+)\*\*(?=\s?: )/, "$1")))); });
-const raisonTravail = (r) => { const [a, ...b] = String(r || "").split(": "); return b.length ? t(a) + (document.documentElement.lang === "fr" ? " : " : ": ") + b.join(": ") : t(a); };
+const raisonTravail = (r) => { if (t(r || "") !== r) return t(r || ""); const [a, ...b] = String(r || "").split(": "); return b.length ? t(a) + (document.documentElement.lang === "fr" ? " : " : ": ") + b.join(": ") : t(a); };
 const pastilleTravail = (v) => !v || !v.vu ? `<span class="muet petit">${t("Not looked at yet")}</span>`
   : v.raison ? `<span class="pastille attend">${t("Unavailable")}</span>` : `<span class="pastille travaille">${t("Available")}</span>`;
 const dureeTravail = (x) => dureeCourte(((x.fin ? Date.parse(x.fin) : Date.now()) - Date.parse(x.debut)) / 1000);

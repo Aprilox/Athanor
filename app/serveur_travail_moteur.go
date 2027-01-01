@@ -197,6 +197,18 @@ func (s *Serveur) aSonder(id string, actif bool) bool {
 	return true
 }
 
+// resonderTravail: the vault has just opened: the compute servers that could not be used are looked at within a second,
+// not at their next turn.
+func (s *Serveur) resonderTravail() {
+	s.travaux.Lock()
+	defer s.travaux.Unlock()
+	for id, e := range s.travaux.etats {
+		if e.Raison != "" {
+			delete(s.travaux.sondes, id)
+		}
+	}
+}
+
 // demandesTravail: the project's requests that wait for a place; those abandoned are stopped or cleaned.
 func (s *Serveur) demandesTravail(pr Projet, offerts []ServeurInventaire) (l []attenteTravail) {
 	r, err := ouvrirAtelier(pr)

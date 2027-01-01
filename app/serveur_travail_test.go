@@ -460,6 +460,10 @@ func TestGardeServeurCalcul(t *testing.T) {
 	if gardeServeurCalcul(quick) != "" {
 		t.Error("refused just after the server could not run it")
 	}
+	_ = os.Chtimes(repli, time.Now().Add(-time.Minute), time.Now().Add(-time.Minute))
+	if offrir(""); gardeServeurCalcul(quick) == "" {
+		t.Error("the server came back after the refusal: this computer is still used")
+	}
 	_ = os.Chtimes(repli, time.Now().Add(-dureeRepli), time.Now().Add(-dureeRepli))
 	if gardeServeurCalcul(quick) == "" {
 		t.Error("never sent back to the server")
@@ -467,6 +471,23 @@ func TestGardeServeurCalcul(t *testing.T) {
 	offrir("off")
 	if gardeServeurCalcul(quick) != "" {
 		t.Error("refused while the server is off")
+	}
+}
+
+// TestServeurTravailDeverrouille: unlocking looks at once at a server that could not be used, and only at it.
+func TestServeurTravailDeverrouille(t *testing.T) {
+	ancien := sondeAuto
+	sondeAuto = true
+	t.Cleanup(func() { sondeAuto = ancien })
+	s := nouveauServeur(Config{Kit: t.TempDir()})
+	s.travaux.etats = map[string]etatTravail{"ferme": {Raison: errCoffreVerrouille.Error()}, "bon": {}}
+	s.travaux.sondes = map[string]time.Time{"ferme": time.Now(), "bon": time.Now()}
+	if s.aSonder("ferme", true) {
+		t.Fatal("looked at twice in a row")
+	}
+	s.resonderTravail()
+	if !s.aSonder("ferme", false) || s.aSonder("bon", true) {
+		t.Error("after the unlock")
 	}
 }
 
