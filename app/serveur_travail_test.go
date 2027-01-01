@@ -31,7 +31,7 @@ type bancTravail struct {
 	maison  string // its home folder
 	pr      Projet
 	couper  atomic.Bool // the connection drops while the command runs
-	coupure atomic.Bool // once, a second after the command started; the server answers again at once
+	coupure atomic.Bool // once, a second after the command started; the server answers again 1.5 s later
 	mission string
 	prepare atomic.Pointer[chan struct{}] // the server gets ready until it is closed
 }
@@ -69,7 +69,7 @@ func nouveauBancTravail(t *testing.T, conteneur ...string) *bancTravail {
 			_ = c.Process.Kill()
 			_ = c.Wait()
 			b.ssh.couper(true)
-			b.ssh.couper(false)
+			time.AfterFunc(1500*time.Millisecond, func() { b.ssh.couper(false) }) // long enough to be read and said
 			return "", 0
 		}
 		out, _ := c.CombinedOutput()
@@ -384,6 +384,7 @@ func TestServeurTravailPlaces(t *testing.T) {
 		x, _ := os.ReadFile(append(l, "")[0])
 		return strings.Contains(string(x), "Autre runs a full check on vm")
 	})
+	time.Sleep(time.Second) // the command reads its reply every 250 ms: it says it before its turn comes
 	b.s.arreterTravaux(func(x *travailDistant) bool { return x.Projet == "Autre" })
 	b.s.travaux.Lock()
 	if !coupe {
