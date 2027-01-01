@@ -162,7 +162,7 @@ function listePlan(plan, compact) {
 // Auto-scroll of the log (follows the new lines) and of the plan (keeps the milestone being built in view):
 // one small switch each, remembered on this computer. Scrolling up in the log pauses it, back at the end resumes it.
 function lireDefilAuto() {
-  const d = { journal: true, plan: false };
+  const d = { journal: true, plan: false, travail: true };
   try { Object.assign(d, JSON.parse(localStorage.getItem("athanor.defilAuto") || "{}")); } catch (e) { /* storage off */ }
   return d;
 }
@@ -173,7 +173,8 @@ function boutonDefil(quoi) {
   const actif = etat.defilAuto[quoi];
   const titre = quoi === "plan" ? (actif ? t("Auto-scroll on: the plan keeps the milestone being built in view. Click to turn it off.") : t("Auto-scroll off: the plan stays where you leave it. Click to follow the milestone being built."))
     : (actif ? t("Auto-scroll on: the log follows the new lines. Click to turn it off (scrolling up pauses it too).") : t("Auto-scroll off: the log stays where you leave it. Click to follow the new lines."));
-  return `<button type="button" class="defil-auto ${actif ? "actif" : ""}" data-defil="${quoi}" title="${h(titre)}" aria-label="${h(titre)}" aria-pressed="${actif}">${ICONE_DEFIL}<span>${t("Auto-scroll")}</span></button>`;
+  const aide = quoi !== "travail" ? titre : actif ? t("Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).") : t("Auto-scroll off: the output stays where you leave it. Click to follow the new lines.");
+  return `<button type="button" class="defil-auto ${actif ? "actif" : ""}" data-defil="${quoi}" title="${h(aide)}" aria-label="${h(aide)}" aria-pressed="${actif}">${ICONE_DEFIL}<span>${t("Auto-scroll")}</span></button>`;
 }
 
 // ----------------------------------------------------------------------------- state
@@ -6286,7 +6287,7 @@ function rendreJournal() {
     }, { passive: true });
   }
 }
-function majBoutonDefil(quoi) { const b = document.querySelector(`[data-defil="${quoi}"]`); if (b) b.outerHTML = boutonDefil(quoi); }
+function majBoutonDefil(quoi) { for (const b of document.querySelectorAll(`[data-defil="${quoi}"]`)) b.outerHTML = boutonDefil(quoi); }
 
 // the log is read for its page only: a project's first read can weigh megabytes (the server reads on with /api/etat).
 // One read at a time (two would add the same events twice); an answer for a project left meanwhile is dropped.
@@ -9658,7 +9659,7 @@ const dureeTravail = (x) => dureeCourte(((x.fin ? Date.parse(x.fin) : Date.now()
 function ligneTravail(id, x) {
   const encours = x.etat !== "fini", ok = !encours && !x.raison && !x.code;
   const [cl, lib] = encours ? ["travaille", { pret: "Gets ready", envoi: "Copies the project" }[x.etat] || "Runs"] : x.raison ? ["attention", raisonTravail(x.raison)] : ok ? ["travaille", "Passed"] : ["erreur", t("Exit code {0}", [x.code])];
-  return `<li><details class="srv-commande" data-travail="${h(x.id)}" data-travail-srv="${h(id)}"${srvTravail.ouverts.has(x.id) ? " open" : ""}><summary><span class="ligne m0"><span class="dot ${cl}${encours ? "" : " srv-finie"}" aria-hidden="true"></span><b>${h(x.projet)}</b><span class="muet petit">${h(t(lib))} · ${h(dureeTravail(x))}</span></span><code>${h(x.commande)}</code></summary>
+  return `<li><details class="srv-commande" data-travail="${h(x.id)}" data-travail-srv="${h(id)}"${encours ? " data-travail-cours" : ""}${srvTravail.ouverts.has(x.id) ? " open" : ""}><summary><span class="ligne m0"><span class="dot ${cl}${encours ? "" : " srv-finie"}" aria-hidden="true"></span><b>${h(x.projet)}</b><span class="muet petit">${h(t(lib))} · ${h(dureeTravail(x))}</span></span><code>${h(x.commande)}</code></summary>
     <pre class="chat-code srv-commande-sortie" tabindex="0" aria-label="${h(t("Its output"))}"></pre></details></li>`;
 }
 // the Overview's line: the server, and what this project runs there now
@@ -9669,7 +9670,7 @@ function vifTravail(x, v, projets) {
   const l = ((v || {}).travaux || []).filter((y) => !projets || projets.includes(y.projet)), actifs = l.filter((y) => y.etat !== "fini"), finis = l.filter((y) => y.etat === "fini");
   for (const y of actifs) if (!srvTravail.vus.has(y.id)) { srvTravail.vus.add(y.id); srvTravail.ouverts.add(y.id); } // a command that starts shows its output at once
   const machine = v && v.systeme ? [v.systeme, t("{0} cores", [v.coeurs]), t("{0} GB of memory", [v.memoire_go]), t("{0} GB free on its disk", [v.disque_go]), t(v.docker ? "Docker ready" : "Docker not installed yet")].join(" · ") : "";
-  return `<div class="ligne m0">${pastilleTravail(v)}${machine ? `<span class="muet petit">${h(machine)}</span>` : ""}</div>
+  return `<div class="ligne m0">${pastilleTravail(v)}${machine ? `<span class="muet petit">${h(machine)}</span>` : ""}${actifs.length ? `<span class="espace"></span>${boutonDefil("travail")}` : ""}</div>
     ${v && v.raison ? `<p class="mis-avert petit" role="status">${h(raisonTravail(v.raison))}. ${t("The work goes on on this computer meanwhile.")}</p>` : ""}
     ${v && v.systeme && !v.sudo && (!v.raison || v.raison.includes("sudo")) && !(etat.vue || {}).distant ? `<div class="mis-avert petit"><p class="m0">${t("sudo asks for a password there: Claude cannot install anything (Docker included). To allow it, connect to the server and type:")}</p><div class="bloc-commande"><pre><code>${h(`echo '${x.utilisateur} ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-athanor`)}</code></pre><button type="button" class="btn btn-petit" data-copier-code>${t("Copy")}</button></div></div>` : ""}
     ${actifs.length ? `<ul class="srv-commandes">${actifs.map((y) => ligneTravail(x.id, y)).join("")}</ul>` : `<p class="muet petit m0">${t("Nothing runs there at the moment.")}</p>`}
@@ -9774,19 +9775,36 @@ document.addEventListener("toggle", (ev) => { const d = ev.target; if (!d.matche
 async function sortieTravail(d) {
   const r = await api(`serveurs/${encodeURIComponent(d.dataset.travailSrv)}/travaux/${d.dataset.travail}`).catch((e) => ({ sortie: e.message })), z = d.querySelector("pre"), bas = auBas(z);
   const s = r.sortie || t("Nothing written yet.");
-  if (z.textContent !== s) { z.textContent = s; if (bas) z.scrollTop = z.scrollHeight; }
+  if (z.textContent !== s) { z.textContent = s; if ("travailCours" in d.dataset ? etat.defilAuto.travail : bas) z.scrollTop = z.scrollHeight; }
 }
+// the running commands' outputs at their end while auto-scroll is on; cadre: the terminal page's frame goes to the first one too
+function suivreTravail(z, cadre) {
+  if (!etat.defilAuto.travail) return;
+  const l = [...z.querySelectorAll("details[open][data-travail-cours]")], f = z.closest(".term-claude");
+  for (const d of l) { const p = d.querySelector("pre"); p.scrollTop = p.scrollHeight; }
+  if (cadre && f && l.length) f.scrollTop += l[0].getBoundingClientRect().top - f.getBoundingClientRect().top - 8;
+}
+document.addEventListener("scroll", (ev) => { const p = ev.target; // scrolled up by hand: paused, as in the log
+  if (!etat.defilAuto.travail || !p.matches || !p.matches("[data-travail-cours] > pre") || auBas(p)) return;
+  etat.defilAuto.travail = false; ecrireDefilAuto(); majBoutonDefil("travail"); }, true);
 // live, while a page shows them: only these zones are written again, and only when something changed
 async function majTravaux(d) {
   const zones = document.querySelectorAll("[data-travail-vif]"); if (!zones.length) return;
   const r = await api("serveurs").catch(() => null); if (!r) return;
+  const choix = getSelection();
   for (const z of zones) {
+    if (!choix.isCollapsed && z.contains(choix.anchorNode)) continue; // text being selected to copy it: it stays
     const x = r.serveurs.find((y) => y.id === z.dataset.travailVif); if (!x || !z.isConnected) continue;
     const v = r.travaux[x.id], projets = z.dataset.travailProjets ? JSON.parse(z.dataset.travailProjets) : null, sorties = {};
     for (const p of z.querySelectorAll("details[open][data-travail-srv]")) sorties[p.dataset.travail] = [p.querySelector("pre").textContent, p.querySelector("pre").scrollTop, auBas(p.querySelector("pre"))];
     const neuf = vifTravail(x, v, projets);
-    if (z.travailHtml !== neuf || d === true) { z.travailHtml = neuf; garderFocus(z, () => { z.innerHTML = neuf; });
-      for (const p of z.querySelectorAll("details[open][data-travail-srv]")) { const s = sorties[p.dataset.travail], pre = p.querySelector("pre"); if (s) { pre.textContent = s[0]; pre.scrollTop = s[2] ? pre.scrollHeight : s[1]; } } }
+    if (z.travailHtml !== neuf || d === true) { z.travailHtml = neuf;
+      const hauts = [], cours = () => [...z.querySelectorAll("[data-travail-cours]")].map((y) => y.dataset.travail), avant = cours();
+      for (let e = z.parentElement; e; e = e.parentElement) if (e.scrollTop) hauts.push([e, e.scrollTop]); // emptied for an instant, the frame and the page went back to their top
+      garderFocus(z, () => { z.innerHTML = neuf; });
+      for (const p of z.querySelectorAll("details[open][data-travail-srv]")) { const s = sorties[p.dataset.travail], pre = p.querySelector("pre"); if (s) { pre.textContent = s[0]; pre.scrollTop = ("travailCours" in p.dataset ? etat.defilAuto.travail : s[2]) ? pre.scrollHeight : s[1]; } }
+      for (const [e, y] of hauts) e.scrollTop = y;
+      suivreTravail(z, cours().some((y) => !avant.includes(y))); }
     z.querySelectorAll("details[open][data-travail-srv]").forEach(sortieTravail);
   }
 }
@@ -11692,6 +11710,7 @@ $("#page").addEventListener("click", async (ev) => {
   if (bd) {
     ev.stopImmediatePropagation();
     const q = bd.dataset.defil; etat.defilAuto[q] = !etat.defilAuto[q]; ecrireDefilAuto(); majBoutonDefil(q);
+    if (q === "travail") document.querySelectorAll("[data-travail-vif]").forEach((z) => suivreTravail(z, true));
     if (q === "journal" && etat.defilAuto.journal) { const el = $("#journal"); if (el) el.scrollTop = el.scrollHeight; }
     if (q === "plan") suivrePlan(true);
     return;

@@ -62,6 +62,8 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).": "Défilement auto activé : la sortie suit les nouvelles lignes. Cliquez pour l'arrêter (remonter le met aussi en pause).",
+  "Auto-scroll off: the output stays where you leave it. Click to follow the new lines.": "Défilement auto arrêté : la sortie reste où vous la laissez. Cliquez pour suivre les nouvelles lignes.",
   "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.": "Impossible de déplacer le dossier vers un autre disque : copiez-le vous-même, puis passez par « Utiliser un autre dossier ».",
   "These programs are using the project's files: {0}. Close them, then move the folder again.": "Ces programmes utilisent des fichiers du projet : {0}. Fermez-les, puis déplacez le dossier à nouveau.",
   "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.": "Impossible de déplacer le dossier : {0} Fermez les fenêtres, terminaux et programmes ouverts dedans, puis réessayez.",
@@ -2210,6 +2212,8 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).": "Desplazamiento automático activado: la salida sigue las líneas nuevas. Haga clic para desactivarlo (subir también lo pausa).",
+  "Auto-scroll off: the output stays where you leave it. Click to follow the new lines.": "Desplazamiento automático desactivado: la salida se queda donde la deja. Haga clic para seguir las líneas nuevas.",
   "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.": "No se puede mover la carpeta a otro disco: cópiela usted mismo y luego use «Usar otra carpeta».",
   "These programs are using the project's files: {0}. Close them, then move the folder again.": "Estos programas usan archivos del proyecto: {0}. Ciérrelos y vuelva a mover la carpeta.",
   "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.": "No se puede mover la carpeta: {0} Cierre las ventanas, terminales y programas abiertos en ella y vuelva a intentarlo.",
@@ -4324,6 +4328,8 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).": "Automatisches Scrollen an: Die Ausgabe folgt den neuen Zeilen. Klicken zum Ausschalten (Hochscrollen pausiert es auch).",
+  "Auto-scroll off: the output stays where you leave it. Click to follow the new lines.": "Automatisches Scrollen aus: Die Ausgabe bleibt, wo Sie sie lassen. Klicken, um den neuen Zeilen zu folgen.",
   "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.": "Der Ordner kann nicht auf ein anderes Laufwerk verschoben werden: Kopieren Sie ihn selbst und nutzen Sie dann „Anderen Ordner verwenden“.",
   "These programs are using the project's files: {0}. Close them, then move the folder again.": "Diese Programme verwenden Dateien des Projekts: {0}. Schließen Sie sie und verschieben Sie den Ordner erneut.",
   "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.": "Der Ordner kann nicht verschoben werden: {0} Schließen Sie die darin geöffneten Fenster, Terminals und Programme und versuchen Sie es erneut.",
@@ -6431,6 +6437,8 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).": "Scorrimento automatico attivo: l'output segue le nuove righe. Clicca per disattivarlo (anche scorrere in su lo mette in pausa).",
+  "Auto-scroll off: the output stays where you leave it. Click to follow the new lines.": "Scorrimento automatico disattivato: l'output resta dove lo lasci. Clicca per seguire le nuove righe.",
   "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.": "Impossibile spostare la cartella su un altro disco: copiala tu, poi usa «Usa un'altra cartella».",
   "These programs are using the project's files: {0}. Close them, then move the folder again.": "Questi programmi usano file del progetto: {0}. Chiudili, poi sposta di nuovo la cartella.",
   "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.": "Impossibile spostare la cartella: {0} Chiudi le finestre, i terminali e i programmi aperti al suo interno, poi riprova.",
@@ -8538,6 +8546,8 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "Auto-scroll on: the output follows the new lines. Click to turn it off (scrolling up pauses it too).": "Deslocamento automático ligado: a saída segue as novas linhas. Clique para o desligar (subir também o põe em pausa).",
+  "Auto-scroll off: the output stays where you leave it. Click to follow the new lines.": "Deslocamento automático desligado: a saída fica onde a deixa. Clique para seguir as novas linhas.",
   "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.": "Não é possível mover a pasta para outro disco: copie-a e depois use «Usar outra pasta».",
   "These programs are using the project's files: {0}. Close them, then move the folder again.": "Estes programas usam ficheiros do projeto: {0}. Feche-os e mova a pasta novamente.",
   "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.": "Não é possível mover a pasta: {0} Feche as janelas, terminais e programas abertos nela e tente novamente.",
