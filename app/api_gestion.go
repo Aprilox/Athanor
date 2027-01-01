@@ -15,8 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -372,6 +374,11 @@ func (s *Serveur) conflitProjets(dossier, sauf string) error {
 	return nil
 }
 
+// autreDisque: the folder cannot be renamed onto another drive (Windows: ERROR_NOT_SAME_DEVICE).
+func autreDisque(err error) bool {
+	return errors.Is(err, syscall.EXDEV) || runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(17))
+}
+
 // cheminCible validates a folder typed by the user (absolute, not a system or personal folder, not
 // inside Athanor or the workshop, not shared with another project).
 func (s *Serveur) cheminCible(d string, p Projet) (string, error) {
@@ -511,8 +518,27 @@ func (s *Serveur) apiGestion(w http.ResponseWriter, r *http.Request) {
 			s.erreur(w, http.StatusBadRequest, "The parent folder does not exist.")
 			return
 		}
-		if err := os.Rename(p.Dossier, cible); err != nil {
-			s.erreur(w, http.StatusBadRequest, "Cannot move the folder (another drive, or a file in use): copy it yourself, then use “Use another folder”.")
+		err = os.Rename(p.Dossier, cible)
+		for i := 0; err != nil && !autreDisque(err) && i < 10; i++ { // a file held for a moment: Athanor's own GitHub follow-up, an antivirus
+			time.Sleep(pauseCorbeille)
+			err = os.Rename(p.Dossier, cible)
+		}
+		if err != nil {
+			if autreDisque(err) {
+				s.erreur(w, http.StatusBadRequest, "Cannot move the folder to another drive: copy it yourself, then use “Use another folder”.")
+			} else if l := programmesBloquants(p.Dossier); len(l) > 0 {
+				noms := make([]string, len(l))
+				for i, b := range l {
+					noms[i] = fmt.Sprintf("%s (%d)", b.Nom, b.PID)
+				}
+				s.erreurArgs(w, http.StatusConflict, "These programs are using the project's files: {0}. Close them, then move the folder again.", strings.Join(noms, ", "))
+			} else {
+				var l *os.LinkError
+				if errors.As(err, &l) {
+					err = l.Err // the system's reason, without the two paths
+				}
+				s.erreurArgs(w, http.StatusBadRequest, "Cannot move the folder: {0} Close the windows, terminals and programs open in it, then try again.", err.Error())
+			}
 			return
 		}
 		if err := s.changerDossier(p, cible); err != nil {
