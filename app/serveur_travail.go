@@ -192,11 +192,11 @@ func (s *Serveur) travailValide(t TravailServeur) (*TravailServeur, error) {
 
 // connecterTravail: like connecterServeur, but a vault never opened since Athanor started is a reason, not a wait: the
 // project goes on on this computer.
-func (s *Serveur) connecterTravail(ctx context.Context, srv ServeurInventaire) (*ssh.Client, error) {
+func (s *Serveur) connecterTravail(ctx context.Context, srv ServeurInventaire, pauses ...time.Duration) (*ssh.Client, error) {
 	if _, err := s.coffre.Valeur(srv.Cle); err != nil {
 		return nil, err
 	}
-	return s.connecterServeur(ctx, srv)
+	return s.connecterServeur(ctx, srv, pauses...)
 }
 
 const scriptSondeTravail = `[ -r /etc/os-release ] && . /etc/os-release; echo "systeme=${PRETTY_NAME:-$(uname -sr)}"
@@ -209,9 +209,13 @@ exit 0`
 
 // sonderTravail: looks at the server now and keeps what it learnt.
 func (s *Serveur) sonderTravail(srv ServeurInventaire) etatTravail {
-	ctx, annuler := context.WithTimeout(context.Background(), time.Minute)
+	ctx, annuler := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer annuler()
-	c, err := s.connecterTravail(ctx, srv)
+	var pauses []time.Duration
+	if s.etatTravailDe(srv.ID).Raison == "" { // the first contact, or a server that worked until now: one failure is not an outage
+		pauses = pausesContact
+	}
+	c, err := s.connecterTravail(ctx, srv, pauses...)
 	if err != nil {
 		return s.noterEtatTravail(srv.ID, etatTravail{}, err)
 	}

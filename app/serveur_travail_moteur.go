@@ -206,6 +206,9 @@ func (s *Serveur) resonderTravail() {
 		if e.Raison != "" {
 			delete(s.travaux.sondes, id)
 		}
+		if e.Raison == errCoffreVerrouille.Error() {
+			delete(s.travaux.etats, id) // a first contact again
+		}
 	}
 }
 
@@ -700,7 +703,8 @@ func finJournal(r *os.Root, id string) string {
 // VueTravail: a compute server on the page.
 type VueTravail struct {
 	etatTravail
-	Travaux []travailDistant `json:"travaux"` // newest first
+	Contact bool             `json:"contact,omitempty"` // the first contact is under way: neither available nor unavailable yet
+	Travaux []travailDistant `json:"travaux"`           // newest first
 }
 
 func (s *Serveur) vueTravaux(liste []ServeurInventaire) map[string]VueTravail {
@@ -711,6 +715,7 @@ func (s *Serveur) vueTravaux(liste []ServeurInventaire) map[string]VueTravail {
 		}
 		s.travaux.Lock()
 		w := VueTravail{etatTravail: s.travaux.etats[x.ID], Travaux: []travailDistant{}}
+		w.Contact = w.Vu.IsZero()
 		for _, t := range slices.Backward(s.travaux.liste) {
 			if t.Serveur == x.ID {
 				w.Travaux = append(w.Travaux, *t)
@@ -730,6 +735,7 @@ type SuiviTravail struct {
 	ID      string           `json:"id"`
 	Nom     string           `json:"nom"`
 	Raison  string           `json:"raison,omitempty"`
+	Contact bool             `json:"contact,omitempty"`
 	Travaux []travailDistant `json:"travaux,omitempty"`
 }
 
@@ -741,7 +747,7 @@ func (s *Serveur) suiviTravail(projet string) (l []SuiviTravail) {
 	pris := serveursDuProjet(liste, projet)
 	v := s.vueTravaux(pris)
 	for _, x := range pris {
-		l = append(l, SuiviTravail{x.ID, x.Nom, v[x.ID].Raison, slices.DeleteFunc(v[x.ID].Travaux, func(t travailDistant) bool { return t.Projet != projet || !t.Fin.IsZero() })})
+		l = append(l, SuiviTravail{x.ID, x.Nom, v[x.ID].Raison, v[x.ID].Contact, slices.DeleteFunc(v[x.ID].Travaux, func(t travailDistant) bool { return t.Projet != projet || !t.Fin.IsZero() })})
 	}
 	return l
 }

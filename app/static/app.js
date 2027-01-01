@@ -3067,7 +3067,7 @@ setInterval(() => { if (document.visibilityState === "visible" && $("#machine-co
 // a server's load (machine_serveur.go), as this computer's, every 3 s while its card or its sheet shows; f: its sheet, shown until the first reading
 const machinesServeurs = {};
 const machineServeur = (id, f) => { const r = (f || {}).ressources || {}, kv = (k, v) => `<div class="srv-kv"><span class="muet">${t(k)}</span><span>${h(v)}</span></div>`;
-  return `<div class="srv-machine" data-machine-serveur="${h(id)}" aria-live="off">${machinesServeurs[id] ? corpsMachineServeur(machinesServeurs[id]) : (r.processeurs ? kv("Processors", r.processeurs) : "")
+  return `<div class="srv-machine" data-machine-serveur="${h(id)}" aria-live="off">${machinesServeurs[id] ? corpsMachineServeur(machinesServeurs[id]) : contactServeur() + (r.processeurs ? kv("Processors", r.processeurs) : "")
     + (r.memoire_mo ? kv("Memory", t("{0} free of {1}", [goLisible(r.memoire_libre_mo), goLisible(r.memoire_mo)])) : "") + (r.disque_mo ? kv("Disk (/)", t("{0} free of {1}", [goLisible(r.disque_libre_mo), goLisible(r.disque_mo)])) : "")}</div>`; };
 const corpsMachineServeur = (v) => (v.coeurs ? `<div class="muet petit">${h(t("{0} processors", [v.coeurs]))}</div>` : "") + corpsMachine(v);
 function majMachinesServeurs() {
@@ -3075,6 +3075,7 @@ function majMachinesServeurs() {
     api(`serveurs/${encodeURIComponent(id)}/machine`).then((r) => {
       if (r.machine) { machinesServeurs[id] = r.machine; if (z.isConnected) z.innerHTML = corpsMachineServeur(r.machine); } else if (r.raison) delete machinesServeurs[id]; // the next render shows its sheet again
       const p = z.querySelector(".srv-machine-raison"); if (p) p.remove();
+      const c = z.querySelector(".srv-contact"); if (c && r.raison) c.remove();
       if (r.raison && z.isConnected) z.insertAdjacentHTML("beforeend", `<p class="attention petit m0 srv-machine-raison">${h(raisonTravail(r.raison))}</p>`);
     }).catch(() => {}); }
 }
@@ -9668,7 +9669,8 @@ document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-
   ev.preventDefault();
   fenetreInfo(t(AIDE_TRAVAIL[0]), AIDE_TRAVAIL[1].map((x) => mdChat(t(x).replace(/^\*\*([^*]+)\*\*(?=\s?: )/, "$1")))); });
 const raisonTravail = (r) => { if (t(r || "") !== r) return t(r || ""); const [a, ...b] = String(r || "").split(": "); return b.length ? t(a) + (document.documentElement.lang === "fr" ? " : " : ": ") + b.join(": ") : t(a); };
-const pastilleTravail = (v) => !v || !v.vu ? `<span class="muet petit">${t("Not looked at yet")}</span>`
+const contactServeur = () => `<span class="ligne m0 muet petit srv-contact" role="status"><span class="mis-anim" aria-hidden="true"></span>${t("Connecting…")}</span>`; // the first contact
+const pastilleTravail = (v) => !v || v.contact ? contactServeur()
   : v.raison ? `<span class="pastille attend">${t("Unavailable")}</span>` : `<span class="pastille travaille">${t("Available")}</span>`;
 const dureeTravail = (x) => dureeCourte(((x.fin ? Date.parse(x.fin) : Date.now()) - Date.parse(x.debut)) / 1000);
 function ligneTravail(id, x) {
@@ -9679,7 +9681,7 @@ function ligneTravail(id, x) {
 }
 // the Overview's line: the server, and what this project runs there now
 const ligneSuiviTravail = (x) => `<div class="suivi-travail"><a href="#serveur/${encodeURIComponent(x.id)}">${h(x.nom)}</a> ${x.raison ? `<span class="attention petit">${t("Unavailable")} · ${h(raisonTravail(x.raison))}. ${t("The work goes on on this computer meanwhile.")}</span>`
-  : (x.travaux || []).length ? "" : `<span class="muet petit">${t("Available")}</span>`}${(x.travaux || []).map((y) => `<div class="petit ligne m0"><span class="dot travaille" aria-hidden="true"></span><code>${h(y.commande.slice(0, 120))}</code><span class="muet">${h(t("since {0}", [heureMaj(y.debut)]))}</span></div>`).join("")}</div>`;
+  : x.contact ? contactServeur() : (x.travaux || []).length ? "" : `<span class="muet petit">${t("Available")}</span>`}${(x.travaux || []).map((y) => `<div class="petit ligne m0"><span class="dot travaille" aria-hidden="true"></span><code>${h(y.commande.slice(0, 120))}</code><span class="muet">${h(t("since {0}", [heureMaj(y.debut)]))}</span></div>`).join("")}</div>`;
 // what runs there, then the last commands; projets: only theirs (a mission's page, a project's)
 function vifTravail(x, v, projets) {
   const l = ((v || {}).travaux || []).filter((y) => !projets || projets.includes(y.projet)), actifs = l.filter((y) => y.etat !== "fini"), finis = l.filter((y) => y.etat === "fini");

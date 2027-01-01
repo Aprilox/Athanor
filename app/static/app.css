@@ -2326,7 +2326,7 @@ html.scene-pause .verrou * { animation-play-state: paused !important; }
 .pre { white-space: pre-line; }
 .groupe-projets { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 16px; display: flex; flex-direction: column; gap: 10px; }
 .tuile-machine #machine-corps { display: grid; gap: 8px; margin-top: 12px; }
-.srv-machine { display: grid; gap: 8px; } .srv-machine:empty { display: none; }
+.srv-machine { display: grid; gap: 8px; } .srv-machine:empty { display: none; } .srv-contact { display: inline-flex; align-items: center; gap: 8px; }
 .machine-ligne { min-width: 0; }
 .machine-ligne .quota-ligne { display: block; padding: 0; }
 .machine-ligne .quota-ligne .barre { display: block; margin: 4px 0 2px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }

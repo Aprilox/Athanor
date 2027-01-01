@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // bancTravail: an in-memory SSH server whose commands really run in bash, in a home folder of their own, and a project
@@ -488,6 +492,42 @@ func TestServeurTravailDeverrouille(t *testing.T) {
 	s.resonderTravail()
 	if !s.aSonder("ferme", false) || s.aSonder("bon", true) {
 		t.Error("after the unlock")
+	}
+}
+
+// TestPremierContact: a server that refuses the first tries is not said unreachable: it is tried again, and the page shows
+// a contact under way until then; an outage that lasts is said.
+func TestPremierContact(t *testing.T) {
+	b := nouveauBancTravail(t)
+	avant, reseau := pausesContact, dialSSH
+	t.Cleanup(func() { pausesContact, dialSSH = avant, reseau })
+	pausesContact = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	var essais, refus atomic.Int32
+	dialSSH = func(ctx context.Context, adresse string, conf *ssh.ClientConfig) (*ssh.Client, error) {
+		if essais.Add(1) <= refus.Load() {
+			return nil, io.EOF
+		}
+		return reseau(ctx, adresse, conf)
+	}
+	l, _ := lireServeurs()
+	srv := l[0]
+	srv.Travail = &TravailServeur{}
+	if !b.s.vueTravaux([]ServeurInventaire{srv})[srv.ID].Contact {
+		t.Error("no contact under way at the start")
+	}
+	refus.Store(3)
+	c, err := b.s.connecterTravail(t.Context(), srv, pausesContact...)
+	if err != nil || essais.Load() != 4 {
+		t.Fatalf("given up: %v after %d", err, essais.Load())
+	}
+	c.Close()
+	refus.Store(1000)
+	if e := b.s.sonderTravail(srv); e.Raison != errServeurInjoignable.Error() || essais.Load() != 8 {
+		t.Errorf("the outage: %+v after %d", e, essais.Load())
+	}
+	b.s.sonderTravail(srv)
+	if essais.Load() != 9 || b.s.vueTravaux([]ServeurInventaire{srv})[srv.ID].Contact {
+		t.Errorf("a known outage: one try each time, said: %d", essais.Load())
 	}
 }
 

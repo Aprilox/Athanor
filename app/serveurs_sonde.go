@@ -46,6 +46,19 @@ func (s *Serveur) sonderServeurs(liste []ServeurInventaire) {
 	}
 }
 
+// pausesContact: the waits between the tries of a first contact. Debian 13's sshd refuses for 15 s at least a computer
+// that has just opened too many connections without signing in (PerSourcePenalties).
+var pausesContact = []time.Duration{2 * time.Second, 5 * time.Second, 9 * time.Second}
+
+// sondeInutile: a real connection has just succeeded: the host key is not asked for on top of it.
+func sondeInutile(id string) {
+	sondesMu.Lock()
+	defer sondesMu.Unlock()
+	p := sondes[id]
+	p.quand = time.Now()
+	sondes[id] = p
+}
+
 // sonderServeur: no answer: unreachable. An answer from a server noted unreachable: one real connection,
 // which notes the state itself; a refused key or password is not tried again while the server keeps
 // answering (repeated refusals can get this computer banned).

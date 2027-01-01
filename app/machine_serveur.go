@@ -30,7 +30,7 @@ echo "@@fin"`
 const (
 	pasMachine     = 3 * time.Second
 	oubliMachine   = 20 * time.Second // nobody looks any more: the connection is closed
-	reposMachine   = time.Minute      // after a failure
+	reposMachine   = time.Minute      // after a failure (a refused key tried again and again gets this computer banned)
 	lectureMaximum = 15 * time.Second
 )
 
@@ -84,14 +84,17 @@ func analyserMachine(sortie string, t time.Time) (lectureMachine, bool) {
 func (s *Serveur) suivreMachine(srv ServeurInventaire, m *suiviMachine) {
 	var c *ssh.Client
 	lire := func() (l lectureMachine, err error) {
-		ctx, fin := context.WithTimeout(context.Background(), lectureMaximum)
-		defer fin()
 		if c == nil {
-			if c, err = s.connecterServeur(ctx, srv); err != nil {
+			ctx, fin := context.WithTimeout(context.Background(), 2*time.Minute)
+			c, err = s.connecterServeur(ctx, srv, pausesContact...)
+			fin()
+			if err != nil {
 				c = nil
 				return l, err
 			}
 		}
+		ctx, fin := context.WithTimeout(context.Background(), lectureMaximum)
+		defer fin()
 		r, err := executerSSH(ctx, c, scriptShell(false, scriptMachine), nil, lectureMaximum)
 		if err != nil {
 			return l, errServeurInjoignable

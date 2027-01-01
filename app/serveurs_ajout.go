@@ -137,7 +137,8 @@ func (s *Serveur) apiServeursEmpreinte(w http.ResponseWriter, r *http.Request) {
 
 // connecterServeur: a client reached with the vault entry's key and the confirmed fingerprint, its error
 // told in the owner's words.
-func (s *Serveur) connecterServeur(ctx context.Context, srv ServeurInventaire) (*ssh.Client, error) {
+// pauses: a server that does not answer is tried again after each (pausesContact), before it is noted unreachable.
+func (s *Serveur) connecterServeur(ctx context.Context, srv ServeurInventaire, pauses ...time.Duration) (*ssh.Client, error) {
 	secret, err := s.valeurInfra(ctx, srv.Cle, "servers", cmp.Or(srv.Nom, srv.ID)) // locked: waits for the unlock
 	if err != nil {
 		return nil, err
@@ -150,7 +151,18 @@ func (s *Serveur) connecterServeur(ctx context.Context, srv ServeurInventaire) (
 	}
 	c, err := connecterSSH(ctx, a)
 	err = erreurConnexion(err, refus)
+	for i := 0; i < len(pauses) && err == errServeurInjoignable && ctx.Err() == nil; i++ {
+		select {
+		case <-ctx.Done():
+		case <-time.After(pauses[i]):
+			c, err = connecterSSH(ctx, a)
+			err = erreurConnexion(err, refus)
+		}
+	}
 	noterJoignable(srv.ID, err, ctx.Err() == nil)
+	if err == nil {
+		sondeInutile(srv.ID)
+	}
 	return c, err
 }
 
