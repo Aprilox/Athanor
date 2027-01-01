@@ -26,6 +26,8 @@
 
 ### A compute server
 
+*In beta: it works, and it is still being tested.*
+
 A server can do the heavy work of your projects: their tests, their Docker containers, their builds. The memory and the processor of your computer stay free. It is made for a machine that does only that: a Debian or Ubuntu virtual machine that you can delete afterwards is perfect (8 cores, 16 GB of memory and 100 GB of disk are comfortable).
 
 1. **Add it** in *Servers* like any other. Only SSH is needed. On the same network: its local address and port 22. From outside: the public address and the port your router sends to its port 22 (2222 for example).
@@ -37,9 +39,9 @@ A server can do the heavy work of your projects: their tests, their Docker conta
 - **sudo without a password** lets Claude install Docker and the rest by itself. When the server asks for one, its sheet shows the line to type there once.
 - **Off, unreachable, disk full, cut in the middle of a test:** the work goes on on your computer, the interrupted test is run again there, and the server shows as *Unavailable* with the reason. Claude goes back to it once it answers.
 - **You see it work.** The server's sheet and the mission's page show the commands under way with their output, live, and the last twenty. *Overview* shows the project's own. *Connect* opens a terminal on it, and the project's copy is in `~/athanor/`.
-- **Several projects share it.** One full check at a time, in the order they were asked; the other commands go beside it, four at most. Give several servers to a project and it takes the first that is free.
+- **Several projects share it.** One full check at a time, in the order they were asked; the other commands go beside it, four at most. A project can have several servers, one for each kind of work: Claude picks the one whose words fit the task.
 - **Ports.** The tests run on the server itself and need no open port. When one really does, Claude asks you on *For you*: which port, and why.
-- **What never goes there:** the server's key (Athanor keeps it), the project's `.env` and secrets, its git history, the files git ignores.
+- **What never goes there:** the server's key (Athanor keeps it), the project's `.env` and secrets, the files git ignores. Its commits do go there, over the same SSH link (a test may need an earlier version): the server needs no access to GitHub. When a file whose name says it is a secret was once committed then removed, the old commits stay on your computer. A secret written inside an ordinary file cannot be recognised.
 
 ---
 

@@ -9322,7 +9322,7 @@ const AIDES_GROUPE = {
   chat: ["Chat with the principal lead", ["Ask it anything about the projects, or think a change over with it. It reads their code, and changes nothing by itself.", "When you agree, it writes a card with what each project must do. **Send to the projects** sends it, and each project takes its request up at its next cycle.",
     "The star chooses its model. **New conversation** starts again from nothing."]],
 };
-const badgeBeta = () => `<span class="badge badge-integre" title="${h(t(AIDES_GROUPE.mission[1][0]))}">${t("Beta")}</span>`;
+const badgeBeta = (phrase = AIDES_GROUPE.mission[1][0]) => `<span class="badge badge-integre" title="${h(t(phrase))}">${t("Beta")}</span>`;
 const iGroupe = (cle) => `<button type="button" class="chat-info" data-aide-groupe="${cle}" title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t(AIDES_GROUPE[cle][0]))}">i</button>`;
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-aide-groupe]"); if (!b) return;
   ev.preventDefault(); // inside a fold's title: the fold stays as it is
@@ -9654,8 +9654,10 @@ pages.serveur = async () => {
 };
 // --- Compute servers (serveur_travail.go): a server given to projects or to a mission for their tests and heavy work. The
 // same block on the server's sheet, on a mission's page and in a project's Manage; what runs there shows live
-const AIDE_TRAVAIL = ["Compute server", ["**What for**: Claude runs its tests, its Docker containers and its builds on this server instead of this computer, whose memory and processor stay free.",
+const AIDE_TRAVAIL = ["Compute server", ["In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.",
+  "**What for**: Claude runs its tests, its Docker containers and its builds on this server instead of this computer, whose memory and processor stay free.",
   "**What this server is for**: your words, that Claude follows to the letter. No graphics card? Say it: what needs one stays on this computer.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.",
   "**One port is enough**: everything goes through SSH, on port 22 or the one your router sends to it (2222 for example). The tests run on the server itself. If one really needs another port, Claude asks you on For you, with its number and the reason.",
   "**Every permission**: Claude installs, changes, restarts and deletes there without asking, except what your words forbid. Keep nothing precious on it, never a server in production.",
@@ -9738,7 +9740,7 @@ const missionsLiees = () => [...new Map(projetsVisibles(etat.vue || {}).filter((
 function blocTravail(x, v, distant) {
   const tr = x.travail, edite = !distant && srvTravail.edite === x.id;
   if (!tr && (distant || x.etat === "inconnu" || (x.roles || []).includes("prod"))) return "";
-  const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Compute server")} ${iTravail()}</h3>`;
+  const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Compute server")} ${badgeBeta(AIDE_TRAVAIL[1][0])} ${iTravail()}</h3>`;
   if (edite) {
     const f = (srvTravail.saisie || {}).id === x.id ? srvTravail.saisie : tr ? { ...tr, projets: projetsVisibles(etat.vue || {}).filter((p) => sertTravail(tr, p)).map((p) => p.nom) } : {};
     const cases = (nom, l, pris) => l.map(([id, lib, plus, mission]) => `<label class="radio"><input type="checkbox" name="${nom}" value="${h(id)}"${mission ? ` data-mission="${h(mission)}"` : ""}${(pris || []).includes(id) ? " checked" : ""}> ${h(lib)}${plus ? ` <span class="muet petit">${h(plus)}</span>` : ""}</label>`).join("");
@@ -9757,7 +9759,7 @@ function blocTravail(x, v, distant) {
     ${zoneTravail(x, v)}</div>`;
 }
 // the servers of a mission ({mission, projets}) or of a project ({projet, mission}), filled once the page is there
-const blocServeursLies = (cible, attrs = "") => `<section class="bloc srv-travail" ${attrs} data-serveurs-lies="${h(JSON.stringify(cible))}"><div class="ligne m0"><h2 class="m0 croit">${t("Compute servers")} ${iTravail()}</h2></div><p class="muet petit m0">${t("Claude runs its tests, Docker and the builds there instead of on this computer.")}</p><div data-serveurs-corps>${srvTravail.rendu[JSON.stringify(cible)] || `<p class="muet petit m0">${t("Loading…")}</p>`}</div></section>`;
+const blocServeursLies = (cible, attrs = "") => `<section class="bloc srv-travail" ${attrs} data-serveurs-lies="${h(JSON.stringify(cible))}"><div class="ligne m0"><h2 class="m0 croit">${t("Compute servers")} ${badgeBeta(AIDE_TRAVAIL[1][0])} ${iTravail()}</h2></div><p class="muet petit m0">${t("Claude runs its tests, Docker and the builds there instead of on this computer.")}</p><div data-serveurs-corps>${srvTravail.rendu[JSON.stringify(cible)] || `<p class="muet petit m0">${t("Loading…")}</p>`}</div></section>`;
 async function remplirServeursLies() {
   const z = $("[data-serveurs-lies]"); if (!z) return;
   const c = JSON.parse(z.dataset.serveursLies), d = await api("serveurs").catch(() => null), distant = !!(etat.vue || {}).distant, corps = z.querySelector("[data-serveurs-corps]");

@@ -26,6 +26,8 @@
 
 ### Un serveur de calcul
 
+*En bêta : il fonctionne, et il est encore en test.*
+
 Un serveur peut faire le gros travail de vos projets : leurs tests, leurs conteneurs Docker, leurs compilations. La mémoire et le processeur de votre PC restent libres. C'est fait pour une machine qui ne sert qu'à ça : une machine virtuelle Debian ou Ubuntu que vous pourrez supprimer après est parfaite (8 cœurs, 16 Go de mémoire et 100 Go de disque sont confortables).
 
 1. **Ajoutez-le** dans *Serveurs* comme un autre. Seul SSH est nécessaire. Sur le même réseau : son adresse locale et le port 22. De l'extérieur : l'adresse publique et le port que votre box ou routeur envoie vers son port 22 (2222 par exemple).
@@ -37,9 +39,9 @@ Un serveur peut faire le gros travail de vos projets : leurs tests, leurs conten
 - **sudo sans mot de passe** permet à Claude d'installer lui-même Docker et le reste. Si le serveur en demande un, sa fiche montre la ligne à y taper une fois.
 - **Éteint, injoignable, disque plein, coupé au milieu d'un test :** le travail continue sur votre PC, le test interrompu y est relancé, et le serveur s'affiche *Indisponible* avec la raison. Claude y retourne dès qu'il répond.
 - **Vous le voyez travailler.** La fiche du serveur et la page de la mission montrent les commandes en cours avec leur sortie, en direct, et les vingt dernières. *Suivi* montre celles du projet. *Connecter* y ouvre un terminal, et la copie du projet est dans `~/athanor/`.
-- **Plusieurs projets le partagent.** Un seul contrôle complet à la fois, dans l'ordre des demandes ; les autres commandes passent à côté, quatre au plus. Donnez plusieurs serveurs à un projet : il prend le premier libre.
+- **Plusieurs projets le partagent.** Un seul contrôle complet à la fois, dans l'ordre des demandes ; les autres commandes passent à côté, quatre au plus. Un projet peut avoir plusieurs serveurs, un par genre de travail : Claude choisit celui dont le texte correspond à la tâche.
 - **Les ports.** Les tests tournent sur le serveur lui-même et n'ont besoin d'aucun port ouvert. Si l'un d'eux en a vraiment besoin, Claude vous le demande dans *Pour vous* : quel port, et pourquoi.
-- **Ce qui n'y va jamais :** la clé du serveur (Athanor la garde), le `.env` et les secrets du projet, son historique git, les fichiers que git ignore.
+- **Ce qui n'y va jamais :** la clé du serveur (Athanor la garde), le `.env` et les secrets du projet, les fichiers que git ignore. Ses commits, eux, y vont, par la même liaison SSH (un test peut avoir besoin d'une version plus ancienne) : le serveur n'a besoin d'aucun accès à GitHub. Si un fichier dont le nom annonce un secret a été commité puis retiré, les anciens commits restent sur votre PC. Un secret écrit dans un fichier ordinaire ne peut pas être reconnu.
 
 ---
 

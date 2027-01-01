@@ -62,6 +62,8 @@ const PREFIXES = ["Resume: new request ", "Resume: what changed in .athanor/REQU
 
 const DICT = {
 fr: {
+  "In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.": "En bêta : donnez-lui une machine faite pour ça, sans rien de précieux dessus. Les prochaines versions l'améliorent.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.": "**Plusieurs serveurs** : un projet peut en avoir un par genre de travail. Claude choisit celui dont le texte correspond à la tâche.",
   "Where its commands run": "Où tournent ses commandes",
   "Many tasks at once": "Tâches en parallèle",
   "Graphics card (GPU)": "Carte graphique (GPU)",
@@ -2221,6 +2223,8 @@ fr: {
   "Signing is off.": "Signature désactivée.",
 },
 es: {
+  "In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.": "En beta: dele una máquina hecha para esto, sin nada valioso en ella. Las próximas versiones la mejorarán.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.": "**Varios servidores**: un proyecto puede tener uno por tipo de trabajo. Claude elige aquel cuyo texto corresponde a la tarea.",
   "Where its commands run": "Dónde se ejecutan sus órdenes",
   "Many tasks at once": "Tareas en paralelo",
   "Graphics card (GPU)": "Tarjeta gráfica (GPU)",
@@ -4346,6 +4350,8 @@ es: {
   "Signing is off.": "Firma desactivada.",
 },
 de: {
+  "In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.": "In der Beta: Geben Sie ihm eine Maschine nur dafür, mit nichts Wertvollem darauf. Die nächsten Versionen verbessern es.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.": "**Mehrere Server**: Ein Projekt kann für jede Art von Arbeit einen haben. Claude wählt den, dessen Text zur Aufgabe passt.",
   "Where its commands run": "Wo seine Befehle laufen",
   "Many tasks at once": "Viele Aufgaben zugleich",
   "Graphics card (GPU)": "Grafikkarte (GPU)",
@@ -6464,6 +6470,8 @@ de: {
   "Signing is off.": "Signieren aus.",
 },
 it: {
+  "In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.": "In beta: dagli una macchina fatta per questo, senza nulla di prezioso. Le prossime versioni lo miglioreranno.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.": "**Più server**: un progetto può averne uno per ogni tipo di lavoro. Claude sceglie quello il cui testo corrisponde al compito.",
   "Where its commands run": "Dove girano i suoi comandi",
   "Many tasks at once": "Attività in parallelo",
   "Graphics card (GPU)": "Scheda grafica (GPU)",
@@ -8582,6 +8590,8 @@ it: {
   "Signing is off.": "Firma disattivata.",
 },
 pt: {
+  "In beta: give it a machine made for this, with nothing precious on it. The next versions refine it.": "Em beta: dê-lhe uma máquina feita para isto, sem nada de valioso. As próximas versões vão melhorá-lo.",
+  "**Several servers**: a project can have one for each kind of work. Claude picks the one whose words fit the task.": "**Vários servidores**: um projeto pode ter um para cada tipo de trabalho. O Claude escolhe aquele cujo texto corresponde à tarefa.",
   "Where its commands run": "Onde correm os seus comandos",
   "Many tasks at once": "Tarefas em paralelo",
   "Graphics card (GPU)": "Placa gráfica (GPU)",
