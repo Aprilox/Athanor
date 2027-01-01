@@ -159,7 +159,7 @@ func (b *bancTravail) offert() bool { return len(lireOfferts(b.pr.Atelier())) ==
 // changed is sent, no secret leaves, the files asked for come back, and the page sees it all.
 func TestServeurTravail(t *testing.T) {
 	b := nouveauBancTravail(t)
-	if code, out := b.lancer("true"); code != codeIndisponible || !strings.Contains(out, "no work server") {
+	if code, out := b.lancer("true"); code != codeIndisponible || !strings.Contains(out, "no compute server") {
 		t.Fatalf("without a server: %d %s", code, out)
 	}
 	if x := consigneTravail(b.pr.Atelier()); x != "" {
@@ -366,7 +366,7 @@ func TestServeurTravailPlaces(t *testing.T) {
 	}
 }
 
-// TestServeurTravailRegles: a work server never serves a deployment nor production, and a mission's server is offered to
+// TestServeurTravailRegles: a compute server never serves a deployment nor production, and a mission's server is offered to
 // its projects.
 func TestServeurTravailRegles(t *testing.T) {
 	b := nouveauBancTravail(t)
@@ -390,7 +390,7 @@ func TestServeurTravailRegles(t *testing.T) {
 	}
 	b.attendre("the mission's server offered to its project", b.offert)
 	if code, v := b.appel("/api/serveurs/"+b.id, map[string]any{"roles": []string{"prod"}}); code != 400 || v["erreur_key"] != errTravailProd.Error() {
-		t.Errorf("production given to a work server: %d %v", code, v)
+		t.Errorf("production given to a compute server: %d %v", code, v)
 	}
 	delete(corps, "mot_de_passe")
 	corps["usage"] = "tests, sans carte graphique"
@@ -404,7 +404,7 @@ func TestServeurTravailRegles(t *testing.T) {
 	})
 	corps["mot_de_passe"] = "mdp-test"
 	if code, v := b.lier(corps); code != 400 || v["erreur_key"] != errTravailProd.Error() {
-		t.Errorf("a production server made a work server: %d %v", code, v)
+		t.Errorf("a production server made a compute server: %d %v", code, v)
 	}
 }
 
@@ -459,8 +459,8 @@ func TestServeurTravailConteneur(t *testing.T) {
 }
 
 func TestCheckDistant(t *testing.T) {
-	if demandeAccesServeur(nil, "Open UDP port 30000 towards the work server: the game client is tested from outside. Check: the client connects to it") {
-		t.Error("a port of the work server cannot be asked")
+	if demandeAccesServeur(nil, "Open UDP port 30000 towards the compute server: the game client is tested from outside. Check: the client connects to it") {
+		t.Error("a port of the compute server cannot be asked")
 	}
 	for c, oui := range map[string]bool{
 		"athanor remote 'bash .athanor/check.sh' > .athanor/.verif/full.log 2>&1": true,

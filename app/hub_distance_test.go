@@ -110,7 +110,7 @@ func TestDistanceToutesRoutes(t *testing.T) {
 		{"GET", "/api/acces/x", true},
 		{"GET", "/api/serveurs", false},                           // the inventory, read from a device
 		{"GET", "/api/serveurs/x", false},                         // and a server's sheet
-		{"GET", "/api/serveurs/ab12/travaux/0123456789ab", false}, // what runs on a work server
+		{"GET", "/api/serveurs/ab12/travaux/0123456789ab", false}, // what runs on a compute server
 		{"POST", "/api/serveurs/ab12/travail", true},              // giving one to a project: the computer
 		{"POST", "/api/serveurs/x", true},                         // renamed, roles changed, removed: on this computer only
 		{"DELETE", "/api/serveurs/x", true},

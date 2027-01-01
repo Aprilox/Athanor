@@ -61,7 +61,7 @@ func init() {
 		"mcp-open":             {"mcp-open KIT PROJECT OPENINGS.json: the programs the cycle's MCP servers drive, opened before it (the pilot)", lancerMCPOuvrir},
 		"detect":               {"detect [KIT]: the PC tools and the toolchain, into system/pc_tools.env and PROJECT/.athanor/PC_TOOLS.md (the pilot)", lancerDetecter},
 		"hook":                 {"hook files ALLOWED... [--read=DIR...] [--no-secrets] | hook bash | hook stop: the hooks of Claude's tools and of the end of its turn (stdin: the call)", lancerHook},
-		"remote":               {"remote [--on NAME] [--alone] [--bring PATH] 'COMMAND': a command run on the project's work server (Claude's command)", lancerDistant},
+		"remote":               {"remote [--on NAME] [--alone] [--bring PATH] 'COMMAND': a command run on the project's compute server (Claude's command)", lancerDistant},
 		"ahead":                {"ahead MILESTONE | ahead take|drop MILESTONE: the next milestone begun by a sub-agent in a copy of the project during a wait (Claude's command)", lancerAvance},
 		"settings":             {"settings KIT OUTPUT.json: the Claude Code settings of a cycle (PROJECT in the environment; the pilot)", lancerReglages},
 		"chat":                 {"chat settings PROJECT OUT: the Claude Code settings of the app's chat", lancerChatOutil},

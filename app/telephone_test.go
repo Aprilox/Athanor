@@ -82,7 +82,7 @@ func TestBoutonsTelephone(t *testing.T) {
 	}
 }
 
-// TestTelephoneDepuisAppareil (3.3.6): through the tunnel, the paired phone's My projects and a notification's
+// TestTelephoneDepuisAppareil (3.3.6): through the tunnel, a notification's
 // buttons: Done answers the task as For you does, written in the audit log; never from elsewhere, never twice.
 func TestTelephoneDepuisAppareil(t *testing.T) {
 	isolerDonnees(t)
@@ -96,35 +96,7 @@ func TestTelephoneDepuisAppareil(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(p.Dossier, ".athanor", "for-you"), 0o755)
 	ecrireFichier(t, cheminPourVous(p, "tasks.json"), `{"suivant":3,"taches":[{"id":"T1","titre":"Buy the domain","secrets":[],"statut":"ouverte","tour":0},
 	 {"id":"T2","titre":"Create the shop","attendu":"its address","secrets":["SHOPIFY_TOKEN"],"statut":"ouverte","tour":0}]}`, 0o644)
-	api := []string{"X-Athanor", "jeton"}
 	origine := []string{"Origin", "https://abc-def.trycloudflare.com"}
-
-	// My projects: the phone's page, the window has the whole app
-	w := appelDistance(h, "GET", "/api/telephone", cle, "", api...)
-	var tel struct {
-		Projets map[string]struct {
-			Tache struct {
-				ID     string
-				Simple bool
-			}
-			Taches int
-		}
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &tel)
-	if x := tel.Projets["demo"]; w.Code != 200 || x.Taches != 2 || x.Tache.ID != "T1" || !x.Tache.Simple {
-		t.Fatalf("My projects: %d %s", w.Code, w.Body)
-	}
-	if w := appelDistance(h, "GET", "/api/hub", cle, "", api...); !strings.Contains(w.Body.String(), `"#telephone"`) {
-		t.Fatalf("the phone's hub: %s", w.Body)
-	}
-	r := httptest.NewRequest("GET", "/api/hub", nil)
-	r.Header.Set("X-Athanor", "jeton")
-	r.AddCookie(&http.Cookie{Name: cookieAcces, Value: "cle"})
-	w = httptest.NewRecorder()
-	s.mux.ServeHTTP(w, r)
-	if w.Code != 200 || strings.Contains(w.Body.String(), "#telephone") {
-		t.Fatalf("the window's hub: %d", w.Code)
-	}
 
 	taches := lireTaches(p)
 	jeton := func(i int) string {
@@ -133,9 +105,9 @@ func TestTelephoneDepuisAppareil(t *testing.T) {
 	corps := func(j, action string) string { return `{"jeton":"` + j + `","action":"` + action + `"}` }
 	j := jeton(0)
 	// the window (no device) and another site's page: refused, the token kept
-	r = httptest.NewRequest("POST", "/api/push/action", bytes.NewReader([]byte(corps(j, "fait"))))
+	r := httptest.NewRequest("POST", "/api/push/action", bytes.NewReader([]byte(corps(j, "fait"))))
 	r.Header.Set("X-Athanor", "jeton")
-	w = httptest.NewRecorder()
+	w := httptest.NewRecorder()
 	s.mux.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("from the window: %d", w.Code)

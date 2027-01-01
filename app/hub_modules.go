@@ -213,9 +213,9 @@ func (s *Serveur) apiHub(w http.ResponseWriter, r *http.Request) {
 	v, el := s.vueHub()
 	acces, _ := s.accesMesAthanor(appareilDe(r))
 	for i := range v {
-		// My Athanors: in the menu of the devices allowed to only; My projects (3.3.6): a paired device's, never the computer's
+		// My Athanors: in the menu of the devices allowed to only
 		v[i].Pages = slices.DeleteFunc(v[i].Pages, func(p PageModule) bool {
-			return p.Hash == "#athanors" && !acces || p.Hash == "#telephone" && appareilDe(r) == ""
+			return p.Hash == "#athanors" && !acces
 		})
 	}
 	el = s.sansIntegresInterdits(r, el)
@@ -244,8 +244,7 @@ func (moduleHub) ID() string  { return "hub" }
 func (moduleHub) Nom() string { return "Home" }
 func (moduleHub) Pages() []PageModule {
 	return []PageModule{{Hash: "#accueil", Ordre: 0, Icone: "accueil", Libelle: "Home"},
-		{Hash: "#telephone", Ordre: 0, Icone: "mes-projets", Libelle: "My projects", Fils: []string{"#cle-api"}}, // telephone.go: a paired device's only
-		{Hash: "#global", Ordre: 1, Icone: "projets", Libelle: "Projects", Fils: []string{"#nouveau", "#archives"}},
+		{Hash: "#global", Ordre: 1, Icone: "projets", Libelle: "Projects", Fils: []string{"#nouveau", "#archives", "#cle-api"}},
 		{Hash: "#athanors", Ordre: 3, Icone: "athanors", Libelle: "My Athanors"}, // athanors.go: the other Athanors this one opens
 		{Hash: "#audit", Ordre: 90, Icone: "audit", Libelle: "Audit log"}}        // 90 and up: at the bottom of the menu
 }

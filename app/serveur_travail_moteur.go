@@ -1,6 +1,6 @@
 package main
 
-// The commands of the projects on their work servers (serveur_travail.go). `athanor remote` (outil_distant.go), on the
+// The commands of the projects on their compute servers (serveur_travail.go). `athanor remote` (outil_distant.go), on the
 // project's side, writes a request in .athanor/remote; Athanor, which has the key, picks it up, copies the project to the
 // server, runs the command and writes its output next to the request. Files, so that it works the same from Claude's
 // sandbox, from WSL and in native Windows, and no token is given to the project.
@@ -106,7 +106,7 @@ type travauxServeurs struct {
 	sondes  map[string]time.Time
 	liste   []*travailDistant
 	faits   map[string]bool // the requests carried out: never taken again while their files go
-	publies map[string]bool // the projects that had a work server at the last look
+	publies map[string]bool // the projects that had a compute server at the last look
 	tours   int
 }
 
@@ -371,7 +371,7 @@ func (s *Serveur) placerTravail(a attenteTravail) {
 	case attend != "":
 		repondre(reponseTravail{Etat: "fini", Code: codeIndisponible, Raison: errTravailOccupe.Error()})
 	case len(raisons) == 0:
-		repondre(reponseTravail{Etat: "fini", Code: codeIndisponible, Raison: "no work server named " + a.d.Sur})
+		repondre(reponseTravail{Etat: "fini", Code: codeIndisponible, Raison: "no compute server named " + a.d.Sur})
 	default:
 		repondre(reponseTravail{Etat: "fini", Code: codeIndisponible, Raison: strings.Join(raisons, "; ")})
 	}
@@ -470,7 +470,7 @@ func (s *Serveur) executerTravail(ctx context.Context, srv ServeurInventaire, t 
 	if rep.Raison != "" {
 		res = rep.Raison
 	}
-	s.ecrireAudit(LigneAudit{Type: "evenement", De: t.Projet, Vers: "servers", Projet: t.Projet, Action: "commande sur le serveur de travail " + srv.Nom, Resultat: s.masquerSecrets(tronquerRunes(d.Commande, 300)) + " → " + res})
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: t.Projet, Vers: "servers", Projet: t.Projet, Action: "commande sur le serveur de calcul " + srv.Nom, Resultat: s.masquerSecrets(tronquerRunes(d.Commande, 300)) + " → " + res})
 }
 
 func (s *Serveur) derouleTravail(ctx context.Context, srv ServeurInventaire, t *travailDistant, d demandeTravail, autres bool, rep *reponseTravail) error {
@@ -685,7 +685,7 @@ func finJournal(r *os.Root, id string) string {
 	return strings.ToValidUTF8(string(b), "")
 }
 
-// VueTravail: a work server on the page.
+// VueTravail: a compute server on the page.
 type VueTravail struct {
 	etatTravail
 	Travaux []travailDistant `json:"travaux"` // newest first
@@ -713,7 +713,7 @@ func (s *Serveur) vueTravaux(liste []ServeurInventaire) map[string]VueTravail {
 	return v
 }
 
-// SuiviTravail: a work server on the project's Overview: its state, and the project's own commands under way.
+// SuiviTravail: a compute server on the project's Overview: its state, and the project's own commands under way.
 type SuiviTravail struct {
 	ID      string           `json:"id"`
 	Nom     string           `json:"nom"`

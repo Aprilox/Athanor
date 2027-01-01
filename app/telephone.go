@@ -2,8 +2,7 @@ package main
 
 // Acting from the phone (3.3.6): the buttons of a notification (two at most; Android shows them, an iPhone none and a
 // tap opens the page), the notification when every connection of a project is full with the API key it may then use
-// until the subscriptions are back (confirmed in the app: it costs money), and what the phone's My projects page adds
-// to the hub's elements. Every button goes through the device's pairing and is written in the audit log.
+// until the subscriptions are back (confirmed in the app: it costs money). Every button goes through the device's pairing and is written in the audit log.
 
 import (
 	"cmp"
@@ -374,57 +373,4 @@ func (s *Serveur) apiCleApi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.msg(w, "The pilot goes on with the API key within a minute, until {0}.", time.Unix(fin, 0).Format("15:04"))
-}
-
-// apiTelephone: GET /api/telephone, what the phone's My projects page adds to the hub's elements, by project: the
-// first task of For you waiting (whether Done fits it) and how many wait, and the approvals waiting.
-func (s *Serveur) apiTelephone(w http.ResponseWriter, r *http.Request) {
-	type tacheTel struct {
-		ID     string `json:"id"`
-		Titre  string `json:"titre"`
-		Simple bool   `json:"simple"`
-	}
-	type accordTel struct {
-		ID     string `json:"id"`
-		Titre  string `json:"titre"`
-		Texte  string `json:"texte"`
-		Simple bool   `json:"simple"`
-	}
-	type projetTel struct {
-		Tache   *tacheTel   `json:"tache,omitempty"`
-		Taches  int         `json:"taches"`
-		Accords []accordTel `json:"accords"`
-	}
-	out := map[string]*projetTel{}
-	de := func(nom string) *projetTel {
-		if out[nom] == nil {
-			out[nom] = &projetTel{Accords: []accordTel{}}
-		}
-		return out[nom]
-	}
-	s.mu.Lock()
-	projets := append([]Projet{}, s.config.Projets...)
-	s.mu.Unlock()
-	for _, p := range projets {
-		if p.Archive || !p.Existe() {
-			continue
-		}
-		for _, t := range p.TachesVues() {
-			if t.Etat != "pour_vous" || t.Vu {
-				continue
-			}
-			x := de(p.Nom)
-			if x.Taches++; x.Tache == nil {
-				x.Tache = &tacheTel{t.ID, t.Titre, tacheSimple(t.TacheUtilisateur)}
-			}
-		}
-	}
-	l, _ := s.approbations.Liste()
-	for _, x := range l {
-		if x.Etat == "attente" {
-			m := s.messageApprobation(x)
-			de(x.Projet).Accords = append(de(x.Projet).Accords, accordTel{x.ID, m.Titre, m.Texte, s.accordSimple(x)})
-		}
-	}
-	s.ecrireJSON(w, map[string]any{"projets": out})
 }

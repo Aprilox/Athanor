@@ -1771,11 +1771,13 @@ function traduireNav() {
 function tn(n, un, plusieurs, args) { return t(Number(n) === 1 ? un : plusieurs, args); }
 // the bell's count in words, singular or plural (never "alert(s)")
 function alertesVous(n) { return n === 1 ? t("1 alert needs you") : t("{0} alerts need you", [n]); }
-// Settings › General › Startup: the page this device opens on, Home by default (an unknown one: Home, below)
-const pageDemarrage = () => { try { return localStorage.getItem("athanor.pageDemarrage") || "accueil"; } catch (e) { return "accueil"; } };
+// Settings › General › Startup: the page this device opens on; by default Home, and Projects on a paired phone (an unknown one: Home, below)
+const pageDefaut = () => ((etat.vue || {}).distant && TEL.matches ? "global" : "accueil");
+const pageDemarrage = () => { try { return localStorage.getItem("athanor.pageDemarrage") || pageDefaut(); } catch (e) { return pageDefaut(); } };
 function naviguer() {
   if (document.body.classList.contains("menu-ouvert")) menuMobile(false);
   let page = (location.hash || "#" + pageDemarrage()).slice(1);
+  if (page === "telephone") { page = "global"; history.replaceState(null, "", "#global"); } // the phone's own page until 5.3
   // "#page@block": the page, then that block of it shown (the Guide's buttons: Settings › Integrations › GitHub…)
   let ancre = "";
   if (page.includes("@")) { [page, ancre] = page.split("@", 2); history.replaceState(null, "", "#" + page); }
@@ -2796,72 +2798,12 @@ document.addEventListener("click", (ev) => {
   etat.filtreProjets = b.dataset.filtreProjets; rendrePage();
 });
 
-// --- My projects (3.3.6): a paired device's page (the computer has the whole app), the projects by urgency: those that
-// ask you something, the stopped ones, the working ones, the others; big buttons to answer, decide, pause, stop, start
-const rangTel = (e, x) => (x && (x.taches || x.accords.length)) || e.attente ? 0 : e.etat === "inactif" ? 1 : e.etat === "actif" ? 2 : 3;
-// carteTel: e a Studio project of /api/hub (null: a project of the approvals only, a server's), x its /api/telephone part
-function carteTel(nom, e, x) {
-  const bouton = (attr, lib, cl = "") => `<button type="button" class="btn${cl}" ${attr}>${h(lib)}</button>`;
-  const lien = (page, lib) => `<a class="btn" href="#${page}" data-projet="${h(nom)}" data-cible="${page}">${h(lib)}</a>`;
-  const tache = x && x.tache ? `<div class="tel-q"><b>${h(x.tache.titre)}</b>${x.taches > 1 ? ` <span class="muet petit">${h(t("and {0} more", [x.taches - 1]))}</span>` : ""}</div>
-    <div class="tel-boutons">${x.tache.simple ? bouton(`data-tel-pv="fait" data-id="${h(x.tache.id)}"`, t("Done"), " btn-primaire") : ""}${bouton(`data-tel-pv="passer" data-id="${h(x.tache.id)}"`, t("Skip"))}${lien("pourvous", t("Write…"))}</div>` : "";
-  // an accord: Accept only an ordinary one (telephone.go's accordSimple), else its card first (See)
-  const accords = (x ? x.accords : []).map((ap) => `<div class="tel-q"><b>${h(ap.titre)}</b><div class="muet petit">${h(ap.texte)}</div></div>
-    <div class="tel-boutons">${ap.simple ? bouton(`data-tel-accord="accepter" data-id="${h(ap.id)}"`, t("Accept"), " btn-primaire") : `<a class="btn" href="#pourvous">${t("See")}</a>`}${bouton(`data-tel-accord="refuser" data-id="${h(ap.id)}"`, t("Refuse"))}</div>`).join("");
-  if (!e) return `<section class="bloc carte-tel besoin" data-tel-projet="${h(nom)}"><div class="cp-tete"><b class="cp-nom">${h(nom)}</b></div>${accords}</section>`;
-  const [classe, libelle] = ETATS_ELEMENT[e.etat] || ETATS_ELEMENT.inactif, a = e.avancement;
-  const etatTel = e.occupe ? marqueOccupe(e.occupe) : e.attente ? `<span class="cp-besoin">${t("Needs you")}</span> ${h(t(e.attente.raison, (e.attente.args || []).map(texteMessage)))}`
-    : e.raison ? h([texteMessage(e.raison), e.reprise ? t("Resumes {0}", [e.reprise]) : ""].filter(Boolean).join(" · "))
-    : h(t(TITRES_ARRET[e.arret] || libelle));
-  const pilote = e.occupe ? "" : e.etat === "actif" ? bouton('data-tel-pilote="pause"', t("Pause")) + bouton('data-tel-pilote="arreter"', t("Stop"), " btn-danger")
-    : e.etat === "termine" ? lien("suivi", t("See"))
-    : lien("journal", t("Log")) + bouton('data-tel-pilote="demarrer"', e.arret ? t("Start again") : t("Start"), " btn-primaire");
-  return `<section class="bloc carte-tel${rangTel(e, x) === 0 ? " besoin" : ""}${e.occupe ? " occupe" : ""}" data-tel-projet="${h(nom)}">
-    <div class="cp-tete"><span class="dot ${classeEtat(e, classe)}" aria-hidden="true"></span><b class="cp-nom" title="${h(e.titre)}">${h(e.titre)}</b><span class="espace"></span>${a && a.total ? `<span class="muet petit">${texteEtape({ etape: a.etape_plan, etapes: a.etapes_plan })}${Math.round((a.fait / a.total) * 100)} %</span>` : ""}</div>
-    ${e.groupe ? `<div class="muet petit">${h(t("Group {0}", [e.groupe.nom]))}</div>` : ""}
-    <div class="el-etat petit">${etatTel}</div>
-    ${a && a.total ? `<div class="barre"><i style="width:${(a.fait / a.total) * 100}%"></i></div>` : ""}
-    ${tache}${accords}<div class="tel-boutons">${pilote}</div>
-  </section>`;
-}
-pages.telephone = async () => {
-  const [d, x] = await Promise.all([lireHub(), api("telephone", "GET", undefined, null)]);
-  suivreDonnees("telephone", x);
-  etat.telSig = JSON.stringify([d.modules || [], d.elements || []]);
-  const p = x.projets || {}, tous = (d.elements || []).filter((e) => e.module === "dev" && e.projet && !e.distant);
-  tous.sort((a, b) => rangTel(a, p[a.projet]) - rangTel(b, p[b.projet]));
-  const autres = Object.keys(p).filter((n) => p[n].accords.length && !tous.some((e) => e.projet === n));
-  const demandes = tous.filter((e) => rangTel(e, p[e.projet]) === 0).length + autres.length;
-  return `<div class="mes-projets">
-    <div class="ligne m0"><h2 class="m0">${t("My projects")}</h2><span class="espace"></span>${demandes ? `<span class="badge">${h(demandes === 1 ? t("1 asks you") : t("{0} ask you", [demandes]))}</span>` : ""}</div>
-    ${autres.map((n) => carteTel(n, null, p[n])).join("")}${tous.map((e) => carteTel(e.projet, e, p[e.projet])).join("")}
-    ${tous.length || autres.length ? "" : `<div class="vide">${t("No project.")}</div>`}
-    <a class="btn btn-fantome" href="#accueil">${t("The whole app")} →</a>
-  </div>`;
-};
-document.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-tel-pv], [data-tel-accord], [data-tel-pilote]"); if (!b) return;
-  const nom = b.closest("[data-tel-projet]").dataset.telProjet;
-  if (["arreter", "pause"].includes(b.dataset.telPilote) && !(await arretDuSeul(((etat.vue || {}).projets || []).find((x) => x.nom === nom)))) return;
-  if (b.dataset.telPilote === "arreter" && !(await confirmer(t("Stop the pilot of {0} now? Start picks it up where it stopped.", [nom]), { ok: t("Stop"), danger: true }))) return;
-  b.disabled = true;
-  if (b.dataset.telPilote) b.innerHTML = enCoursHtml(t(b.dataset.telPilote === "demarrer" ? "Starting…" : "Stopping…"));
-  if (b.dataset.telPv) await action(api("pourvous", "POST", { id: b.dataset.id, action: b.dataset.telPv }, nom));
-  else if (b.dataset.telAccord) await deciderApprobation({ id: b.dataset.id, decision: b.dataset.telAccord });
-  else {
-    const r = await api("pilote/" + b.dataset.telPilote, "POST", undefined, nom).catch((e) => e);
-    if (!(r instanceof Error)) { const m = messageDe(r); if (m) toast(m, "ok"); }
-    else if (r.data?.erreur_key === SANS_CLAUDE) proposerClaude(r.message); else if (r.data?.erreur_key === SANS_CLE) proposerCles(r.message, nom); else if (r.message !== t("Locked")) toast(r.message, "erreur");
-  }
-  etat.hubLu = 0; setTimeout(() => { if (etat.page === "telephone") rendrePage(); }, 800);
-});
 // The API key until the subscriptions are back (3.3.6): opened by "Every key is full"'s button; it costs money, so it
 // is said here, with the key, its budget and until when, before anything changes
-const retourCleApi = () => (TEL.matches && (etat.vue || {}).distant ? "#telephone" : "#suivi");
 pages["cle-api"] = async () => {
   const nom = etat.projet, d = await api("projets/" + encodeURIComponent(nom) + "/cle-api", "GET", undefined, null);
   const quand = d.jusqua ? quandLisible(d.jusqua) : "", cles = d.cles || [];
-  const retour = `<a class="btn" href="${retourCleApi()}">${t("Wait")}</a>`;
+  const retour = `<a class="btn" href="#suivi">${t("Wait")}</a>`;
   let corps;
   if (d.active) corps = `<p>${t("The API key {0} is used by {1} until {2}.", [h((cles.find((c) => c.id === d.active.id) || {}).nom || d.active.id), h(nom), quandLisible(d.active.jusqua)])}</p>
     <div class="tel-boutons"><button type="button" class="btn" data-cle-api-retirer>${t("Stop using it")}</button>${retour}</div>`;
@@ -2876,7 +2818,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-cle-api-utiliser], [data-cle-api-retirer]"); if (!b) return;
   const corps = b.dataset.cleApiRetirer !== undefined ? { retirer: true } : { cle: (document.querySelector('input[name="cle-api"]:checked') || {}).value, confirme: true };
   b.disabled = true;
-  if (await action(api("projets/" + encodeURIComponent(etat.projet) + "/cle-api", "POST", corps, null))) location.hash = retourCleApi();
+  if (await action(api("projets/" + encodeURIComponent(etat.projet) + "/cle-api", "POST", corps, null))) location.hash = "#suivi";
   else b.disabled = false;
 });
 
@@ -3561,7 +3503,7 @@ pages.suivi = async () => {
         <dt>${t("Milestone")}</dt><dd>${e.jalon_en_cours ? `<b>${md(titreJalon(e.jalon_en_cours))}</b>${(() => { const j = plan.find((x) => titrePlan(x.titre) === titreJalon(e.jalon_en_cours)); return j && j.detail ? `<div class="muet petit jalon-resume${etat.ouverts.has("jalon-resume") ? " deplie" : ""}" tabindex="0" role="button" aria-expanded="${etat.ouverts.has("jalon-resume")}" title="${h(t("See all"))}">${md(j.detail)}</div>` : ""; })()}` : "—"}</dd>
         <dt>${t("Last commit, this computer")}</dt><dd class="muet">${h(e.dernier_commit || "—")}</dd>
         ${ligneGitHubSuivi(v.github, e.dernier_commit)}
-        ${(v.serveurs_travail || []).length ? `<dt>${t("Work server")}</dt><dd>${v.serveurs_travail.map(ligneSuiviTravail).join("")}</dd>` : ""}
+        ${(v.serveurs_travail || []).length ? `<dt>${t("Compute server")}</dt><dd>${v.serveurs_travail.map(ligneSuiviTravail).join("")}</dd>` : ""}
         ${v.relais && !(v.jalons_deploiement || []).length ? `<dt>${t("Deployment")}</dt><dd class="relais-suivi">${ligneRelais(v.relais)}</dd>` : ""}
         ${e.reprise_prevue ? `<dt>${t("Resumes")}</dt><dd class="quota">${h(e.reprise_prevue)}</dd>` : ""}
         <dt>${t("Queued requests")}</dt><dd>${v.attente || 0}</dd>
@@ -4278,7 +4220,7 @@ async function changerRp(i) {
 }
 
 // Manage's cards, in its summary's order (and in Ctrl K)
-const CARTES_GERER = [["gerer-cles", "Keys of this project"], ["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"], ["gerer-serveurs", "Work servers"],
+const CARTES_GERER = [["gerer-cles", "Keys of this project"], ["rp", "Who works?"], ["gerer-mode", "Working mode"], ["gerer-permission", "Permissions"], ["gerer-serveurs", "Compute servers"],
   ["gh-bloc", "GitHub"], ["gerer-nom", "Name"], ["gerer-dossier", "Folder"], ["gerer-jalons", "Milestones"], ["gerer-archiver", "Archive"], ["gerer-supprimer", "Delete"]];
 pages.projet = async () => {
   if (!etat.projet) await rafraichir(); // opened straight on this page: the project is known after the first refresh
@@ -7828,7 +7770,7 @@ async function rendreOptions() {
         </div>
       </div>`,
     demarrage: `<div class="bloc"><h2>${t("Startup")}</h2>
-        <label class="champ"><span>${t("Page opened at startup, on this device")}</span><select id="op-page-demarrage">${(etat.hubModules || []).filter((m) => m.id !== "dev").flatMap((m) => m.pages || []).filter((x) => x.hash !== "#telephone").map((x) => `<option value="${h(x.hash.slice(1))}"${pageDemarrage() === x.hash.slice(1) ? " selected" : ""}>${h(t(x.libelle))}</option>`).join("")}</select></label>
+        <label class="champ"><span>${t("Page opened at startup, on this device")}</span><select id="op-page-demarrage">${(etat.hubModules || []).filter((m) => m.id !== "dev").flatMap((m) => m.pages || []).map((x) => `<option value="${h(x.hash.slice(1))}"${pageDemarrage() === x.hash.slice(1) ? " selected" : ""}>${h(t(x.libelle))}</option>`).join("")}</select></label>
         <label class="interrupteur"><input type="checkbox" id="op-lancer" data-option ${o.lancer_pilote_au_demarrage ? "checked" : ""}><span>${t("Restart the pilots that were running, when the app opens")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-animation" data-option ${o.animation ? "checked" : ""}><span>${t("Show the launch animation when Athanor Hub starts")}</span></label>
         <label class="interrupteur"><input type="checkbox" id="op-windows" data-option ${o.demarrage_windows ? "checked" : ""}><span>${t(o.windows ? "Open Athanor when Windows starts" : (etat.vue || {}).systeme === "darwin" ? "Open Athanor when you log in to the Mac" : "Open Athanor when your desktop session starts")}</span></label>
@@ -8721,7 +8663,7 @@ function carteServeur(x, fiche, envs, santeSites, travail) {
     <div class="cp-tete"><a class="cp-nom" href="#serveur/${encodeURIComponent(x.id)}"><b>${h(x.nom)}</b></a>${pastilleServeur(x)}</div>
     <div class="muet petit"><code>${h(x.utilisateur)}@${h(x.hote)}${x.port === 22 ? "" : ":" + x.port}</code>${f.systeme && f.systeme.nom ? " · " + h(f.systeme.nom) : ""}</div>
     ${(x.roles || []).includes("prod") ? `<div class="ligne m0"><span class="badge badge-infra">${t("Production")}</span></div>` : ""}
-    ${x.travail ? `<div class="ligne m0"><span class="badge badge-integre">${t("Work server")}</span><span class="petit ${travail && travail.raison ? "attention" : "muet"}">${h(travail && travail.raison ? t("Unavailable") + (document.documentElement.lang === "fr" ? " : " : ": ") + raisonTravail(travail.raison) : actifs.length ? [...new Set(actifs.map((y) => y.projet))].join(", ") : t("Nothing runs there at the moment."))}</span></div>` : ""}
+    ${x.travail ? `<div class="ligne m0"><span class="badge badge-integre">${t("Compute server")}</span><span class="petit ${travail && travail.raison ? "attention" : "muet"}">${h(travail && travail.raison ? t("Unavailable") + (document.documentElement.lang === "fr" ? " : " : ": ") + raisonTravail(travail.raison) : actifs.length ? [...new Set(actifs.map((y) => y.projet))].join(", ") : t("Nothing runs there at the moment."))}</span></div>` : ""}
     <div class="petit srv-tourne" title="${h(tourne.join(", "))}">${h(resume)}</div>
     ${(envs || []).length ? `<div class="ligne m0 petit srv-sante">${envs.map((pe) => { const st = ((santeSites || {}).envs || {})[pe], [icone, et] = ETATS_SANTE[st] || ["", "Not checked yet"];
       const [p, e] = pe.split("/"), nom = e && e !== "site" ? `${p} (${e})` : p; // the project's one deployment: its internal name "site" is never shown
@@ -9693,9 +9635,9 @@ pages.serveur = async () => {
       <div class="ligne m0"><button type="button" class="btn btn-danger" data-srv-retirer>${t("Remove")}</button></div></div>`}
   </div>`;
 };
-// --- Work servers (serveur_travail.go): a server given to projects or to a mission for their tests and heavy work. The
+// --- Compute servers (serveur_travail.go): a server given to projects or to a mission for their tests and heavy work. The
 // same block on the server's sheet, on a mission's page and in a project's Manage; what runs there shows live
-const AIDE_TRAVAIL = ["Work server", ["**What for**: Claude runs its tests, its Docker containers and its builds on this server instead of this computer, whose memory and processor stay free.",
+const AIDE_TRAVAIL = ["Compute server", ["**What for**: Claude runs its tests, its Docker containers and its builds on this server instead of this computer, whose memory and processor stay free.",
   "**What this server is for**: your words, that Claude follows to the letter. No graphics card? Say it: what needs one stays on this computer.",
   "**Which machine**: a Debian or Ubuntu made for this, a virtual machine is perfect. Its user is root, or has sudo without a password: Claude then installs Docker and the rest by itself.",
   "**One port is enough**: everything goes through SSH, on port 22 or the one your router sends to it (2222 for example). The tests run on the server itself. If one really needs another port, Claude asks you on For you, with its number and the reason.",
@@ -9705,7 +9647,7 @@ const AIDE_TRAVAIL = ["Work server", ["**What for**: Claude runs its tests, its 
 // edite: the server whose form is open on its sheet; ouverts: the commands unfolded; saisie: a form as typed, kept when the
 // page is written again; rendu: the last block of a mission or a project, shown at once meanwhile
 const srvTravail = { edite: "", ouverts: new Set(), saisie: null, rendu: {} };
-const iTravail = () => `<button type="button" class="chat-info" data-aide-travail title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t("Work server"))}">i</button>`;
+const iTravail = () => `<button type="button" class="chat-info" data-aide-travail title="${h(t("What is this?"))}" aria-label="${h(t("What is this?") + " " + t("Compute server"))}">i</button>`;
 document.addEventListener("click", (ev) => { if (!ev.target.closest("[data-aide-travail]")) return;
   ev.preventDefault();
   fenetreInfo(t(AIDE_TRAVAIL[0]), AIDE_TRAVAIL[1].map((x) => mdChat(t(x).replace(/^\*\*([^*]+)\*\*(?=\s?: )/, "$1")))); });
@@ -9740,7 +9682,7 @@ const missionsLiees = () => [...new Map(projetsVisibles(etat.vue || {}).filter((
 function blocTravail(x, v, distant) {
   const tr = x.travail, edite = !distant && srvTravail.edite === x.id;
   if (!tr && (distant || x.etat === "inconnu" || (x.roles || []).includes("prod"))) return "";
-  const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Work server")} ${iTravail()}</h3>`;
+  const tete = `<div class="ligne m0"><h3 class="m0 croit">${t("Compute server")} ${iTravail()}</h3>`;
   if (edite) {
     const f = (srvTravail.saisie || {}).id === x.id ? srvTravail.saisie : tr || {};
     const cases = (nom, l, pris) => l.map(([id, lib, plus]) => `<label class="radio"><input type="checkbox" name="${nom}" value="${h(id)}"${(pris || []).includes(id) ? " checked" : ""}> ${h(lib)}${plus ? ` <span class="muet petit">${h(plus)}</span>` : ""}</label>`).join("");
@@ -9751,7 +9693,7 @@ function blocTravail(x, v, distant) {
       <p class="muet petit m0">${t("On this server Claude installs, changes and deletes without asking, except what your words forbid.")}</p>
       <div class="ligne m0"><button type="submit" class="btn btn-primaire">${t("Save")}</button><button type="button" class="btn" data-travail-faire="annuler">${t("Cancel")}</button></div></form>`;
   }
-  if (!tr) return `<div class="bloc srv-travail">${tete}<button type="button" class="btn" data-travail-faire="editer">${t("Make it a work server")}</button></div>
+  if (!tr) return `<div class="bloc srv-travail">${tete}<button type="button" class="btn" data-travail-faire="editer">${t("Make it a compute server")}</button></div>
     <p class="muet petit m0">${t("Claude runs its tests, its Docker containers and its builds there: the memory of this computer stays free.")}</p></div>`;
   const noms = Object.fromEntries(missionsLiees()), liens = [...tr.missions.map((m) => `<a class="badge" href="#missions/${encodeURIComponent(m)}">${t("Mission")} · ${h(noms[m] || m)}</a>`), ...tr.projets.map((p) => `<a class="badge" href="#projet@gerer-serveurs" data-projet="${h(p)}" data-cible="projet@gerer-serveurs">${h(p)}</a>`)];
   return `<div class="bloc srv-travail">${tete}${distant ? "" : `<button type="button" class="btn btn-petit" data-travail-faire="editer">${t("Edit")}</button><button type="button" class="btn btn-petit" data-travail-faire="arreter">${t("Stop using it")}</button>`}</div>
@@ -9759,7 +9701,7 @@ function blocTravail(x, v, distant) {
     ${zoneTravail(x, v)}</div>`;
 }
 // the servers of a mission ({mission, projets}) or of a project ({projet, mission}), filled once the page is there
-const blocServeursLies = (cible, attrs = "") => `<section class="bloc srv-travail" ${attrs} data-serveurs-lies="${h(JSON.stringify(cible))}"><div class="ligne m0"><h2 class="m0 croit">${t("Work servers")} ${iTravail()}</h2></div><div data-serveurs-corps>${srvTravail.rendu[JSON.stringify(cible)] || `<p class="muet petit m0">${t("Loading…")}</p>`}</div></section>`;
+const blocServeursLies = (cible, attrs = "") => `<section class="bloc srv-travail" ${attrs} data-serveurs-lies="${h(JSON.stringify(cible))}"><div class="ligne m0"><h2 class="m0 croit">${t("Compute servers")} ${iTravail()}</h2></div><p class="muet petit m0">${t("Claude runs its tests, Docker and the builds there instead of on this computer.")}</p><div data-serveurs-corps>${srvTravail.rendu[JSON.stringify(cible)] || `<p class="muet petit m0">${t("Loading…")}</p>`}</div></section>`;
 async function remplirServeursLies() {
   const z = $("[data-serveurs-lies]"); if (!z) return;
   const c = JSON.parse(z.dataset.serveursLies), d = await api("serveurs").catch(() => null), distant = !!(etat.vue || {}).distant, corps = z.querySelector("[data-serveurs-corps]");
@@ -9785,7 +9727,7 @@ async function enregistrerTravail(x, corps, donne) {
   const p = donne ? await preuveMdp(t("On {0}, Claude will install, change and delete without asking. Retype Athanor's password.", [x.nom]), { ok: t("Give the server") }) : {};
   if (!p || !(await action(api(`serveurs/${encodeURIComponent(x.id)}/travail`, "POST", { ...corps, ...p })))) return false;
   srvTravail.saisie = null;
-  toast(t(corps.actif ? "Saved: the projects use it from their next cycle." : "{0} is no longer a work server.", [x.nom]), "ok");
+  toast(t(corps.actif ? "Saved: the projects use it from their next cycle." : "{0} is no longer a compute server.", [x.nom]), "ok");
   return true;
 }
 document.addEventListener("click", async (ev) => {
@@ -9794,7 +9736,7 @@ document.addEventListener("click", async (ev) => {
   if (quoi === "editer") { srvTravail.edite = srv.fiche.id; await rendrePage(); const z = $("#srv-usage"); if (z) z.focus(); return; }
   if (quoi === "annuler") { srvTravail.edite = ""; srvTravail.saisie = null; return rendrePage(); }
   if (quoi === "arreter") {
-    if (!(await confirmer(t("Stop using {0} as a work server? What runs there is stopped, and its projects go on on this computer. Nothing is erased on the server.", [srv.fiche.nom]), { ok: t("Stop using it") }))) return;
+    if (!(await confirmer(t("Stop using {0} as a compute server? What runs there is stopped, and its projects go on on this computer. Nothing is erased on the server.", [srv.fiche.nom]), { ok: t("Stop using it") }))) return;
     if (await enregistrerTravail(srv.fiche, { actif: false }, false)) rendrePage();
     return;
   }
@@ -12176,7 +12118,7 @@ async function rafraichir(sansHub) {
           const cloche = (x) => JSON.stringify([(x || {}).alertes, (x || {}).ignorees]), change = cloche(d) !== cloche(etat.hub);
           etat.hub = d; etat.hubLu = Date.now(); proposerTutoriel(); // the first /api/hub of a visit: the page's tour may wait for it
           const sig = JSON.stringify([d.modules || [], d.elements || []]);
-          if (etat.page === "global" ? sig !== etat.globalSig : etat.page === "accueil" ? sig !== etat.hubSig : etat.page === "telephone" && sig !== etat.telSig) rendrePage();
+          if (etat.page === "global" ? sig !== etat.globalSig : etat.page === "accueil" && sig !== etat.hubSig) rendrePage();
           if (change) rendreBandeau(v);
         }
       }
@@ -12259,7 +12201,6 @@ function suivreDonnees(chemin, d) { etat.suivi = { page: etat.page, chemin, sig:
   if (projetLien) { history.replaceState(null, "", location.pathname + location.hash); etat.projet = projetLien; await api("projets/choisir", "POST", { nom: projetLien }).catch(() => {}); }
   await rafraichir();
   const v = etat.vue || {};
-  if (!location.hash && v.distant && TEL.matches) history.replaceState(null, "", "#telephone"); // a paired phone opens on My projects
   etat.langue = v.langue || "en"; appliquerLangue(etat.langue); traduireNav();
   await chargerMenu();
   if (location.hash === "#bienvenue") location.hash = "#suivi";

@@ -83,7 +83,7 @@ type Serveur struct {
 	projetTestMCP Projet
 	// the Servers operations of each session token, by its hash, cut when it is revoked (C33)
 	opsMu sync.Mutex
-	// the commands on the work servers (serveur_travail_moteur.go)
+	// the commands on the compute servers (serveur_travail_moteur.go)
 	travaux travauxServeurs
 	ops     map[string]opsSession
 }
@@ -422,7 +422,7 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/serveurs/ajouter", s.garde(false, s.apiServeursAjouter))
 	mux.HandleFunc("POST /api/serveurs/{id}", s.garde(false, s.apiServeurModifier))
 	mux.HandleFunc("DELETE /api/serveurs/{id}", s.garde(false, s.apiServeurSupprimer))
-	mux.HandleFunc("POST /api/serveurs/{id}/travail", s.garde(false, s.apiServeurTravail)) // a work server: what for, for whom
+	mux.HandleFunc("POST /api/serveurs/{id}/travail", s.garde(false, s.apiServeurTravail)) // a compute server: what for, for whom
 	mux.HandleFunc("GET /api/serveurs/{id}/travaux/{travail}", s.garde(false, s.apiTravailSortie))
 	mux.HandleFunc("GET /api/serveurs/{id}/taches", s.garde(false, s.apiTachesServeur))
 	mux.HandleFunc("POST /api/serveurs/{id}/taches", s.garde(false, s.apiLancerTacheServeur))
@@ -639,10 +639,9 @@ func (s *Serveur) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pcs/machine", s.garde(false, s.apiPCsMachine))
 	mux.HandleFunc("GET /api/push", s.garde(false, s.apiPush))
 	mux.HandleFunc("POST /api/push", s.garde(false, s.apiPush))
-	// telephone.go: a notification's button (its own checks: a service worker has no secret header), My projects, the
-	// API key until the subscriptions are back
+	// telephone.go: a notification's button (its own checks: a service worker has no secret header), the API
+	// key until the subscriptions are back
 	mux.HandleFunc("POST /api/push/action", s.apiPushAction)
-	mux.HandleFunc("GET /api/telephone", s.garde(false, s.apiTelephone))
 	mux.HandleFunc("GET /api/projets/{nom}/cle-api", s.garde(false, s.apiCleApi))
 	mux.HandleFunc("POST /api/projets/{nom}/cle-api", s.garde(false, s.apiCleApi))
 	for _, m := range modulesHub() {

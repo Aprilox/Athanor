@@ -1,6 +1,6 @@
 package main
 
-// Work servers: a server of the inventory given to projects, or to a whole mission, for their tests and heavy work, so
+// Compute servers: a server of the inventory given to projects, or to a whole mission, for their tests and heavy work, so
 // that the memory and the processor of this computer stay free. The owner says in plain words what it is for (no
 // graphics card, "do not touch that"); inside those words Claude has a free hand on it. Never a server in production.
 // The commands go through Athanor (serveur_travail_moteur.go, `athanor remote` in outil_distant.go): a project never sees
@@ -22,7 +22,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// TravailServeur: what a work server is for, and for whom.
+// TravailServeur: what a compute server is for, and for whom.
 type TravailServeur struct {
 	Usage    string   `json:"usage"`
 	Projets  []string `json:"projets"`
@@ -35,7 +35,7 @@ func (t *TravailServeur) pour(projet, mission string) bool {
 		slices.ContainsFunc(t.Projets, func(x string) bool { return strings.EqualFold(x, projet) }))
 }
 
-// etatTravail: what the last look at a work server learnt.
+// etatTravail: what the last look at a compute server learnt.
 type etatTravail struct {
 	Vu      time.Time `json:"vu,omitzero"`
 	Raison  string    `json:"raison"` // why it cannot be used; "" when it can
@@ -48,14 +48,14 @@ type etatTravail struct {
 }
 
 const (
-	dossierDistant   = "remote"                         // in .athanor: the commands sent to a work server
-	fichierOfferts   = dossierDistant + "/servers.json" // the work servers of this project, written by Athanor
+	dossierDistant   = "remote"                         // in .athanor: the commands sent to a compute server
+	fichierOfferts   = dossierDistant + "/servers.json" // the compute servers of this project, written by Athanor
 	delaiSondeActive = 2 * time.Minute                  // a server whose projects work, or that is on the screen, is looked at this often
 	delaiSondePanne  = 30 * time.Second                 // and one that cannot be used
 	usageMax         = 4000
 )
 
-// serveurOffert: a work server as the project's side sees it (the pilot's instructions, `athanor remote`).
+// serveurOffert: a compute server as the project's side sees it (the pilot's instructions, `athanor remote`).
 type serveurOffert struct {
 	ID    string `json:"id"`
 	Nom   string `json:"nom"`
@@ -64,14 +64,14 @@ type serveurOffert struct {
 }
 
 var (
-	errTravailProd    = errors.New("A production server cannot be a work server: on a work server the AI may change or erase everything")
-	errTravailDeploie = errors.New("A deployment uses this server: it cannot be a work server, where the AI may change or erase everything")
-	errDeploieTravail = errors.New("This is a work server, where the AI may change or erase everything: it cannot serve a deployment")
+	errTravailProd    = errors.New("A production server cannot be a compute server: on a compute server the AI may change or erase everything")
+	errTravailDeploie = errors.New("A deployment uses this server: it cannot be a compute server, where the AI may change or erase everything")
+	errDeploieTravail = errors.New("This is a compute server, where the AI may change or erase everything: it cannot serve a deployment")
 	errTravailUsage   = errors.New("Say what this server is for (4000 characters at most)")
 	errDisquePlein    = errors.New("Its disk is almost full (less than 1 GB free)")
 )
 
-// serveursDuProjet: the work servers nom may use, in the inventory's order.
+// serveursDuProjet: the compute servers nom may use, in the inventory's order.
 func serveursDuProjet(liste []ServeurInventaire, nom string) []ServeurInventaire {
 	l, _ := groupeDe(nom)
 	return slices.DeleteFunc(slices.Clone(liste), func(x ServeurInventaire) bool { return !x.Travail.pour(nom, l.Mission) })
@@ -112,7 +112,7 @@ func (s *Serveur) apiServeurTravail(w http.ResponseWriter, r *http.Request) {
 		avant := liste[i].Travail
 		donne := avant == nil || slices.ContainsFunc(neuf.Projets, func(x string) bool { return !avant.pour(x, "") }) ||
 			slices.ContainsFunc(neuf.Missions, func(x string) bool { return !slices.Contains(avant.Missions, x) })
-		if donne && !s.preuveServeur(w, r, c.MotDePasse, "serveur de travail refusé", liste[i].Nom) {
+		if donne && !s.preuveServeur(w, r, c.MotDePasse, "serveur de calcul refusé", liste[i].Nom) {
 			return
 		}
 	}
@@ -134,7 +134,7 @@ func (s *Serveur) apiServeurTravail(w http.ResponseWriter, r *http.Request) {
 	if neuf != nil {
 		res = fmt.Sprintf("%s: %s", rendu.Nom, strings.Join(append(slices.Clone(neuf.Projets), neuf.Missions...), ", "))
 	}
-	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "servers", Action: "serveur de travail", Resultat: res})
+	s.ecrireAudit(LigneAudit{Type: "evenement", De: deQui(r), Vers: "servers", Action: "serveur de calcul", Resultat: res})
 	s.arreterTravaux(func(t *travailDistant) bool { // what a project no longer linked still runs there
 		l, _ := groupeDe(t.Projet)
 		return t.Serveur == rendu.ID && !neuf.pour(t.Projet, l.Mission)
@@ -259,7 +259,7 @@ func (s *Serveur) etatTravailDe(id string) etatTravail {
 	return s.travaux.etats[id]
 }
 
-// publierTravail: the project's work servers written in its workshop, or taken away.
+// publierTravail: the project's compute servers written in its workshop, or taken away.
 func (s *Serveur) publierTravail(pr Projet, l []ServeurInventaire) {
 	r, err := ouvrirAtelier(pr)
 	if err != nil {
@@ -282,7 +282,7 @@ func (s *Serveur) publierTravail(pr Projet, l []ServeurInventaire) {
 	}
 }
 
-// lireOfferts: the work servers of the project whose workshop is etat.
+// lireOfferts: the compute servers of the project whose workshop is etat.
 func lireOfferts(etat string) []serveurOffert {
 	var l []serveurOffert
 	b, err := lireBorne(filepath.Join(etat, filepath.FromSlash(fichierOfferts)), 256<<10)
@@ -309,14 +309,14 @@ func (e etatTravail) decrire() string {
 	return s
 }
 
-// consigneTravail: what a cycle reads about the project's work servers ("" without one).
+// consigneTravail: what a cycle reads about the project's compute servers ("" without one).
 func consigneTravail(etat string) string {
 	l := lireOfferts(etat)
 	if len(l) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## Work server\n\nThe user gave this project a server to work on, so that the memory and the processor of this computer stay free:\n")
+	b.WriteString("\n\n## Compute server\n\nThe user gave this project a server to work on, so that the memory and the processor of this computer stay free:\n")
 	for _, x := range l {
 		fmt.Fprintf(&b, "\n- **%s** (%s).", x.Nom, x.decrire())
 		if x.Raison != "" {

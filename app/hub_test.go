@@ -360,7 +360,7 @@ func TestHubPagesSansOrphelin(t *testing.T) {
 		}
 	}
 	for id, veut := range map[string]string{
-		"hub":      "#accueil #telephone #global #athanors #audit",
+		"hub":      "#accueil #global #athanors #audit",
 		"dev":      "#suivi #chat #demandes #equipe #deploiement #livraison #pourvous #acces #journal #projet",
 		"reglages": "#reglages #extensions #sante #distance",
 		"coffre":   "#coffre",

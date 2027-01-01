@@ -245,7 +245,7 @@ type EtatVue struct {
 	Journee []PhaseJour `json:"journee,omitempty"`
 	// the pilot's waits for the quota reset (the Progress chart, pourquoi.go)
 	AttentesQuota []AttenteQuota `json:"attentes_quota,omitempty"`
-	// its work servers and what it runs there now (serveur_travail.go)
+	// its compute servers and what it runs there now (serveur_travail.go)
 	Travail []SuiviTravail `json:"serveurs_travail,omitempty"`
 	// 4.0.0: the AI connections in trouble (a key refused, no credit, a fiche that cannot be used): red on Settings
 	PannesIA int `json:"pannes_ia,omitempty"`

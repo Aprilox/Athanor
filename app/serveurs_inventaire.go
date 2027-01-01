@@ -38,7 +38,7 @@ type ServeurInventaire struct {
 	// the terminal assistant's permission mode (M244f, serveurs_autorisation.go): manuel | auto | modifications |
 	// ignorer; empty: manuel
 	Autorisation string `json:"autorisation,omitempty"`
-	// a work server: what it is for, and the projects that run their tests on it (serveur_travail.go)
+	// a compute server: what it is for, and the projects that run their tests on it (serveur_travail.go)
 	Travail *TravailServeur `json:"travail,omitempty"`
 }
 

@@ -1,7 +1,7 @@
 package main
 
 // athanor remote [--on NAME] [--alone] [--bring PATH]... 'COMMAND': Claude's command to run something on the project's
-// work server (serveur_travail.go). It gives Athanor what the server lacks (one git pack of the project as it is now, the
+// compute server (serveur_travail.go). It gives Athanor what the server lacks (one git pack of the project as it is now, the
 // workshop's tools), shows the output as it comes and ends with the command's exit code; 75 when it did not run there.
 
 import (
@@ -57,20 +57,20 @@ func lancerDistant(args []string) int {
 		return 0
 	}
 	if len(offerts) == 0 {
-		err = errors.New("this project has no work server")
+		err = errors.New("this project has no compute server")
 	} else {
 		var code int
 		if code, err = executerDistant(projet, d); err == nil {
 			return code
 		}
 	}
-	fmt.Fprintf(os.Stderr, "athanor remote: it did not run on the work server (%s). Run the same command on this computer and go on; the server is tried again the next time.\n", err)
+	fmt.Fprintf(os.Stderr, "athanor remote: it did not run on the compute server (%s). Run the same command on this computer and go on; the server is tried again the next time.\n", err)
 	return codeIndisponible
 }
 
 func lireArgsDistant(args []string) (demandeTravail, error) {
 	d := demandeTravail{T: time.Now()}
-	usage := errors.New("usage: athanor remote [--on NAME] [--alone] [--bring PATH]... 'COMMAND' (alone: how the work servers are)")
+	usage := errors.New("usage: athanor remote [--on NAME] [--alone] [--bring PATH]... 'COMMAND' (alone: how the compute servers are)")
 	for len(args) > 0 && strings.HasPrefix(args[0], "--") {
 		o := args[0]
 		args = args[1:]
@@ -261,7 +261,7 @@ func faireEnvoi(r *os.Root, projet, dossier, commit, f string, rep reponseTravai
 	if la && sortieGit(dossier, "rev-parse", rep.Tete+"^{tree}") == arbre {
 		e.Commit = rep.Tete
 	} else {
-		args, voulu := []string{"commit-tree", arbre, "-m", "Athanor: the project as sent to the work server"}, ""
+		args, voulu := []string{"commit-tree", arbre, "-m", "Athanor: the project as sent to the compute server"}, ""
 		if la {
 			args, voulu = append(args, "-p", rep.Tete), "^"+rep.Tete+"\n"
 		}
