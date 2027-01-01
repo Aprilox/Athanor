@@ -7,7 +7,7 @@
 *Servers*, in the menu's *Build* group, lists your VPS and home servers, each with its sheet and its tasks. *Guide › Add a server* and *Guide › Give a task to the Servers agent* walk through them (the **?** at the top right opens the Guide). To try it first on a server of no importance, see [docs/SERVEUR_DE_TEST.md](SERVEUR_DE_TEST.md); everything Athanor reads, writes and never does on a new server is in [docs/MACHINE_NEUVE.md](MACHINE_NEUVE.md).
 
 <p align="center">
-  <img src="images/servers.png" alt="Servers page in the menu's Build group: four server cards, each with its state (Reachable, Unreachable, Waiting for its key), its user and address, its system, what runs on it, the projects deployed there and Connect; a Production badge on two of them, Verify on the one waiting for its key, and Add a server at the top" width="100%">
+  <img src="images/servers.png" alt="Servers page in the menu's Build group: four server cards, each with its state (Reachable, Unreachable, Waiting for its key), its user and address, its system, its processors, memory, disk and network live, what runs on it, the projects deployed there and Connect; a Production badge on two of them, Verify on the one waiting for its key, and Add a server at the top" width="100%">
 </p>
 
 - **Adding one.** The address, the port and the user: no role to choose. Athanor first reads the fingerprint of the server's host key for you to confirm: it never accepts one silently, and a fingerprint that changes later is refused with a clear message. Then three ways to connect (plus a key already in the vault): a new ed25519 key made by Athanor (you copy its public part onto the server, then *Verify*, or you give the server's password once to put the key there, and that password is not kept); the server's password alone, kept in the vault as an *infra* entry (no key is made, password logins stay open, and *Cut password logins* is not offered); or an SSH key you already have, pasted or read from its file, with its passphrase if it has one, checked and kept in the vault. A password or a key is never written to a page or a log. For a key, Athanor then offers to *Cut password logins*, never on its own. A server is added on the computer, and needs a password for Athanor (its password or key is an *infra* entry); a paired phone sees the list and the sheets, read only.
@@ -29,6 +29,10 @@
 *In beta: it works, and it is still being tested.*
 
 A server can do the heavy work of your projects: their tests, their Docker containers, their builds. The memory and the processor of your computer stay free. It is made for a machine that does only that: a Debian or Ubuntu virtual machine that you can delete afterwards is perfect (8 cores, 16 GB of memory and 100 GB of disk are comfortable).
+
+<p align="center">
+  <img src="images/compute-server.png" alt="A compute server's sheet: its address, how Athanor connects, Connect, Refresh, Cut password logins and Harden this server; then the Compute server card, marked Beta, with what this server is for, the two projects that use it, its state (Available, its system, its cores, its memory, Docker ready) and the two checks it runs now, each with its project, its time and its output live, with Auto-scroll" width="100%">
+</p>
 
 1. **Add it** in *Servers* like any other. Only SSH is needed. On the same network: its local address and port 22. From outside: the public address and the port your router sends to its port 22 (2222 for example).
 2. **Give it** to a mission (*Missions*, the mission's page, *Compute servers › Link a server*), to one project (*Manage › Compute servers*), or to several from the server's own sheet (*Make it a compute server*): ticking a mission there ticks its projects, those added later included, and you untick the ones that stay on your computer. Athanor's password is asked: Claude has a free hand there.
