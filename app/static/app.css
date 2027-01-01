@@ -1773,8 +1773,8 @@ a.mis-ligne:hover, a.mis-ligne:focus-visible { border-color: var(--accent); }
 .srv-travail form { display: flex; flex-direction: column; gap: 10px; }
 .srv-travail-vif { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .srv-travail-vif .mis-avert { margin: 0; }
-.term-claude { max-height: 45dvh; overflow: auto; flex: none; } .term-claude > summary { cursor: pointer; font-weight: 600; } .term-claude[open] > summary { margin-bottom: 8px; }
-.terminal-page:has(.term-claude[open]) .term-zones { height: max(260px, calc(62dvh - 130px)); }
+.term-claude { max-height: 38dvh; overflow: auto; flex: none; } .term-claude > summary { cursor: pointer; font-weight: 600; } .term-claude[open] > summary { margin-bottom: 8px; }
+.page:has(> .terminal-page) { padding-bottom: 12px; } /* the terminal takes what is left down to the bottom (hauteurTerminal) */
 .srv-usage { margin: 0; padding: 6px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 6px 6px 0; overflow-wrap: anywhere; }
 .srv-lie { display: flex; flex-direction: column; gap: 8px; }
 .srv-lie + .srv-lie { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }

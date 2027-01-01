@@ -10284,7 +10284,7 @@ async function monterTerminal() {
     });
     term.obs = new ResizeObserver(() => requestAnimationFrame(() => { hauteurTerminal(); ariaSeparateur(); if (term.el.isConnected && term.el.offsetWidth) term.fit.fit(); rendreLignes("local"); rendreLignes("serveur"); }));
   } else hote.append(term.el);
-  term.obs.disconnect(); term.obs.observe($("#page")); term.obs.observe(hote); majIA(); hauteurTerminal(); rendreSftp(); suivreIA(); rendreVueIA();
+  term.obs.disconnect(); term.obs.observe($("#page")); term.obs.observe(hote); if ($(".term-claude")) term.obs.observe($(".term-claude")); majIA(); hauteurTerminal(); rendreSftp(); suivreIA(); rendreVueIA();
   appliquerReglagesTerminal();
   if (term.msg) return messageTerminal(...term.msg);
   if (term.serveur !== term.id) { // another server: its own screen and session
