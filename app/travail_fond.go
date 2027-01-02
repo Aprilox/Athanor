@@ -216,3 +216,13 @@ func (f *finsCycle) cumulee(l string) string {
 func commandeEnFond(journal string) bool {
 	return slices.ContainsFunc(tachesEnFond(journal), func(t tacheFond) bool { return t.genre == "local_bash" })
 }
+
+// silencieux: nothing runs in the background, and the journal was not written since derniere, the watchdog's look at it:
+// a long command that ended between the two left a journal old of its whole length, and the cycle was stopped for it.
+func silencieux(journal string, derniere int64) bool {
+	if commandeEnFond(journal) {
+		return false
+	}
+	st, err := os.Stat(journal)
+	return err != nil || st.ModTime().Unix() <= derniere
+}

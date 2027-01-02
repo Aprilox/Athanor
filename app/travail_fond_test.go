@@ -292,3 +292,23 @@ func TestFinsCycle(t *testing.T) {
 		t.Errorf("Log: %q", e.Titre)
 	}
 }
+
+// TestSilencieux: a command that ends between the watchdog's two looks is no silence.
+func TestSilencieux(t *testing.T) {
+	j := filepath.Join(t.TempDir(), "j.jsonl")
+	const fond = `{"type":"system","subtype":"background_tasks_changed","tasks":[`
+	ecrireFichier(t, j, fond+`{"task_id":"b1","task_type":"local_bash"}]}`+"\n", 0o644)
+	vu := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(j, vu, vu)
+	if silencieux(j, vu.Unix()) {
+		t.Error("its command runs")
+	}
+	ecrireFichier(t, j, fond+"]}\n", 0o644)
+	if silencieux(j, vu.Unix()) {
+		t.Error("its command has just ended")
+	}
+	_ = os.Chtimes(j, vu, vu)
+	if !silencieux(j, vu.Unix()) {
+		t.Error("nothing since: silent")
+	}
+}

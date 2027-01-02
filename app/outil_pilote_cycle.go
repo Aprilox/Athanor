@@ -600,7 +600,7 @@ boucleSurveillance:
 		if finVu != 0 && maintenant-finVu >= 30 {
 			arreterSessionClaude(true, fSid, fWin, journalArret)
 			break
-		} else if gel := min(p.idleMaxMin, 10); maintenant-derniere >= int64(gel*p.secondsPerMinute) && imageGeleeOK(journal) && !commandeEnFond(journal) {
+		} else if gel := min(p.idleMaxMin, 10); maintenant-derniere >= int64(gel*p.secondsPerMinute) && imageGeleeOK(journal) && silencieux(journal, derniere) {
 			// Claude Code silent right after receiving an image: it froze on it (large images, athanor images);
 			// 10 minutes are enough to tell, a session that works writes something long before
 			kb, _ := imageGelee(journal)
@@ -608,7 +608,7 @@ boucleSurveillance:
 		} else if maintenant-derniere >= int64(p.secondsPerMinute) && maintenant-refusVu >= int64(p.secondsPerMinute) && p.refuseAvecFond(journal, &refusVu, maintenant) {
 			motif, refus = "Claude was refused (limit, credit or connection) and only its background work kept the session open", true
 			p.log("Claude was refused (limit, credit or connection): the session ends now, without waiting for what runs in the background.")
-		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) && !commandeEnFond(journal) {
+		} else if maintenant-derniere >= int64(p.idleMaxMin*p.secondsPerMinute) && silencieux(journal, derniere) {
 			motif = fmt.Sprintf("no activity for %d min", p.idleMaxMin)
 		} else if maintenant-debut-dormi-distant >= int64(limiteMin*p.secondsPerMinute) {
 			if limiteCycleMin > 0 {

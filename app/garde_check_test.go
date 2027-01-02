@@ -29,6 +29,11 @@ func TestGardeCheckComplet(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\n"), 0o755)
 	t.Setenv("PROJECT", projet)
 	journal := filepath.Join(projet, ".athanor", ".verif", "full.log")
+	sortie := func(s string) { // dated by the clock the guard reads: a file system's own may be some ms late, in the second before
+		t.Helper()
+		ecrireFichier(t, journal, s, 0o644)
+		_ = os.Chtimes(journal, time.Now(), time.Now())
+	}
 	essai := func(commande string) string {
 		b, _ := json.Marshal(map[string]any{"tool_input": map[string]any{"command": commande}})
 		return gardeBash(b)
@@ -41,7 +46,7 @@ func TestGardeCheckComplet(t *testing.T) {
 		}
 	}
 	refuse(false, "first run")
-	_ = os.WriteFile(journal, []byte("...\nCHECK: PASSED\n"), 0o644)
+	sortie("...\nCHECK: PASSED\n")
 	refuse(true, "again with nothing changed")
 	if r := essai("bash .athanor/check.sh quick n3 > .athanor/.verif/q.log 2>&1"); r != "" {
 		t.Errorf("the quick mode refused: %q", r)
@@ -53,10 +58,10 @@ func TestGardeCheckComplet(t *testing.T) {
 	refuse(false, "after a change")
 	refuse(false, "its output not written yet")
 	// a failed run can always be run again
-	_ = os.WriteFile(journal, []byte("CHECK: FAILED\n"), 0o644)
+	sortie("CHECK: FAILED\n")
 	refuse(false, "after a failure")
 	// a change of check.sh itself, after a pass
-	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
+	sortie("CHECK: PASSED\n")
 	refuse(true, "passed")
 	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\necho\n"), 0o755)
 	refuse(false, "check.sh changed")
@@ -75,7 +80,7 @@ func TestGardeCheckComplet(t *testing.T) {
 			t.Errorf("detached run %q: output file %q, want %q", cmd, vu.Journal, journal)
 		}
 	}
-	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
+	sortie("CHECK: PASSED\n")
 	refuse(true, "passed, seen from a detached run")
 	_ = os.WriteFile(filepath.Join(projet, ".athanor", "check.sh"), []byte("#!/bin/bash\necho 2\n"), 0o755)
 	refuse(false, "check.sh changed again")
@@ -85,7 +90,7 @@ func TestGardeCheckComplet(t *testing.T) {
 		t.Errorf("the end of the passed run is not kept: %+v", note)
 	}
 	// a commit on another branch (a port to mc/1.20 that check.sh checks), the current branch unchanged
-	_ = os.WriteFile(journal, []byte("CHECK: PASSED\n"), 0o644)
+	sortie("CHECK: PASSED\n")
 	refuse(true, "passed again")
 	branches := tetesBranches(projet)
 	git("branch", "mc/1.20")
